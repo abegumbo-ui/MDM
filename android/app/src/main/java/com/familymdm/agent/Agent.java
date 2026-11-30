@@ -140,14 +140,18 @@ final class Agent {
      * address typed in, the one built into the app and the Pi are all tried, in that order, until one knows the code.
      */
     private static java.util.List<String> enrollServers(Context c, String typed) {
-        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
-        all.add(typed);
+        String built = "";
         try {
-            String built = c.getString(R.string.default_server).trim().replaceAll("/+$", "");
-            if (!built.isEmpty()) all.add(built);
+            built = c.getString(R.string.default_server).trim().replaceAll("/+$", "");
         } catch (Exception ignored) {
         }
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        // An address someone typed on purpose goes first; the built-in one is just a default, so the Pi (the main
+        // server) goes before it, and a code made on the Pi lands on the Pi instead of on its Cloudflare copy.
+        if (!typed.equals(built)) all.add(typed);
         all.add(PI_SERVER);
+        all.add(typed);
+        if (!built.isEmpty()) all.add(built);
         return new java.util.ArrayList<>(all);
     }
 
