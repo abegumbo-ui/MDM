@@ -132,6 +132,25 @@ final class Agent {
     }
 
     /** Shared by the manual "Enroll" button and the QR-code provisioning callback, which has no form to read from. */
+    /** The Raspberry Pi's public address: an enrollment code made on its dashboard only exists there. */
+    static final String PI_SERVER = "https://mdmpi.tail67992b.ts.net";
+
+    /**
+     * Enrollment codes live only on the server whose dashboard made them (the Raspberry Pi or Cloudflare), so the
+     * address typed in, the one built into the app and the Pi are all tried, in that order, until one knows the code.
+     */
+    private static java.util.List<String> enrollServers(Context c, String typed) {
+        java.util.LinkedHashSet<String> all = new java.util.LinkedHashSet<>();
+        all.add(typed);
+        try {
+            String built = c.getString(R.string.default_server).trim().replaceAll("/+$", "");
+            if (!built.isEmpty()) all.add(built);
+        } catch (Exception ignored) {
+        }
+        all.add(PI_SERVER);
+        return new java.util.ArrayList<>(all);
+    }
+
     static void enrollWith(Context c, String server, String code) throws Exception {
         JSONObject info = new JSONObject();
         info.put("manufacturer", android.os.Build.MANUFACTURER);
@@ -139,7 +158,18 @@ final class Agent {
         JSONObject body = new JSONObject();
         body.put("code", code);
         body.put("info", info);
-        JSONObject reply = Api.post(server + "/agent/enroll", body, null);
+        JSONObject reply = null;
+        Exception first = null;
+        for (String candidate : enrollServers(c, server)) {
+            try {
+                reply = Api.post(candidate + "/agent/enroll", body, null);
+                server = candidate; // the phone keeps the address that knew the code
+                break;
+            } catch (Exception e) {
+                if (first == null) first = e; // the error of the address that was asked for is the one shown
+            }
+        }
+        if (reply == null) throw first;
         prefs(c).edit()
                 .putString("server", server)
                 .putString("token", reply.getString("token"))
