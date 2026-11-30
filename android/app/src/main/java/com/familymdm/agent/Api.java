@@ -106,6 +106,7 @@ final class Api {
         if (p == null || b == null || !(o.equals(p) || o.equals(b))) return postOnce(url, body, bearer);
         String path = url.substring(o.length());
         boolean down = false; // the Pi did not answer at all (not: it answered with an error about this request)
+        boolean unknownToPi = false; // the Pi answered "Unauthorized": it does not know this phone (enrolled on Cloudflare)
         if (System.currentTimeMillis() < primaryDownUntil) {
             down = true; // it failed a moment ago: do not wait for it again right now
         } else {
@@ -116,6 +117,7 @@ final class Api {
                 return r;
             } catch (HttpException e) {
                 down = e.code == 502 || e.code == 503 || e.code == 504; // the front door answered for a Pi that is off; any other error means the Pi itself answered
+                unknownToPi = e.code == 401;
                 String why = String.valueOf(e.getMessage());
                 primaryProblem = "HTTP " + e.code + " after " + (System.currentTimeMillis() - started) + " ms" + (why.isEmpty() ? "" : ": " + why.substring(0, Math.min(100, why.length())));
             } catch (IOException e) {
@@ -125,7 +127,10 @@ final class Api {
             if (down) primaryDownUntil = System.currentTimeMillis() + PRIMARY_RETRY_MS;
         }
         JSONObject copy = new JSONObject(body.toString());
-        if (down && path.endsWith("/agent/sync")) copy.put("viaBackup", true); // the backup then notes that the Pi was off
+        // The backup then notes that the Pi could not serve this phone, and the Pi takes the phone's record over from it
+        // (a phone that enrolled on Cloudflare would otherwise stay there for good: the Pi only copies back after such a note).
+        // Cloudflare only acts on this once it has accepted the phone's own token, so a revoked phone changes nothing.
+        if ((down || unknownToPi) && path.endsWith("/agent/sync")) copy.put("viaBackup", true);
         JSONObject r = postOnce(b + path, copy, bearer);
         onBackup = true;
         return r;
