@@ -3259,10 +3259,12 @@ const CHAT_NAMES={'com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Busines
 function renderScreenshots(m,dv){
  const i=dv.info||{};
  const card=h('div',{class:'card'},h('h2',null,'See the phone\'s screen'),
-  h('div',{class:'mute'},'Takes one picture of whatever is on the phone\'s screen right now and shows it here. The phone shows "A screenshot was sent to your parent". Pictures are kept for 7 days (the last 10).'));
+  h('div',{class:'mute'},'Takes one picture of whatever is on the phone\'s screen right now and shows it here. The phone shows "A screenshot was sent to your parent". Pictures are kept for 7 days (the last 30 when the phone is on the Raspberry Pi, the last 10 on the backup).'));
  if(i.canScreenshot===false)card.append(h('div',{class:'mute small',style:'margin-top:6px;color:var(--warn)'},'This phone\'s Android is too old for this (it needs Android 11 or later).'));
  card.append(h('div',{style:'margin-top:10px'},btn('Take a screenshot now','',async function(){
-  await call('POST','/api/devices/'+dv.id+'/command',{type:'screenshot',args:{}});snack('Asked the phone. The picture shows up here in a minute or two (tap Refresh).');load()})));
+  const lastId=function(x){const sh=(x&&x.shots)||[];return sh.length?sh[sh.length-1].id:''};const before=lastId(dv);
+  await call('POST','/api/devices/'+dv.id+'/command',{type:'screenshot',args:{}});snack('Asked the phone. This page checks for the picture by itself: seconds on the Raspberry Pi, up to a couple of minutes on the backup.');
+  for(let k=0;k<45;k++){await new Promise(function(r){setTimeout(r,k<15?2000:4000)});if(openId!==dv.id)return;await load();const now2=devices.find(function(x){return x.id===dv.id});if(lastId(now2)!==before){snack('The screenshot arrived.');return}}})));
  const last=(dv.results||[]).slice().reverse().find(function(r){return r.type==='screenshot'});
  if(last&&!last.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--error)'},'Last try did not work: '+last.msg));
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Needs one switch on the phone: Safety → Health check shows it if it is off. Some apps (banking, some video apps) block screenshots; then the picture is black.'));
