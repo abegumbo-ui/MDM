@@ -965,6 +965,41 @@ async function adminApiInner(request, env, url, session) {
     return json({ error: "Not found" }, 404);
   }
 
+  // Downloads straight from the dashboard: the phone app, the Windows phone-setup installer, LockGuard for Windows.
+  // Raspberry Pi only: the newest copy is fetched from GitHub and passed through as it arrives (pi/server.mjs streams it,
+  // nothing is stored). Cloudflare never carries these files (its free plan has a traffic limit).
+  const dlMatch = /^\/api\/downloads\/(phone-app|windows-setup|lockguard-windows)$/.exec(path);
+  if (dlMatch && method === "GET") {
+    if (env.RUNTIME !== "pi") return json({ error: "Downloads come from the Raspberry Pi dashboard (Cloudflare's free plan has a traffic limit)." }, 409);
+    const repo = env.GITHUB_REPO || DEFAULT_REPO;
+    const base = `https://github.com/${repo}/releases/download/latest`;
+    let src, name, type = "application/octet-stream";
+    if (dlMatch[1] === "phone-app") {
+      const v = await latestAgent(env);
+      src = `${base}/mdm-agent.apk`;
+      name = `LockGuard-phone${v ? "-" + v.versionCode : ""}.apk`;
+      type = "application/vnd.android.package-archive";
+    } else if (dlMatch[1] === "windows-setup") {
+      src = `${base}/FamilyMdmSetup.exe`;
+      name = "FamilyMdmSetup.exe";
+    } else {
+      const lg = await latestLockguard(env);
+      if (!lg) return json({ error: "No LockGuard for Windows is published yet." }, 404);
+      src = lg.url;
+      name = `LockGuard-Setup-${lg.build}.exe`;
+    }
+    let up;
+    try {
+      up = await fetch(src, { redirect: "follow" });
+    } catch (e) {
+      return json({ error: "The Pi could not reach GitHub: " + String(e && e.message || e) }, 502);
+    }
+    if (!up.ok || !up.body) return json({ error: `GitHub did not give the file (HTTP ${up.status}). Try again in a minute.` }, 502);
+    const headers = { "content-type": type, "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store", "x-pi-stream": "1" };
+    const len = up.headers.get("content-length");
+    if (len && !up.headers.get("content-encoding")) headers["content-length"] = len; // lets the browser show how far along it is
+    return new Response(up.body, { headers });
+  }
   // How big an app the Pi can take right now (its free space), so the dashboard can say so before uploading.
   if (path === "/api/apk/room" && method === "GET") {
     if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
