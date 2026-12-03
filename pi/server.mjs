@@ -5,6 +5,7 @@ import http from 'node:http';
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import { Readable } from 'node:stream';
 import { pathToFileURL } from 'node:url';
 import worker, { waitingPhones } from '../src/index.js';
 import { KvStore } from './kv.mjs';
@@ -199,6 +200,20 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
         s.pipe(res);
       });
       log('phone ' + req.method + ' ' + url.pathname + ' sent an uploaded app (' + len + ' B) in ' + (Date.now() - startedAt) + ' ms');
+      return;
+    }
+    // A big download the dashboard code passes through (Downloads card): sent on as it arrives, never held in memory.
+    if (out['x-pi-stream']) {
+      delete out['x-pi-stream'];
+      res.writeHead(response.status, out);
+      if (req.method === 'HEAD' || !response.body) { res.end(); return; }
+      await new Promise((resolve) => {
+        const s = Readable.fromWeb(response.body);
+        s.on('error', () => { res.destroy(); resolve(); });
+        res.on('close', () => { s.destroy(); resolve(); });
+        s.pipe(res);
+      });
+      log('download ' + url.pathname + ' sent in ' + (Date.now() - startedAt) + ' ms');
       return;
     }
     const bytes = Buffer.from(await response.arrayBuffer());

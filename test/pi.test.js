@@ -132,6 +132,31 @@ test("uploaded apps on the Pi: a whole app goes to the SD card, only the admin k
   assert.equal(Buffer.compare(Buffer.from(got), Buffer.from(big)), 0, "the same bytes come back");
 });
 
+test("downloads on the Pi: the newest phone app passes through from GitHub to the browser, only for someone signed in", async (t) => {
+  const realFetch = globalThis.fetch;
+  const apk = new Uint8Array(20 * 1024 * 1024).map((_, i) => i % 249);
+  globalThis.fetch = (u, o) => {
+    const s = String(u && u.url ? u.url : u);
+    if (s.endsWith("/latest/version.json")) return Promise.resolve(new Response(JSON.stringify({ versionCode: 851 }), { headers: { "content-type": "application/json" } }));
+    if (s.endsWith("/latest/mdm-agent.apk")) return Promise.resolve(new Response(apk, { headers: { "content-length": String(apk.length) } }));
+    return realFetch(u, o);
+  };
+  t.after(() => { globalThis.fetch = realFetch; });
+  const app = await createApp({ dataDir: tmp(), vars: readEnv({ ADMIN_PASSWORD: "correct horse" }), replication: false, scheduleMs: 0 });
+  const base = `http://127.0.0.1:${await listen(app)}`;
+  t.after(() => app.stop());
+  const ok = await realFetch(base + "/login", { method: "POST", body: new URLSearchParams({ password: "correct horse" }), redirect: "manual" });
+  const cookie = ok.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  assert.notEqual((await realFetch(base + "/api/downloads/phone-app", { redirect: "manual" })).status, 200, "not signed in: nothing");
+  const dl = await realFetch(base + "/api/downloads/phone-app", { headers: { cookie } });
+  assert.equal(dl.status, 200);
+  assert.match(dl.headers.get("content-disposition"), /LockGuard-phone-851\.apk/);
+  assert.equal(dl.headers.get("x-pi-stream"), null, "the Pi's own marker is not passed on");
+  const got = new Uint8Array(await dl.arrayBuffer());
+  assert.equal(Buffer.compare(Buffer.from(got), Buffer.from(apk)), 0, "the same bytes arrive");
+  assert.equal((await realFetch(base + "/api/downloads/anything-else", { headers: { cookie } })).status, 404);
+});
+
 test("the Pi copies changes to the backup, and takes them back after an outage", async () => {
   const secret = "s3cret-for-the-test";
   const backup = await createApp({ dataDir: tmp(), vars: { ADMIN_PASSWORD: "x", ROLE: "backup", REPLICA_SECRET: secret }, replication: false, scheduleMs: 0 });

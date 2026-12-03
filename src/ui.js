@@ -508,6 +508,7 @@ function renderDevices(m){
  const bar=h('div',{class:'toolbar'});
  bar.append(btn('Refresh','tonal',load));
  const codes=h('button',{class:'btn'},'Add device');codes.onclick=function(){location.hash='codes'};bar.append(codes);
+ bar.append(btn('Downloads','tonal',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}));
  bar.append(btn('Recently deleted','tonal',function(){location.hash='deleted'}));
  if(state.session.role==='admin'){
   const act=h('button',{class:'btn tonal'},'Activity');act.onclick=function(){location.hash='audit'};
@@ -2932,7 +2933,7 @@ function renderDeleted(m){
    btn('Restore','',async function(){try{await call('POST','/api/deleted-devices/'+r.id+'/restore',{});snack(r.name+' is back on the Devices list.');await load();location.hash='device/'+r.id}catch(e){snack(e.message,1)}})))
  }).catch(function(e){list.textContent=e.message})}
 function renderCodes(m){
- m.append(h('div',{class:'card'},h('h2',null,'Set up a phone from a Windows computer'),h('div',{class:'mute'},'The Windows installer sets a phone up over a USB cable. Download it, run it on a PC with the phone plugged in and USB debugging on, then follow its steps. Windows may warn that it is not signed: choose More info, then Run anyway.'),h('div',{style:'margin-top:10px'},h('a',{class:'btn',href:'https://github.com/abegumbo-ui/MDM/releases/download/latest/FamilyMdmSetup.exe',download:'FamilyMdmSetup.exe',rel:'noopener'},'Download FamilyMdmSetup.exe')),h('div',{class:'mute small',style:'margin-top:6px'},'It saves to this browser\'s Downloads folder.')));
+ renderDownloads(m);
  m.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Add a phone: step by step'),
   h('ol',{style:'margin:8px 0 0 18px;line-height:1.7'},
    h('li',null,'The phone must be new, or reset to factory settings (Settings → System → Reset → Erase all data). Back up anything on it first.'),
@@ -3334,6 +3335,24 @@ function renderAutoShots(m,dv){
    await new Promise(function(res){setTimeout(res,1500)})}
   note.textContent=seen?'Live view ended. Press the button again for another minute.':'No picture came. The phone may be on the Cloudflare backup, asleep, or have its accessibility switch off.'})),view);
  m.append(lc)}
+
+/* ---------- downloads (Raspberry Pi only: Cloudflare's free plan has a traffic limit) ---------- */
+function renderDownloads(m){
+ const card=h('div',{class:'card',id:'downloads'},h('h2',null,'Downloads'));
+ m.append(card);
+ const s=state.server||{};
+ if(s.runtime!=='pi'&&s.primary){
+  card.append(h('div',{class:'mute'},'The phone app and the installers download from the Raspberry Pi dashboard only, so Cloudflare\'s free plan never runs over its limit.'),
+   h('div',{class:'row',style:'margin-top:10px'},h('a',{class:'btn tonal',href:s.primary+'/#codes',style:'text-decoration:none'},'Open the Raspberry Pi dashboard')));
+  return}
+ card.append(h('div',{class:'mute'},'Always the newest version, straight to this browser\'s Downloads folder.'));
+ const item=function(key,title,about){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},about)),
+  h('a',{class:'btn',href:'/api/downloads/'+key,download:'',style:'text-decoration:none;white-space:nowrap'},'Download'))};
+ card.append(
+  item('phone-app','Phone app (LockGuard)','The app for Android phones and tablets'+(latest&&latest.versionCode?', build '+latest.versionCode:'')+'. Install it on a phone to set it up by hand or to put it back.'),
+  item('windows-setup','Windows phone-setup installer (FamilyMdmSetup.exe)','Sets a phone up over a USB cable from a Windows PC: run it with the phone plugged in and USB debugging on. Windows may warn that it is not signed: More info, then Run anyway.'),
+  item('lockguard-windows','LockGuard for Windows','The filter for Windows computers. Run it on the computer you want filtered.'));
+}
 
 /* ---------- remote control (Raspberry Pi only) ---------- */
 let remoteOn=false;
@@ -4363,7 +4382,7 @@ function renderDevicesNew(m){
  const head=h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,'Devices'),h('div',{class:'sub'},total+(total===1?' device':' devices'))));
  const bar=h('div',{class:'toolbar'});
  const add=h('button',{class:'btn'},'Add device');add.onclick=function(){location.hash='codes'};
- bar.append(add,btn('Refresh','tonal',load),btn('Recently deleted','tonal',function(){location.hash='deleted'}));head.append(bar);m.append(head);
+ bar.append(add,btn('Refresh','tonal',load),btn('Downloads','tonal',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}),btn('Recently deleted','tonal',function(){location.hash='deleted'}));head.append(bar);m.append(head);
  if(!total){m.append(h('div',{class:'card empty'},h('h2',null,'No devices yet'),h('p',{class:'mute'},'Press "Add device" to get a code for a phone or a Browser.')));return}
  renderInbox(m);
  const grid=h('div',{class:'dcards'});

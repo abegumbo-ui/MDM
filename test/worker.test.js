@@ -757,6 +757,15 @@ test("uploaded APKs: validated, stored, fetched only with a device token, instal
   assert.equal((await dl.arrayBuffer()).byteLength, 2000);
 });
 
+test("Cloudflare never serves the downloads (they come from the Pi)", async () => {
+  const cookie = await login();
+  for (const k of ["phone-app", "windows-setup", "lockguard-windows"]) {
+    const r = await req(`/api/downloads/${k}`, { headers: { cookie } });
+    assert.equal(r.status, 409);
+    assert.match((await r.json()).error, /Raspberry Pi/);
+  }
+});
+
 test("with a Pi, Cloudflare does not take uploaded apps (the Pi does)", async () => {
   const cookie = await login();
   const apk = new Uint8Array(2000); apk[0] = 0x50; apk[1] = 0x4b;
