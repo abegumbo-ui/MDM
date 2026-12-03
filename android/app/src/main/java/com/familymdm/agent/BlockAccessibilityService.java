@@ -36,11 +36,53 @@ public class BlockAccessibilityService extends AccessibilityService {
     @Override
     public void onDestroy() {
         instance = null;
+        uncover.run();
         PartBlocker.stopPicking(this);
         PartBlocker.clearCovers(this);
         super.onDestroy();
     }
-    private long lastWindowAt, lastCheckAt, lastNoteAt;
+    private long lastWindowAt, lastCheckAt, lastNoteAt, lastHomeAt;
+    private final Handler main = new Handler(Looper.getMainLooper());
+    private android.view.View cover;
+
+    /** A black sheet over the whole screen, added at once; it lifts by itself once the home screen is up. */
+    private void coverNow() {
+        try {
+            if (cover == null) {
+                android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
+                        android.view.WindowManager.LayoutParams.MATCH_PARENT, android.view.WindowManager.LayoutParams.MATCH_PARENT,
+                        android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,
+                        android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
+                                | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
+                        android.graphics.PixelFormat.OPAQUE);
+                android.view.View v = new android.view.View(this);
+                v.setBackgroundColor(0xFF000000);
+                ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, lp);
+                cover = v;
+            }
+            main.removeCallbacks(uncover);
+            main.postDelayed(uncover, 900);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Is this app the one on the screen? (A content change can come from an app that is not in front.) */
+    private boolean inFront(String pkg) {
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            return root != null && root.getPackageName() != null && pkg.contentEquals(root.getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    private final Runnable uncover = () -> {
+        try {
+            if (cover != null) ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).removeView(cover);
+        } catch (Exception ignored) {
+        }
+        cover = null;
+    };
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
@@ -51,6 +93,20 @@ public class BlockAccessibilityService extends AccessibilityService {
         long now = System.currentTimeMillis();
         // Tap to block: parts of apps (covered or closed), on every screen change and scroll.
         int type = event.getEventType();
+        // "Looks broken" apps (and Settings, when kept closed): handled FIRST, before any other work, so as little of the
+        // app as possible is seen. The screen is blacked out at once, the phone goes home behind the black, then the
+        // "keeps stopping" box shows. The app keeps running in the background (Android Auto still has Google).
+        if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+                && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg) && !EmergencyUnlock.isActive(this)
+                && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
+            coverNow();
+            if (now - lastHomeAt > 400) {
+                lastHomeAt = now;
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
+            showStopped(pkg, now);
+            return;
+        }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) PartBlocker.onScreen(this, pkg);
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) BatteryAllow.onWindow(this, pkg);
 
@@ -62,12 +118,6 @@ public class BlockAccessibilityService extends AccessibilityService {
             PartBlocker.noteScreen(pkg, clsCs.toString(), title);
             ScreenFinder.note(this, pkg, title); // so the dashboard can find this screen by its name
             boolean off = EmergencyUnlock.isActive(this); // "all restrictions off": nothing is closed, searches are still noted
-            // "Looks broken" apps (and Settings, when kept closed): sent home with a "keeps stopping" box. They keep running in the background (Android Auto still has Google).
-            if (!off && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg)) {
-                performGlobalAction(GLOBAL_ACTION_HOME);
-                showStopped(pkg, now);
-                return;
-            }
             boolean byTitle = !off && !title.isEmpty() && PartBlocker.blockedTitles(this).contains(pkg + "|" + title);
             if (!off && (byTitle || (AppBlocklist.list(this).contains(component) && !AppBlocklist.isPaused(this, component)))) {
                 performGlobalAction(GLOBAL_ACTION_BACK);
