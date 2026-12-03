@@ -693,6 +693,10 @@ export function normalizeConfig(input) {
     internetOffUntil: Number.isFinite(Number(c.internetOffUntil)) && Number(c.internetOffUntil) > 0 ? Math.floor(Number(c.internetOffUntil)) : 0,
     // Only the apps listed in internetApps (plus Android's essentials) can use the internet.
     internetOnlyApps: c.internetOnlyApps === true,
+    // Faster internet: the phone's filter looks at site names only (no slow-down for apps).
+    filterFast: c.filterFast === true,
+    // Automatic screenshots: about every N minutes at random moments (0 = off). Raspberry Pi only.
+    autoShotEvery: [15, 30, 60, 120].includes(c.autoShotEvery) ? c.autoShotEvery : 0,
     internetApps: [...new Set((Array.isArray(c.internetApps) ? c.internetApps : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 300),
     // Location history: how often (minutes) the phone notes where it is; 0 = off.
     locationEvery: [15, 30, 60].includes(Number(c.locationEvery)) ? Number(c.locationEvery) : 0,
@@ -967,6 +971,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.screenTime = cfg.screenTime;
   out.chromePolicy = cfg.chromePolicy;
   out.blockedWords = cfg.blockedWords;
+  out.filterFast = cfg.filterFast;
+  out.autoShotEvery = cfg.autoShotEvery;
   out.safeSearch = !cfg.safeSearchOff; // SafeSearch is on unless it was switched off
   out.youtubeDns = cfg.youtubeDns;
   out.blockImages = cfg.blockImages;

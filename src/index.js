@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "deleteDownloads", "findScreen", "askPinControl"]);
+const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "deleteDownloads", "findScreen", "askPinControl"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -170,6 +170,8 @@ const MAX_TEXTS = 300;
 const CODE_TYPES = new Set(["enroll", "install", "uninstall", "browser", "freebrowse", "playstore"]);
 const MAX_STORE_MINUTES = 24 * 60;
 const MAX_FREEBROWSE_MINUTES = 240;
+/** Live view: the newest picture of each phone's screen (Raspberry Pi only, never saved). */
+const liveFrames = new Map();
 const PKG_RE = /^[A-Za-z0-9_.]{1,200}$/;
 const B64_RE = /^[A-Za-z0-9+/=]+$/;
 // Settings the phone's own Administrator screen may change (sent up as configPatch).
@@ -1268,6 +1270,40 @@ async function adminApiInner(request, env, url, session) {
     if (!b64) return json({ error: "That screenshot has expired" }, 404);
     return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
   }
+  const liveMatch = /^\/api\/devices\/([0-9a-f]+)\/live$/.exec(path);
+  if (liveMatch && method === "GET") {
+    const d = await getJSON(env, `device:${liveMatch[1]}`, null);
+    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    const f = liveFrames.get(d.id);
+    if (!f || Date.now() - f.at > 60_000) return json({ waiting: true });
+    return json({ at: f.at, app: f.app, jpeg: f.jpeg });
+  }
+  if (path === "/api/deleted-devices" && method === "GET") {
+    const out = [];
+    let cursor;
+    do {
+      const page = await env.STATE.list({ prefix: "deleted:device:", ...(cursor && { cursor }) });
+      for (const k of page.keys) {
+        const d = await getJSON(env, k.name, null);
+        if (d && canSee(session, d.ownerId)) out.push({ id: d.id, name: d.name, deletedAt: d.deletedAt || 0, lastSeen: d.lastSeen || 0 });
+      }
+      cursor = page.list_complete ? undefined : page.cursor;
+    } while (cursor);
+    return json(out.sort((a, b) => b.deletedAt - a.deletedAt));
+  }
+  const restoreMatch = /^\/api\/deleted-devices\/([0-9a-f]+)\/restore$/.exec(path);
+  if (restoreMatch && method === "POST") {
+    const dkey = `deleted:device:${restoreMatch[1]}`;
+    const d = await getJSON(env, dkey, null);
+    if (!d || !canSee(session, d.ownerId)) return json({ error: "Not found (it may be more than 30 days old)" }, 404);
+    if (await getJSON(env, `device:${d.id}`, null)) return json({ error: "That device is already on the list" }, 409);
+    delete d.deletedAt;
+    await putJSON(env, `device:${d.id}`, d);
+    await env.STATE.delete(dkey);
+    invalidateListCache(`device:${d.id}`);
+    await auditAdd(env, { who: session.role === "admin" ? "Administrator" : session.id, text: `Restored ${d.name} from Recently deleted` });
+    return json({ ok: true });
+  }
   const dev = /^\/api\/devices\/([0-9a-f]+)(?:\/(command|site-requests|app-requests|messages|msg-alerts))?$/.exec(path);
   if (dev) {
     const key = `device:${dev[1]}`;
@@ -1275,6 +1311,8 @@ async function adminApiInner(request, env, url, session) {
     if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
     if (method === "DELETE" && !dev[2]) {
       invalidateListCache(key);
+      // Kept for 30 days under deleted:device:<id> so a mistake can be undone (Devices -> Recently deleted -> Restore).
+      await putJSON(env, `deleted:device:${dev[1]}`, { ...d, deletedAt: Date.now() }, { expirationTtl: 30 * 86400 });
       await env.STATE.delete(key);
       return json({ ok: true });
     }
@@ -1518,6 +1556,9 @@ async function agentApi(request, env, url, ctx) {
       inflight: [],
       results: [],
       ownerId: codeRec.ownerId || null,
+      // A phone that was used offline brings its own settings (cleaned like any dashboard save).
+      ...(body.config && typeof body.config === "object" && !Array.isArray(body.config) ? { config: normalizeConfig(body.config) } : {}),
+      ...(Array.isArray(body.known) ? { known: body.known.filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)).slice(0, 2000) } : {}),
     });
     return json({ token: `${id}.${secret}`, pollSeconds: POLL_SECONDS });
   }
@@ -1535,7 +1576,8 @@ async function agentApi(request, env, url, ctx) {
     url.pathname === "/agent/redeem" ||
     url.pathname === "/agent/update" ||
     url.pathname === "/agent/play-token" ||
-    url.pathname === "/agent/screenshot"
+    url.pathname === "/agent/screenshot" ||
+    url.pathname === "/agent/live"
   ) {
     const auth = await authDevice(request, env);
     if (!auth) return json({ error: "Unauthorized" }, 401);
@@ -1544,6 +1586,14 @@ async function agentApi(request, env, url, ctx) {
     if (url.pathname === "/agent/sync") await noteBackupUse(env, body);
 
     if (url.pathname === "/agent/update") return json({ latest: await latestAgent(env) });
+    if (url.pathname === "/agent/live") {
+      // Live view: only the newest picture is kept, in memory, on the Raspberry Pi (Cloudflare has no room for it).
+      if (env.RUNTIME !== "pi") return json({ error: "Live view needs the Raspberry Pi" }, 409);
+      const jpeg = typeof body.jpeg === "string" ? body.jpeg : "";
+      if (jpeg.length < 100 || jpeg.length > 3_000_000 || !B64_RE.test(jpeg)) return json({ error: "No picture" }, 400);
+      liveFrames.set(d.id, { jpeg, at: Date.now(), app: String(body.app || "").slice(0, 100) });
+      return json({ ok: true });
+    }
     if (url.pathname === "/agent/screenshot") {
       // One picture of the phone's screen, asked for from the dashboard. Kept for 7 days, last 10 per phone.
       const b = body;
@@ -1552,7 +1602,7 @@ async function agentApi(request, env, url, ctx) {
       const id = randomHex(6);
       await env.STATE.put(`shot:${d.id}:${id}`, jpeg, { expirationTtl: 7 * 86400 });
       const keep = [...(d.shots || []), { id, at: Date.now(), app: String(b.app || "").slice(0, 100) }];
-      const KEEP_SHOTS = env.RUNTIME === "pi" ? 30 : 10; // the Pi has the room; Cloudflare's free plan does not
+      const KEEP_SHOTS = env.RUNTIME === "pi" ? 100 : 10; // the Pi has the room; Cloudflare's free plan does not
       for (const old of keep.slice(0, -KEEP_SHOTS)) await env.STATE.delete(`shot:${d.id}:${old.id}`);
       d.shots = keep.slice(-KEEP_SHOTS).filter((s) => Date.now() - s.at < 7 * 86400 * 1000);
       await putJSON(env, key, d);

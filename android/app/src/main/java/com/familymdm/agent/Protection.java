@@ -39,6 +39,8 @@ final class Protection {
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
+                .putBoolean("filterFast", policy.optBoolean("filterFast", false))
+                .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
                 .putString("inAppMode", policy.optString("inAppBrowsers", "off"))
                 .putString("inAppExceptions", join(policy.optJSONArray("inAppExceptions")))
                 .putBoolean("waStatus", policy.optBoolean("blockWaStatus", false))

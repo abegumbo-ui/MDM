@@ -59,17 +59,71 @@ public class DnsFilterVpnService extends VpnService {
     private UdpRelay udpRelay;
     private UidResolver uidResolver;
 
+    /**
+     * How much traffic goes through this filter. "full": every IPv4 connection (needed to see HTTPS names and to cut
+     * apps off the internet). "dns": only the phone's name lookups; everything else goes straight out at full speed.
+     * The light shape is used while ALL restrictions are off, and while the web filter is paused or the phone is set to
+     * "faster internet", as long as no app is cut off from the internet (those cut-offs need the full shape).
+     * Apps marked "Not filtered" never go through this filter at all.
+     */
+    private volatile int gen;
+    private volatile String shape = "";
+    private final android.os.Handler main = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable recheck = new Runnable() {
+        @Override
+        public void run() {
+            if (!running.get()) return;
+            reshapeIfNeeded();
+            main.postDelayed(this, 30_000);
+        }
+    };
+
+    private String shapeNow() {
+        android.content.SharedPreferences p = Agent.prefs(this);
+        boolean allOff = EmergencyUnlock.isActive(this);
+        boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this);
+        boolean light = allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false)));
+        return (light ? "dns" : "full") + "|" + p.getString("filterSkipApps", "");
+    }
+
+    /** Rebuilds the tunnel when the shape it should have changed (a pause began or ended, an app was marked Not filtered...). */
+    private synchronized void reshapeIfNeeded() {
+        if (!running.get() || shapeNow().equals(shape)) return;
+        ParcelFileDescriptor old = tun;
+        try {
+            establish();
+        } catch (Exception e) {
+            Log.w(TAG, "DNS filter could not change its shape: " + e);
+            return;
+        }
+        int g = ++gen;
+        final ParcelFileDescriptor now = tun;
+        readerThread = new Thread(() -> readLoop(now, g), "mdm-dns-filter");
+        readerThread.start();
+        if (old != null) {
+            try {
+                old.close();
+            } catch (IOException ignored) {
+            }
+        }
+        Log.i(TAG, "DNS filter shape: " + shape);
+    }
+
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForeground(2, notification());
+        if (running.get()) reshapeIfNeeded();
         if (running.compareAndSet(false, true)) {
             try {
                 establish();
                 uidResolver = new UidResolver(this);
                 tcpRelay = new TcpRelay(this, this, this::writePacket);
                 udpRelay = new UdpRelay(this, this, this::writePacket);
-                readerThread = new Thread(this::readLoop, "mdm-dns-filter");
+                final int g = gen;
+                final ParcelFileDescriptor first = tun;
+                readerThread = new Thread(() -> readLoop(first, g), "mdm-dns-filter");
                 readerThread.start();
+                main.postDelayed(recheck, 30_000);
                 filterRunning = true;
             } catch (Exception e) {
                 Log.w(TAG, "DNS filter failed to start: " + e);
@@ -90,6 +144,7 @@ public class DnsFilterVpnService extends VpnService {
     public void onDestroy() {
         running.set(false);
         filterRunning = false;
+        main.removeCallbacks(recheck);
         if (readerThread != null) readerThread.interrupt();
         if (tcpRelay != null) tcpRelay.shutdown();
         if (udpRelay != null) udpRelay.shutdown();
@@ -98,13 +153,23 @@ public class DnsFilterVpnService extends VpnService {
     }
 
     private void establish() throws IOException {
+        String want = shapeNow();
         Builder builder = new Builder()
                 .setSession("LockGuard DNS Filter")
                 .setMtu(MTU)
                 .addAddress(TUN_ADDRESS, 30)
                 .addDnsServer(FAKE_DNS)
-                .addRoute("0.0.0.0", 0)
                 .setBlocking(true);
+        if (want.startsWith("dns")) builder.addRoute(FAKE_DNS, 32); // only name lookups come here; the rest goes straight out
+        else builder.addRoute("0.0.0.0", 0);
+        // "Not filtered" apps skip this filter completely (full speed). A cut-off app is never let out this way.
+        for (String pkg : Agent.prefs(this).getString("filterSkipApps", "").split(",")) {
+            if (pkg.isEmpty() || pkg.equals(getPackageName()) || NetworkBlocklist.isBlocked(this, pkg)) continue;
+            try {
+                builder.addDisallowedApplication(pkg);
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            }
+        }
         // Critical: without this, this app's own network traffic -- including the DNS lookup it
         // needs to reach the dashboard at all -- gets captured by its own filter too. Any hiccup
         // in the relay logic above then breaks this app's own connectivity to the server, which
@@ -115,8 +180,10 @@ public class DnsFilterVpnService extends VpnService {
         } catch (android.content.pm.PackageManager.NameNotFoundException e) {
             throw new IOException("could not exclude this app's own traffic: " + e.getMessage(), e);
         }
-        tun = builder.establish();
-        if (tun == null) throw new IOException("establish() returned null -- VPN permission not granted");
+        ParcelFileDescriptor made = builder.establish();
+        if (made == null) throw new IOException("establish() returned null -- VPN permission not granted");
+        tun = made;
+        shape = want;
     }
 
     private void closeTun() {
@@ -150,15 +217,16 @@ public class DnsFilterVpnService extends VpnService {
                 .build();
     }
 
-    private void readLoop() {
-        FileInputStream in = new FileInputStream(tun.getFileDescriptor());
+    private void readLoop(ParcelFileDescriptor fd, int myGen) {
+        FileInputStream in = new FileInputStream(fd.getFileDescriptor());
         byte[] buf = new byte[4096];
-        while (running.get()) {
+        while (running.get() && myGen == gen) { // a newer tunnel (another shape) has its own reader
             try {
                 int len = in.read(buf);
                 if (len <= 0) continue;
                 handlePacket(buf, len);
             } catch (IOException e) {
+                if (myGen != gen) return; // this tunnel was replaced and closed
                 if (running.get()) Log.w(TAG, "DNS filter read failed: " + e);
             } catch (Exception e) {
                 // Never let one bad packet kill the loop -- the worst case for a parse failure is
