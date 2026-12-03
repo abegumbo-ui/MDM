@@ -127,7 +127,8 @@ test("'turn off all restrictions for a while': cleaned, capped at 24 hours, sent
   const soon = Date.now() + 3600000;
   const c = normalizeConfig({ restrictionsOffUntil: soon, restrictionsOffSince: Date.now() });
   assert.equal(c.restrictionsOffUntil, Math.floor(soon));
-  assert.equal(normalizeConfig({ restrictionsOffUntil: Date.now() + 10 * 24 * 3600000 }).restrictionsOffUntil <= Date.now() + 24 * 3600000, true, "never more than a day ahead");
+  assert.equal(normalizeConfig({ restrictionsOffUntil: Date.now() + 90 * 24 * 3600000 }).restrictionsOffUntil <= Date.now() + 30 * 24 * 3600000, true, "never more than 30 days ahead");
+  assert.equal(normalizeConfig({ restrictionsOffUntil: Date.now() + 14 * 24 * 3600000 }).restrictionsOffUntil > Date.now() + 13 * 24 * 3600000, true, "two weeks is allowed");
   assert.equal(normalizeConfig({ restrictionsOffUntil: -3 }).restrictionsOffUntil, 0);
   assert.equal(normalizeConfig({ restrictionsOffUntil: "soon" }).restrictionsOffUntil, 0);
   assert.equal(buildAgentPolicy(c, []).restrictionsOffUntil, Math.floor(soon));

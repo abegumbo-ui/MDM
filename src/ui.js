@@ -803,6 +803,16 @@ function renderDeviceDetail(m,d){
   sel.onchange=async function(){
    try{await call('PUT','/api/devices/'+d.id+'/owner',{ownerId:sel.value||null});d.ownerId=sel.value||null;snack('Saved.');load()}catch(e){snack(e.message,1);sel.value=d.ownerId||''}};
   ownerCard.append(sel);
+  {const nm=h('input',{type:'text',placeholder:'Their name (this is also what they log in with)',style:'width:100%;margin-top:12px'});const pw=h('input',{type:'password',placeholder:'A password for them (6+ characters)',style:'width:100%;margin-top:8px'});
+   ownerCard.append(h('div',{style:'margin-top:14px;font-weight:500'},'Or give it to someone new'),h('div',{class:'mute small'},'Makes a login for them and gives them this phone, with full control of it. Tell them the name and password yourself.'),nm,pw,h('div',{style:'margin-top:8px'},btn('Create login and give this phone','tonal',async function(){
+    try{const login=nm.value.trim().toLowerCase().replace(/[^a-z0-9_-]+/g,'-').replace(/^-+|-+$/g,'').slice(0,32);
+     if(login.length<3){snack('Use a name of at least 3 letters or numbers.',1);return}
+     const made=await call('POST','/api/clients',{loginName:login,name:nm.value.trim()||login,password:pw.value});
+     const id=(made&&made.id)||login;const groups=(state&&state.permGroups)||[];
+     if(groups.length)await call('PUT','/api/clients/'+id+'/perms',{perms:groups.map(function(g){return g.key})});
+     await call('PUT','/api/devices/'+d.id+'/owner',{ownerId:id});
+     snack('Done. They log in as "'+login+'" with the password you chose.');clients=await call('GET','/api/clients');load()
+    }catch(e){snack(e.message,1)}})))}
   ov.append(ownerCard);
  }
  ov.append(locCard);
@@ -1376,7 +1386,7 @@ function renderPause(box,d){
  if(on){card.append(h('div',{class:'mute'},'Until '+hl(c.pauseUntil)+'. It comes back by itself then, even if the phone is offline.'),h('div',{style:'margin-top:8px'},btn('Turn filtering back on now','',function(){c.pauseUntil=0;save('Filtering comes back on at the next check-in.')})))}
  else{card.append(h('div',{class:'mute'},(d.isWindows?'Lets every site through for a while, for example while you use the computer yourself: blocked sites, categories, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked programs stay blocked. Starts within a minute.':'Lets every site through for a while, for example while you use the phone yourself: blocked sites, categories, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked apps stay blocked, and our own browsers keep their allowed-sites list. Starts at the phone\'s next check-in.')));
   const row=h('div',{class:'row',style:'margin-top:8px'});
-  for(const [mins,label] of [[15,'15 minutes'],[60,'1 hour'],[180,'3 hours']])row.append(btn(label,'tonal',function(){c.pauseUntil=Date.now()+mins*60000;save('Paused until '+hl(c.pauseUntil)+'.')}));
+  for(const [mins,label] of [[15,'15 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day'],[10080,'1 week'],[20160,'2 weeks']])row.append(btn(label,'tonal',function(){c.pauseUntil=Date.now()+mins*60000;save('Paused until '+hl(c.pauseUntil)+'.')}));
   card.append(row)}
  box.append(card)}
 /** "Turn off all restrictions for a while": asks how long, shows what is going on, and turns everything back on from here. */
@@ -1384,7 +1394,7 @@ function renderAllOff(box,d){
  if(d.isBrowser||d.isWindows)return;
  const c=d.config,now=Date.now(),on=(c.restrictionsOffUntil||0)>now;
  const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
- const words=function(mins){return mins>=120?Math.round(mins/60)+' hours':mins===60?'1 hour':mins+' minutes'};
+ const words=function(mins){return mins>=2880?Math.round(mins/1440)+' days':mins>=120?Math.round(mins/60)+' hours':mins===60?'1 hour':mins+' minutes'};
  const card=h('div',{class:'card',style:on?'border:2px solid var(--error)':''},h('h2',null,on?'All restrictions are OFF':'Turn off all restrictions for a while'));
  if(on){
   const left=Math.max(1,Math.round((c.restrictionsOffUntil-now)/60000));
@@ -1393,16 +1403,16 @@ function renderAllOff(box,d){
    h('div',{class:'mute',style:'margin-top:4px'},heard?'The phone confirmed it at '+hhmm(heard.at)+'.':'Waiting for the phone to pick this up. A phone on the Raspberry Pi does it within seconds, one on Cloudflare at its next check-in.'));
   const row=h('div',{class:'row',style:'margin-top:10px'});
   row.append(btn('Turn everything back on now','',function(){c.restrictionsOffUntil=0;save('Restrictions come back on right away (at the phone\'s next check-in).')}));
-  row.append(btn('+ 30 minutes','tonal',function(){c.restrictionsOffUntil=Math.min(c.restrictionsOffUntil+30*60000,Date.now()+24*3600000);save('Extended until '+hl(c.restrictionsOffUntil)+'.')}));
+  row.append(btn('+ 30 minutes','tonal',function(){c.restrictionsOffUntil=Math.min(c.restrictionsOffUntil+30*60000,Date.now()+30*86400000);save('Extended until '+hl(c.restrictionsOffUntil)+'.')}));
   card.append(row)}
  else{
   card.append(h('div',{class:'mute'},'Everything on this phone stands down for the time you choose: the website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs. The phone stays managed, protects itself and keeps reporting. Everything comes back by itself when the time is up, even with no internet, or you turn it back on here yourself.'));
   const sel=h('select');
-  for(const o of [[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours'],[480,'8 hours'],[1440,'Until I turn it back on (up to 24 hours)']])sel.append(new Option(o[1],o[0]));
+  for(const o of [[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours'],[480,'8 hours'],[1440,'1 day'],[4320,'3 days'],[10080,'1 week'],[20160,'2 weeks'],[43200,'30 days']])sel.append(new Option(o[1],o[0]));
   sel.value='60';
-  const custom=h('input',{type:'number',min:'1',max:'1440',placeholder:'or minutes',style:'width:110px'});
+  const custom=h('input',{type:'number',min:'1',max:'43200',placeholder:'or minutes',style:'width:110px'});
   const go=btn('Turn off all restrictions','danger',function(){
-   const mins=custom.value?Math.max(1,Math.min(1440,Math.round(Number(custom.value)))):Number(sel.value);
+   const mins=custom.value?Math.max(1,Math.min(43200,Math.round(Number(custom.value)))):Number(sel.value);
    if(!confirm('Turn off ALL restrictions on '+d.name+' for '+words(mins)+'? Nothing is filtered or blocked until then.'))return;
    c.restrictionsOffUntil=Date.now()+mins*60000;c.restrictionsOffSince=Date.now();
    save('All restrictions off until '+hl(c.restrictionsOffUntil)+'.')});
@@ -1419,10 +1429,10 @@ function pauseButton(d){
  b.onclick=async function(){
   try{
    if(paused){c.restrictionsOffUntil=0;c.pauseUntil=0;await saveConfigFor(d,'Everything is back on. The phone applies it '+pickup()+'.');render();return}
-   const v=await ask('Pause everything on '+d.name,[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours']],value:'60',maxMinutes:1440}],'Pause',
+   const v=await ask('Pause everything on '+d.name,[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Pause',
     'The website filter, blocked apps, screen time, bedtime and internet cut-offs all stand down. The phone stays managed and keeps reporting. Everything comes back by itself when the time is up.');
    if(!v)return;
-   const mins=Math.max(1,Math.min(1440,parseInt(v.minutes,10)||60));
+   const mins=Math.max(1,Math.min(43200,parseInt(v.minutes,10)||60));
    c.restrictionsOffUntil=Date.now()+mins*60000;c.restrictionsOffSince=Date.now();c.pauseUntil=c.restrictionsOffUntil;
    await saveConfigFor(d,'Paused until '+hl(c.restrictionsOffUntil)+'. The phone applies it '+pickup()+'.');render()
   }catch(e){snack(e.message,1)}};
@@ -2513,9 +2523,9 @@ function renderYoutubeSearch(m,dv){
  m.append(card)}
 /** How long an allow lasts. Back to "Always" after each one, so a later allow is not short by mistake. */
 let allowFor='always',customD=0,customH=1,customM=0;
-const ALLOW_FOR=[['1h','1 hour'],['2h','2 hours'],['today','Rest of today'],['custom','Custom'],['always','Always']];
+const ALLOW_FOR=[['1h','1 hour'],['2h','2 hours'],['today','Rest of today'],['1d','1 day'],['1w','1 week'],['custom','Custom'],['always','Always']];
 /** The end time for the chosen length: 0 = always, -1 = a custom length of nothing. */
-function allowUntil(){const n=Date.now();if(allowFor==='1h')return n+3600e3;if(allowFor==='2h')return n+2*3600e3;
+function allowUntil(){const n=Date.now();if(allowFor==='1h')return n+3600e3;if(allowFor==='2h')return n+2*3600e3;if(allowFor==='1d')return n+86400e3;if(allowFor==='1w')return n+7*86400e3;
  if(allowFor==='today'){const d=new Date();d.setHours(24,0,0,0);return d.getTime()}
  if(allowFor==='custom'){const ms=((customD||0)*1440+(customH||0)*60+(customM||0))*60e3;return ms>0?n+ms:-1}
  return 0}
@@ -3656,14 +3666,14 @@ function renderRightNow(col,d){
  if(paused)say.push('Web filter paused until '+hl(c.pauseUntil)+'.');
  if(can('internet'))row.append(btn(paused?'Web filter back on':'Pause web filter','tonal',async function(){
   if(paused){c.pauseUntil=0;await save('The web filter comes back on at the next check-in.');return}
-  const v=await ask('Pause the web filter',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['60','1 hour'],['180','3 hours']],value:'60'}],'Pause','Every site opens for a while: blocked sites, kinds of site, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked apps stay blocked. It comes back by itself, even if the phone is offline.');
+  const v=await ask('Pause the web filter',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['60','1 hour'],['180','3 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Pause','Every site opens for a while: blocked sites, kinds of site, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked apps stay blocked. It comes back by itself, even if the phone is offline.');
   if(!v)return;c.pauseUntil=Date.now()+Number(v.minutes)*60000;await save('Paused until '+hl(c.pauseUntil)+'.')}));
  // 2. All restrictions off.
  const alloff=(c.restrictionsOffUntil||0)>now;
  if(alloff)say.push('ALL restrictions are off until '+hl(c.restrictionsOffUntil)+'.');
  if(can('time'))row.append(btn(alloff?'Turn everything back on':'All restrictions off',alloff?'':'tonal',async function(){
   if(alloff){c.restrictionsOffUntil=0;await save('Restrictions come back on at the phone\'s next check-in.');return}
-  const v=await ask('Turn off ALL restrictions',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','Until I turn it back on (up to 24 hours)']],value:'60',maxMinutes:1440}],'Turn off','The website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs all stand down. The phone stays managed and keeps reporting. Everything comes back by itself when the time is up, even with no internet.');
+  const v=await ask('Turn off ALL restrictions',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Turn off','The website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs all stand down. The phone stays managed and keeps reporting. Everything comes back by itself when the time is up, even with no internet.');
   if(!v)return;c.restrictionsOffUntil=Date.now()+Number(v.minutes)*60000;c.restrictionsOffSince=Date.now();await save('All restrictions off until '+hl(c.restrictionsOffUntil)+'.')}));
  // 3. More time.
  if(can('time'))row.append(btn('Give more time','tonal',async function(){
