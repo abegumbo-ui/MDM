@@ -50,7 +50,7 @@ export function configProblems(vars) {
   return out;
 }
 
-export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {} }) {
+export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {}, apkKeepFree = KEEP_FREE }) {
   const kv = new KvStore(dataDir);
   await kv.init();
   const apkDir = path.join(dataDir, 'apks');
@@ -64,6 +64,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       try { fs.renameSync(path.join(apkDir, tmpName), apkFile(id)); return true; } catch { return false; }
     },
     has: (id) => /^[0-9a-f]{12}$/.test(String(id)) && fs.existsSync(apkFile(id)),
+    room: () => { const f = freeBytes(apkDir) - apkKeepFree; return Number.isFinite(f) ? Math.max(0, f) : null; },
   };
   // Uploads older than a week (the dashboard's entry expires then too) and half-finished ones are removed.
   const sweepApks = () => {
@@ -112,25 +113,31 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
     if (req.method === 'PUT' && url.pathname === '/api/apk') {
       const tmpName = 'up-' + crypto.randomBytes(8).toString('hex') + '.tmp';
       const tmpPath = path.join(apkDir, tmpName);
+      // Only a signed-in administrator's upload is written to the SD card at all (asked of the dashboard code first).
+      const may = await worker.fetch(new Request(new URL('/api/apk/room', url), { headers: { cookie: String(req.headers.cookie || ''), 'cf-connecting-ip': req.socket.remoteAddress || 'unknown' } }), env, ctx);
+      if (may.status !== 200) { res.writeHead(may.status === 401 ? 401 : 403, { 'content-type': 'application/json', connection: 'close' }); res.end(JSON.stringify({ error: 'Admin only' })); req.destroy(); return; }
       const said = Number(req.headers['content-length']) || 0;
-      const room = freeBytes(apkDir) - KEEP_FREE;
-      if (said > room) { sendJson(507, { error: 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Older uploads go after a week.' }); req.destroy(); return; }
-      const out = fs.openSync(tmpPath, 'w');
+      const room = freeBytes(apkDir) - apkKeepFree;
+      // A refused upload is still read to the end (and thrown away): a browser whose upload is cut off only says "connection
+      // dropped", never why.
+      let problem = said > room ? 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Uploads older than a week are removed by themselves.' : '';
+      const out = problem ? null : fs.openSync(tmpPath, 'w');
       let head = null;
-      try {
-        for await (const c of req) {
-          size += c.length;
-          if (size > room) { fs.closeSync(out); fs.rmSync(tmpPath, { force: true }); sendJson(507, { error: 'Not enough room on the Pi for this app.' }); req.destroy(); return; }
-          if (!head) head = Buffer.from(c.subarray(0, 2));
-          fs.writeSync(out, c);
+      for await (const c of req) {
+        size += c.length;
+        if (problem) continue;
+        if (size > room) problem = 'Not enough room on the Pi for this app.';
+        else {
+          try {
+            if (!head) head = Buffer.from(c.subarray(0, 2));
+            fs.writeSync(out, c);
+          } catch (e) {
+            problem = 'The Pi could not save the app (' + String(e && e.code || e && e.message || e) + '). Is its SD card full?';
+          }
         }
-        fs.closeSync(out);
-      } catch (e) {
-        try { fs.closeSync(out); } catch { /* closed */ }
-        fs.rmSync(tmpPath, { force: true });
-        sendJson(507, { error: 'The Pi could not save the app (' + String(e && e.code || e && e.message || e) + '). Is its SD card full?' });
-        return;
       }
+      if (out !== null) { try { fs.closeSync(out); } catch { /* closed */ } }
+      if (problem) { fs.rmSync(tmpPath, { force: true }); sendJson(507, { error: problem }); return; }
       if (size < 1000 || !head || head[0] !== 0x50 || head[1] !== 0x4b) {
         fs.rmSync(tmpPath, { force: true });
         sendJson(400, { error: size < 1000 ? 'That file is too small to be an app.' : 'That does not look like an APK file.' });
@@ -255,6 +262,7 @@ async function main() {
     dataDir: process.env.DATA_DIR || '/var/lib/mdm-pi',
     vars,
     publicUrl: process.env.PUBLIC_URL || '',
+    ...(process.env.APK_KEEP_FREE_MB ? { apkKeepFree: Number(process.env.APK_KEEP_FREE_MB) * 1048576 } : {}),
     log: (m) => console.log(new Date().toISOString() + ' ' + m),
   });
   await new Promise((r) => app.server.listen(port, host, r));

@@ -634,6 +634,7 @@ function buildAppsHub(m,dv){
   const appBox=h('div',{class:'card'},h('h2',null,'Install an APK'));const ar=h('div',{class:'row',style:'margin-top:8px'});
   const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
   file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
+   try{const room=await call('GET','/api/apk/room');if(typeof room.free==='number'&&f.size>room.free){snack('Not enough room on the Pi: the app is '+Math.round(f.size/1048576)+' MB and '+Math.max(0,Math.round(room.free/1048576))+' MB is free. Uploads older than a week are removed by themselves.',1);return}}catch(e){}
    snack('Uploading '+f.name+'…');
    try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
      x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
@@ -645,7 +646,7 @@ function buildAppsHub(m,dv){
   else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
   ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
-  appBox.append(ar,h('div',{class:'mute small',style:'margin-top:8px'},'Uploads are kept for a week and limited to 24 MB. For bigger apps use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
+  appBox.append(ar,h('div',{class:'mute small',style:'margin-top:8px'},'Uploads go to the Raspberry Pi and can be any size (as long as the Pi and the phone have the room). The phone installs it by itself, without a tap. Uploads are kept for a week. Or use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
   m.append(appBox);
 
   const codeBox=h('div',{class:'card'},h('h2',null,'Codes for this phone'),

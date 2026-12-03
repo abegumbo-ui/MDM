@@ -965,6 +965,11 @@ async function adminApiInner(request, env, url, session) {
     return json({ error: "Not found" }, 404);
   }
 
+  // How big an app the Pi can take right now (its free space), so the dashboard can say so before uploading.
+  if (path === "/api/apk/room" && method === "GET") {
+    if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
+    return json({ free: env.PI_APKS && env.PI_APKS.room ? env.PI_APKS.room() : null });
+  }
   if (path === "/api/apk" && method === "PUT") {
     // The shared app store is the administrator's: a client must not be able to fill it (it counts against the plan's storage) or put files in it.
     if (!isAdmin(session)) return json({ error: "Admin only" }, 403);

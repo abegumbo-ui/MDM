@@ -89,7 +89,7 @@ test("the dashboard code runs on the Pi: sign-in, pages, phone API", async () =>
 
 test("uploaded apps on the Pi: a whole app goes to the SD card, only the admin keeps one, only an enrolled phone fetches it", async (t) => {
   const dir = tmp();
-  const app = await createApp({ dataDir: dir, vars: readEnv({ ADMIN_PASSWORD: "correct horse" }), replication: false, scheduleMs: 0 });
+  const app = await createApp({ dataDir: dir, vars: readEnv({ ADMIN_PASSWORD: "correct horse" }), replication: false, scheduleMs: 0, apkKeepFree: 0 });
   const base = `http://127.0.0.1:${await listen(app)}`;
   t.after(() => app.stop());
   const ok = await fetch(base + "/login", { method: "POST", body: new URLSearchParams({ password: "correct horse" }), redirect: "manual" });
@@ -99,9 +99,17 @@ test("uploaded apps on the Pi: a whole app goes to the SD card, only the admin k
   big[0] = 0x50; big[1] = 0x4b;
   const put = (body, headers = {}) => fetch(base + "/api/apk?name=Big%20game.apk", { method: "PUT", headers, body });
 
-  assert.equal((await put(big)).status, 401, "not signed in");
+  assert.equal((await put(new Uint8Array(5000))).status, 401, "not signed in");
+  assert.equal(typeof (await (await fetch(base + "/api/apk/room", { headers: { cookie } })).json()).free, "number", "the dashboard can ask how much fits");
   assert.equal((await put(new Uint8Array(5000), { cookie })).status, 400, "not an APK");
-  assert.equal((await put(big, { "x-pi-apk-file": "up-0000000000000000.tmp" })).status, 401, "a forged header does not help a stranger");
+  assert.equal((await put(new Uint8Array(5000), { "x-pi-apk-file": "up-0000000000000000.tmp" })).status, 401, "a forged header does not help a stranger");
+  const tooBig = await createApp({ dataDir: tmp(), vars: readEnv({ ADMIN_PASSWORD: "correct horse" }), replication: false, scheduleMs: 0, apkKeepFree: 1e15 });
+  t.after(() => tooBig.stop());
+  const tbBase = `http://127.0.0.1:${await listen(tooBig)}`;
+  const tbCookie = (await fetch(tbBase + "/login", { method: "POST", body: new URLSearchParams({ password: "correct horse" }), redirect: "manual" })).headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const full = await fetch(tbBase + "/api/apk?name=x.apk", { method: "PUT", headers: { cookie: tbCookie }, body: big });
+  assert.equal(full.status, 507, "no room: the browser gets the reason, not a dropped connection");
+  assert.match((await full.json()).error, /Not enough room/);
   assert.deepEqual(fs.readdirSync(apkDir), [], "refused uploads leave nothing behind");
 
   const res = await put(big, { cookie });
