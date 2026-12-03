@@ -2868,6 +2868,7 @@ const CODE_INFO={
  enroll:['With a computer instead (advanced)','Only if you set phones up with a computer and adb, or type a code into the LockGuard app by hand. The QR code above is easier. Valid 1 hour, one use.'],
  browser:['Browser connect code','Connects a standalone Browser app directly to this dashboard — no agent, no device owner, nothing else installed. Until it\'s connected (or set up on its own with a master code), that Browser allows nothing at all. Valid 1 hour, one use.']};
 function renderCodes(m){
+ m.append(h('div',{class:'card'},h('h2',null,'Set up a phone from a Windows computer'),h('div',{class:'mute'},'The Windows installer sets a phone up over a USB cable. Download it, run it on a PC with the phone plugged in and USB debugging on, then follow its steps. Windows may warn that it is not signed: choose More info, then Run anyway.'),h('div',{style:'margin-top:10px'},h('a',{class:'btn',href:'https://github.com/abegumbo-ui/MDM/releases/download/latest/FamilyMdmSetup.exe',download:'FamilyMdmSetup.exe',rel:'noopener'},'Download FamilyMdmSetup.exe')),h('div',{class:'mute small',style:'margin-top:6px'},'It saves to this browser\'s Downloads folder.')));
  m.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Add a phone: step by step'),
   h('ol',{style:'margin:8px 0 0 18px;line-height:1.7'},
    h('li',null,'The phone must be new, or reset to factory settings (Settings → System → Reset → Erase all data). Back up anything on it first.'),
