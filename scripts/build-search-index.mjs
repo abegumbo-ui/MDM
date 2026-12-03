@@ -1,0 +1,122 @@
+// Builds src/search-index.js: every setting on a phone's page (every card title and every switch / row), with the
+// group and tab it is on, so the dashboard's "Search every setting" (and the phone app's search) can find each one
+// by name and jump straight to it. It draws every tab with the page's real script, the same way the page test
+// does (test/helpers/fake-page.mjs), on a phone that has a bit of everything.
+//   node scripts/build-search-index.mjs          (writes the file)
+// test/search.test.js fails when the file is out of date, so a new setting is never missing from the search.
+import vm from "node:vm";
+import fs from "node:fs";
+import { fileURLToPath } from "node:url";
+import { El, setUp } from "../test/helpers/fake-page.mjs";
+import { dashboardPage } from "../src/ui.js";
+
+const SKIP = /(^|\s)(side|pills|pagehead|search|search-results|bulk|filters)(\s|$)/;
+
+function text(el) {
+  return typeof el === "string" ? el : String(el.textContent || "");
+}
+const clean = (s) => s.replace(/\s+/g, " ").trim().replace(/\s*\(\d+\)$/, ""); // "Requests (3)" -> "Requests": counts change
+
+/** The first element (depth first) that passes test. */
+function find(el, test) {
+  if (typeof el === "string") return null;
+  for (const c of el.children) {
+    if (typeof c === "string") continue;
+    if (test(c)) return c;
+    const f = find(c, test);
+    if (f) return f;
+  }
+  return null;
+}
+
+function collect(el, g, s, out, cardTitle) {
+  if (typeof el === "string") return;
+  const cls = " " + (el.className || "") + " ";
+  if (SKIP.test(el.className || "")) return;
+  let title = cardTitle;
+  if (cls.includes(" card ")) {
+    const h2 = find(el, (c) => c.tagName === "h2");
+    if (h2) {
+      title = clean(text(h2));
+      const about = find(el, (c) => / mute /.test(" " + (c.className || "") + " "));
+      if (title) out.push([title, g, s, about ? clean(text(about)).slice(0, 180) : ""]);
+    }
+  }
+  if (cls.includes(" setting ")) {
+    const grow = find(el, (c) => / grow /.test(" " + (c.className || "") + " ")) || el;
+    const first = grow.children.find((c) => typeof c !== "string") || grow;
+    const t = clean(text(first));
+    if (t && t.length <= 140) {
+      const rest = clean(text(grow)).slice(t.length).trim();
+      out.push([t, g, s, clean((title && title !== t ? title + ". " : "") + rest).slice(0, 180)]);
+    }
+  }
+  for (const c of el.children) collect(c, g, s, out, title);
+}
+
+/** "...picks changes up within about 5 minutes." depends on the server and the moment: not something to search for. */
+const timeless = (d) => clean(d.replace(/[^.]*\bwithin about \d+ (seconds?|minutes?)[^.]*\.?/g, "").replace(/\s*\([^)]*\b(within|seconds|minutes)\b[^)]*\)/g, ""));
+
+export async function buildSearchIndex() {
+  const { call, cookie } = await setUp();
+  const reg = new Map();
+  const mk = (tag) => new El(tag, reg);
+  for (const id of ["main", "snack", "crumbs", "who", "tabs", "srv", "mode", "tools"]) mk("div").setAttribute("id", id);
+  const store = new Map();
+  const ctx = vm.createContext({
+    console: { log() {}, warn() {}, error() {} }, URL, URLSearchParams, TextEncoder, TextDecoder, Date, Math, JSON, Promise, crypto: globalThis.crypto,
+    setTimeout, clearTimeout, setInterval: () => 0, clearInterval: () => {},
+    document: { createElement: mk, createElementNS: (ns, tag) => mk(tag), createTextNode: (t) => String(t), getElementById: (id) => reg.get(id) || null, body: mk("body"), querySelector: () => null, addEventListener() {} },
+    location: { hash: "#devices", origin: "https://x.test", reload() {} },
+    sessionStorage: { getItem: (k) => (store.has(k) ? store.get(k) : null), setItem: (k, v) => void store.set(k, String(v)), removeItem: (k) => void store.delete(k) },
+    localStorage: { getItem: () => null, setItem() {}, removeItem() {} },
+    confirm: () => true, prompt: () => null, alert() {},
+    Option: function (t, value) { const o = mk("option"); o._text = String(t); o.value = value; return o; },
+    CustomEvent: function () {},
+    qrcode: () => ({ addData() {}, make() {}, createDataURL: () => "data:," }),
+    fetch: (path, init = {}) => call(path, { ...init, headers: { ...(init.headers || {}), cookie } }),
+    scrollTo() {}, addEventListener() {},
+  });
+  ctx.window = ctx;
+  const script = dashboardPage().match(/<script>([\s\S]*)<\/script>\s*<\/body>/)[1];
+  vm.runInContext(script, ctx);
+  for (let i = 0; i < 200 && !vm.runInContext("typeof state!=='undefined'&&state&&devices.length", ctx); i++) await new Promise((r) => setTimeout(r, 20));
+  // The Raspberry Pi look (it has the most: remote control, uploads, downloads), the classic layout (every tab is its own page).
+  vm.runInContext("state.server={runtime:'pi',role:'main',primary:'https://pi.example',backup:'https://cf.example',outage:false};uiMode='legacy';tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()", ctx);
+  const groups = JSON.parse(vm.runInContext("JSON.stringify(GROUPS.map(function(g){return {k:g.key,subs:g.subs.map(function(s){return s[0]})}}))", ctx));
+  const out = [];
+  for (const g of groups) {
+    for (const s of g.subs) {
+      try {
+        vm.runInContext(`goTo(${JSON.stringify(g.k)},${JSON.stringify(s)})`, ctx);
+      } catch {
+        continue; // the page test reports broken tabs; the index just skips them
+      }
+      collect(reg.get("main"), g.k, s, out, "");
+    }
+  }
+  // The test phone's own things (its apps, places, contacts) are not settings: left out.
+  const own = new Set(JSON.parse(vm.runInContext("JSON.stringify((devices[0].packages||[]).map(function(a){return a.l}).concat(['School','Mom','Test song','Test video','Teen phone','KIDS-PC']))", ctx)));
+  own.delete("Google Play Store"); // also the name of a real card (Apps -> Play Store)
+  const seen = new Set();
+  return out.filter((e) => {
+    const k = e[0] + "|" + e[1] + "|" + e[2];
+    if (seen.has(k) || e[0].length < 3 || (own.has(e[0]) && e[1] !== "apps")) return false;
+    e[3] = timeless(e[3]);
+    seen.add(k);
+    return true;
+  });
+}
+
+export function indexFileText(index) {
+  return "// Made by scripts/build-search-index.mjs: do not edit by hand (run it again after changing the dashboard).\n" +
+    "// [setting, group, tab, what it is about], for the dashboard's and the phone app's search.\n" +
+    "export const SETTINGS_INDEX = " + JSON.stringify(index, null, 0).replace(/\],\[/g, "],\n[") + ";\n";
+}
+
+if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
+  const index = await buildSearchIndex();
+  fs.writeFileSync(new URL("../src/search-index.js", import.meta.url), indexFileText(index));
+  console.log(`src/search-index.js: ${index.length} settings`);
+  process.exit(0);
+}
