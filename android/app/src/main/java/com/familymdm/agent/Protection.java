@@ -38,13 +38,14 @@ final class Protection {
                 .putString("internetApps", sb.toString())
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
+                .putString("crashApps", join(policy.optJSONArray("crashApps")))
                 .putString("inAppMode", policy.optString("inAppBrowsers", "off"))
                 .putString("inAppExceptions", join(policy.optJSONArray("inAppExceptions")))
                 .putBoolean("waStatus", policy.optBoolean("blockWaStatus", false))
                 .putBoolean("waChannels", policy.optBoolean("blockWaChannels", false))
                 .putLong("internetOffUntil", policy.optLong("internetOffUntil", 0))
                 .apply();
-        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c)) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
+        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
     }
 
     private static String join(JSONArray a) {
@@ -71,6 +72,23 @@ final class Protection {
             cachedSkipFrom = s;
         }
         return cachedSkip.contains(pkg);
+    }
+
+    private static volatile Set<String> cachedCrash;
+    private static volatile String cachedCrashFrom;
+
+    /** Apps that look broken when opened (dashboard: Apps -> "Looks broken", and "Keep Settings closed"). */
+    static boolean crashes(Context c, String pkg) {
+        if (pkg == null) return false;
+        String s = Agent.prefs(c).getString("crashApps", "");
+        if (s.isEmpty()) return false;
+        if (!s.equals(cachedCrashFrom) || cachedCrash == null) {
+            Set<String> out = new HashSet<>();
+            for (String p : s.split(",")) if (!p.isEmpty()) out.add(p);
+            cachedCrash = out;
+            cachedCrashFrom = s;
+        }
+        return cachedCrash.contains(pkg);
     }
 
     static boolean waStatus(Context c) {

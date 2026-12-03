@@ -601,10 +601,10 @@ export function normalizeConfig(input) {
     // entry would otherwise sit there forever (never selectable in the dashboard, never hidden
     // either) instead of going back to Default like the dashboard already shows it doing.
     if (a && a.mode === "soft" && !homeScreen) continue;
-    if (a && ["allow", "force", "block", "soft"].includes(a.mode)) {
+    if (a && ["allow", "force", "block", "soft", "broken"].includes(a.mode)) {
       const entry = { mode: a.mode, label: a.label };
       const schedule = normalizeSchedule(a.schedule);
-      if (schedule && a.mode !== "block" && a.mode !== "soft") entry.schedule = schedule;
+      if (schedule && a.mode !== "block" && a.mode !== "soft" && a.mode !== "broken") entry.schedule = schedule;
       apps[pkg] = entry;
     }
   }
@@ -619,6 +619,8 @@ export function normalizeConfig(input) {
     blockUnlisted: c.blockUnlisted === true,
     // Newly installed apps stay hidden until you approve them.
     approveNew: c.approveNew === true,
+    // Settings opens to a "keeps stopping" box and goes back to the home screen (see crashApps).
+    lockSettings: c.lockSettings === true,
     // Android only shows the Wi-Fi name when Location is on; this lets the agent turn it on (no location is collected).
     reportWifi: c.reportWifi !== false, autoUpdate: c.autoUpdate === true, homeScreen,
     // Makes the agent's own browser the phone's only handler for web links (so Chrome etc. stop opening them).
@@ -906,12 +908,18 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const show = new Set();
   const pending = [];
   const allowed = new Set();
+  const crash = new Set(); // shown, but opening it shows "keeps stopping" and goes home (the app keeps running in the background)
   // Explicit blocks, soft-blocks and allows apply even to packages the device didn't report (or
   // didn't report on this particular sync) -- otherwise an app an admin explicitly allowed could
   // silently drop out of `allowed`/`show` the moment one sync's package list happens to omit it,
   // and fall through to blockUnlisted's default of hiding it instead, with no visible sign on the
   // dashboard that anything changed (the admin still sees "Allow" selected).
   for (const [pkg, a] of Object.entries(apps)) {
+    if (a.mode === "broken") {
+      show.add(pkg);
+      allowed.add(pkg);
+      crash.add(pkg);
+    }
     if (a.mode === "block") hide.add(pkg);
     if (a.mode === "soft") show.add(pkg);
     if (a.mode === "allow" || a.mode === "force") {
@@ -923,7 +931,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const groupBlocked = { has: (pkg) => cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg])) };
   for (const pkg of reportedPackages) {
     const mode = apps[pkg]?.mode;
-    if (mode === "block" || mode === "allow" || mode === "force" || mode === "soft") continue; // handled above
+    if (mode === "block" || mode === "allow" || mode === "force" || mode === "soft" || mode === "broken") continue; // handled above
     if (groupBlocked.has(pkg)) {
       hide.add(pkg); // its whole group is blocked and nothing was said about this app in particular
       continue;
@@ -953,6 +961,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       ? cfg.filterExtras.filter((x) => !(cfg.browserFilter === "strict" && x === "social"))
       : [];
   if (cfg.approveNew && known) out.known = [...known];
+  if (cfg.lockSettings) crash.add("com.android.settings");
+  out.crashApps = [...crash];
   out.userMenu = cfg.userMenu;
   out.screenTime = cfg.screenTime;
   out.chromePolicy = cfg.chromePolicy;

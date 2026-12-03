@@ -62,6 +62,12 @@ public class BlockAccessibilityService extends AccessibilityService {
             PartBlocker.noteScreen(pkg, clsCs.toString(), title);
             ScreenFinder.note(this, pkg, title); // so the dashboard can find this screen by its name
             boolean off = EmergencyUnlock.isActive(this); // "all restrictions off": nothing is closed, searches are still noted
+            // "Looks broken" apps (and Settings, when kept closed): sent home with a "keeps stopping" box. They keep running in the background (Android Auto still has Google).
+            if (!off && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg)) {
+                performGlobalAction(GLOBAL_ACTION_HOME);
+                showStopped(pkg, now);
+                return;
+            }
             boolean byTitle = !off && !title.isEmpty() && PartBlocker.blockedTitles(this).contains(pkg + "|" + title);
             if (!off && (byTitle || (AppBlocklist.list(this).contains(component) && !AppBlocklist.isPaused(this, component)))) {
                 performGlobalAction(GLOBAL_ACTION_BACK);
@@ -105,6 +111,35 @@ public class BlockAccessibilityService extends AccessibilityService {
             // seconds after each new screen, at most every half second.
             if (pkg.equals(lastPkg) && now - lastWindowAt < 4000 && now - lastCheckAt > 500 && !EmergencyUnlock.isActive(this)) checkInApp(pkg, null, now);
         }
+    }
+
+    /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
+    private void showStopped(String pkg, long now) {
+        if (now - lastNoteAt <= 3000) return;
+        lastNoteAt = now;
+        String label = pkg;
+        try {
+            label = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)));
+        } catch (Exception ignored) {
+        }
+        final String text = label + " keeps stopping";
+        Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home with a \"keeps stopping\" box");
+        new Handler(Looper.getMainLooper()).post(() -> {
+            try {
+                android.app.AlertDialog d = new android.app.AlertDialog.Builder(new android.view.ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault_Dialog_Alert))
+                        .setTitle(text).setPositiveButton("Close app", null).create();
+                d.getWindow().setType(android.view.WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY);
+                d.show();
+                new Handler(Looper.getMainLooper()).postDelayed(() -> {
+                    try {
+                        d.dismiss();
+                    } catch (Exception ignored) {
+                    }
+                }, 8000);
+            } catch (Exception e) {
+                Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();
+            }
+        });
     }
 
     private void checkInApp(String pkg, String cls, long now) {
