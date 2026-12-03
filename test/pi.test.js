@@ -87,6 +87,43 @@ test("the dashboard code runs on the Pi: sign-in, pages, phone API", async () =>
   await app.stop();
 });
 
+test("uploaded apps on the Pi: a whole app goes to the SD card, only the admin keeps one, only an enrolled phone fetches it", async (t) => {
+  const dir = tmp();
+  const app = await createApp({ dataDir: dir, vars: readEnv({ ADMIN_PASSWORD: "correct horse" }), replication: false, scheduleMs: 0 });
+  const base = `http://127.0.0.1:${await listen(app)}`;
+  t.after(() => app.stop());
+  const ok = await fetch(base + "/login", { method: "POST", body: new URLSearchParams({ password: "correct horse" }), redirect: "manual" });
+  const cookie = ok.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+  const apkDir = path.join(dir, "apks");
+  const big = new Uint8Array(45 * 1024 * 1024).map((_, i) => i % 253); // over the old 24 MB and the 40 MB request limit
+  big[0] = 0x50; big[1] = 0x4b;
+  const put = (body, headers = {}) => fetch(base + "/api/apk?name=Big%20game.apk", { method: "PUT", headers, body });
+
+  assert.equal((await put(big)).status, 401, "not signed in");
+  assert.equal((await put(new Uint8Array(5000), { cookie })).status, 400, "not an APK");
+  assert.equal((await put(big, { "x-pi-apk-file": "up-0000000000000000.tmp" })).status, 401, "a forged header does not help a stranger");
+  assert.deepEqual(fs.readdirSync(apkDir), [], "refused uploads leave nothing behind");
+
+  const res = await put(big, { cookie });
+  assert.equal(res.status, 200);
+  const { id, size, name } = await res.json();
+  assert.equal(size, big.length);
+  assert.equal(name, "Big game.apk");
+  assert.deepEqual(fs.readdirSync(apkDir), [id + ".apk"]);
+  assert.equal(app.kv.map.get(`apk:${id}`).f, undefined, "the app is not in the database, only a note");
+
+  const { code } = await (await fetch(base + "/api/codes", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ type: "enroll" }) })).json();
+  const { token } = await (await fetch(base + "/agent/enroll", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code, info: { model: "T" } }) })).json();
+  assert.equal((await fetch(base + `/agent/apk/${id}`)).status, 401, "needs a phone's token");
+  const dl = await fetch(base + `/agent/apk/${id}`, { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(dl.status, 200);
+  assert.equal(dl.headers.get("content-length"), String(big.length));
+  assert.equal(dl.headers.get("x-pi-send-apk"), null);
+  const got = new Uint8Array(await dl.arrayBuffer());
+  assert.equal(got.length, big.length);
+  assert.equal(Buffer.compare(Buffer.from(got), Buffer.from(big)), 0, "the same bytes come back");
+});
+
 test("the Pi copies changes to the backup, and takes them back after an outage", async () => {
   const secret = "s3cret-for-the-test";
   const backup = await createApp({ dataDir: tmp(), vars: { ADMIN_PASSWORD: "x", ROLE: "backup", REPLICA_SECRET: secret }, replication: false, scheduleMs: 0 });

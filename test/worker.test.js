@@ -757,6 +757,15 @@ test("uploaded APKs: validated, stored, fetched only with a device token, instal
   assert.equal((await dl.arrayBuffer()).byteLength, 2000);
 });
 
+test("with a Pi, Cloudflare does not take uploaded apps (the Pi does)", async () => {
+  const cookie = await login();
+  const apk = new Uint8Array(2000); apk[0] = 0x50; apk[1] = 0x4b;
+  const withPi = { ...env, PRIMARY_URL: "https://pi.example", BACKUP_URL: "https://cf.example" };
+  const r = await worker.fetch(new Request("https://x.test/api/apk?name=a.apk", { method: "PUT", headers: { cookie }, body: apk }), withPi);
+  assert.equal(r.status, 400);
+  assert.match((await r.json()).error, /Raspberry Pi/);
+});
+
 test("app code chosen on the phone is visible to the administrator and can be reset", async () => {
   const cookie = await login();
   const { auth, id } = await enrolledDevice(cookie);

@@ -2,6 +2,9 @@
 // with its storage in files (kv.mjs) instead of Cloudflare KV. Cloudflare stays as the backup (see sync.mjs and README.md).
 //   node pi/server.mjs          (settings from the environment, see readEnv)
 import http from 'node:http';
+import fs from 'node:fs';
+import path from 'node:path';
+import crypto from 'node:crypto';
 import { pathToFileURL } from 'node:url';
 import worker, { waitingPhones } from '../src/index.js';
 import { KvStore } from './kv.mjs';
@@ -11,6 +14,10 @@ import { createSystem } from './system.mjs';
 import { createAdmin } from './admin.mjs';
 
 const MAX_BODY = 40 * 1024 * 1024;
+// Uploaded apps (Apps -> Install an APK) are Pi-only and can be a whole app: they are written straight to the SD card while they
+// arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The phone takes up to 300 MB.
+export const MAX_APK = 300 * 1024 * 1024;
+const APK_DAYS = 7;
 const DROP_REQUEST_HEADERS = new Set(['connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'proxy-connection', 'te', 'expect']);
 
 /** Everything the Worker reads from its environment, taken from the process environment. */
@@ -41,7 +48,32 @@ export function configProblems(vars) {
 export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {} }) {
   const kv = new KvStore(dataDir);
   await kv.init();
-  const env = { ...vars, STATE: kv, RUNTIME: 'pi' };
+  const apkDir = path.join(dataDir, 'apks');
+  fs.mkdirSync(apkDir, { recursive: true });
+  const apkFile = (id) => path.join(apkDir, id + '.apk');
+  // What the dashboard code may do with those files: keep an upload under an id (only after it checked who uploaded it),
+  // and ask whether an id has a file.
+  const piApks = {
+    keep(tmpName, id) {
+      if (!/^up-[0-9a-f]{16}\.tmp$/.test(String(tmpName)) || !/^[0-9a-f]{12}$/.test(String(id))) return false;
+      try { fs.renameSync(path.join(apkDir, tmpName), apkFile(id)); return true; } catch { return false; }
+    },
+    has: (id) => /^[0-9a-f]{12}$/.test(String(id)) && fs.existsSync(apkFile(id)),
+  };
+  // Uploads older than a week (the dashboard's entry expires then too) and half-finished ones are removed.
+  const sweepApks = () => {
+    const now = Date.now();
+    for (const f of fs.readdirSync(apkDir)) {
+      try {
+        const age = now - fs.statSync(path.join(apkDir, f)).mtimeMs;
+        if (age > (f.endsWith('.tmp') ? 3600 * 1000 : APK_DAYS * 86400 * 1000)) fs.unlinkSync(path.join(apkDir, f));
+      } catch { /* gone already */ }
+    }
+  };
+  sweepApks();
+  const apkSweep = setInterval(sweepApks, 3600 * 1000);
+  apkSweep.unref();
+  const env = { ...vars, STATE: kv, RUNTIME: 'pi', PI_APKS: piApks };
   const pending = new Set();
   const ctx = {
     waitUntil(p) {
@@ -66,19 +98,48 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       return;
     }
     const startedAt = Date.now();
-    const chunks = [];
-    let size = 0;
-    for await (const c of req) {
-      size += c.length;
-      if (size > MAX_BODY) { res.writeHead(413); res.end(); return; }
-      chunks.push(c);
-    }
-    const body = Buffer.concat(chunks);
     const origin = publicUrl || 'http://' + (req.headers.host || 'localhost');
     const url = new URL(req.url, origin);
+    const sendJson = (status, o) => { res.writeHead(status, { 'content-type': 'application/json' }); res.end(JSON.stringify(o)); };
+    let upload = null; // an uploaded app, written to the SD card as it arrives
+    const chunks = [];
+    let size = 0;
+    if (req.method === 'PUT' && url.pathname === '/api/apk') {
+      const tmpName = 'up-' + crypto.randomBytes(8).toString('hex') + '.tmp';
+      const tmpPath = path.join(apkDir, tmpName);
+      const out = fs.openSync(tmpPath, 'w');
+      let head = null;
+      try {
+        for await (const c of req) {
+          size += c.length;
+          if (size > MAX_APK) { fs.closeSync(out); fs.rmSync(tmpPath, { force: true }); sendJson(413, { error: 'That app is over 300 MB, more than the phone takes.' }); req.destroy(); return; }
+          if (!head) head = Buffer.from(c.subarray(0, 2));
+          fs.writeSync(out, c);
+        }
+        fs.closeSync(out);
+      } catch (e) {
+        try { fs.closeSync(out); } catch { /* closed */ }
+        fs.rmSync(tmpPath, { force: true });
+        sendJson(507, { error: 'The Pi could not save the app (' + String(e && e.code || e && e.message || e) + '). Is its SD card full?' });
+        return;
+      }
+      if (size < 1000 || !head || head[0] !== 0x50 || head[1] !== 0x4b) {
+        fs.rmSync(tmpPath, { force: true });
+        sendJson(400, { error: size < 1000 ? 'That file is too small to be an app.' : 'That does not look like an APK file.' });
+        return;
+      }
+      upload = { tmpName, tmpPath };
+    } else {
+      for await (const c of req) {
+        size += c.length;
+        if (size > MAX_BODY) { res.writeHead(413); res.end(); return; }
+        chunks.push(c);
+      }
+    }
+    const body = Buffer.concat(chunks);
     const headers = new Headers();
     for (const [k, v] of Object.entries(req.headers)) {
-      if (DROP_REQUEST_HEADERS.has(k)) continue;
+      if (DROP_REQUEST_HEADERS.has(k) || k.startsWith('x-pi-')) continue; // x-pi-* are set only here, never by a browser or phone
       if (Array.isArray(v)) v.forEach((x) => headers.append(k, x));
       else if (v !== undefined) headers.set(k, v);
     }
@@ -86,15 +147,42 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
     if (!headers.has('cf-connecting-ip')) {
       headers.set('cf-connecting-ip', String(req.headers['x-forwarded-for'] || '').split(',')[0].trim() || req.socket.remoteAddress || 'unknown');
     }
+    if (upload) {
+      headers.set('x-pi-apk-file', upload.tmpName);
+      headers.set('x-pi-apk-size', String(size));
+    }
     const init = { method: req.method, headers };
     if (req.method !== 'GET' && req.method !== 'HEAD' && body.length) init.body = body;
     const request = new Request(url, init);
     // The Server page (/api/pi/*) is the Pi's own; everything else is the dashboard code.
-    const response = (await piAdmin.handle(request)) || (await worker.fetch(request, env, ctx));
+    let response;
+    try {
+      response = (await piAdmin.handle(request)) || (await worker.fetch(request, env, ctx));
+    } finally {
+      if (upload) fs.rmSync(upload.tmpPath, { force: true }); // kept uploads were moved away; anything left was refused
+    }
     const out = {};
     response.headers.forEach((v, k) => { if (k !== 'set-cookie') out[k] = v; });
     const cookies = typeof response.headers.getSetCookie === 'function' ? response.headers.getSetCookie() : [];
     if (cookies.length) out['set-cookie'] = cookies;
+    // An uploaded app the dashboard code allowed this phone to fetch: sent from the SD card as it is read.
+    const sendApk = out['x-pi-send-apk'];
+    delete out['x-pi-send-apk'];
+    if (sendApk && piApks.has(sendApk)) {
+      const file = apkFile(sendApk);
+      const len = fs.statSync(file).size;
+      out['content-length'] = String(len);
+      res.writeHead(200, out);
+      if (req.method === 'HEAD') { res.end(); return; }
+      await new Promise((resolve) => {
+        const s = fs.createReadStream(file);
+        s.on('error', () => { res.destroy(); resolve(); });
+        res.on('close', resolve);
+        s.pipe(res);
+      });
+      log('phone ' + req.method + ' ' + url.pathname + ' sent an uploaded app (' + len + ' B) in ' + (Date.now() - startedAt) + ' ms');
+      return;
+    }
     const bytes = Buffer.from(await response.arrayBuffer());
     // One line for every phone request (a check-in is one every few minutes, so this stays small), so a stall can be read afterwards:
     // path, answer, time, bytes in and out. An idle long wait (/agent/wait that ran its full ~40 s) is not worth a line; a wake-up is.
@@ -128,6 +216,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
     outages,
     async stop() {
       if (sched) clearInterval(sched);
+      clearInterval(apkSweep);
       outages.stop();
       if (repl) repl.stop();
       const closing = new Promise((r) => server.close(r));
