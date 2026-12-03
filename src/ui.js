@@ -1130,6 +1130,7 @@ const setMode=async function(block){if(!!dv.config.blockUnlisted===block)return;
  dv.config.blockUnlisted=block;try{await saveConfigFor(dv,block?'Everything is blocked except the apps you allow.':'Everything is allowed except the apps you block.')}catch(e){snack(e.message,1)}render()};
 for(const [blk,label] of [[false,'Allow everything, block some'],[true,'Block everything, allow some']]){const b=h('button',{type:'button',class:!!dv.config.blockUnlisted===blk?'on':''},label);b.onclick=function(){setMode(blk)};modeSeg.append(b)}
 top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',style:'margin-top:8px'},dv.config.blockUnlisted?'Every app is blocked unless you set it to Allow. New apps stay blocked until you allow them. Phone, Settings and other protected parts are never blocked.':'Every app works unless you block it.'+(dv.config.homeScreen?' Soft block only shows up while Home screen mode is on: the app has no icon there but keeps running.':'')));
+ top.append(h('div',{class:'setting',style:'margin-top:12px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep Settings closed'),h('div',{class:'mute'},'Opening Settings shows "Settings keeps stopping" and goes back to the home screen. To use it yourself, pause everything on the phone from the dashboard first. Needs the accessibility service turned on on the phone.')),sw(!!dv.config.lockSettings,async function(on){dv.config.lockSettings=on;try{await saveConfigFor(dv,on?'Settings is closed on the phone.':'Settings opens normally again.')}catch(e){snack(e.message,1)}render()})));
  const add=h('input',{type:'text',placeholder:'Add by package name, e.g. com.google.android.apps.maps',class:'grow'});
  top.append(h('div',{class:'row',style:'margin-top:8px'},add,btn('Add','tonal',async function(){
   const v=add.value.trim();if(!v)return;dv.config.apps[v]={mode:'allow'};await saveConfigFor(dv,'Added '+v);render()})));
@@ -1197,6 +1198,7 @@ function appRow(a,dv,opts){
  const seg=h('div',{class:'seg'});
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
+ options.push(['broken','Looks broken','']);
  options.push(['block','Block','block']);
  for(const o of options){
   const b=h('button',{class:(d.mode===o[0]?'on ':'')+o[2]},o[1]);
