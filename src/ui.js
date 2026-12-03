@@ -279,7 +279,7 @@ let subs={};try{subs=JSON.parse(sessionStorage.getItem('subs')||'{}')||{}}catch(
 function saveSubs(){try{sessionStorage.setItem('subs',JSON.stringify(subs))}catch(e){}}
 const GROUPS=[
  {key:'overview',label:'Overview',icon:'home',subs:[['status','Status'],['messages','Messages'],['log','Activity log']]},
- {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots']]},
+ {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
  {key:'apps',label:'Apps',icon:'apps',subs:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store']]},
  {key:'youtube',label:'YouTube',icon:'apps',subs:[['yt','YouTube'],['music','YouTube Music']]},
  {key:'time',label:'Screen time',icon:'clock',subs:[['report','Usage'],['limits','Limits']]},
@@ -634,7 +634,6 @@ function buildAppsHub(m,dv){
   const appBox=h('div',{class:'card'},h('h2',null,'Install an APK'));const ar=h('div',{class:'row',style:'margin-top:8px'});
   const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
   file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
-   if(f.size>300*1024*1024){snack('That file is '+Math.round(f.size/1048576)+' MB. The phone takes up to 300 MB.',1);return}
    snack('Uploading '+f.name+'…');
    try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
      x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
@@ -643,7 +642,7 @@ function buildAppsHub(m,dv){
     await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
   const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
   if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
-  else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (up to 300 MB) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
+  else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
   ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
   appBox.append(ar,h('div',{class:'mute small',style:'margin-top:8px'},'Uploads are kept for a week and limited to 24 MB. For bigger apps use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
@@ -924,13 +923,13 @@ function renderDeviceDetail(m,d){
  const ytg={yt:h('section'),music:h('section')};renderYoutube(ytg.yt,d);renderYoutubeMusic(ytg.music,d);
  const tmg=h('section');buildTimeGroup(tmg,d);
  const devg=h('section');buildDeviceGroup(devg,d);
- const safety={health:h('section'),msgalerts:h('section'),screenshots:h('section')};
- renderHealth(safety.health,d);renderMsgAlerts(safety.msgalerts,d);renderNudityAlerts(safety.msgalerts,d);renderScreenshots(safety.screenshots,d);
+ const safety={health:h('section'),msgalerts:h('section'),screenshots:h('section'),remote:h('section')};
+ renderHealth(safety.health,d);renderMsgAlerts(safety.msgalerts,d);renderNudityAlerts(safety.msgalerts,d);renderScreenshots(safety.screenshots,d);renderRemote(safety.remote,d);
  const body={overview:{status:ov,messages:msgs,log:lg},safety:safety,apps:ap,youtube:ytg,time:tmg,browser:brg,calls:callsg,internet:internet,security:lk,device:devg};
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -3319,6 +3318,67 @@ function renderAutoShots(m,dv){
    await new Promise(function(res){setTimeout(res,1500)})}
   note.textContent=seen?'Live view ended. Press the button again for another minute.':'No picture came. The phone may be on the Cloudflare backup, asleep, or have its accessibility switch off.'})),view);
  m.append(lc)}
+
+/* ---------- remote control (Raspberry Pi only) ---------- */
+let remoteOn=false;
+function renderRemote(m,dv){
+ const card=h('div',{class:'card'},h('h2',null,'Remote control'),
+  h('div',{class:'mute'},'See the phone\'s screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control the phone\'s own blocks step aside (closed apps, Settings kept closed), so you can open anything, for example Settings → Accessibility. The phone shows a notice that you are in control. It ends when you press Stop or leave this page.'));
+ m.append(card);
+ const s=state.server||{};
+ if(s.runtime!=='pi'&&s.primary){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Remote control works on the Raspberry Pi dashboard (Cloudflare cannot carry a live screen).'),h('div',{class:'row',style:'margin-top:8px'},h('a',{class:'btn tonal',href:s.primary,style:'text-decoration:none'},'Open the Raspberry Pi dashboard')));return}
+ if((dv.info||{}).canScreenshot===false){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'This phone\'s Android is too old for this (it needs Android 11 or later).'));return}
+ const area=h('div',{style:'margin-top:10px'});
+ card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Take control','',function(){start()})),area);
+ const last=(dv.results||[]).slice().reverse().find(function(r){return r.type==='control'});
+ if(last&&!last.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--error)'},'Last try did not work: '+last.msg));
+ let running=false;
+ async function send(list){try{await call('POST','/api/devices/'+dv.id+'/control',{actions:list})}catch(e){snack(e.message,1)}}
+ async function start(){
+  if(running)return;
+  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{}})}catch(e){snack(e.message,1);return}
+  running=true;remoteOn=true;area.textContent='';
+  const status=h('div',{class:'mute small'},'Waiting for the phone… (it gets the request within seconds when it is on the Pi)');
+  const keyBtn=function(label,k){return btn(label,'outline',function(){send([{t:'key',k:k}])})};
+  const keys=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin:8px 0'},keyBtn('◀ Back','back'),keyBtn('● Home','home'),keyBtn('▢ Recents','recents'),keyBtn('Notifications','notifications'),keyBtn('Quick settings','quicksettings'),keyBtn('Wake screen','wake'),keyBtn('Lock','lock'),keyBtn('Power menu','power'),
+   btn('Stop','',function(){stop('Remote control stopped.')}));
+  const openBtn=function(label,p){return btn(label,'outline',function(){send([{t:'open',p:p}])})};
+  const pkg=h('input',{placeholder:'or an app\'s package name, e.g. com.android.chrome',style:'flex:1;min-width:180px'});
+  const opens=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px'},h('span',{class:'mute small'},'Open:'),openBtn('Settings','settings'),openBtn('Accessibility','accessibility'),openBtn('All apps','apps'),openBtn('Wi-Fi','wifi'),pkg,
+   btn('Open','outline',function(){const p=pkg.value.trim();if(!p)return;send([{t:'open',p:p}])}));
+  const wrap=h('div',{style:'position:relative;display:inline-block;max-width:100%;touch-action:none;user-select:none'});
+  const img=h('img',{alt:'The phone\'s screen',draggable:'false',style:'display:block;max-width:min(420px,100%);max-height:78vh;border-radius:14px;border:1px solid var(--outline);cursor:pointer;background:#000;min-width:200px;min-height:360px'});
+  const dot=h('div',{style:'position:absolute;width:22px;height:22px;margin:-11px 0 0 -11px;border-radius:50%;background:rgba(80,140,255,.55);border:2px solid #fff;pointer-events:none;display:none'});
+  wrap.append(img,dot);
+  const txt=h('input',{placeholder:'Type here, then Send (goes into the box the cursor is in on the phone)',style:'flex:1;min-width:200px'});
+  const typing=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-top:8px'},txt,
+   btn('Send','outline',function(){sendText(false)}),btn('Send + Enter','outline',function(){sendText(true)}),btn('⌫','outline',function(){send([{t:'backspace'}])}),btn('Enter','outline',function(){send([{t:'enter'}])}));
+  function sendText(enter){const v=txt.value;if(!v&&!enter)return;const l=[];if(v)l.push({t:'text',s:v});if(enter)l.push({t:'enter'});txt.value='';send(l)}
+  txt.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();sendText(true)}};
+  area.append(status,keys,opens,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Click = tap. Hold the mouse down for a moment = long press. Drag = swipe. Mouse wheel = scroll. In a password box the text replaces what is there.'));
+  const pos=function(e){const r=img.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),px:e.clientX-r.left,py:e.clientY-r.top}};
+  const flash=function(p){dot.style.left=p.px+'px';dot.style.top=p.py+'px';dot.style.display='block';setTimeout(function(){dot.style.display='none'},350)};
+  let down=null;
+  wrap.onpointerdown=function(e){e.preventDefault();try{wrap.setPointerCapture(e.pointerId)}catch(x){}down={p:pos(e),at:Date.now()}};
+  wrap.onpointerup=function(e){if(!down)return;const a=down.p,b=pos(e),ms=Date.now()-down.at;down=null;const r=img.getBoundingClientRect();
+   const moved=Math.hypot(b.px-a.px,b.py-a.py)>Math.max(8,r.width*0.02);flash(b);
+   if(!moved)send([{t:ms>=500?'long':'tap',x:a.x,y:a.y}]);else send([{t:'swipe',x:a.x,y:a.y,x2:b.x,y2:b.y,ms:Math.min(3000,Math.max(120,ms))}])};
+  wrap.onpointercancel=function(){down=null};
+  let wheelAt=0;
+  wrap.onwheel=function(e){e.preventDefault();const now=Date.now();if(now-wheelAt<350)return;wheelAt=now;const p=pos(e);const dy=e.deltaY>0?-0.3:0.3;
+   send([{t:'swipe',x:p.x,y:Math.min(0.9,Math.max(0.1,p.y)),x2:p.x,y2:Math.min(0.95,Math.max(0.05,p.y+dy)),ms:250}])};
+  let lastAt=0,missing=0;
+  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove()}
+  while(running&&document.body.contains(img)){
+   try{const r=await call('GET','/api/devices/'+dv.id+'/control?after='+lastAt);
+    if(r.at){lastAt=r.at;missing=0;
+     if(r.jpeg){img.src='data:image/jpeg;base64,'+r.jpeg}
+     status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString()}
+    else{missing++;if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep, on the Cloudflare backup, or have its accessibility switch off. Press Take control to try again.');break}}
+   }catch(e){status.textContent=e.message;await new Promise(function(res){setTimeout(res,1500)})}}
+  if(running){running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){})}
+ }
+}
 /* ---------- notifications on this phone or computer (Web Push) ---------- */
 async function enablePush(){
  try{
@@ -4468,6 +4528,7 @@ function renderServer(m){
 async function liveRefresh(){
  if(document.hidden||!state||!state.server||state.server.runtime!=='pi')return;
  if(tab!=='devices'&&tab!=='server')return;
+ if(remoteOn)return; // redrawing would end a remote-control session
  const ae=document.activeElement;
  if(ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName||''))return;
  if(document.querySelector&&document.querySelector('dialog[open]'))return;

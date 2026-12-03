@@ -91,6 +91,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         CharSequence pkgCs = event.getPackageName();
         CharSequence clsCs = event.getClassName();
         if (pkgCs == null) return;
+        // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
+        if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
         long now = System.currentTimeMillis();
         // Tap to block: parts of apps (covered or closed), on every screen change and scroll.

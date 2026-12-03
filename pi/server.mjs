@@ -14,10 +14,15 @@ import { createSystem } from './system.mjs';
 import { createAdmin } from './admin.mjs';
 
 const MAX_BODY = 40 * 1024 * 1024;
-// Uploaded apps (Apps -> Install an APK) are Pi-only and can be a whole app: they are written straight to the SD card while they
-// arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The phone takes up to 300 MB.
-export const MAX_APK = 300 * 1024 * 1024;
+// Uploaded apps (Apps -> Install an APK) are Pi-only and can be any size: they are written straight to the SD card while they
+// arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The only limit is free space:
+// the SD card keeps this much free for the server itself.
+const KEEP_FREE = 500 * 1024 * 1024;
 const APK_DAYS = 7;
+const freeBytes = (dir) => {
+  try { const s = fs.statfsSync(dir); return Number(s.bavail) * Number(s.bsize); } catch { return Infinity; } // older Node: not checked
+};
+const mb = (n) => Math.round(n / 1048576) + ' MB';
 const DROP_REQUEST_HEADERS = new Set(['connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'proxy-connection', 'te', 'expect']);
 
 /** Everything the Worker reads from its environment, taken from the process environment. */
@@ -107,12 +112,15 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
     if (req.method === 'PUT' && url.pathname === '/api/apk') {
       const tmpName = 'up-' + crypto.randomBytes(8).toString('hex') + '.tmp';
       const tmpPath = path.join(apkDir, tmpName);
+      const said = Number(req.headers['content-length']) || 0;
+      const room = freeBytes(apkDir) - KEEP_FREE;
+      if (said > room) { sendJson(507, { error: 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Older uploads go after a week.' }); req.destroy(); return; }
       const out = fs.openSync(tmpPath, 'w');
       let head = null;
       try {
         for await (const c of req) {
           size += c.length;
-          if (size > MAX_APK) { fs.closeSync(out); fs.rmSync(tmpPath, { force: true }); sendJson(413, { error: 'That app is over 300 MB, more than the phone takes.' }); req.destroy(); return; }
+          if (size > room) { fs.closeSync(out); fs.rmSync(tmpPath, { force: true }); sendJson(507, { error: 'Not enough room on the Pi for this app.' }); req.destroy(); return; }
           if (!head) head = Buffer.from(c.subarray(0, 2));
           fs.writeSync(out, c);
         }
@@ -204,6 +212,8 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       res.end(JSON.stringify({ error: 'Server error' }));
     });
   });
+  // Node gives a request 5 minutes by default; a big app over a slow connection needs longer.
+  server.requestTimeout = 2 * 3600 * 1000;
   // Phones that went quiet, low batteries, daily and weekly summaries: what Cloudflare runs on a schedule.
   const sched = scheduleMs > 0 ? setInterval(() => { try { worker.scheduled({}, env, ctx); } catch (e) { log('scheduled run failed: ' + e.message); } }, scheduleMs) : null;
   if (sched && sched.unref) sched.unref();

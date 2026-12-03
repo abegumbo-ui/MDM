@@ -10,7 +10,6 @@ import android.content.pm.PackageManager;
 
 import java.io.File;
 import java.io.FileInputStream;
-import java.io.FileOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
@@ -20,7 +19,6 @@ import java.net.URL;
 /** Silent install/uninstall through PackageInstaller (allowed without prompts for the device owner). */
 final class Installer {
     static final String ACTION = "com.familymdm.agent.INSTALL_RESULT";
-    private static final long MAX_BYTES = 300L * 1024 * 1024;
 
     private Installer() {}
 
@@ -46,7 +44,6 @@ final class Installer {
     /** bearer: the device token, when the file is served by the dashboard itself (uploaded APKs). */
     static String installFromUrl(Context c, String url, String bearer) throws IOException {
         if (url == null || !url.startsWith("https://")) throw new IOException("APK link must start with https://");
-        File f = new File(c.getCacheDir(), "download.apk");
         // NO_PROXY: with browser inspection on, the phone's system proxy is this app's own inspection proxy, whose certificate this
         // app's own downloads (GitHub, the dashboard) deliberately do not trust. Without this the update download failed with
         // 'Trust anchor for certification path not found'.
@@ -54,43 +51,42 @@ final class Installer {
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(60000);
         if (bearer != null) conn.setRequestProperty("authorization", "Bearer " + bearer);
-        if (conn.getResponseCode() >= 400) throw new IOException("download failed (HTTP " + conn.getResponseCode() + ")");
-        try (InputStream in = conn.getInputStream(); OutputStream out = new FileOutputStream(f)) {
-            byte[] buf = new byte[16384];
-            long total = 0;
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                total += n;
-                if (total > MAX_BYTES) throw new IOException("APK too large");
-                out.write(buf, 0, n);
-            }
-        } finally {
+        if (conn.getResponseCode() >= 400) {
             conn.disconnect();
+            throw new IOException("download failed (HTTP " + conn.getResponseCode() + ")");
         }
-
+        // Any size: the app goes straight from the download into Android's installer (no copy in between), so it needs
+        // its own size free once, plus room for Android to unpack it.
+        long size = conn.getContentLengthLong();
+        long free = new android.os.StatFs(c.getFilesDir().getAbsolutePath()).getAvailableBytes();
+        if (size > 0 && size * 2 + 200L * 1024 * 1024 > free) {
+            conn.disconnect();
+            throw new IOException("not enough space on the phone: the app is " + (size / 1048576) + " MB and only " + (free / 1048576) + " MB is free");
+        }
         openWindow(c);
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
+        if (size > 0) params.setSize(size);
+        PackageInstaller.Session session = null;
         try {
             int id = pi.createSession(params);
-            PackageInstaller.Session session = pi.openSession(id);
-            try {
-                try (OutputStream out = session.openWrite("apk", 0, f.length()); InputStream in = new FileInputStream(f)) {
-                    byte[] buf = new byte[16384];
-                    int n;
-                    while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
-                    session.fsync(out);
-                }
-                session.commit(resultIntent(c, id, "install"));
-            } finally {
-                session.close();
-                //noinspection ResultOfMethodCallIgnored
-                f.delete();
+            session = pi.openSession(id);
+            try (InputStream in = conn.getInputStream(); OutputStream out = session.openWrite("apk", 0, size > 0 ? size : -1)) {
+                byte[] buf = new byte[65536];
+                int n;
+                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                session.fsync(out);
             }
+            openWindow(c); // a big download can take longer than the window: give the install its own two minutes
+            session.commit(resultIntent(c, id, "install"));
         } catch (IOException | RuntimeException e) {
+            if (session != null) session.abandon();
             closeWindow(c);
             throw e;
+        } finally {
+            if (session != null) session.close();
+            conn.disconnect();
         }
         return "install started";
     }
@@ -110,7 +106,6 @@ final class Installer {
                 int n;
                 while ((n = in.read(buf)) > 0) {
                     total += n;
-                    if (total > MAX_BYTES) throw new IOException("APK too large");
                     out.write(buf, 0, n);
                 }
                 session.fsync(out);
