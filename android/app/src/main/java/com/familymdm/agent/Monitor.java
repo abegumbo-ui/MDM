@@ -376,6 +376,11 @@ final class Monitor {
      * accessibility service on), sends it as a small JPEG, and tells the child. Returns a result line.
      */
     static String screenshot(Context c) throws Exception {
+        return screenshotTo(c, "/agent/screenshot", "A screenshot of this screen was sent to your parent.");
+    }
+
+    /** One picture of the screen, sent to path (/agent/screenshot, or /agent/live for the live view); tell = what the child is told, or null. */
+    static String screenshotTo(Context c, String path, String tell) throws Exception {
         if (Build.VERSION.SDK_INT < 30) return "This phone's Android is too old for screenshots (needs Android 11 or later).";
         BlockAccessibilityService svc = BlockAccessibilityService.instance;
         if (svc == null) return "Turn on LockGuard in the phone's Settings → Accessibility first (needed once).";
@@ -419,8 +424,8 @@ final class Monitor {
         JSONObject body = new JSONObject();
         body.put("jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
         body.put("app", topApp(svc));
-        Api.post(server + "/agent/screenshot", body, token);
-        tellChildBriefly(c, "A screenshot of this screen was sent to your parent.");
+        Api.post(server + path, body, token);
+        if (tell != null) tellChildBriefly(c, tell);
         return "Screenshot sent (" + (out.size() / 1024) + " KB)";
     }
 

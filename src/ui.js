@@ -432,11 +432,12 @@ function render(){
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}
- if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'){
-  const T={codes:'Add a device',clients:'Clients',settings:'Settings',audit:'Activity',templates:'Templates'}[tab];
+ if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'||tab==='deleted'){
+  const T={codes:'Add a device',clients:'Clients',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
   setCrumbs([['Devices','devices'],[T]]);
   pageHead(m,T);
   if(tab==='codes')renderCodes(m);
+  else if(tab==='deleted')renderDeleted(m);
   else if(tab==='clients')renderClients(m);
   else if(tab==='audit')renderAudit(m);
   else if(tab==='templates')renderTemplates(m);
@@ -507,6 +508,7 @@ function renderDevices(m){
  const bar=h('div',{class:'toolbar'});
  bar.append(btn('Refresh','tonal',load));
  const codes=h('button',{class:'btn'},'Add device');codes.onclick=function(){location.hash='codes'};bar.append(codes);
+ bar.append(btn('Recently deleted','tonal',function(){location.hash='deleted'}));
  if(state.session.role==='admin'){
   const act=h('button',{class:'btn tonal'},'Activity');act.onclick=function(){location.hash='audit'};
   const tp=h('button',{class:'btn tonal'},'Templates');tp.onclick=function(){location.hash='templates'};bar.append(tp);
@@ -1417,7 +1419,11 @@ function renderPause(box,d){
   const row=h('div',{class:'row',style:'margin-top:8px'});
   for(const [mins,label] of [[15,'15 minutes'],[60,'1 hour'],[180,'3 hours'],[1440,'1 day'],[10080,'1 week'],[20160,'2 weeks']])row.append(btn(label,'tonal',function(){c.pauseUntil=Date.now()+mins*60000;save('Paused until '+hl(c.pauseUntil)+'.')}));
   card.append(row)}
- box.append(card)}
+ box.append(card);
+ // Faster internet: the phone's filter only looks at site names, not at every connection (see DnsFilterVpnService).
+ box.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Faster internet (lighter filter)'),
+  h('div',{class:'mute'},'Apps are not slowed down: only site names go through the phone\'s filter, the rest goes straight out. Blocked sites and kinds of sites stay blocked, but an app that hides its site names (its own secure DNS) can get past, and the traffic list shows less. Cut-off apps and "internet only for chosen apps" keep the full filter. While a pause or "all restrictions off" is on, the phone uses this lighter filter by itself.')),
+  sw(!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}))))}
 /** "Turn off all restrictions for a while": asks how long, shows what is going on, and turns everything back on from here. */
 function renderAllOff(box,d){
  if(d.isBrowser||d.isWindows)return;
@@ -2896,6 +2902,15 @@ function renderWinDetail(m,w){
 const CODE_INFO={
  enroll:['With a computer instead (advanced)','Only if you set phones up with a computer and adb, or type a code into the LockGuard app by hand. The QR code above is easier. Valid 1 hour, one use.'],
  browser:['Browser connect code','Connects a standalone Browser app directly to this dashboard — no agent, no device owner, nothing else installed. Until it\'s connected (or set up on its own with a master code), that Browser allows nothing at all. Valid 1 hour, one use.']};
+/** Phones deleted from the list in the last 30 days, with Restore (the phone keeps its login, so it simply carries on). */
+function renderDeleted(m){
+ const card=h('div',{class:'card'},h('div',{class:'mute'},'A phone deleted from the Devices list stays here for 30 days. Restore puts it back exactly as it was, with all its settings, and the phone connects again by itself.'));
+ const list=h('div',{style:'margin-top:10px'},h('div',{class:'mute'},'Loading…'));card.append(list);m.append(card);
+ call('GET','/api/deleted-devices').then(function(rows){list.textContent='';
+  if(!rows.length){list.append(h('div',{class:'mute'},'Nothing deleted in the last 30 days.'));return}
+  for(const r of rows)list.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.name),h('div',{class:'mute small'},'Deleted '+ago(r.deletedAt)+' · last seen '+ago(r.lastSeen))),
+   btn('Restore','',async function(){try{await call('POST','/api/deleted-devices/'+r.id+'/restore',{});snack(r.name+' is back on the Devices list.');await load();location.hash='device/'+r.id}catch(e){snack(e.message,1)}})))
+ }).catch(function(e){list.textContent=e.message})}
 function renderCodes(m){
  m.append(h('div',{class:'card'},h('h2',null,'Set up a phone from a Windows computer'),h('div',{class:'mute'},'The Windows installer sets a phone up over a USB cable. Download it, run it on a PC with the phone plugged in and USB debugging on, then follow its steps. Windows may warn that it is not signed: choose More info, then Run anyway.'),h('div',{style:'margin-top:10px'},h('a',{class:'btn',href:'https://github.com/abegumbo-ui/MDM/releases/download/latest/FamilyMdmSetup.exe',download:'FamilyMdmSetup.exe',rel:'noopener'},'Download FamilyMdmSetup.exe')),h('div',{class:'mute small',style:'margin-top:6px'},'It saves to this browser\'s Downloads folder.')));
  m.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Add a phone: step by step'),
@@ -3269,6 +3284,7 @@ function renderScreenshots(m,dv){
  if(last&&!last.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--error)'},'Last try did not work: '+last.msg));
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Needs one switch on the phone: Safety → Health check shows it if it is off. Some apps (banking, some video apps) block screenshots; then the picture is black.'));
  m.append(card);
+ renderAutoShots(m,dv);
  const shots=(dv.shots||[]).slice().reverse();
  const g=h('div',{class:'card'},h('h2',null,'Pictures ('+shots.length+')'));
  if(!shots.length)g.append(h('div',{class:'mute'},'None yet.'));
@@ -3278,6 +3294,26 @@ function renderScreenshots(m,dv){
    h('div',{class:'mute small'},ago(s.at)+(s.app?' · '+(CHAT_NAMES[s.app]||s.app):''))))}
  g.append(grid);m.append(g)}
 
+/** Automatic screenshots and the live view (both Raspberry Pi only). */
+function renderAutoShots(m,dv){
+ const c=dv.config;
+ const card=h('div',{class:'card'},h('h2',null,'Automatic screenshots'),h('div',{class:'mute'},'A picture of the screen at a random moment, about as often as you choose, only while the screen is on. The phone tells the child each time. Works while the phone is on the Raspberry Pi (not on the Cloudflare backup). A screen that may show nudity is never sent.'));
+ const sel=h('select',{style:'margin-top:8px'});
+ for(const [v,l] of [[0,'Off'],[15,'About every 15 minutes'],[30,'About every 30 minutes'],[60,'About every hour'],[120,'About every 2 hours']])sel.append(new Option(l,String(v)));
+ sel.value=String(c.autoShotEvery||0);
+ sel.onchange=async function(){c.autoShotEvery=Number(sel.value);try{await saveConfigFor(dv,c.autoShotEvery?'Automatic screenshots are on.':'Automatic screenshots are off.')}catch(e){snack(e.message,1)}render()};
+ card.append(sel);m.append(card);
+ const lc=h('div',{class:'card'},h('h2',null,'Watch the screen live'),h('div',{class:'mute'},'A new picture about every 2 seconds, for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved.'));
+ const view=h('div',{style:'margin-top:10px'});
+ lc.append(h('div',{style:'margin-top:10px'},btn('Watch live for 1 minute','',async function(){
+  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'live',args:{seconds:60}})}catch(e){snack(e.message,1);return}
+  view.textContent='';const img=h('img',{alt:'Live screen',style:'max-width:360px;width:100%;border-radius:12px;border:1px solid var(--outline);display:none'});const note=h('div',{class:'mute small'},'Waiting for the phone…');view.append(note,img);
+  const end=Date.now()+75000;let seen=0;
+  while(Date.now()<end&&document.body.contains(img)){
+   try{const r=await call('GET','/api/devices/'+dv.id+'/live');if(r.jpeg&&r.at!==seen){seen=r.at;img.src='data:image/jpeg;base64,'+r.jpeg;img.style.display='block';note.textContent='Live · '+new Date(r.at).toLocaleTimeString()+(r.app?' · '+r.app:'')}}catch(e){note.textContent=e.message;break}
+   await new Promise(function(res){setTimeout(res,1500)})}
+  note.textContent=seen?'Live view ended. Press the button again for another minute.':'No picture came. The phone may be on the Cloudflare backup, asleep, or have its accessibility switch off.'})),view);
+ m.append(lc)}
 /* ---------- notifications on this phone or computer (Web Push) ---------- */
 async function enablePush(){
  try{
@@ -3446,7 +3482,7 @@ function renderDeviceCard(m,dv){
  cmdDd('Release device','release',{uninstall:false},'Release this device? It stops being managed and every restriction is removed.','outline');
  cmdDd('Release & remove app','release',{uninstall:true},'Release the device AND start removing the agent app? The phone will ask to confirm.','outline');
  cmdDd('Wipe','wipe',null,'ERASE this device completely?','danger');
- dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? The phone stays managed; use Release first if you want to actually free the phone.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
+ dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? Its settings go with it. The phone stays managed; use Release first if you want to actually free the phone. You can undo this for 30 days under Devices → Recently deleted.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
  devBox.append(dd);m.append(devBox);
 
  const appr=h('div',{class:'card'},h('h2',null,'New apps'));
@@ -4246,7 +4282,7 @@ function renderDevicesNew(m){
  const head=h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,'Devices'),h('div',{class:'sub'},total+(total===1?' device':' devices'))));
  const bar=h('div',{class:'toolbar'});
  const add=h('button',{class:'btn'},'Add device');add.onclick=function(){location.hash='codes'};
- bar.append(add,btn('Refresh','tonal',load));head.append(bar);m.append(head);
+ bar.append(add,btn('Refresh','tonal',load),btn('Recently deleted','tonal',function(){location.hash='deleted'}));head.append(bar);m.append(head);
  if(!total){m.append(h('div',{class:'card empty'},h('h2',null,'No devices yet'),h('p',{class:'mute'},'Press "Add device" to get a code for a phone or a Browser.')));return}
  renderInbox(m);
  const grid=h('div',{class:'dcards'});

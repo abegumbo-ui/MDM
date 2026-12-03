@@ -52,6 +52,45 @@ final class SelfSetup {
         } catch (Exception ignored) {
         }
         BatteryAllow.ask(c); // "unrestricted battery": asked, and the accessibility service presses Allow
+        healDeadProxy(c, dpm, admin);
+    }
+
+    /**
+     * A phone left pointing at a proxy on itself that nothing answers on (an old filter that was removed, or our own
+     * inspection after a crash) has no working internet and shows Wi-Fi with a "!". When the address is this phone and
+     * nothing listens there, the setting is cleared. Runs off the main thread (it tries to connect).
+     */
+    private static void healDeadProxy(Context c, DevicePolicyManager dpm, ComponentName admin) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            try {
+                android.content.ContentResolver cr = app.getContentResolver();
+                String host = Settings.Global.getString(cr, "global_http_proxy_host");
+                int port = Settings.Global.getInt(cr, "global_http_proxy_port", 0);
+                if (host == null || port <= 0) return;
+                host = host.trim();
+                if (!(host.equals("localhost") || host.equals("127.0.0.1") || host.equals("::1"))) return;
+                try (java.net.Socket s = new java.net.Socket(java.net.Proxy.NO_PROXY)) {
+                    s.connect(new java.net.InetSocketAddress("127.0.0.1", port), 500);
+                    return; // something answers there: leave it alone
+                } catch (java.io.IOException dead) {
+                    // nothing listens: the phone has no internet through it
+                }
+                try {
+                    dpm.setRecommendedGlobalProxy(admin, null);
+                } catch (Exception ignored) {
+                }
+                try {
+                    Settings.Global.putString(cr, "global_http_proxy_host", "");
+                    Settings.Global.putString(cr, "global_http_proxy_port", "0");
+                    Settings.Global.putString(cr, "global_http_proxy_exclusion_list", "");
+                    Settings.Global.putString(cr, "http_proxy", ":0");
+                } catch (Exception ignored) {
+                }
+                Agent.addEvent(app, "restriction", "The phone pointed at a proxy that no longer exists (" + host + ":" + port + "), so it had no internet: that setting was cleared");
+            } catch (Exception ignored) {
+            }
+        }, "heal-proxy").start();
     }
 
     /**

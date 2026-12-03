@@ -162,6 +162,16 @@ final class Agent {
         JSONObject body = new JSONObject();
         body.put("code", code);
         body.put("info", info);
+        // A phone that was used offline takes its own settings to the dashboard, instead of starting again from nothing.
+        if (standalone(c)) {
+            try {
+                JSONObject local = LocalConfig.load(c);
+                Object known = local.remove("known");
+                body.put("config", local);
+                if (known instanceof org.json.JSONArray) body.put("known", known);
+            } catch (Exception ignored) {
+            }
+        }
         JSONObject reply = null;
         Exception first = null;
         for (String candidate : enrollServers(c, server)) {

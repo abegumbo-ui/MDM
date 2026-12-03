@@ -42,6 +42,7 @@ public class AgentService extends Service {
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
         startForeground(1, notification());
+        AutoShots.start(this); // automatic screenshots and live view (both off until switched on from the dashboard)
         instance = this;
         int build = Updater.currentBuild(this);
         int before = Agent.prefs(this).getInt("knownBuild", 0);
@@ -645,6 +646,10 @@ public class AgentService extends Service {
                     break;
                 case "locate":
                     msg = Actions.locate(this);
+                    break;
+                case "live":
+                    msg = AutoShots.live(this, args.optInt("seconds", 60));
+                    ok = msg.startsWith("Live view started");
                     break;
                 case "screenshot":
                     msg = Monitor.screenshot(this);

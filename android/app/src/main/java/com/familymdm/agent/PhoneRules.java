@@ -346,9 +346,9 @@ final class PhoneRules {
         pause.addView(Ui.body(a, paused ? "Until " + java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(until)) + ". It comes back by itself."
                 : "Lets every site through for a while, for example while you use the phone yourself. Blocked apps stay blocked.", true));
         if (paused) Ui.add(pause, Ui.button(a, "Turn filtering back on now", Ui.FILLED, v -> { set1(a, "pauseUntil", 0, "filtering back on"); rebuild.run(); }), 8);
-        else for (int m : new int[]{15, 60, 180}) {
-            Ui.add(pause, Ui.button(a, m < 60 ? m + " minutes" : (m / 60) + (m == 60 ? " hour" : " hours"), Ui.TONAL, v -> {
-                set1(a, "pauseUntil", System.currentTimeMillis() + m * 60000L, "filtering paused for " + m + " minutes");
+        else for (int m : LONG_TIMES) {
+            Ui.add(pause, Ui.button(a, timeLabel(m), Ui.TONAL, v -> {
+                set1(a, "pauseUntil", System.currentTimeMillis() + m * 60000L, "filtering paused for " + timeLabel(m));
                 rebuild.run();
             }), 8);
         }
@@ -364,10 +364,10 @@ final class PhoneRules {
             setAllOff(a, 0, 0, "everything back on");
             rebuild.run();
         }), 8);
-        else for (int m : new int[]{15, 60, 180}) {
-            Ui.add(allOff, Ui.button(a, m < 60 ? m + " minutes" : (m / 60) + (m == 60 ? " hour" : " hours"), Ui.TONAL, v -> {
+        else for (int m : LONG_TIMES) {
+            Ui.add(allOff, Ui.button(a, timeLabel(m), Ui.TONAL, v -> {
                 long now2 = System.currentTimeMillis();
-                setAllOff(a, now2 + m * 60000L, now2, "all restrictions off for " + m + " minutes");
+                setAllOff(a, now2 + m * 60000L, now2, "all restrictions off for " + timeLabel(m));
                 rebuild.run();
             }), 8);
         }
@@ -381,6 +381,16 @@ final class PhoneRules {
         choice(a, yt, c, "musicPictures", "Pictures in YouTube Music", "Song and album pictures.",
                 new String[]{"allowed", "show", "hide"},
                 new String[]{"Only for approved songs", "Show all", "No pictures"}, "allowed", rebuild);
+    }
+
+    /** The same lengths the dashboard offers (minutes): 15 min up to 2 weeks. */
+    private static final int[] LONG_TIMES = {15, 60, 180, 1440, 10080, 20160};
+
+    static String timeLabel(int m) {
+        if (m < 60) return m + " minutes";
+        if (m < 1440) return (m / 60) + (m == 60 ? " hour" : " hours");
+        if (m % 10080 == 0) return (m / 10080) + (m == 10080 ? " week" : " weeks");
+        return (m / 1440) + (m == 1440 ? " day" : " days");
     }
 
     /** "All restrictions off" (until, since) in one change; both go to the dashboard together. */
