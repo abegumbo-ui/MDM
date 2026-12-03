@@ -1124,23 +1124,50 @@ function renderApps(m,dv){
      btn('Block','danger',async function(){dv.config.apps[pkg]={mode:'block',label:label};await saveConfigFor(dv,'Blocked '+label+'.');render()})))))}
   m.append(pc)}
  const top=h('div',{class:'card'});
- top.append(h('div',{class:'setting'},h('div',{class:'grow'},h('h2',null,'Hide apps that aren\'t allowed'),
-  h('div',{class:'mute'},'Block switches an app off completely, as if it were uninstalled for the person.'+(dv.config.homeScreen?' Soft block only shows up while Home screen mode is on (Settings box): the app has no icon there but keeps running.':'')+' Protected core parts are never hidden. When this switch is on, every app that isn\'t set to Allow is Blocked. Allow the apps you need (phone, messages, maps…) first.')),
-  sw(dv.config.blockUnlisted,async function(on){
-   if(on&&!confirm('Hide every app that is not set to Allow? Make sure phone, messages and maps are allowed first.')){render();return}
-   dv.config.blockUnlisted=on;try{await saveConfigFor(dv,on?'Hiding unlisted apps.':'Unlisted apps stay visible.')}catch(e){snack(e.message,1)}render()})));
+ const modeSeg=h('div',{class:'seg',style:'margin-top:10px'});
+const setMode=async function(block){if(!!dv.config.blockUnlisted===block)return;
+ if(block&&!confirm('Block every app that is not set to Allow? Make sure Phone, Messages and Maps are set to Allow first (tap them, or set them below).')){return}
+ dv.config.blockUnlisted=block;try{await saveConfigFor(dv,block?'Everything is blocked except the apps you allow.':'Everything is allowed except the apps you block.')}catch(e){snack(e.message,1)}render()};
+for(const [blk,label] of [[false,'Allow everything, block some'],[true,'Block everything, allow some']]){const b=h('button',{type:'button',class:!!dv.config.blockUnlisted===blk?'on':''},label);b.onclick=function(){setMode(blk)};modeSeg.append(b)}
+top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',style:'margin-top:8px'},dv.config.blockUnlisted?'Every app is blocked unless you set it to Allow. New apps stay blocked until you allow them. Phone, Settings and other protected parts are never blocked.':'Every app works unless you block it.'+(dv.config.homeScreen?' Soft block only shows up while Home screen mode is on: the app has no icon there but keeps running.':'')));
  const add=h('input',{type:'text',placeholder:'Add by package name, e.g. com.google.android.apps.maps',class:'grow'});
  top.append(h('div',{class:'row',style:'margin-top:8px'},add,btn('Add','tonal',async function(){
   const v=add.value.trim();if(!v)return;dv.config.apps[v]={mode:'allow'};await saveConfigFor(dv,'Added '+v);render()})));
  const q=h('input',{type:'text',placeholder:'Search apps',value:search,style:'width:100%;margin-top:8px'});
  q.oninput=function(){search=q.value;const pos=q.selectionStart;render();const n=document.querySelector('#main input[placeholder="Search apps"]');if(n){n.focus();n.setSelectionRange(pos,pos)}};
- top.append(q);m.append(top);
+ top.append(q);
+ const viewSeg=h('div',{class:'seg',style:'margin-top:8px'});
+ for(const [v,label] of [['list','List'],['grid','Squares']]){const b=h('button',{type:'button',class:appView()===v?'on':''},label);b.onclick=function(){try{localStorage.setItem('appView',v)}catch(e){}render()};viewSeg.append(b)}
+ top.append(viewSeg);m.append(top);
 
  const list=h('div',{class:'card'});
  const apps=allApps(dv).filter(function(a){const s=search.toLowerCase();return !s||(a.l||'').toLowerCase().includes(s)||a.p.toLowerCase().includes(s)});
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
- for(const a of apps)list.append(appRow(a,dv));
+ if(appView()==='grid'&&apps.length){list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
+function appView(){try{return localStorage.getItem('appView')==='grid'?'grid':'list'}catch(e){return 'list'}}
+let appSaveTimer=null;
+/** Apps as squares: tap one to switch it between the phone's default and the opposite (Allow when everything else is blocked, Block when everything else is allowed). Saved a moment after the last tap. */
+function appGrid(apps,dv){
+ const blockAll=!!dv.config.blockUnlisted;
+ const grid=h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:4px'});
+ grid.append(h('div',{class:'mute small',style:'grid-column:1/-1'},blockAll?'Tap an app to allow it. Green = allowed, faded = blocked.':'Tap an app to block it. Faded = blocked.'));
+ for(const a of apps){
+  const tile=h('button',{type:'button',style:'display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:14px;background:var(--surface-2,var(--surface-3));border:2px solid transparent;cursor:pointer;color:inherit;font:inherit;text-align:center'});
+  const img=h('img',{src:'/api/icon/'+a.p+'?v='+(iconVer[a.p]||0),alt:'',loading:'lazy',style:'width:48px;height:48px;border-radius:12px'});img.onerror=function(){img.replaceWith(h('div',{class:'ph',style:'width:48px;height:48px;border-radius:12px;background:var(--surface-3)'}))};
+  const name=h('div',{style:'font-size:12px;line-height:1.2;word-break:break-word'},a.l||a.p);
+  const tag=h('div',{class:'mute',style:'font-size:11px'});
+  tile.append(img,name,tag);
+  const paint=function(){const m=cur(dv,a.p).mode;const blocked=!a.prot&&(m==='block'||(!m&&blockAll));const allowed=m==='allow'||m==='force'||a.prot;
+   tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
+   tag.textContent=a.prot?'always on':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
+  paint();
+  tile.onclick=function(){if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
+   const m=cur(dv,a.p).mode;const want=blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
+   if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
+   paint();clearTimeout(appSaveTimer);appSaveTimer=setTimeout(async function(){try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1);render()}},700)};
+  grid.append(tile)}
+ return grid}
 function appRow(a,dv,opts){
  opts=opts||{};
  const saved=cur(dv,a.p);const d=draft[a.p]||(draft[a.p]={mode:saved.mode,schedule:saved.schedule});
