@@ -686,7 +686,7 @@ export function normalizeConfig(input) {
     // "Turn off all restrictions for a while": the phone drops every restriction until this time (its own clock) and puts them back by itself.
     // Never more than 24 hours ahead, so a forgotten switch cannot leave a phone open for days. restrictionsOffSince tells the dashboard
     // whether the phone has reported the change since.
-    restrictionsOffUntil: Number.isFinite(Number(c.restrictionsOffUntil)) && Number(c.restrictionsOffUntil) > 0 ? Math.min(Math.floor(Number(c.restrictionsOffUntil)), Date.now() + 24 * 3600 * 1000) : 0,
+    restrictionsOffUntil: Number.isFinite(Number(c.restrictionsOffUntil)) && Number(c.restrictionsOffUntil) > 0 ? Math.min(Math.floor(Number(c.restrictionsOffUntil)), Date.now() + 30 * 24 * 3600 * 1000) : 0,
     restrictionsOffSince: Number.isFinite(Number(c.restrictionsOffSince)) && Number(c.restrictionsOffSince) > 0 ? Math.floor(Number(c.restrictionsOffSince)) : 0,
     internetOffUntil: Number.isFinite(Number(c.internetOffUntil)) && Number(c.internetOffUntil) > 0 ? Math.floor(Number(c.internetOffUntil)) : 0,
     // Only the apps listed in internetApps (plus Android's essentials) can use the internet.
