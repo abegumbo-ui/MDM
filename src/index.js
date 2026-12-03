@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "deleteDownloads", "findScreen", "askPinControl"]);
+const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "deleteDownloads", "findScreen", "askPinControl"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -172,6 +172,59 @@ const MAX_STORE_MINUTES = 24 * 60;
 const MAX_FREEBROWSE_MINUTES = 240;
 /** Live view: the newest picture of each phone's screen (Raspberry Pi only, never saved). */
 const liveFrames = new Map();
+/**
+ * Remote control (Raspberry Pi only, in memory, never saved): per phone, what the parent did on the picture and has not been
+ * done yet, the newest picture, and when a dashboard page last asked for one. The phone keeps sending pictures (/agent/control)
+ * and gets the parent's taps back at once; when no page has asked for 25 seconds it is told to stop.
+ */
+const controls = new Map();
+const CONTROL_IDLE_MS = 25_000;
+function controlOf(id) {
+  let c = controls.get(id);
+  if (!c) controls.set(id, (c = { actions: [], seen: 0, frame: null, phoneAt: 0, actionWaiters: new Set(), frameWaiters: new Set() }));
+  return c;
+}
+const wakeAll = (set) => { for (const f of [...set]) f(); };
+function waitOn(set, ms) {
+  return new Promise((resolve) => {
+    const done = () => { clearTimeout(timer); set.delete(done); resolve(); };
+    const timer = setTimeout(done, ms);
+    set.add(done);
+  });
+}
+const CONTROL_KEYS = new Set(["back", "home", "recents", "notifications", "quicksettings", "power", "lock", "wake"]);
+const SETTINGS_SCREENS = new Set(["settings", "accessibility", "apps", "wifi"]);
+const frac = (v) => (typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 1 ? Math.round(v * 10000) / 10000 : null);
+/** One thing the parent did on the picture, checked; null when it makes no sense. */
+export function cleanControlAction(a) {
+  if (!a || typeof a !== "object") return null;
+  const x = frac(a.x), y = frac(a.y);
+  switch (a.t) {
+    case "tap":
+    case "long":
+      return x === null || y === null ? null : { t: a.t, x, y };
+    case "swipe": {
+      const x2 = frac(a.x2), y2 = frac(a.y2);
+      if ([x, y, x2, y2].includes(null)) return null;
+      const ms = Number.isInteger(a.ms) ? Math.min(Math.max(a.ms, 50), 3000) : 300;
+      return { t: "swipe", x, y, x2, y2, ms };
+    }
+    case "key":
+      return CONTROL_KEYS.has(a.k) ? { t: "key", k: a.k } : null;
+    case "text":
+      return typeof a.s === "string" && a.s.length > 0 && a.s.length <= 1000 ? { t: "text", s: a.s } : null;
+    case "enter":
+    case "backspace":
+      return { t: a.t };
+    case "open": {
+      const p = String(a.p || "");
+      if (SETTINGS_SCREENS.has(p) || PKG_RE.test(p) || (p.startsWith("appinfo:") && PKG_RE.test(p.slice(8)))) return { t: "open", p };
+      return null;
+    }
+    default:
+      return null;
+  }
+}
 const PKG_RE = /^[A-Za-z0-9_.]{1,200}$/;
 const B64_RE = /^[A-Za-z0-9+/=]+$/;
 // Settings the phone's own Administrator screen may change (sent up as configPatch).
@@ -717,7 +770,8 @@ async function adminApi(request, env, url, session) {
     body = await request.clone().json().catch(() => null);
   }
   const res = await adminApiInner(request, env, url, session);
-  if (method !== "GET" && method !== "HEAD" && res.ok) {
+  // A tap during remote control is not a change: it wakes no phones and is not written to the audit log (starting it is).
+  if (method !== "GET" && method !== "HEAD" && res.ok && !/^\/api\/devices\/[0-9a-f]+\/control$/.test(url.pathname)) {
     await markAdminAction(env); // phones check in every 15 s for 3 minutes after a change
     const change = describeChange(method, url.pathname, body);
     if (change) {
@@ -911,6 +965,11 @@ async function adminApiInner(request, env, url, session) {
     return json({ error: "Not found" }, 404);
   }
 
+  // How big an app the Pi can take right now (its free space), so the dashboard can say so before uploading.
+  if (path === "/api/apk/room" && method === "GET") {
+    if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
+    return json({ free: env.PI_APKS && env.PI_APKS.room ? env.PI_APKS.room() : null });
+  }
   if (path === "/api/apk" && method === "PUT") {
     // The shared app store is the administrator's: a client must not be able to fill it (it counts against the plan's storage) or put files in it.
     if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
@@ -1290,6 +1349,40 @@ async function adminApiInner(request, env, url, session) {
     if (!f || Date.now() - f.at > 60_000) return json({ waiting: true });
     return json({ at: f.at, app: f.app, jpeg: f.jpeg });
   }
+  // Remote control: GET = the newest picture (waits up to 2 s for one newer than ?after=), POST = what the parent did, or stop.
+  const ctlMatch = /^\/api\/devices\/([0-9a-f]+)\/control$/.exec(path);
+  if (ctlMatch) {
+    const d = await getJSON(env, `device:${ctlMatch[1]}`, null);
+    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    const lim = limitsOf(session);
+    if (lim && !commandAllowed("control", lim)) return json({ error: "This account may not do that." }, 403);
+    if (env.RUNTIME !== "pi") return json({ error: "Remote control works on the Raspberry Pi dashboard." }, 409);
+    const c = controlOf(d.id);
+    if (method === "GET") {
+      c.seen = Date.now();
+      const after = Number(url.searchParams.get("after")) || 0;
+      if (!c.frame || c.frame.at <= after) await waitOn(c.frameWaiters, 2000);
+      c.seen = Date.now();
+      const f = c.frame;
+      const phoneHere = Date.now() - c.phoneAt < 10_000;
+      if (!f || f.at <= after) return json({ waiting: true, phoneHere });
+      return json({ at: f.at, app: f.app, w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
+    }
+    if (method === "POST") {
+      if (body.stop === true) {
+        c.seen = 0;
+        c.actions = [];
+        wakeAll(c.actionWaiters);
+        return json({ ok: true });
+      }
+      const list = (Array.isArray(body.actions) ? body.actions : []).map(cleanControlAction).filter(Boolean);
+      if (!list.length) return json({ error: "Nothing to do" }, 400);
+      c.seen = Date.now();
+      c.actions = [...c.actions, ...list].slice(-50);
+      wakeAll(c.actionWaiters);
+      return json({ ok: true });
+    }
+  }
   if (path === "/api/deleted-devices" && method === "GET") {
     const out = [];
     let cursor;
@@ -1384,6 +1477,14 @@ async function adminApiInner(request, env, url, session) {
         const name = String(given.name || "").replace(/\s+/g, " ").trim().slice(0, 60);
         if (name.length < 2) return json({ error: "Type the name of the screen first." }, 400);
         args.name = name;
+      }
+      // Remote control: the phone starts sending pictures to the Pi (see controls above). Cloudflare cannot carry it.
+      if (body.type === "control") {
+        if (env.RUNTIME !== "pi") return json({ error: "Remote control works on the Raspberry Pi dashboard." }, 409);
+        const c = controlOf(d.id);
+        c.seen = Date.now();
+        c.actions = [];
+        c.frame = null;
       }
       // Extra screen time: lifts bedtime and the limits for this many minutes from when the phone gets it.
       if (body.type === "addTime") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 5), 240) : 15;
@@ -1593,7 +1694,8 @@ async function agentApi(request, env, url, ctx) {
     url.pathname === "/agent/update" ||
     url.pathname === "/agent/play-token" ||
     url.pathname === "/agent/screenshot" ||
-    url.pathname === "/agent/live"
+    url.pathname === "/agent/live" ||
+    url.pathname === "/agent/control"
   ) {
     const auth = await authDevice(request, env);
     if (!auth) return json({ error: "Unauthorized" }, 401);
@@ -1609,6 +1711,25 @@ async function agentApi(request, env, url, ctx) {
       if (jpeg.length < 100 || jpeg.length > 3_000_000 || !B64_RE.test(jpeg)) return json({ error: "No picture" }, 400);
       liveFrames.set(d.id, { jpeg, at: Date.now(), app: String(body.app || "").slice(0, 100) });
       return json({ ok: true });
+    }
+    if (url.pathname === "/agent/control") {
+      // Remote control: the phone's newest picture in, the parent's taps out (at once, or within 0.7 s if there are none yet).
+      if (env.RUNTIME !== "pi") return json({ error: "Remote control needs the Raspberry Pi" }, 409);
+      const c = controlOf(d.id);
+      c.phoneAt = Date.now();
+      if (Date.now() - c.seen > CONTROL_IDLE_MS) {
+        controls.delete(d.id);
+        return json({ stop: true });
+      }
+      const jpeg = typeof body.jpeg === "string" && body.jpeg.length >= 100 && body.jpeg.length <= 3_000_000 && B64_RE.test(body.jpeg) ? body.jpeg : "";
+      const num = (v) => (Number.isInteger(v) && v > 0 && v < 20000 ? v : 0);
+      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
+      wakeAll(c.frameWaiters);
+      if (!c.actions.length) await waitOn(c.actionWaiters, 700);
+      if (Date.now() - c.seen > CONTROL_IDLE_MS) return json({ stop: true });
+      const actions = c.actions;
+      c.actions = [];
+      return json({ actions });
     }
     if (url.pathname === "/agent/screenshot") {
       // One picture of the phone's screen, asked for from the dashboard. Kept for 7 days, last 10 per phone.

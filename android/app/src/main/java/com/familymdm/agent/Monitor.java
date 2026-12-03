@@ -384,6 +384,35 @@ final class Monitor {
         if (Build.VERSION.SDK_INT < 30) return "This phone's Android is too old for screenshots (needs Android 11 or later).";
         BlockAccessibilityService svc = BlockAccessibilityService.instance;
         if (svc == null) return "Turn on LockGuard in the phone's Settings → Accessibility first (needed once).";
+        Bitmap b;
+        try {
+            b = grab(svc, c);
+        } catch (Exception e) {
+            return e.getMessage();
+        }
+        int w = b.getWidth(), h = b.getHeight();
+        float scale = Math.min(1f, 720f / Math.max(1, Math.min(w, h)));
+        Bitmap small = scale < 1f ? Bitmap.createScaledBitmap(b, Math.round(w * scale), Math.round(h * scale), true) : b;
+        // Never send a picture of the screen that may show nudity (it could be of a child).
+        float nude = NudityCheck.score(c, small);
+        if (nude >= com.familymdm.agent.sitepolicy.NudityPrep.THRESHOLD)
+            return "Not sent: the screen may show nudity, so the picture stayed on the phone.";
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+        String server = Agent.prefs(c).getString("server", "");
+        String token = Agent.prefs(c).getString("token", "");
+        JSONObject body = new JSONObject();
+        body.put("jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+        body.put("app", topApp(svc));
+        Api.post(server + path, body, token);
+        if (tell != null) tellChildBriefly(c, tell);
+        return "Screenshot sent (" + (out.size() / 1024) + " KB)";
+    }
+
+    /** One picture of the whole screen at full size (Android 11+, accessibility service on). Throws with a reason to show. */
+    @android.annotation.TargetApi(30)
+    static Bitmap grab(BlockAccessibilityService svc, Context c) throws Exception {
+        if (Build.VERSION.SDK_INT < 30) throw new Exception("This phone's Android is too old for screenshots (needs Android 11 or later).");
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Bitmap> shot = new AtomicReference<>();
         final AtomicReference<String> err = new AtomicReference<>();
@@ -407,29 +436,13 @@ final class Monitor {
                         done.countDown();
                     }
                 });
-        if (!done.await(15, TimeUnit.SECONDS)) return "The screenshot took too long.";
+        if (!done.await(15, TimeUnit.SECONDS)) throw new Exception("The screenshot took too long.");
         Bitmap b = shot.get();
-        if (b == null) return err.get() != null ? err.get() : "No picture came back.";
-        int w = b.getWidth(), h = b.getHeight();
-        float scale = Math.min(1f, 720f / Math.max(1, Math.min(w, h)));
-        Bitmap small = scale < 1f ? Bitmap.createScaledBitmap(b, Math.round(w * scale), Math.round(h * scale), true) : b;
-        // Never send a picture of the screen that may show nudity (it could be of a child).
-        float nude = NudityCheck.score(c, small);
-        if (nude >= com.familymdm.agent.sitepolicy.NudityPrep.THRESHOLD)
-            return "Not sent: the screen may show nudity, so the picture stayed on the phone.";
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        small.compress(Bitmap.CompressFormat.JPEG, 70, out);
-        String server = Agent.prefs(c).getString("server", "");
-        String token = Agent.prefs(c).getString("token", "");
-        JSONObject body = new JSONObject();
-        body.put("jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
-        body.put("app", topApp(svc));
-        Api.post(server + path, body, token);
-        if (tell != null) tellChildBriefly(c, tell);
-        return "Screenshot sent (" + (out.size() / 1024) + " KB)";
+        if (b == null) throw new Exception(err.get() != null ? err.get() : "No picture came back.");
+        return b;
     }
 
-    private static String topApp(BlockAccessibilityService svc) {
+    static String topApp(BlockAccessibilityService svc) {
         try {
             AccessibilityNodeInfo root = svc.getRootInActiveWindow();
             return root != null && root.getPackageName() != null ? root.getPackageName().toString() : "";

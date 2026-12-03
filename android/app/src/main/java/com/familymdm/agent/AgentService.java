@@ -651,6 +651,10 @@ public class AgentService extends Service {
                     msg = AutoShots.live(this, args.optInt("seconds", 60));
                     ok = msg.startsWith("Live view started");
                     break;
+                case "control":
+                    msg = RemoteControl.start(this);
+                    ok = msg.startsWith("Remote control started");
+                    break;
                 case "screenshot":
                     msg = Monitor.screenshot(this);
                     ok = msg.startsWith("Screenshot sent");

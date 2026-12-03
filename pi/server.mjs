@@ -14,10 +14,15 @@ import { createSystem } from './system.mjs';
 import { createAdmin } from './admin.mjs';
 
 const MAX_BODY = 40 * 1024 * 1024;
-// Uploaded apps (Apps -> Install an APK) are Pi-only and can be a whole app: they are written straight to the SD card while they
-// arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The phone takes up to 300 MB.
-export const MAX_APK = 300 * 1024 * 1024;
+// Uploaded apps (Apps -> Install an APK) are Pi-only and can be any size: they are written straight to the SD card while they
+// arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The only limit is free space:
+// the SD card keeps this much free for the server itself.
+const KEEP_FREE = 500 * 1024 * 1024;
 const APK_DAYS = 7;
+const freeBytes = (dir) => {
+  try { const s = fs.statfsSync(dir); return Number(s.bavail) * Number(s.bsize); } catch { return Infinity; } // older Node: not checked
+};
+const mb = (n) => Math.round(n / 1048576) + ' MB';
 const DROP_REQUEST_HEADERS = new Set(['connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'proxy-connection', 'te', 'expect']);
 
 /** Everything the Worker reads from its environment, taken from the process environment. */
@@ -45,7 +50,7 @@ export function configProblems(vars) {
   return out;
 }
 
-export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {} }) {
+export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {}, apkKeepFree = KEEP_FREE }) {
   const kv = new KvStore(dataDir);
   await kv.init();
   const apkDir = path.join(dataDir, 'apks');
@@ -59,6 +64,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       try { fs.renameSync(path.join(apkDir, tmpName), apkFile(id)); return true; } catch { return false; }
     },
     has: (id) => /^[0-9a-f]{12}$/.test(String(id)) && fs.existsSync(apkFile(id)),
+    room: () => { const f = freeBytes(apkDir) - apkKeepFree; return Number.isFinite(f) ? Math.max(0, f) : null; },
   };
   // Uploads older than a week (the dashboard's entry expires then too) and half-finished ones are removed.
   const sweepApks = () => {
@@ -107,22 +113,31 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
     if (req.method === 'PUT' && url.pathname === '/api/apk') {
       const tmpName = 'up-' + crypto.randomBytes(8).toString('hex') + '.tmp';
       const tmpPath = path.join(apkDir, tmpName);
-      const out = fs.openSync(tmpPath, 'w');
+      // Only a signed-in administrator's upload is written to the SD card at all (asked of the dashboard code first).
+      const may = await worker.fetch(new Request(new URL('/api/apk/room', url), { headers: { cookie: String(req.headers.cookie || ''), 'cf-connecting-ip': req.socket.remoteAddress || 'unknown' } }), env, ctx);
+      if (may.status !== 200) { res.writeHead(may.status === 401 ? 401 : 403, { 'content-type': 'application/json', connection: 'close' }); res.end(JSON.stringify({ error: 'Admin only' })); req.destroy(); return; }
+      const said = Number(req.headers['content-length']) || 0;
+      const room = freeBytes(apkDir) - apkKeepFree;
+      // A refused upload is still read to the end (and thrown away): a browser whose upload is cut off only says "connection
+      // dropped", never why.
+      let problem = said > room ? 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Uploads older than a week are removed by themselves.' : '';
+      const out = problem ? null : fs.openSync(tmpPath, 'w');
       let head = null;
-      try {
-        for await (const c of req) {
-          size += c.length;
-          if (size > MAX_APK) { fs.closeSync(out); fs.rmSync(tmpPath, { force: true }); sendJson(413, { error: 'That app is over 300 MB, more than the phone takes.' }); req.destroy(); return; }
-          if (!head) head = Buffer.from(c.subarray(0, 2));
-          fs.writeSync(out, c);
+      for await (const c of req) {
+        size += c.length;
+        if (problem) continue;
+        if (size > room) problem = 'Not enough room on the Pi for this app.';
+        else {
+          try {
+            if (!head) head = Buffer.from(c.subarray(0, 2));
+            fs.writeSync(out, c);
+          } catch (e) {
+            problem = 'The Pi could not save the app (' + String(e && e.code || e && e.message || e) + '). Is its SD card full?';
+          }
         }
-        fs.closeSync(out);
-      } catch (e) {
-        try { fs.closeSync(out); } catch { /* closed */ }
-        fs.rmSync(tmpPath, { force: true });
-        sendJson(507, { error: 'The Pi could not save the app (' + String(e && e.code || e && e.message || e) + '). Is its SD card full?' });
-        return;
       }
+      if (out !== null) { try { fs.closeSync(out); } catch { /* closed */ } }
+      if (problem) { fs.rmSync(tmpPath, { force: true }); sendJson(507, { error: problem }); return; }
       if (size < 1000 || !head || head[0] !== 0x50 || head[1] !== 0x4b) {
         fs.rmSync(tmpPath, { force: true });
         sendJson(400, { error: size < 1000 ? 'That file is too small to be an app.' : 'That does not look like an APK file.' });
@@ -204,6 +219,8 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       res.end(JSON.stringify({ error: 'Server error' }));
     });
   });
+  // Node gives a request 5 minutes by default; a big app over a slow connection needs longer.
+  server.requestTimeout = 2 * 3600 * 1000;
   // Phones that went quiet, low batteries, daily and weekly summaries: what Cloudflare runs on a schedule.
   const sched = scheduleMs > 0 ? setInterval(() => { try { worker.scheduled({}, env, ctx); } catch (e) { log('scheduled run failed: ' + e.message); } }, scheduleMs) : null;
   if (sched && sched.unref) sched.unref();
@@ -245,6 +262,7 @@ async function main() {
     dataDir: process.env.DATA_DIR || '/var/lib/mdm-pi',
     vars,
     publicUrl: process.env.PUBLIC_URL || '',
+    ...(process.env.APK_KEEP_FREE_MB ? { apkKeepFree: Number(process.env.APK_KEEP_FREE_MB) * 1048576 } : {}),
     log: (m) => console.log(new Date().toISOString() + ' ' + m),
   });
   await new Promise((r) => app.server.listen(port, host, r));
