@@ -634,11 +634,16 @@ function buildAppsHub(m,dv){
   const appBox=h('div',{class:'card'},h('h2',null,'Install an APK'));const ar=h('div',{class:'row',style:'margin-top:8px'});
   const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
   file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
-   if(f.size>24*1024*1024){snack('That file is '+Math.round(f.size/1048576)+' MB. The limit is 24 MB. Use a download link for bigger apps.',1);return}
+   if(f.size>300*1024*1024){snack('That file is '+Math.round(f.size/1048576)+' MB. The phone takes up to 300 MB.',1);return}
    snack('Uploading '+f.name+'…');
-   try{const r=await fetch('/api/apk?name='+encodeURIComponent(f.name),{method:'PUT',body:f});const j=await r.json();if(!r.ok)throw new Error(j.error||'Upload failed');
+   try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
+     x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
+     x.onload=function(){let r={};try{r=JSON.parse(x.responseText)}catch(e){}if(x.status>=200&&x.status<300)ok(r);else bad(new Error(r.error||('Upload failed (HTTP '+x.status+')')))};
+     x.onerror=function(){bad(new Error('Upload failed: the connection to the Pi dropped.'))};x.send(f)});
     await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
-  ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
+  const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
+  if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
+  else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (up to 300 MB) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
   ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
   appBox.append(ar,h('div',{class:'mute small',style:'margin-top:8px'},'Uploads are kept for a week and limited to 24 MB. For bigger apps use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));

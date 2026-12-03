@@ -914,7 +914,20 @@ async function adminApiInner(request, env, url, session) {
   if (path === "/api/apk" && method === "PUT") {
     // The shared app store is the administrator's: a client must not be able to fill it (it counts against the plan's storage) or put files in it.
     if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
-    // Raw APK bytes from the dashboard's file picker. Stored for a week, fetched once by the phone.
+    const name = String(url.searchParams.get("name") || "app.apk").replace(/[^\w. -]/g, "").slice(0, 60);
+    // Uploading is the Pi's job: it takes a whole app (up to 300 MB), which it has already written to its SD card and checked
+    // (pi/server.mjs). Here it is only kept under an id, for a week. Cloudflare's free plan has no room for apps.
+    if (env.RUNTIME === "pi" && env.PI_APKS) {
+      const id = randomHex(6);
+      const size = Number(request.headers.get("x-pi-apk-size")) || 0;
+      if (!env.PI_APKS.keep(request.headers.get("x-pi-apk-file"), id)) return json({ error: "The upload did not arrive. Try again." }, 400);
+      await env.STATE.put(`apk:${id}`, "pi-file", { expirationTtl: 7 * 86400, metadata: { name, size, pi: 1 } });
+      return json({ id, name, size });
+    }
+    if (env.RUNTIME !== "pi" && serversFor(env)) {
+      return json({ error: "Uploading an app works on the Raspberry Pi dashboard only. Open the Pi's dashboard, or use Install from link." }, 400);
+    }
+    // A single-server setup (no Pi): raw APK bytes kept in storage for a week, fetched once by the phone.
     const buf = await request.arrayBuffer();
     const head = new Uint8Array(buf.slice(0, 2));
     if (buf.byteLength < 1000 || buf.byteLength > MAX_APK_BYTES) {
@@ -922,7 +935,6 @@ async function adminApiInner(request, env, url, session) {
     }
     if (head[0] !== 0x50 || head[1] !== 0x4b) return json({ error: "That does not look like an APK file" }, 400);
     const id = randomHex(6);
-    const name = String(url.searchParams.get("name") || "app.apk").replace(/[^\w. -]/g, "").slice(0, 60);
     await env.STATE.put(`apk:${id}`, buf, { expirationTtl: 7 * 86400, metadata: { name, size: buf.byteLength } });
     return json({ id, name, size: buf.byteLength });
   }
@@ -1517,6 +1529,10 @@ async function agentApi(request, env, url, ctx) {
   const apk = /^\/agent\/apk\/([0-9a-f]{12})$/.exec(url.pathname);
   if (apk && request.method === "GET") {
     if (!(await authDevice(request, env))) return json({ error: "Unauthorized" }, 401);
+    // On the Pi the app is on the SD card: pi/server.mjs sends it from there when it sees this header.
+    if (env.PI_APKS && env.PI_APKS.has(apk[1]) && (await env.STATE.get(`apk:${apk[1]}`)) !== null) {
+      return new Response(null, { headers: { "content-type": "application/vnd.android.package-archive", "x-pi-send-apk": apk[1] } });
+    }
     const buf = await env.STATE.get(`apk:${apk[1]}`, "arrayBuffer");
     if (!buf) return json({ error: "Not found" }, 404);
     return new Response(buf, { headers: { "content-type": "application/vnd.android.package-archive" } });
