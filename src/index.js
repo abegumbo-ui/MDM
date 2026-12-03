@@ -1552,8 +1552,9 @@ async function agentApi(request, env, url, ctx) {
       const id = randomHex(6);
       await env.STATE.put(`shot:${d.id}:${id}`, jpeg, { expirationTtl: 7 * 86400 });
       const keep = [...(d.shots || []), { id, at: Date.now(), app: String(b.app || "").slice(0, 100) }];
-      for (const old of keep.slice(0, -10)) await env.STATE.delete(`shot:${d.id}:${old.id}`);
-      d.shots = keep.slice(-10).filter((s) => Date.now() - s.at < 7 * 86400 * 1000);
+      const KEEP_SHOTS = env.RUNTIME === "pi" ? 30 : 10; // the Pi has the room; Cloudflare's free plan does not
+      for (const old of keep.slice(0, -KEEP_SHOTS)) await env.STATE.delete(`shot:${d.id}:${old.id}`);
+      d.shots = keep.slice(-KEEP_SHOTS).filter((s) => Date.now() - s.at < 7 * 86400 * 1000);
       await putJSON(env, key, d);
       return json({ ok: true });
     }
