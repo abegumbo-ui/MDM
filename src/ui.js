@@ -1,4 +1,6 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
+import { FUZZY_JS } from "./fuzzy.js";
+import { SETTINGS_INDEX } from "./search-index.js";
 
 const STYLE = String.raw`
 /* Neutral, professional console look (light by default, dark when the device is set to dark).
@@ -164,10 +166,14 @@ section.cols>.card{margin:0}
 .search input{width:100%;padding-left:34px}
 .search .ico{position:absolute;left:10px;top:11px;pointer-events:none;color:var(--on-surface-variant);width:16px;height:16px}
 .search .ico svg{width:16px;height:16px}
-.search-results{position:absolute;left:0;right:0;top:100%;z-index:6;background:var(--surface-1);border:1px solid var(--outline);border-radius:10px;margin-top:4px;overflow:hidden;box-shadow:0 8px 24px rgba(16,24,40,.15);min-width:260px}
-.search-results div{padding:9px 14px;cursor:pointer;border-top:1px solid var(--outline-variant);font-size:13px}
-.search-results div:first-child{border-top:0}
-.search-results div:hover{background:var(--surface-3)}
+.search-results{position:absolute;left:0;right:0;top:100%;z-index:6;background:var(--surface-1);border:1px solid var(--outline);border-radius:10px;margin-top:4px;overflow:hidden;box-shadow:0 8px 24px rgba(16,24,40,.15);min-width:min(400px,calc(100vw - 32px))}
+.search-results{max-height:min(70vh,520px);overflow-y:auto}
+.search-results>div{padding:9px 14px;cursor:pointer;border-top:1px solid var(--outline-variant);font-size:13px}
+.search-results>div .small{font-size:12px;margin-top:2px}
+.flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
+@keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
+.search-results>div:first-child{border-top:0}
+.search-results>div:hover{background:var(--surface-3)}
 @media (max-width:820px){
   .shell{grid-template-columns:minmax(0,1fr);gap:12px}
   .side{position:static;flex-direction:row;overflow-x:auto;gap:4px;padding-bottom:4px}
@@ -259,6 +265,8 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <main id="main">Loading…</main>
 <div id="snack"></div>
 <script>
+${FUZZY_JS}
+const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const DAYS=['S','M','T','W','T','F','S'];
 // Which pager page a device's detail view is on, kept across re-renders (e.g. typing in a search
 // box) -- and in sessionStorage too, because a phone browser backgrounded for a minute or so often
@@ -302,6 +310,32 @@ const NEW_SUB_HELP={
  'internet/dns':'Block or allow single addresses by name (like example.com) in every app, not only in browsers. To close whole kinds of site (adult, gambling and so on) use Browser and web, the level at the top of that page.'};
 function subsFor(G){return uiMode==='new'&&NEW_SUBS[G.key]?NEW_SUBS[G.key]:G.subs}
 function getSub(g){const G=GROUPS.find(function(x){return x.key===g});const v=subs[g];const L=subsFor(G);return L.some(function(x){return x[0]===v})?v:L[0][0]}
+/** The settings a search finds, best first: [{t,g,s,d}] (t = setting, g/s = group and tab, d = what it is about). */
+function searchSettings(q,extra,allowed){
+ const seen=new Set(),scored=[];
+ const all=SETTINGS_INDEX.map(function(e){return {t:e[0],g:e[1],s:e[2],d:e[3]||''}}).concat((extra||[]).map(function(e){return {t:e[0],g:e[1],s:e[2],d:''}}));
+ for(const e of all){
+  if(allowed&&!allowed(e.g))continue;
+  const k=e.t+'|'+e.g+'|'+e.s;if(seen.has(k))continue;seen.add(k);
+  const sc=Math.max(fuzzyScore(q,e.t,FUZZY_SYN),e.d?0.85*fuzzyScore(q,e.t+' '+e.d,FUZZY_SYN):0);
+  if(sc>=0.6)scored.push([sc,e])}
+ scored.sort(function(a,b){return b[0]-a[0]||a[1].t.length-b[1].t.length});
+ return scored.slice(0,14).map(function(x){return x[1]})}
+/** "Browser › Filter level": where a search result lives. */
+function searchWhere(e){
+ if(e.g==='@page')return 'Page';
+ const G=GROUPS.find(function(x){return x.key===e.g});if(!G)return '';
+ const S=(G.subs||[]).find(function(x){return x[0]===e.s});
+ return G.label+(S?' › '+S[1]:'')}
+/** After a search result opens its tab: scrolls to that setting and lights it up for a moment. */
+function flashSetting(title){
+ try{
+  const want=String(title).trim();
+  const nodes=document.querySelectorAll('#main h2, #main .setting .grow > div:first-child, #main .setting > div:first-child');
+  for(const n of nodes){if(String(n.textContent||'').replace(/\s+/g,' ').trim().replace(/\s*\(\d+\)$/,'')!==want)continue;
+   const box=n.closest('.setting')||n.closest('.card')||n;
+   box.scrollIntoView({behavior:'smooth',block:'center'});box.classList.add('flash');setTimeout(function(){box.classList.remove('flash')},2200);return}
+ }catch(e){}}
 function goTo(g,sub){rememberScroll();if(uiMode==='new'&&sub){const t=(NEW_SUB_MAP[g]||{})[sub];if(t&&typeof t==='object'){g=t.g;sub=t.s}else if(t)sub=t}setDeviceSection(g);if(sub){subs[g]=sub;saveSubs()}render()}
 let state=null,devices=[],browsers=[],windevices=[],clients=[],latest=null,tab='devices',openId=null,openBrowserId=null,openWinId=null,search='',sysAppSearch='';
 function route(){const x=(location.hash||'#devices').slice(1);
@@ -555,7 +589,7 @@ function renderDevices(m){
  m.append(t);
 
  const visible=function(r){
-  if(devSearch&&!r.text.includes(devSearch.toLowerCase()))return false;
+  if(devSearch&&!fuzzyHit(devSearch,r.text))return false;
   if(devFilter==='all')return true;
   const d=r.phone;if(!d)return false;
   return devFilter==='online'?isOnline(d)&&!d.syncPaused:devFilter==='offline'?!isOnline(d):devFilter==='update'?needsUpdate(d):devFilter==='locked'?lockedNow(d):true};
@@ -739,7 +773,7 @@ function renderSystemApps(m,dv){
    const sq=h('input',{type:'text',placeholder:'Search system apps',value:sysAppSearch,style:'width:100%;margin-top:8px'});
    sq.oninput=function(){sysAppSearch=sq.value;const pos=sq.selectionStart;render();const n=document.querySelector('#main input[placeholder="Search system apps"]');if(n){n.focus();n.setSelectionRange(pos,pos)}};
    sal.append(sq);
-   const shown=sysApps.filter(function(a){const s=sysAppSearch.toLowerCase();return !s||(a.l||'').toLowerCase().includes(s)||a.p.toLowerCase().includes(s)});
+   const shown=sysApps.filter(function(a){return fuzzyHit(sysAppSearch,(a.l||'')+' '+a.p.split('.').join(' '))});
    for(const a of shown)sal.append(appRow({p:a.p,l:a.l,s:true,prot:false,hiddenOn:a.h?1:0},dv,{triple:true}));
    if(!sysApps.length)sal.append(h('div',{class:'mute'},'No hidden system apps found.'));
    else if(!shown.length)sal.append(h('div',{class:'mute'},'No system apps match.'))}
@@ -974,12 +1008,15 @@ function renderDeviceDetail(m,d){
  const sResults=h('div',{class:'search-results'});
  const renderSResults=function(){
   sResults.textContent='';
-  if(!deviceSearch){sResults.style.display='none';return}
-  const q=deviceSearch.toLowerCase();
-  const hits=pageIndex().concat(searchIndex).filter(function(e){return e[0].toLowerCase().includes(q)});
+  if(!deviceSearch.trim()){sResults.style.display='none';return}
+  // Every setting on every tab (SETTINGS_INDEX, made from the pages themselves) plus the hand-written phrases and the
+  // account pages, ranked by how well they match: other forms of a word, typos and words that mean the same count too.
+  const hits=searchSettings(deviceSearch,pageIndex().concat(searchIndex),function(g){return g==='@page'||g==='overview'||can(g)});
   sResults.style.display='block';
-  if(!hits.length){sResults.append(h('div',{class:'mute'},'No settings match.'));return}
-  for(const e of hits){const row=h('div',null,e[0]);row.onclick=function(){deviceSearch='';if(e[1]==='@page'){location.hash=e[2];return}if(uiMode==='new'&&/^(Pause web filtering|Turn the internet off|Turn off all restrictions)/.test(e[0])){backHome();return}goTo(e[1],e[2])};sResults.append(row)}};
+  if(!hits.length){sResults.append(h('div',{class:'mute'},'Nothing like that. Try another word.'));return}
+  for(const e of hits){const row=h('div',null,h('div',null,e.t),h('div',{class:'mute small'},searchWhere(e)));
+   row.onclick=function(){deviceSearch='';if(e.g==='@page'){location.hash=e.s;return}if(uiMode==='new'&&/^(Pause web filtering|Turn the internet off|Turn off all restrictions)/.test(e.t)){backHome();return}goTo(e.g,e.s);setTimeout(function(){flashSetting(e.t)},80)};
+   sResults.append(row)}};
  sInput.oninput=function(){deviceSearch=sInput.value;renderSResults()};
  renderSResults();
  sWrap.append(h('div',{class:'ico'},svgIcon('search','currentColor')),sInput,sResults);
@@ -1165,7 +1202,7 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  top.append(viewSeg);m.append(top);
 
  const list=h('div',{class:'card'});
- const apps=allApps(dv).filter(function(a){const s=search.toLowerCase();return !s||(a.l||'').toLowerCase().includes(s)||a.p.toLowerCase().includes(s)});
+ const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))});
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
  if(appView()==='grid'&&apps.length){list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
@@ -1761,7 +1798,7 @@ function renderSitesVisited(m,dv){
  card.append(h('div',{class:'row',style:'flex-wrap:wrap;margin:8px 0'},sel,q,h('label',{class:'row',style:'cursor:pointer'},bo,'Only blocked')));
  const list=h('div');card.append(list);
  const draw=function(){list.textContent='';
-  const rows=Object.entries(hist[sitesDay]||{}).filter(function(e){return (!sitesQuery||e[0].includes(sitesQuery.toLowerCase()))&&(!sitesBlockedOnly||e[1][1])});
+  const rows=Object.entries(hist[sitesDay]||{}).filter(function(e){return fuzzyHit(sitesQuery,e[0].split('.').join(' '))&&(!sitesBlockedOnly||e[1][1])});
   if(!rows.length){list.append(h('div',{class:'mute'},'No sites match.'));return}
   for(const [site,r] of rows)list.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},site),r[2]?h('span',{class:'mute small'},r[2]):null,
    r[1]?h('span',{class:'chip bad'},'blocked'+(r[1]<r[0]?' '+r[1]+' of '+r[0]:'')):h('span',{class:'mute small'},r[0]+'×')))};
@@ -2854,7 +2891,7 @@ function renderWinDetail(m,w){
   const pq=h('input',{type:'text',placeholder:'Search programs…',style:'width:100%;margin:8px 0'});pc.append(pq);
   const plist=h('div');pc.append(plist);
   const drawProgs=function(){plist.textContent='';const q=pq.value.toLowerCase();
-   for(const p of progs){if(q&&!p.name.toLowerCase().includes(q)&&!p.path.toLowerCase().includes(q))continue;
+   for(const p of progs){if(q&&!fuzzyHit(q,p.name+' '+p.path.split(/[^A-Za-z0-9]+/).join(' ')))continue;
     const key=p.path.toLowerCase();const sel=h('select',null,new Option('Allowed',''),new Option('No internet','noInternet'),new Option('Blocked','blocked'));sel.value=rules[key]||'';
     sel.onchange=function(){if(sel.value)rules[key]=sel.value;else delete rules[key];save(sel.value==='blocked'?p.name+' is closed whenever it starts.':sel.value==='noInternet'?p.name+' has no internet.':p.name+' is allowed.')};
     plist.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},p.name),h('div',{class:'mute small'},p.path)),sel))}};
@@ -4154,7 +4191,7 @@ function essApps(box,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const s=search.toLowerCase();
  // Every app the phone shows an icon for, built-in ones too (YouTube, Chrome and so on are built in on most phones).
- const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&(!s||(a.l||'').toLowerCase().includes(s)||a.p.toLowerCase().includes(s))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+ const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
  const cats={};for(const a of apps)(cats[appCategory(dv,a)]=cats[appCategory(dv,a)]||[]).push(a);
  // At the very top: search, and how to show the apps.
  const bar=h('div',{class:'card appsbar'},h('h2',null,'Apps on this phone ('+apps.length+')'));
@@ -4406,7 +4443,7 @@ function renderDevicesNew(m){
  for(const w of windevices)grid.append(deviceCardNew('device',w.name,(w.info.hostname||'LockGuard')+' · Windows','win/'+w.id,[h('span',{class:'chip '+(w.filterOn||w.enabled?'ok':'')},w.filterOn?'Filter on':w.enabled?'Locked down':'No filter')],[w.lastSeen?'Last seen '+ago(w.lastSeen):null]));
  // Search: by name, owner or model; hides cards in place so typing never loses its place.
  const dq=h('input',{type:'text',placeholder:'Search devices by name, owner or model…',value:devSearch,style:'flex:1;min-width:200px'});
- const applyDq=function(){const w=dq.value.toLowerCase().trim();for(const el of grid.children){const hit=!w||String(el.textContent||'').toLowerCase().indexOf(w)>=0;el.style.display=hit?'':'none'}};
+ const applyDq=function(){const w=dq.value.trim();for(const el of grid.children){const hit=!w||fuzzyHit(w,String(el.textContent||''));el.style.display=hit?'':'none'}};
  dq.oninput=function(){devSearch=dq.value;applyDq()};
  if(total>1)m.append(h('div',{class:'filters',style:'margin-bottom:12px'},dq));
  m.append(grid);

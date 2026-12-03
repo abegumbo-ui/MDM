@@ -326,15 +326,18 @@ public class AdminActivity extends Activity {
 
     private void showSearchResults(LinearLayout results) {
         results.removeAllViews();
-        String q = searchText.trim().toLowerCase(java.util.Locale.ROOT);
+        String q = searchText.trim();
         if (q.isEmpty()) return;
-        String[] words = q.split("\\s+");
+        // Similar is enough (Fuzzy: other forms of a word, typos, words that mean the same), best matches first.
+        java.util.List<Object[]> scored = new java.util.ArrayList<>();
+        for (String[] e : searchIndex()) {
+            double sc = Fuzzy.score(q, e[0]);
+            if (sc >= 0.6) scored.add(new Object[]{sc, e});
+        }
+        java.util.Collections.sort(scored, (a, b) -> Double.compare((Double) b[0], (Double) a[0]));
         int n = 0;
-        for (final String[] e : searchIndex()) {
-            String label = e[0].toLowerCase(java.util.Locale.ROOT);
-            boolean all = true;
-            for (String w : words) if (!label.contains(w)) { all = false; break; }
-            if (!all) continue;
+        for (Object[] x : scored) {
+            final String[] e = (String[]) x[1];
             Ui.add(results, Ui.rowTile(this, e[0], R.drawable.ic_shield, v -> {
                 if (!unlocked()) return;
                 searchText = "";
@@ -345,7 +348,7 @@ public class AdminActivity extends Activity {
             }), 4);
             if (++n >= 8) break;
         }
-        if (n == 0) results.addView(Ui.body(this, "Nothing found. Try another word.", true));
+        if (n == 0) results.addView(Ui.body(this, "Nothing like that. Try another word.", true));
     }
 
     /** Overview > Status: this phone's details, its recovery code, and the sync / phone-settings button. */
@@ -551,7 +554,7 @@ public class AdminActivity extends Activity {
             if (a == null) continue;
             final String pkg = a.optString("p", "");
             final String label = a.optString("l", pkg);
-            if (!needle.isEmpty() && !label.toLowerCase().contains(needle) && !pkg.toLowerCase().contains(needle)) continue;
+            if (!Fuzzy.hit(needle, label + " " + pkg.replace('.', ' '))) continue; // similar names count too
             final boolean hidden = hardBlocked.contains(pkg) || a.optBoolean("h");
             Ui.addTile(grid, Ui.appTile(this, label + "\n(" + (hidden ? "hidden" : "visible") + ")", appIcon(pm, pkg), 72,
                     v -> promptSystemAppToggle(holder, pkg, label, hidden)));
@@ -2235,7 +2238,7 @@ public class AdminActivity extends Activity {
             final String pkg = a.optString("p", "");
             if (pkg.equals(getPackageName())) continue; // never offer to allow/block the agent itself here
             final String label = a.optString("l", pkg);
-            if (!needle.isEmpty() && !label.toLowerCase().contains(needle) && !pkg.toLowerCase().contains(needle)) continue;
+            if (!Fuzzy.hit(needle, label + " " + pkg.replace('.', ' '))) continue; // similar names count too
 
             // Outside Home screen mode, "allowed" just means "not blocked" -- true for almost
             // everything by default, which is correct there (nothing is hidden unless you hide it).
