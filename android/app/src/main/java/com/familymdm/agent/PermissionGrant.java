@@ -1,0 +1,358 @@
+package com.familymdm.agent;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.AccessibilityServiceInfo;
+import android.app.AppOpsManager;
+import android.app.KeyguardManager;
+import android.app.admin.DevicePolicyManager;
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
+import android.content.pm.ResolveInfo;
+import android.content.pm.ServiceInfo;
+import android.net.Uri;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.os.UserManager;
+import android.provider.Settings;
+import android.view.accessibility.AccessibilityManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+
+/**
+ * "Give it every permission": what the device owner can do for an app (the agent itself, an app installed from the
+ * dashboard, or any app the parent names), with no question to the person holding the phone.
+ *  1. Every runtime permission it asks for (camera, microphone, location, contacts, call log, SMS, notifications...) is
+ *     granted AND locked, so it cannot be taken back in Settings (DevicePolicyManager.setPermissionGrantState).
+ *  2. Its accessibility services, notification access and Do Not Disturb access are switched on (secure settings).
+ *  3. Special access Android gives no manager a call for (draw over other apps, usage access, all files, install apps,
+ *     change system settings, exact alarms, unrestricted battery): the agent opens that one switch for that one app
+ *     and its own accessibility service turns it on, then goes back. This needs the screen on and unlocked: when the
+ *     phone is locked it is done the next time it is unlocked.
+ */
+final class PermissionGrant {
+    private PermissionGrant() {}
+
+    /** {permission the app asks for, app-op, the screen with its one switch}. */
+    private static final String[][] SPECIAL = {
+            {"android.permission.SYSTEM_ALERT_WINDOW", "android:system_alert_window", Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "draw over other apps"},
+            {"android.permission.PACKAGE_USAGE_STATS", "android:get_usage_stats", Settings.ACTION_USAGE_ACCESS_SETTINGS, "usage access"},
+            {"android.permission.MANAGE_EXTERNAL_STORAGE", "android:manage_external_storage", "android.settings.MANAGE_APP_ALL_FILES_ACCESS_PERMISSION", "all files"},
+            {"android.permission.REQUEST_INSTALL_PACKAGES", "android:request_install_packages", Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, "install apps"},
+            {"android.permission.WRITE_SETTINGS", "android:write_settings", Settings.ACTION_MANAGE_WRITE_SETTINGS, "change system settings"},
+            {"android.permission.SCHEDULE_EXACT_ALARM", "android:schedule_exact_alarm", "android.settings.REQUEST_SCHEDULE_EXACT_ALARM", "alarms and reminders"},
+            {"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", null, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "unrestricted battery"},
+    };
+
+    private static final ArrayDeque<String[]> todo = new ArrayDeque<>(); // {pkg, permission, action, label}
+    private static volatile String[] current;
+    private static volatile long currentSince;
+    private static long lastTapAt;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+
+    /** True while the agent is working a settings switch: the phone's own blocks stay out of the way meanwhile. */
+    static boolean busy() {
+        return current != null && System.currentTimeMillis() - currentSince < 12_000;
+    }
+
+    /** Does everything it can for pkg; returns one line for the dashboard. withSpecial = also the switches in Settings. */
+    static String grantAll(Context c, String pkg, boolean withSpecial) {
+        PackageManager pm = c.getPackageManager();
+        DevicePolicyManager dpm = Agent.dpm(c);
+        ComponentName admin = Agent.admin(c);
+        PackageInfo info;
+        try {
+            info = pm.getPackageInfo(pkg, PackageManager.GET_PERMISSIONS);
+        } catch (PackageManager.NameNotFoundException e) {
+            return pkg + " is not on the phone";
+        }
+        if (!dpm.isDeviceOwnerApp(c.getPackageName())) return "The agent is not the phone's device owner, so it cannot give permissions";
+        String[] asked = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
+        Set<String> askedSet = new LinkedHashSet<>(java.util.Arrays.asList(asked));
+        int granted = 0, already = 0;
+        List<String> refused = new ArrayList<>();
+        // 1. Runtime permissions, granted and locked.
+        for (String perm : asked) {
+            PermissionInfo pi;
+            try {
+                pi = pm.getPermissionInfo(perm, 0);
+            } catch (Exception e) {
+                continue;
+            }
+            int base = Build.VERSION.SDK_INT >= 28 ? pi.getProtection() : (pi.protectionLevel & PermissionInfo.PROTECTION_MASK_BASE);
+            if (base != PermissionInfo.PROTECTION_DANGEROUS) continue;
+            if (pm.checkPermission(perm, pkg) == PackageManager.PERMISSION_GRANTED
+                    && dpm.getPermissionGrantState(admin, pkg, perm) == DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) {
+                already++;
+                continue;
+            }
+            // Call log / SMS / background location are "restricted": the installer of record (the agent, for apps it
+            // installed) may let the app hold them first.
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    pm.addWhitelistedRestrictedPermission(pkg, perm, PackageManager.FLAG_PERMISSION_WHITELIST_INSTALLER);
+                } catch (Exception ignored) {
+                }
+            }
+            boolean ok = false;
+            try {
+                ok = dpm.setPermissionGrantState(admin, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
+            } catch (Exception ignored) {
+            }
+            if (ok && pm.checkPermission(perm, pkg) == PackageManager.PERMISSION_GRANTED) granted++;
+            else refused.add(perm.substring(perm.lastIndexOf('.') + 1));
+        }
+        StringBuilder out = new StringBuilder();
+        out.append(label(c, pkg)).append(": ").append(granted).append(" permission").append(granted == 1 ? "" : "s").append(" given");
+        if (already > 0) out.append(", ").append(already).append(" already had");
+        if (!refused.isEmpty()) out.append("; Android refused ").append(String.join(", ", refused));
+        // 2. Accessibility, notification access, Do Not Disturb access.
+        if (!pkg.equals(c.getPackageName())) {
+            int a11y = enableAccessibility(c, pkg);
+            if (a11y > 0) out.append("; accessibility on");
+            if (enableListeners(c, pkg)) out.append("; notification access on");
+            if (askedSet.contains("android.permission.ACCESS_NOTIFICATION_POLICY") && addToSecureList(c, "enabled_notification_policy_access_packages", pkg)) out.append("; Do Not Disturb access on");
+        }
+        // 3. The switches in Settings.
+        List<String> queued = new ArrayList<>();
+        if (withSpecial) {
+            for (String[] s : SPECIAL) {
+                if (!askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
+                if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && blockedByPolicy(c)) {
+                    out.append("; \"install apps\" stays off (your Block installing apps setting)");
+                    continue;
+                }
+                synchronized (todo) {
+                    todo.add(new String[]{pkg, s[0], s[2], s[3]});
+                }
+                queued.add(s[3]);
+            }
+            if (!queued.isEmpty()) {
+                out.append("; the phone switches on by itself: ").append(String.join(", ", queued));
+                kick(c);
+            }
+        }
+        boolean self = pkg.equals(c.getPackageName());
+        if (!self || granted > 0 || !queued.isEmpty()) Agent.addEvent(c, "app", "Gave permissions: " + out); // the agent's own 6-hourly check stays quiet
+        return out.toString();
+    }
+
+    private static String label(Context c, String pkg) {
+        try {
+            PackageManager pm = c.getPackageManager();
+            return String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)));
+        } catch (Exception e) {
+            return pkg;
+        }
+    }
+
+    private static boolean blockedByPolicy(Context c) {
+        try {
+            UserManager um = c.getSystemService(UserManager.class);
+            return um.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES)
+                    || (Build.VERSION.SDK_INT >= 29 && um.hasUserRestriction(UserManager.DISALLOW_INSTALL_UNKNOWN_SOURCES_GLOBALLY));
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    static boolean hasSpecial(Context c, String pkg, String[] s) {
+        try {
+            if (s[1] == null) return c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(pkg);
+            int uid = c.getPackageManager().getApplicationInfo(pkg, 0).uid;
+            AppOpsManager ops = c.getSystemService(AppOpsManager.class);
+            int mode = Build.VERSION.SDK_INT >= 29 ? ops.unsafeCheckOpNoThrow(s[1], uid, pkg) : ops.checkOpNoThrow(s[1], uid, pkg);
+            if (mode == AppOpsManager.MODE_ALLOWED) return true;
+            // "Default" for alarms means Android decides by itself (allowed before Android 14): not worth a trip to Settings.
+            return mode == AppOpsManager.MODE_DEFAULT && s[1].equals("android:schedule_exact_alarm");
+        } catch (Exception e) {
+            return true; // this Android has no such switch
+        }
+    }
+
+    /** Switches on the app's accessibility services; also lets them through the accessibility lock. Returns how many. */
+    private static int enableAccessibility(Context c, String pkg) {
+        int n = 0;
+        try {
+            AccessibilityManager am = c.getSystemService(AccessibilityManager.class);
+            for (AccessibilityServiceInfo s : am.getInstalledAccessibilityServiceList()) {
+                ServiceInfo si = s.getResolveInfo().serviceInfo;
+                if (!pkg.equals(si.packageName)) continue;
+                if (addToSecureList(c, Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, new ComponentName(si.packageName, si.name).flattenToString())) n++;
+                else n++; // already on
+            }
+            if (n > 0) {
+                Settings.Secure.putInt(c.getContentResolver(), Settings.Secure.ACCESSIBILITY_ENABLED, 1);
+                Set<String> allowed = Agent.getSet(c, "a11yGranted");
+                allowed.add(pkg);
+                Agent.putSet(c, "a11yGranted", allowed);
+                PolicyApplier.applyStored(c); // the accessibility lock (if on) now lets this app's service run
+            }
+        } catch (Exception ignored) {
+        }
+        return n;
+    }
+
+    private static boolean enableListeners(Context c, String pkg) {
+        boolean any = false;
+        try {
+            List<ResolveInfo> l = c.getPackageManager().queryIntentServices(
+                    new Intent("android.service.notification.NotificationListenerService").setPackage(pkg), 0);
+            for (ResolveInfo r : l) {
+                ServiceInfo si = r.serviceInfo;
+                if (!"android.permission.BIND_NOTIFICATION_LISTENER_SERVICE".equals(si.permission)) continue;
+                addToSecureList(c, "enabled_notification_listeners", new ComponentName(si.packageName, si.name).flattenToString());
+                any = true;
+            }
+        } catch (Exception ignored) {
+        }
+        return any;
+    }
+
+    /** Adds one entry to a ':'-separated secure setting. True when it was added (false: already there, or refused). */
+    private static boolean addToSecureList(Context c, String key, String entry) {
+        try {
+            String cur = Settings.Secure.getString(c.getContentResolver(), key);
+            if (cur != null) {
+                for (String e : cur.split(":")) {
+                    if (e.equals(entry) || ComponentName.unflattenFromString(e) != null && entry.equals(ComponentName.unflattenFromString(e).flattenToString())) return false;
+                }
+            }
+            String next = cur == null || cur.isEmpty() ? entry : cur + ":" + entry;
+            return Settings.Secure.putString(c.getContentResolver(), key, next);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    // ---------- the switches in Settings, worked by the accessibility service ----------
+
+    /** Starts the next switch if the phone is ready (screen on, unlocked, accessibility on). Cheap to call often. */
+    static void kick(Context c) {
+        if (busy()) return;
+        synchronized (todo) {
+            if (todo.isEmpty()) {
+                current = null;
+                return;
+            }
+        }
+        if (BlockAccessibilityService.instance == null) return;
+        try {
+            if (!c.getSystemService(PowerManager.class).isInteractive()) return;
+            if (c.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+        } catch (Exception e) {
+            return;
+        }
+        final Context app = c.getApplicationContext();
+        main.post(() -> next(app));
+    }
+
+    private static void next(Context c) {
+        String[] j;
+        synchronized (todo) {
+            j = todo.poll();
+        }
+        if (j == null) {
+            current = null;
+            return;
+        }
+        if (hasSpecial(c, j[0], find(j[1]))) {
+            next(c);
+            return;
+        }
+        current = j;
+        currentSince = System.currentTimeMillis();
+        try {
+            Intent i = new Intent(j[2], Uri.parse("package:" + j[0])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
+            c.startActivity(i);
+        } catch (Exception e) {
+            done(c, false, "this phone has no screen for it");
+            return;
+        }
+        final String[] mine = j;
+        main.postDelayed(() -> {
+            if (current == mine) done(c, false, "the switch was not found");
+        }, 9000);
+    }
+
+    private static String[] find(String perm) {
+        for (String[] s : SPECIAL) if (s[0].equals(perm)) return s;
+        return SPECIAL[0];
+    }
+
+    private static void done(Context c, boolean ok, String why) {
+        String[] j = current;
+        current = null;
+        if (j != null) {
+            Agent.addEvent(c, "app", label(c, j[0]) + ": " + j[3] + (ok ? " switched on" : " still off (" + why + "); Remote control can do it by hand"));
+            BlockAccessibilityService s = BlockAccessibilityService.instance;
+            if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+        }
+        main.postDelayed(() -> next(c), 700);
+    }
+
+    /** For the accessibility service, on every screen change: works the switch on the screen the agent opened. */
+    static void onScreen(AccessibilityService s, String pkg) {
+        final String[] j = current;
+        if (j == null || pkg == null) return;
+        if (!pkg.contains("settings") && !pkg.contains("permissioncontroller") && !pkg.contains("packageinstaller") && !pkg.equals("android")) return;
+        long now = System.currentTimeMillis();
+        if (now - lastTapAt < 800) return;
+        Context c = s.getApplicationContext();
+        if (hasSpecial(c, j[0], find(j[1]))) {
+            done(c, true, "");
+            return;
+        }
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        if (root == null) return;
+        try {
+            if (j[1].endsWith("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")) {
+                List<AccessibilityNodeInfo> buttons = root.findAccessibilityNodeInfosByText("Allow");
+                for (AccessibilityNodeInfo b : buttons == null ? new ArrayList<AccessibilityNodeInfo>() : buttons) {
+                    CharSequence t = b.getText();
+                    if (t == null || !t.toString().trim().equalsIgnoreCase("allow")) continue;
+                    if (clickUp(b)) {
+                        lastTapAt = now;
+                        main.postDelayed(() -> { if (current == j) done(c, hasSpecial(c, j[0], find(j[1])), "Android did not take it"); }, 900);
+                    }
+                    return;
+                }
+                return;
+            }
+            // The one-app screen has exactly one switch. A list of apps has many: then nothing is touched (it could be
+            // the wrong app's switch).
+            List<AccessibilityNodeInfo> switches = new ArrayList<>();
+            collectSwitches(root, switches, 0);
+            if (switches.size() != 1) return;
+            AccessibilityNodeInfo sw = switches.get(0);
+            if (sw.isChecked() || !sw.isEnabled()) return;
+            if (clickUp(sw)) {
+                lastTapAt = now;
+                main.postDelayed(() -> { if (current == j) done(c, hasSpecial(c, j[0], find(j[1])), "Android did not take it"); }, 1200);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
+        if (n == null || depth > 40 || out.size() > 3) return;
+        if (n.isCheckable() && n.isVisibleToUser()) out.add(n);
+        for (int i = 0; i < n.getChildCount(); i++) collectSwitches(n.getChild(i), out, depth + 1);
+    }
+
+    private static boolean clickUp(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo t = n;
+        while (t != null && !t.isClickable()) t = t.getParent();
+        return t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+}

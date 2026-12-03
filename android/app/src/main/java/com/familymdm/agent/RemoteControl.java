@@ -267,6 +267,18 @@ final class RemoteControl {
         }
     }
 
+    /** Turns the screen on for half a minute (for the agent's own work in Settings). */
+    @SuppressWarnings("deprecation")
+    static void wakeBriefly(Context c) {
+        try {
+            PowerManager.WakeLock w = c.getSystemService(PowerManager.class).newWakeLock(
+                    PowerManager.SCREEN_BRIGHT_WAKE_LOCK | PowerManager.ACQUIRE_CAUSES_WAKEUP, "familymdm:grant");
+            w.setReferenceCounted(false);
+            w.acquire(30_000);
+        } catch (Exception ignored) {
+        }
+    }
+
     private static synchronized void releaseScreen() {
         try {
             if (wake != null && wake.isHeld()) wake.release();

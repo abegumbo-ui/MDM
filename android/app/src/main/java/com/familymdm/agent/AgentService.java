@@ -600,6 +600,8 @@ public class AgentService extends Service {
                     stopSelf();
                     return;
                 case "install":
+                    // "Give it every permission it asks for": done when Android reports the install finished (InstallReceiver).
+                    Agent.prefs(this).edit().putLong("grantAllAfterInstall", args.optBoolean("grantAll", false) ? System.currentTimeMillis() : 0).apply();
                     if (args.has("apkId")) {
                         String server = Agent.prefs(this).getString("server", "");
                         String token = Agent.prefs(this).getString("token", "");
@@ -654,6 +656,11 @@ public class AgentService extends Service {
                 case "control":
                     msg = RemoteControl.start(this);
                     ok = msg.startsWith("Remote control started");
+                    break;
+                case "grantAll":
+                    RemoteControl.wakeBriefly(this); // the switches in Settings need the screen on (and unlocked)
+                    msg = PermissionGrant.grantAll(this, args.getString("packageName"), true);
+                    ok = !msg.contains("is not on the phone") && !msg.contains("not the phone's device owner");
                     break;
                 case "screenshot":
                     msg = Monitor.screenshot(this);

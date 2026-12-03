@@ -634,20 +634,35 @@ function buildAppsHub(m,dv){
   const appBox=h('div',{class:'card'},h('h2',null,'Install an APK'));const ar=h('div',{class:'row',style:'margin-top:8px'});
   const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
   file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
-   try{const room=await call('GET','/api/apk/room');if(typeof room.free==='number'&&f.size>room.free){snack('Not enough room on the Pi: the app is '+Math.round(f.size/1048576)+' MB and '+Math.max(0,Math.round(room.free/1048576))+' MB is free. Uploads older than a week are removed by themselves.',1);return}}catch(e){}
+   try{const room=await call('GET','/api/apk/room');if(f.size>2*1024*1024*1024){snack('That app is '+Math.round(f.size/1048576)+' MB; the most the Pi takes is 2 GB.',1);return}if(typeof room.free==='number'&&f.size>room.free){snack('Not enough room on the Pi: the app is '+Math.round(f.size/1048576)+' MB and '+Math.max(0,Math.round(room.free/1048576))+' MB is free. Uploads older than a week are removed by themselves.',1);return}}catch(e){}
    snack('Uploading '+f.name+'…');
    try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
      x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
      x.onload=function(){let r={};try{r=JSON.parse(x.responseText)}catch(e){}if(x.status>=200&&x.status<300)ok(r);else bad(new Error(r.error||('Upload failed (HTTP '+x.status+')')))};
      x.onerror=function(){bad(new Error('Upload failed: the connection to the Pi dropped.'))};x.send(f)});
-    await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
+    await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
+  const grantChk=h('input',{type:'checkbox'});grantChk.checked=true;
   const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
   if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
   else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
-  ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
+  ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
-  appBox.append(ar,h('div',{class:'mute small',style:'margin-top:8px'},'Uploads go to the Raspberry Pi and can be any size (as long as the Pi and the phone have the room). The phone installs it by itself, without a tap. Uploads are kept for a week. Or use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
+  appBox.append(ar,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
+   h('div',{class:'mute small',style:'margin-top:8px'},'Uploads go to the Raspberry Pi (up to 2 GB, as long as the Pi and the phone have the room). The phone installs it by itself, without a tap. Uploads are kept for a week. Or use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
   m.append(appBox);
+
+  // Every permission for an app that is already on the phone.
+  const permBox=h('div',{class:'card'},h('h2',null,'Give an app every permission'),
+   h('div',{class:'mute'},'Camera, microphone, location, contacts, call log, notifications and the rest are given and locked (they cannot be taken back on the phone). Its accessibility service and notification access are switched on. Special access that Android lets no manager give directly (draw over other apps, usage access, all files, change settings, alarms, battery) is switched on by the phone itself: it opens that switch and flips it, so the screen needs to be on and unlocked; a locked phone does it the next time it is unlocked. The result shows in the activity log.'));
+  const permSel=h('select',{style:'flex:1;min-width:200px'});permSel.append(new Option('Choose an app…',''));
+  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).slice().sort(function(x,y){return String(x.l||x.p).localeCompare(String(y.l||y.p))}))permSel.append(new Option((a.l||a.p)+' ('+a.p+')',a.p));
+  permSel.append(new Option('LockGuard itself (this app)',SELF_PACKAGE));
+  permBox.append(h('div',{class:'row',style:'margin-top:10px;gap:8px;flex-wrap:wrap'},permSel,btn('Give every permission','',async function(){
+   const p=permSel.value;if(!p){snack('Choose an app first.',1);return}
+   try{await call('POST','/api/devices/'+dv.id+'/command',{type:'grantAll',args:{packageName:p}});snack('Sent. The phone does it '+pickupNext()+'; the result shows in the activity log.')}catch(e){snack(e.message,1)}})));
+  const lastGrant=(dv.results||[]).slice().reverse().find(function(r){return r.type==='grantAll'});
+  if(lastGrant)permBox.append(h('div',{class:'mute small',style:'margin-top:8px'+(lastGrant.ok?'':';color:var(--error)')},'Last time: '+lastGrant.msg));
+  m.append(permBox);
 
   const codeBox=h('div',{class:'card'},h('h2',null,'Codes for this phone'),
    h('div',{class:'mute'},'Locked to this phone — giving the code to a different phone does nothing. Valid 1 hour, one use.'));

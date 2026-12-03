@@ -91,9 +91,15 @@ public class BlockAccessibilityService extends AccessibilityService {
         CharSequence pkgCs = event.getPackageName();
         CharSequence clsCs = event.getClassName();
         if (pkgCs == null) return;
+        // The agent switching on a permission in Settings by itself (PermissionGrant): only that, nothing is closed meanwhile.
+        if (PermissionGrant.busy()) {
+            PermissionGrant.onScreen(this, pkgCs.toString());
+            return;
+        }
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
         long now = System.currentTimeMillis();
         // Tap to block: parts of apps (covered or closed), on every screen change and scroll.
         int type = event.getEventType();

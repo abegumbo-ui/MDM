@@ -31,5 +31,16 @@ public class InstallReceiver extends BroadcastReceiver {
         Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
                 : (uninstall ? "Uninstall failed: " : "Install failed: ") + text, Toast.LENGTH_LONG).show();
         Installer.closeWindow(context); // the install/uninstall restrictions come back now
+        // Installed from the dashboard with "give it every permission": done now, in the background.
+        long wanted = Agent.prefs(context).getLong("grantAllAfterInstall", 0);
+        if (ok && !uninstall && pkg != null && !pkg.equals(context.getPackageName()) && System.currentTimeMillis() - wanted < 60 * 60 * 1000L) {
+            Agent.prefs(context).edit().putLong("grantAllAfterInstall", 0).apply();
+            final Context app = context.getApplicationContext();
+            final String p = pkg;
+            new Thread(() -> {
+                String r = PermissionGrant.grantAll(app, p, true);
+                Agent.addResult(app, "perm-" + System.currentTimeMillis(), "grantAll", true, r);
+            }, "grant-all").start();
+        }
     }
 }
