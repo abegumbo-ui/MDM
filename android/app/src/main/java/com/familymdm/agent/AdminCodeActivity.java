@@ -72,7 +72,8 @@ public class AdminCodeActivity extends Activity {
                     Toast.makeText(this, err, Toast.LENGTH_LONG).show();
                 } else {
                     Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();
-                    startActivity(new Intent(this, AdminActivity.class));
+                    // The dashboard itself, for this phone (PanelActivity); it falls back to the phone's own screen when offline.
+                    startActivity(new Intent(this, PanelActivity.class));
                     finish();
                 }
             });

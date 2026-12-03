@@ -1,0 +1,187 @@
+package com.familymdm.agent;
+
+import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.Intent;
+import android.graphics.Color;
+import android.net.Uri;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.webkit.CookieManager;
+import android.webkit.JavascriptInterface;
+import android.webkit.WebChromeClient;
+import android.webkit.WebResourceRequest;
+import android.webkit.WebSettings;
+import android.webkit.WebView;
+import android.webkit.WebViewClient;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+import java.security.MessageDigest;
+import java.security.SecureRandom;
+
+/**
+ * The Administrator screen: the dashboard itself, for this phone only, so the app has every control the dashboard has
+ * (and looks the same). Opened after the master code (AdminCodeActivity).
+ *  - The app asks its server for a one-time ticket with its own phone login (/agent/admin-ticket) and opens the
+ *    dashboard with it; the server signs this screen in to this one phone, for 30 minutes.
+ *  - That sign-in also needs a secret only this screen sends (in its user agent, "LGPanel/<key>"), so the in-app
+ *    Browser, which shares the app's cookies, can never use it.
+ *  - No connection, or a phone used without a dashboard: the phone's own built-in screen opens instead (AdminActivity).
+ *  - It closes by itself after 10 minutes without a touch, like the old screen; leaving it signs it out.
+ */
+public class PanelActivity extends Activity {
+    private WebView web;
+    private String origin;
+    private final String key = randomHex(16);
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        if (!unlocked()) return;
+        if (Agent.standalone(this)) {
+            classic(null);
+            return;
+        }
+        LinearLayout wait = new LinearLayout(this);
+        wait.setOrientation(LinearLayout.VERTICAL);
+        wait.setGravity(Gravity.CENTER);
+        wait.addView(new ProgressBar(this));
+        TextView t = Ui.body(this, "Opening the dashboard for this phone…", true);
+        t.setGravity(Gravity.CENTER);
+        Ui.add(wait, t, 12);
+        setContentView(wait);
+        final String server = Agent.prefs(this).getString("server", "");
+        final String token = Agent.prefs(this).getString("token", "");
+        new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject().put("keyHash", sha256(key));
+                JSONObject r = Api.post(server + "/agent/admin-ticket", body, token);
+                final String url = r.getString("url");
+                runOnUiThread(() -> open(url));
+            } catch (Exception e) {
+                runOnUiThread(() -> classic("No connection to the dashboard right now: the phone's own screen opened instead."));
+            }
+        }, "panel-ticket").start();
+    }
+
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void open(String url) {
+        if (isFinishing() || !url.startsWith("https://")) return;
+        Uri u = Uri.parse(url);
+        origin = u.getScheme() + "://" + u.getAuthority();
+        web = new WebView(this);
+        web.setBackgroundColor(Color.TRANSPARENT);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportMultipleWindows(false);
+        s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
+        s.setUserAgentString(s.getUserAgentString() + " LGPanel/" + key);
+        web.addJavascriptInterface(new Bridge(), "LockGuardApp");
+        web.setWebChromeClient(new WebChromeClient()); // the dashboard's confirm() and prompt() boxes
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri to = req.getUrl();
+                // Stays on the dashboard; nothing else opens in here.
+                return !(origin.equals(to.getScheme() + "://" + to.getAuthority()));
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest req, android.webkit.WebResourceError err) {
+                if (req.isForMainFrame()) classic("The dashboard did not open (" + err.getDescription() + "): the phone's own screen opened instead.");
+            }
+        });
+        setContentView(web);
+        web.loadUrl(url);
+    }
+
+    /** The phone's own built-in Administrator screen (works with no internet; also has what only the phone can do). */
+    private void classic(String why) {
+        if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        startActivity(new Intent(this, AdminActivity.class));
+        finish();
+    }
+
+    private boolean unlocked() {
+        if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
+            Toast.makeText(this, "Enter the master code again.", Toast.LENGTH_LONG).show();
+            finish();
+            return false;
+        }
+        return true;
+    }
+
+    @Override
+    public void onUserInteraction() {
+        super.onUserInteraction();
+        // Ten more minutes from each touch (the old screen closed ten minutes after the code, even mid-use).
+        if (System.currentTimeMillis() < Agent.prefs(this).getLong("adminUntil", 0))
+            Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        unlocked();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (web != null && web.canGoBack()) web.goBack();
+        else super.onBackPressed();
+    }
+
+    @Override
+    protected void onDestroy() {
+        // Signed out when the screen closes: the cookie goes, and without this screen's secret it was useless anyway.
+        if (origin != null) {
+            CookieManager cm = CookieManager.getInstance();
+            cm.setCookie(origin, "sess=; Max-Age=0; Path=/");
+            cm.flush();
+        }
+        if (web != null) {
+            web.removeJavascriptInterface("LockGuardApp");
+            web.destroy();
+        }
+        super.onDestroy();
+    }
+
+    /** What the dashboard page can ask of the app when it runs in here (it shows extra buttons only then). */
+    private final class Bridge {
+        @JavascriptInterface
+        public void close() {
+            runOnUiThread(PanelActivity.this::finish);
+        }
+
+        /** The phone's own screen: recovery code, master code, emergency unlock, transfer owner, Settings menu learning. */
+        @JavascriptInterface
+        public void phoneScreen() {
+            runOnUiThread(() -> {
+                if (unlocked()) startActivity(new Intent(PanelActivity.this, AdminActivity.class));
+            });
+        }
+    }
+
+    private static String randomHex(int bytes) {
+        byte[] b = new byte[bytes];
+        new SecureRandom().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+
+    private static String sha256(String s) throws Exception {
+        byte[] d = MessageDigest.getInstance("SHA-256").digest(s.getBytes("UTF-8"));
+        StringBuilder sb = new StringBuilder();
+        for (byte x : d) sb.append(String.format("%02x", x));
+        return sb.toString();
+    }
+}

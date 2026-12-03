@@ -277,9 +277,18 @@ const LOGIN_NAME_RE = /^[a-z0-9][a-z0-9_-]{2,31}$/;
 // a per-client password never has to double as a signing key -- only who's logged in (and as
 // what) changes between sessions. isAdmin() and isClient() below are the two shapes of "logged
 // in" everything else branches on; getSession() itself never needs to be called twice.
-async function sessionCookieFor(env, tag) {
-  const exp = Math.floor(Date.now() / 1000) + SESSION_SECONDS;
-  return `sess=${exp}.${encodeURIComponent(tag)}.${await hmac(env.ADMIN_PASSWORD, `sess:${tag}:${exp}`)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${SESSION_SECONDS}`;
+async function sessionCookieFor(env, tag, seconds = SESSION_SECONDS) {
+  const exp = Math.floor(Date.now() / 1000) + seconds;
+  return `sess=${exp}.${encodeURIComponent(tag)}.${await hmac(env.ADMIN_PASSWORD, `sess:${tag}:${exp}`)}; HttpOnly; Secure; SameSite=Lax; Path=/; Max-Age=${seconds}`;
+}
+/** The phone app's Administrator screen is signed in for this long (it signs out when the screen closes anyway). */
+const PHONE_SESSION_SECONDS = 30 * 60;
+/** The secret the phone app's Administrator screen puts in its user agent ("LGPanel/<key>"); null from anything else. */
+async function panelKeyHash(request) {
+  const m = /\bLGPanel\/([0-9a-f]{32})\b/.exec(request.headers.get("user-agent") || "");
+  if (!m) return null;
+  const d = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(m[1]));
+  return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function getSession(request, env) {
   const m = /(?:^|;\s*)sess=(\d+)\.([^.;]+)\.([0-9a-f]+)/.exec(request.headers.get("cookie") || "");
@@ -289,6 +298,14 @@ async function getSession(request, env) {
   const tag = decodeURIComponent(m[2]);
   if (!safeEqual(m[3], await hmac(env.ADMIN_PASSWORD, `sess:${tag}:${exp}`))) return null;
   if (tag === "admin") return { role: "admin" };
+  // The phone app's Administrator screen: this one phone, every control, and only from that screen (its secret).
+  const pm = /^phone:([0-9a-f]+):([0-9a-f]{64})$/.exec(tag);
+  if (pm) {
+    if ((await panelKeyHash(request)) !== pm[2]) return null;
+    const d = await getJSON(env, `device:${pm[1]}`, null);
+    if (!d) return null;
+    return { role: "client", id: `phone:${pm[1]}`, phoneDevice: pm[1], name: d.name, perms: PERM_GROUPS.map((g) => g.key) };
+  }
   const hm = /^helper:(.+)$/.exec(tag);
   if (hm) {
     // Another parent's login: sees exactly what its owner (the administrator, or one client) sees.
@@ -383,7 +400,9 @@ async function listClients(env) {
 }
 const publicClient = (c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, email: c.email || "", via: c.via || "", perms: permsOfClient(c) });
 // True if a client session may see this record at all; always true for the admin.
-const canSee = (session, ownerId) => session.role === "admin" || ownerId === session.id;
+// The phone app's own screen sees only its phone (by id); a client sees the phones it owns; the administrator, all.
+const canSee = (session, ownerId, deviceId) =>
+  session.role === "admin" || (session.phoneDevice ? deviceId === session.phoneDevice : ownerId === session.id);
 
 const publicDevice = (d) => ({
   id: d.id,
@@ -769,6 +788,18 @@ async function adminApi(request, env, url, session) {
   if (method !== "GET" && method !== "HEAD" && (request.headers.get("content-type") || "").includes("json")) {
     body = await request.clone().json().catch(() => null);
   }
+  // The phone app's own screen reaches its one phone and the few things that phone's pages use, nothing else.
+  if (session.phoneDevice) {
+    const own = session.phoneDevice, p = url.pathname;
+    const devM = /^\/api\/devices\/([0-9a-f]+)(\/.*)?$/.exec(p);
+    const ok =
+      (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info"].includes(p) && method === "GET") ||
+      p.startsWith("/api/youtube/") ||
+      (p.startsWith("/api/icon/") && method === "GET") ||
+      (p === "/api/codes" && method === "POST" && body && ["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && body.deviceId === own) ||
+      (devM && devM[1] === own && !(method === "DELETE" && !devM[2]));
+    if (!ok) return json({ error: "Not from the phone's own screen. Use the dashboard for that." }, 403);
+  }
   const res = await adminApiInner(request, env, url, session);
   // A tap during remote control is not a change: it wakes no phones and is not written to the audit log (starting it is).
   if (method !== "GET" && method !== "HEAD" && res.ok && !/^\/api\/devices\/[0-9a-f]+\/control$/.test(url.pathname)) {
@@ -776,7 +807,7 @@ async function adminApi(request, env, url, session) {
     const change = describeChange(method, url.pathname, body);
     if (change) {
       await auditAdd(env, {
-        who: session.helper ? `Parent "${session.helperName}"` : session.role === "admin" ? "Administrator" : `Client "${session.name}"`,
+        who: session.phoneDevice ? `On the phone ${session.name} (master code)` : session.helper ? `Parent "${session.helperName}"` : session.role === "admin" ? "Administrator" : `Client "${session.name}"`,
         text: change.text,
         ...(change.target && { target: change.target }),
       });
@@ -830,7 +861,7 @@ async function adminApiInner(request, env, url, session) {
   if (tpl) {
     // Read here: this block runs before the request body is parsed for the rest of the API.
     const tb = method === "POST" ? await request.json().catch(() => ({})) : {};
-    const mine = (t) => t && canSee(session, t.ownerId);
+    const mine = (t) => t && canSee(session, t.ownerId, t.id);
     if (!tpl[1] && method === "GET") {
       const out = [];
       let cursor;
@@ -848,7 +879,7 @@ async function adminApiInner(request, env, url, session) {
       const name = String(tb.name || "").trim().slice(0, 60);
       if (!name) return json({ error: "Give the template a name" }, 400);
       const src = /^[0-9a-f]{1,32}$/.test(tb.deviceId || "") ? await getJSON(env, `device:${tb.deviceId}`, null) : null;
-      if (!src || !canSee(session, src.ownerId)) return json({ error: "Unknown device" }, 404);
+      if (!src || !canSee(session, src.ownerId, src.id)) return json({ error: "Unknown device" }, 404);
       const { cfg } = await configOf(env, src);
       const { frpAccounts, pauseUntil, restrictionsOffUntil, restrictionsOffSince, ...config } = cfg; // reset-protection accounts belong to one phone, never copied; nor does a pause
       const id = randomHex(6);
@@ -869,7 +900,7 @@ async function adminApiInner(request, env, url, session) {
       for (const id of ids) {
         const dk = `device:${id}`;
         const d = await getJSON(env, dk, null);
-        if (!d || !canSee(session, d.ownerId)) continue;
+        if (!d || !canSee(session, d.ownerId, d.id)) continue;
         const { cfg: before } = await configOf(env, d);
         const next = normalizeConfig({ ...t.config, frpAccounts: before.frpAccounts }); // keep this phone's own reset-protection accounts
         const limT = limitsOf(session);
@@ -1138,13 +1169,14 @@ async function adminApiInner(request, env, url, session) {
       session: {
         ...(session.role === "admin" ? { role: "admin" } : { role: "client", id: session.id, name: session.name, perms: session.perms || [] }),
         ...(session.helper ? { helper: session.helperName, viewOnly: !!session.viewOnly } : {}),
+        ...(session.phoneDevice ? { phone: session.phoneDevice } : {}), // the page is the phone app's own screen: just this phone
       },
     });
   }
   const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|clone-from|owner|name)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     const key = `device:${devConfig[1]}`;
     // A name you give a phone ("Dovid's phone"), so you can tell whose it is. Shown everywhere the phone's name is.
     if (devConfig[2] === "name") {
@@ -1210,7 +1242,7 @@ async function adminApiInner(request, env, url, session) {
       const src = body.browser
         ? await getJSON(env, `browserDevice:${body.sourceId}`, null)
         : await getJSON(env, `device:${body.sourceId}`, null);
-      if (!src || !canSee(session, src.ownerId)) return json({ error: "Unknown source" }, 404);
+      if (!src || !canSee(session, src.ownerId, src.id)) return json({ error: "Unknown source" }, 404);
       const { cfg: srcCfg } = await configOf(env, src);
       const nextCfg = normalizeConfig(body.browser ? { sites: srcCfg.sites } : srcCfg);
       const lim = limitsOf(session);
@@ -1228,7 +1260,7 @@ async function adminApiInner(request, env, url, session) {
   if (brConfig) {
     const key = `browserDevice:${brConfig[1]}`;
     const d = await getJSON(env, key, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown browser" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown browser" }, 404);
     if (brConfig[2] === "owner" && method === "PUT") {
       if (!isAdmin(session)) return json({ error: "Admin only" }, 403);
       const ownerId = body.ownerId == null ? null : String(body.ownerId);
@@ -1258,7 +1290,7 @@ async function adminApiInner(request, env, url, session) {
       const src = body.browser
         ? await getJSON(env, `browserDevice:${body.sourceId}`, null)
         : await getJSON(env, `device:${body.sourceId}`, null);
-      if (!src || !canSee(session, src.ownerId)) return json({ error: "Unknown source" }, 404);
+      if (!src || !canSee(session, src.ownerId, src.id)) return json({ error: "Unknown source" }, 404);
       const { cfg: srcCfg } = await configOf(env, src);
       const nextC = normalizeConfig({ sites: srcCfg.sites });
       const limC = limitsOf(session);
@@ -1286,7 +1318,7 @@ async function adminApiInner(request, env, url, session) {
     // way -- a device has no identity yet before it enrolls -- so those stay usable by whoever is first.
     if (["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && /^[0-9a-f]{1,32}$/.test(body.deviceId || "")) {
       const owner = await getJSON(env, `device:${body.deviceId}`, null);
-      if (!owner || !canSee(session, owner.ownerId)) return json({ error: "Unknown device" }, 404);
+      if (!owner || !canSee(session, owner.ownerId, owner.id)) return json({ error: "Unknown device" }, 404);
       value.deviceId = body.deviceId;
     }
     // Stamped onto an enroll/browser code so the device it creates is this client's from the
@@ -1318,7 +1350,7 @@ async function adminApiInner(request, env, url, session) {
   }
   if (path === "/api/devices" && method === "GET") {
     await markAdminActive(env); // phones check in every 30 s for a while (see pollFor)
-    const devices = (await listDevices(env)).filter((d) => canSee(session, d.ownerId));
+    const devices = (await listDevices(env)).filter((d) => canSee(session, d.ownerId, d.id));
     return json(
       await Promise.all(devices.map(async (d) => {
         const { cfg } = await configOf(env, d);
@@ -1333,7 +1365,7 @@ async function adminApiInner(request, env, url, session) {
     );
   }
   if (path === "/api/browsers" && method === "GET") {
-    const browsers = (await listBrowserDevices(env)).filter((d) => canSee(session, d.ownerId));
+    const browsers = (await listBrowserDevices(env)).filter((d) => canSee(session, d.ownerId, d.id));
     return json(
       await Promise.all(browsers.map(async (d) => {
         const { cfg } = await configOf(env, d);
@@ -1345,7 +1377,7 @@ async function adminApiInner(request, env, url, session) {
   if (bdev) {
     const key = `browserDevice:${bdev[1]}`;
     const d = await getJSON(env, key, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown browser" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown browser" }, 404);
     if (method === "DELETE" && !bdev[2]) {
       // The app keeps no local fallback of its own, so this is the only way to disconnect it
       // short of uninstalling: without a token it goes right back to "nothing is allowed" and
@@ -1371,7 +1403,7 @@ async function adminApiInner(request, env, url, session) {
   const shotM = /^\/api\/devices\/([0-9a-f]+)\/shots\/([0-9a-f]{12})$/.exec(path);
   if (shotM && method === "GET") {
     const sd = await getJSON(env, `device:${shotM[1]}`, null);
-    if (!sd || !canSee(session, sd.ownerId)) return json({ error: "Unknown device" }, 404);
+    if (!sd || !canSee(session, sd.ownerId, sd.id)) return json({ error: "Unknown device" }, 404);
     const b64 = await env.STATE.get(`shot:${shotM[1]}:${shotM[2]}`);
     if (!b64) return json({ error: "That screenshot has expired" }, 404);
     return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
@@ -1379,7 +1411,7 @@ async function adminApiInner(request, env, url, session) {
   const liveMatch = /^\/api\/devices\/([0-9a-f]+)\/live$/.exec(path);
   if (liveMatch && method === "GET") {
     const d = await getJSON(env, `device:${liveMatch[1]}`, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     const f = liveFrames.get(d.id);
     if (!f || Date.now() - f.at > 60_000) return json({ waiting: true });
     return json({ at: f.at, app: f.app, jpeg: f.jpeg });
@@ -1388,7 +1420,7 @@ async function adminApiInner(request, env, url, session) {
   const ctlMatch = /^\/api\/devices\/([0-9a-f]+)\/control$/.exec(path);
   if (ctlMatch) {
     const d = await getJSON(env, `device:${ctlMatch[1]}`, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     const lim = limitsOf(session);
     if (lim && !commandAllowed("control", lim)) return json({ error: "This account may not do that." }, 403);
     if (env.RUNTIME !== "pi") return json({ error: "Remote control works on the Raspberry Pi dashboard." }, 409);
@@ -1425,7 +1457,7 @@ async function adminApiInner(request, env, url, session) {
       const page = await env.STATE.list({ prefix: "deleted:device:", ...(cursor && { cursor }) });
       for (const k of page.keys) {
         const d = await getJSON(env, k.name, null);
-        if (d && canSee(session, d.ownerId)) out.push({ id: d.id, name: d.name, deletedAt: d.deletedAt || 0, lastSeen: d.lastSeen || 0 });
+        if (d && canSee(session, d.ownerId, d.id)) out.push({ id: d.id, name: d.name, deletedAt: d.deletedAt || 0, lastSeen: d.lastSeen || 0 });
       }
       cursor = page.list_complete ? undefined : page.cursor;
     } while (cursor);
@@ -1435,7 +1467,7 @@ async function adminApiInner(request, env, url, session) {
   if (restoreMatch && method === "POST") {
     const dkey = `deleted:device:${restoreMatch[1]}`;
     const d = await getJSON(env, dkey, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Not found (it may be more than 30 days old)" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Not found (it may be more than 30 days old)" }, 404);
     if (await getJSON(env, `device:${d.id}`, null)) return json({ error: "That device is already on the list" }, 409);
     delete d.deletedAt;
     await putJSON(env, `device:${d.id}`, d);
@@ -1448,7 +1480,7 @@ async function adminApiInner(request, env, url, session) {
   if (dev) {
     const key = `device:${dev[1]}`;
     const d = await getJSON(env, key, null);
-    if (!d || !canSee(session, d.ownerId)) return json({ error: "Unknown device" }, 404);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     if (method === "DELETE" && !dev[2]) {
       invalidateListCache(key);
       // Kept for 30 days under deleted:device:<id> so a mistake can be undone (Devices -> Recently deleted -> Restore).
@@ -1716,6 +1748,17 @@ async function agentApi(request, env, url, ctx) {
     return json({ token: `${id}.${secret}`, pollSeconds: POLL_SECONDS });
   }
 
+  // The phone app's Administrator screen (after the master code on the phone): a one-time ticket, good for 2 minutes, that
+  // /phone-admin turns into a sign-in for this phone only. keyHash = the screen's own secret, needed with every request after.
+  if (url.pathname === "/agent/admin-ticket") {
+    const auth = await authDevice(request, env);
+    if (!auth) return json({ error: "Unauthorized" }, 401);
+    const keyHash = String(body.keyHash || "");
+    if (!/^[0-9a-f]{64}$/.test(keyHash)) return json({ error: "No key" }, 400);
+    const t = randomHex(16);
+    await env.STATE.put(`phoneticket:${t}`, JSON.stringify({ deviceId: auth.d.id, keyHash }), { expirationTtl: 120 });
+    return json({ url: `${url.origin}/phone-admin?t=${t}` });
+  }
   // A phone waiting to be told "something is waiting for you" (Raspberry Pi only; see wakePhones).
   if (url.pathname === "/agent/wait") {
     if (env.RUNTIME !== "pi") return json({ wake: false, unsupported: true });
@@ -2570,6 +2613,16 @@ export default {
       }
       if (url.pathname === "/logout") {
         return new Response(null, { status: 303, headers: { location: "/", "set-cookie": "sess=; Max-Age=0; Path=/" } });
+      }
+      // The phone app's Administrator screen (PanelActivity): a one-time ticket the app got with its own phone login
+      // (/agent/admin-ticket) becomes a sign-in for that one phone, for 30 minutes, usable only from that screen.
+      if (url.pathname === "/phone-admin" && request.method === "GET") {
+        const t = String(url.searchParams.get("t") || "");
+        const ticket = /^[0-9a-f]{32}$/.test(t) ? await getJSON(env, `phoneticket:${t}`, null) : null;
+        if (!ticket) return html(loginPage("That link has expired. Close this screen and open it again."), 401);
+        await env.STATE.delete(`phoneticket:${t}`); // once
+        const cookie = await sessionCookieFor(env, `phone:${ticket.deviceId}:${ticket.keyHash}`, PHONE_SESSION_SECONDS);
+        return new Response(null, { status: 303, headers: { location: `/#device/${ticket.deviceId}`, "set-cookie": cookie } });
       }
       const session = await getSession(request, env);
       if (!session) {
