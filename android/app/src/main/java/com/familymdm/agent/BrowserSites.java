@@ -1,0 +1,138 @@
+package com.familymdm.agent;
+
+import android.accessibilityservice.AccessibilityService;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.widget.Toast;
+
+import java.util.HashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+
+/**
+ * The daily time per site ("YouTube 2 hours a day") in other browsers: Chrome, Samsung Internet, Firefox, Edge,
+ * Brave and Opera. Our own Browser counts it itself; these show their address in their address bar, which the
+ * accessibility service reads (the same way other parental-control apps do it). While such a browser is on screen
+ * with a limited site open, every 5 seconds count; when the day's time is used up the phone goes to the home screen
+ * with a "Time is up" message, each time that site comes back. Shares the allowance with our Browser and the YouTube icon.
+ */
+final class BrowserSites {
+    private BrowserSites() {}
+
+    private static final Map<String, String[]> BARS = new HashMap<>();
+    static {
+        BARS.put("com.android.chrome", new String[]{"com.android.chrome:id/url_bar"});
+        BARS.put("com.chrome.beta", new String[]{"com.chrome.beta:id/url_bar"});
+        BARS.put("com.sec.android.app.sbrowser", new String[]{"com.sec.android.app.sbrowser:id/location_bar_edit_text"});
+        BARS.put("org.mozilla.firefox", new String[]{"org.mozilla.firefox:id/mozac_browser_toolbar_url_view", "org.mozilla.firefox:id/url_bar_title"});
+        BARS.put("com.microsoft.emmx", new String[]{"com.microsoft.emmx:id/url_bar"});
+        BARS.put("com.brave.browser", new String[]{"com.brave.browser:id/url_bar"});
+        BARS.put("com.opera.browser", new String[]{"com.opera.browser:id/url_field"});
+    }
+
+    private static volatile String curPkg, curHost;
+    private static long lastLook, lastNote;
+    private static final Handler main = new Handler(Looper.getMainLooper());
+    private static Runnable tick;
+
+    static boolean isBrowser(String pkg) {
+        return pkg != null && BARS.containsKey(pkg);
+    }
+
+    /** Called with the service's screen events: remembers which site the browser on screen shows. */
+    static void look(AccessibilityService s, String pkg, boolean newScreen) {
+        if (!isBrowser(pkg)) {
+            if (newScreen && pkg != null && !pkg.equals(s.getPackageName()) && !pkg.startsWith("com.android.systemui")) {
+                curPkg = pkg;
+                curHost = null; // another app is in front: nothing counts
+            }
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (!newScreen && now - lastLook < 1500) return;
+        lastLook = now;
+        if (SiteTime.limits(s).length() == 0) return;
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root == null) return;
+            for (String id : BARS.get(pkg)) {
+                List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+                if (found == null || found.isEmpty()) continue;
+                CharSequence t = found.get(0).getText();
+                if (found.get(0).isFocused()) return; // being typed in: not an address yet
+                String host = hostOf(t == null ? null : t.toString());
+                if (host != null) {
+                    curPkg = pkg;
+                    curHost = host;
+                    if (newScreen) check(s, host);
+                }
+                return;
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String hostOf(String text) {
+        if (text == null) return null;
+        String t = text.trim().toLowerCase(Locale.ROOT);
+        if (t.isEmpty() || t.contains(" ")) return null;
+        int scheme = t.indexOf("://");
+        if (scheme >= 0) t = t.substring(scheme + 3);
+        int cut = t.length();
+        for (char ch : new char[]{'/', '?', '#', ':'}) {
+            int i = t.indexOf(ch);
+            if (i >= 0 && i < cut) cut = i;
+        }
+        t = t.substring(0, cut);
+        if (t.startsWith("www.")) t = t.substring(4);
+        return t.contains(".") ? t : null;
+    }
+
+    /** Starts the 5-second count (once, from the service). */
+    static void start(final AccessibilityService s) {
+        if (tick != null) return;
+        tick = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    String host = curHost;
+                    if (host != null && isBrowser(curPkg) && screenOn(s) && SiteTime.limits(s).length() > 0) {
+                        SiteTime.add(s, host, 5000);
+                        check(s, host);
+                    }
+                } catch (Exception ignored) {
+                }
+                main.postDelayed(this, 5000);
+            }
+        };
+        main.postDelayed(tick, 5000);
+    }
+
+    static void stop() {
+        if (tick != null) main.removeCallbacks(tick);
+        tick = null;
+    }
+
+    private static void check(AccessibilityService s, String host) {
+        if (!SiteTime.exhausted(s, host)) return;
+        s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+        long now = System.currentTimeMillis();
+        if (now - lastNote > 4000) {
+            lastNote = now;
+            final String text = "Time is up for today. " + SiteTime.message(s, host);
+            main.post(() -> Toast.makeText(s.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+        }
+        curHost = null;
+    }
+
+    private static boolean screenOn(AccessibilityService s) {
+        try {
+            return s.getSystemService(PowerManager.class).isInteractive();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+}

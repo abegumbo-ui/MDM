@@ -31,11 +31,13 @@ public class BlockAccessibilityService extends AccessibilityService {
     protected void onServiceConnected() {
         super.onServiceConnected();
         instance = this;
+        BrowserSites.start(this);
     }
 
     @Override
     public void onDestroy() {
         instance = null;
+        BrowserSites.stop();
         uncover.run();
         PartBlocker.stopPicking(this);
         PartBlocker.clearCovers(this);
@@ -108,6 +110,8 @@ public class BlockAccessibilityService extends AccessibilityService {
             return;
         }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) PartBlocker.onScreen(this, pkg);
+        // Daily time per site in Chrome and other browsers (their address bar).
+        if (!EmergencyUnlock.isActive(this) && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) BrowserSites.look(this, pkg, type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) BatteryAllow.onWindow(this, pkg);
 
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
