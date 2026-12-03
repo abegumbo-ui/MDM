@@ -64,7 +64,11 @@ final class TlsInspection {
     private static final InspectProxy.Inspector LIVE = new InspectProxy.Inspector() {
         public boolean bypass(String host, int port) { return rules.bypass(host, port); }
         public boolean bypassTunnel(String host, int port, InspectProxy.Headers connect) {
-            boolean pass = com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, connect == null ? null : connect.get("User-Agent"));
+            // The phone's own dashboard (the Administrator screen shows it, see PanelActivity) always goes straight through,
+            // never looked inside and never refused, whatever the filter level.
+            Context ctx = appContext;
+            if (ctx != null && DashboardHost.isDashboardHost(ctx, host)) return true;
+            boolean pass =com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, connect == null ? null : connect.get("User-Agent"));
             // What the tunnel request looked like, for the two hosts the internet check uses (so a Wi-Fi "!" can be explained from the log).
             if ("www.google.com".equalsIgnoreCase(host) || "play.googleapis.com".equalsIgnoreCase(host))
                 android.util.Log.i("MdmInspect", "tunnel to " + host + ":" + port + (pass ? " passed through" : " inspected") + " [" + (connect == null ? "" : connect.describe()) + "]");

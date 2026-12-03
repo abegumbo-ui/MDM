@@ -173,6 +173,7 @@ section.cols>.card{margin:0}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
 .search-results>div:first-child{border-top:0}
+.in-app .out{display:none}
 .search-results>div:hover{background:var(--surface-3)}
 @media (max-width:820px){
   .shell{grid-template-columns:minmax(0,1fr);gap:12px}
@@ -185,6 +186,30 @@ section.cols>.card{margin:0}
   main{padding:16px 14px 60px}
   section.cols{grid-template-columns:minmax(0,1fr)}
 }
+/* Phones (and the phone app's own Administrator screen, which shows this page): a top bar in two rows (the search gets
+   the whole width), a smaller title, and the sections as a swipeable row of chips that stays at the top while scrolling. */
+@media (max-width:600px){
+  .bar .top{flex-wrap:wrap;height:auto;padding:8px 12px;gap:8px 10px}
+  .bar .crumbs{display:none}
+  .brand{font-size:0;gap:0}
+  #tools{order:10;flex:1 1 100%;gap:8px}
+  #tools .search{flex:1 1 auto;min-width:0}
+  #mode{margin-left:auto}
+  .srv{padding:3px 8px;font-size:11px}
+  .pagehead{margin-bottom:12px;gap:8px}
+  .pagehead h1{font-size:19px;line-height:1.25;overflow-wrap:anywhere}
+  .pagehead .btn{padding:6px 12px;font-size:13px}
+  .side{position:sticky;top:0;z-index:4;background:var(--surface);margin:0 -14px;padding:8px 14px;scrollbar-width:none;box-shadow:0 1px 0 var(--outline-variant)}
+  .side::-webkit-scrollbar,.pills::-webkit-scrollbar{display:none}
+  .pills{scrollbar-width:none}
+  .side button.nav{padding:8px 12px;border-radius:999px;background:var(--surface-3)}
+  .side button.nav.on{background:var(--primary);color:var(--on-primary)}
+  header.bar{position:static}
+  .search-results{left:-4px;right:-4px}
+}
+/* Inside the phone app: Close is always there; no account pages to reach. */
+.in-app .bar .who{display:block}
+.in-app .brand{pointer-events:none}
 /* New look */
 .srv{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;border-radius:999px;padding:4px 10px;text-decoration:none;background:var(--surface-3);color:var(--on-surface-variant);white-space:nowrap}
 .srv.ok{background:var(--ok-container);color:var(--ok)}.srv.warn{background:var(--warn-container);color:var(--warn)}
@@ -450,6 +475,7 @@ async function saveConfigFor(d,msg){
 // truly account-wide things with nowhere specific to live, so they're reached from a button on the
 // bare list instead of a permanent tab.
 function setCrumbs(parts){
+ if(state&&state.session&&state.session.phone)parts=parts.filter(function(p){return p[1]!=='devices'}); // the phone app shows one phone: no list to go back to
  const c=document.getElementById('crumbs');c.textContent='';
  parts.forEach(function(p,i){
   if(i)c.append(h('span',{class:'sep'},'/'));
@@ -457,11 +483,15 @@ function setCrumbs(parts){
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
 function render(){
  if(!state)return; // still loading: load() draws the page once the data is in
+ // Inside the phone app (its Administrator screen): just this phone, nothing else, and Close instead of Sign out.
+ const inApp=state.session&&state.session.phone;
+ if(inApp){tab='devices';openId=inApp;openBrowserId=null;openWinId=null;document.body.classList.add('in-app')}
  curViewKey=viewKey();
  renderBar();
  const toolsBox=document.getElementById('tools');if(toolsBox)toolsBox.textContent=''; // the phone's page puts pause/play and the search here
  const m=document.getElementById('main');m.textContent='';
  const who=document.getElementById('who');if(who&&state&&state.session)who.textContent=state.session.helper?state.session.helper+(state.session.viewOnly?' (view only)':''):state.session.role==='admin'?'Administrator':'Client account';
+ if(inApp&&who){who.textContent='';who.append(h('button',{class:'btn tonal',style:'padding:6px 14px',onclick:function(){if(window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'}},'Close'))}
  if(tab==='devices'&&openId){const d=devices.find(function(x){return x.id===openId});if(d){setCrumbs([['Devices','devices'],[d.name]]);renderDeviceDetail(m,d);return}openId=null}
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
@@ -811,6 +841,7 @@ function renderDeviceDetail(m,d){
  // ----- Overview (status + location + activity; the phone app has no single tile for this, it's
  // the dashboard's own equivalent of AdminActivity's Overview toggle+status card) -----
  const ov=h('section',{class:'cols'});
+ if(window.LockGuardApp&&state.session&&state.session.phone)ov.append(h('div',{class:'card'},h('h2',null,'Only on this phone'),h('div',{class:'mute'},'The master code, emergency unlock, handing the phone to another manager app, and teaching the Settings menu a screen are done on the phone itself.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open the phone\'s own screen','tonal',function(){window.LockGuardApp.phoneScreen()}))));
  if(d.syncPaused)ov.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not connected'),h('div',{class:'mute'},'This device is not connected to the dashboard because it was turned off (from this phone\'s own Admin screen, to save battery). It keeps enforcing whatever it had last. It reconnects only when someone turns it back on there — nothing here can reach it in the meantime.')));
  renderSos(ov,d);
  renderHealthSummary(ov,d);
@@ -3682,7 +3713,7 @@ function renderDeviceCard(m,dv){
 
 /* ---------- New look (like Family Link): a simple home, simple pages, and a switch back to the old look ---------- */
 // "New" is the default. "Legacy" is the old screen, unchanged. The choice is kept in this browser.
-let uiMode='legacy';try{if(localStorage.getItem('uiMode2')==='new')uiMode='new'}catch(e){}
+let uiMode='legacy';try{const saved=localStorage.getItem('uiMode2');if(saved==='new'||(!saved&&/\bLGPanel\//.test(navigator.userAgent||'')))uiMode='new'}catch(e){} // the phone app's screen starts in the New look (made for phones)
 function setUiMode(v){uiMode=v;try{localStorage.setItem('uiMode2',v)}catch(e){}render()}
 Object.assign(ICONS,{
  pin:'M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z',
@@ -3695,6 +3726,7 @@ Object.assign(ICONS,{
 let piChecked=false;
 function maybeGoToPi(){
  try{
+  if(state&&state.session&&state.session.phone)return; // the phone app's screen stays on the server it signed in to
   if(piChecked||!state||!state.server)return;
   const s=state.server;
   if(s.runtime!=='cloudflare'||!s.primary||s.outage)return;

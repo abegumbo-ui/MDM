@@ -67,6 +67,12 @@
             android:name=".AdminActivity"
             android:exported="false" />
 
+        <!-- The Administrator screen: the dashboard for this phone (falls back to AdminActivity offline). -->
+        <activity
+            android:name=".PanelActivity"
+            android:configChanges="orientation|screenSize|keyboardHidden|smallestScreenSize|screenLayout"
+            android:exported="false" />
+
         <activity
             android:name=".AdminCodeActivity"
             android:exported="false" />

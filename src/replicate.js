@@ -24,7 +24,7 @@ async function same(a, b) {
 }
 
 /** Never copied between the servers (large, short-lived, or each server's own). */
-export const skipKey = (k) => k.startsWith("repl:") || k.startsWith("shot:") || k.startsWith("winshot:") || k.startsWith("apk:") || k === "adminActive" || k === "adminAction";
+export const skipKey = (k) => k.startsWith("repl:") || k.startsWith("shot:") || k.startsWith("winshot:") || k.startsWith("apk:") || k.startsWith("phoneticket:") || k === "adminActive" || k === "adminAction";
 
 /** The two addresses for the phones, or undefined when this is a single-server setup. */
 export const serversFor = (env) =>
