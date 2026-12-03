@@ -18,6 +18,8 @@ const MAX_BODY = 40 * 1024 * 1024;
 // arrive and sent to the phone straight from it, never held in memory (a Pi Zero 2 W has 512 MB). The only limit is free space:
 // the SD card keeps this much free for the server itself.
 const KEEP_FREE = 500 * 1024 * 1024;
+// And no single app over 2 GB (bigger than any real phone app; keeps one upload from tying the Pi up for long).
+export const MAX_APK = 2 * 1024 * 1024 * 1024;
 const APK_DAYS = 7;
 const freeBytes = (dir) => {
   try { const s = fs.statfsSync(dir); return Number(s.bavail) * Number(s.bsize); } catch { return Infinity; } // older Node: not checked
@@ -64,7 +66,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       try { fs.renameSync(path.join(apkDir, tmpName), apkFile(id)); return true; } catch { return false; }
     },
     has: (id) => /^[0-9a-f]{12}$/.test(String(id)) && fs.existsSync(apkFile(id)),
-    room: () => { const f = freeBytes(apkDir) - apkKeepFree; return Number.isFinite(f) ? Math.max(0, f) : null; },
+    room: () => { const f = Math.min(MAX_APK, freeBytes(apkDir) - apkKeepFree); return Math.max(0, f); },
   };
   // Uploads older than a week (the dashboard's entry expires then too) and half-finished ones are removed.
   const sweepApks = () => {
@@ -117,10 +119,11 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
       const may = await worker.fetch(new Request(new URL('/api/apk/room', url), { headers: { cookie: String(req.headers.cookie || ''), 'cf-connecting-ip': req.socket.remoteAddress || 'unknown' } }), env, ctx);
       if (may.status !== 200) { res.writeHead(may.status === 401 ? 401 : 403, { 'content-type': 'application/json', connection: 'close' }); res.end(JSON.stringify({ error: 'Admin only' })); req.destroy(); return; }
       const said = Number(req.headers['content-length']) || 0;
-      const room = freeBytes(apkDir) - apkKeepFree;
+      const room = Math.min(MAX_APK, freeBytes(apkDir) - apkKeepFree);
       // A refused upload is still read to the end (and thrown away): a browser whose upload is cut off only says "connection
       // dropped", never why.
-      let problem = said > room ? 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Uploads older than a week are removed by themselves.' : '';
+      const tooBigText = said > MAX_APK ? 'That app is ' + mb(said) + '; the most the Pi takes is ' + mb(MAX_APK) + '.' : 'Not enough room on the Pi: the app is ' + mb(said) + ' and ' + mb(Math.max(0, room)) + ' is free. Uploads older than a week are removed by themselves.';
+      let problem = said > room ? tooBigText : '';
       const out = problem ? null : fs.openSync(tmpPath, 'w');
       let head = null;
       for await (const c of req) {

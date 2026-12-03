@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "deleteDownloads", "findScreen", "askPinControl"]);
+const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1460,8 +1460,9 @@ async function adminApiInner(request, env, url, session) {
           if (typeof given.url !== "string" || !given.url.startsWith("https://")) return json({ error: "APK link must start with https://" }, 400);
           args.url = given.url;
         }
+        if (given.grantAll === true) args.grantAll = true; // give the new app every permission it asks for
       }
-      if (body.type === "uninstall") {
+      if (body.type === "uninstall" || body.type === "grantAll") {
         if (!PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
       }

@@ -787,7 +787,10 @@ final class PolicyApplier {
         try {
             // Every other app's service is turned off; the Agent's own stays allowed (it is what
             // closes blocked screens and web pages inside apps).
-            dpm.setPermittedAccessibilityServices(admin, wanted ? new ArrayList<String>(java.util.Collections.singletonList(c.getPackageName())) : null);
+            // Apps the parent gave every permission to (PermissionGrant) keep theirs too.
+            ArrayList<String> permitted = new ArrayList<>(java.util.Collections.singletonList(c.getPackageName()));
+            permitted.addAll(Agent.getSet(c, "a11yGranted"));
+            dpm.setPermittedAccessibilityServices(admin, wanted ? permitted : null);
             Agent.prefs(c).edit().putBoolean("accessibilityLockSet", wanted).apply();
             errorCleared(c, "a11y");
         } catch (Exception e) {

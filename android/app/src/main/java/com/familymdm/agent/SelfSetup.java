@@ -53,6 +53,13 @@ final class SelfSetup {
         }
         BatteryAllow.ask(c); // "unrestricted battery": asked, and the accessibility service presses Allow
         healDeadProxy(c, dpm, admin);
+        // Every runtime permission the agent asks for (call log, contacts, location...), granted and locked, checked every 6 hours.
+        long now = System.currentTimeMillis();
+        if (now - Agent.prefs(c).getLong("selfGrantAt", 0) > 6 * 3600 * 1000L) {
+            Agent.prefs(c).edit().putLong("selfGrantAt", now).apply();
+            final Context app = c.getApplicationContext();
+            new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), false), "self-grant").start();
+        }
     }
 
     /**
