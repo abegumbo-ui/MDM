@@ -3485,7 +3485,7 @@ function healthProblems(d){
  if(i.accessibility===false&&needA11y)add('bad','LockGuard\'s accessibility is not on yet, so message alerts, screenshots, WhatsApp and in-app web page controls cannot work.','LockGuard switches it on by itself and keeps it on. Tap Fix now to make it try right away.','fix');
  if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
- if(i.usageAccess===false&&(stc.dailyLimit||Object.keys(stc.appLimits||{}).length))add('bad','Usage access is off on the phone, so the daily limit and app limits cannot count minutes.','LockGuard gives itself usage access by itself (and takes it back if someone switches it off). Tap Fix now to make it try right away.','fix');
+ if(i.usageAccess===false)add((stc.dailyLimit||Object.keys(stc.appLimits||{}).length)?'bad':'warn','Usage access is off on the phone, so the daily limit and app limits cannot count minutes.','LockGuard gives itself usage access by itself (and takes it back if someone switches it off). Tap Fix now to make it try right away.','fix');
  if(i.batteryUnrestricted===false)add('warn','The phone\'s battery saver may put LockGuard to sleep, so it checks in late.','LockGuard sets its own battery to Unrestricted by itself. Tap Fix now to make it try right away.','fix');
  if(needsUpdate(d))add('warn','A newer LockGuard is available.',(c.autoUpdate===true?'It will also update by itself. Tap Update now to do it right away.':'Tap Update now. It installs by itself. (Automatic updates are off for this phone: Device → Updates.)'),'update');
  if(i.battery&&i.battery.pct<=15&&!i.battery.charging)add('warn','The battery is at '+i.battery.pct+'%.','Charge the phone.');
@@ -3704,12 +3704,13 @@ function renderRemote(m,dv){
   const blockRow=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center'},scrText,
    btn('Block this screen','danger',async function(){
     if(!curScreen){snack('There is no screen to block here: open the screen first (one with words at its top).',1);return}
+    if(/launcher|systemui/i.test(curApp)){snack('That is the home screen (or the phone\'s own bar): blocking it would make the phone unusable.',1);return}
     const words=curScreen.split('\u001f').slice(1).join(' › ');
     if(!confirm('Block this screen on the phone?\n\n'+(curLabel||curApp)+': '+words+'\n\nEvery time it opens it closes at once; the rest of the app keeps working. It starts when you stop controlling. Remove it any time under Apps → Blocked screens.'))return;
     const list=(dv.config.blockedScreens||[]).slice();if(list.indexOf(curScreen)<0)list.push(curScreen);dv.config.blockedScreens=list;
     try{await saveConfigFor(dv,'Screen blocked: '+words+'. It closes on the phone once you stop controlling.')}catch(e){snack(e.message,1)}}),
    btn('Block the whole app','outline',async function(){
-    if(!curApp||curApp===SELF_PACKAGE){snack('No app to block here.',1);return}
+    if(!curApp||curApp===SELF_PACKAGE||/launcher|systemui/i.test(curApp)){snack('No app to block here (the home screen and the phone\'s own bar cannot be blocked).',1);return}
     if(!confirm('Block '+(curLabel||curApp)+' on the phone? It disappears from the phone until you allow it again.'))return;
     dv.config.apps=dv.config.apps||{};dv.config.apps[curApp]={mode:'block',label:curLabel||curApp};
     try{await saveConfigFor(dv,(curLabel||curApp)+' blocked. It goes when you stop controlling.')}catch(e){snack(e.message,1)}}));
