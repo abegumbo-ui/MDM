@@ -120,6 +120,42 @@ final class ScreenTime {
         }
     }
 
+    /**
+     * Android erases an app's usage history when the app is hidden (it treats it like an app that was removed), so an app
+     * put away for its limit, or closed by "Looks broken", would come back with a fresh allowance at the next count. Seen
+     * on the A16: Calculator hidden for its limit, then shown again 10 seconds later with 0 minutes used. What was counted
+     * today is remembered: when an app's count goes down, what it had before is kept and the new count adds to it.
+     */
+    private static Map<String, Long> keepCounted(Context c, String day, Map<String, Long> now) {
+        try {
+            JSONObject keep = new JSONObject(Agent.prefs(c).getString("usageKeep", "{}"));
+            if (!day.equals(keep.optString("day"))) keep = new JSONObject().put("day", day).put("last", new JSONObject()).put("base", new JSONObject());
+            JSONObject last = keep.getJSONObject("last"), base = keep.getJSONObject("base");
+            Set<String> all = new HashSet<>(now.keySet());
+            for (java.util.Iterator<String> it = last.keys(); it.hasNext(); ) all.add(it.next());
+            Map<String, Long> out = new HashMap<>(now);
+            boolean changed = false;
+            for (String p : all) {
+                Long n = now.get(p);
+                long cur = n == null ? 0 : n, prev = last.optLong(p, 0), b = base.optLong(p, 0);
+                if (cur + 5_000L < prev) { // the history was erased: keep what had been counted
+                    b += prev;
+                    base.put(p, b);
+                    changed = true;
+                }
+                if (cur != prev) {
+                    last.put(p, cur);
+                    changed = true;
+                }
+                if (b > 0) out.put(p, b + cur);
+            }
+            if (changed) Agent.prefs(c).edit().putString("usageKeep", keep.toString()).apply();
+            return out;
+        } catch (Exception e) {
+            return now;
+        }
+    }
+
     /** The minutes set for this day of the week in a [Sun..Sat] list, or -1 when that day keeps the usual limit. */
     static int dayValue(JSONArray days, int dow) {
         if (days == null || days.length() != 7 || dow < 0 || dow > 6 || days.isNull(dow)) return -1;
@@ -146,7 +182,7 @@ final class ScreenTime {
         long nextMidnight = cal.getTimeInMillis();
 
         boolean canCount = Agent.usageAccessOn(c);
-        Map<String, Long> used = canCount ? usage(c, dayStart, now) : new HashMap<String, Long>();
+        Map<String, Long> used = canCount ? keepCounted(c, day, usage(c, dayStart, now)) : new HashMap<String, Long>();
 
         Set<String> excluded = new HashSet<>(PolicyApplier.neverHide(c)); // the home screen, system UI, the Agent itself
         if (cfg != null) {
@@ -266,7 +302,7 @@ final class ScreenTime {
                 String key = "groupUp:" + day + ":" + name;
                 if (!Agent.prefs(c).getBoolean(key, false)) {
                     Agent.prefs(c).edit().putBoolean(key, true).apply();
-                    Agent.addEvent(c, "restriction", name + " (" + apps.length() + " apps together) has used its " + SiteTime.words(lim) + " for today");
+                    Agent.addEvent(c, "restriction", name + " has used its shared " + SiteTime.words(lim) + " for today (" + apps.length() + (apps.length() == 1 ? " app" : " apps") + ")");
                 }
             } else if (lim > 10 && canCount && sum >= (lim - 10) * 60_000L) {
                 warnOnce(c, "group:" + day + ":" + name, "10 minutes left for " + name, "These apps share " + SiteTime.words(lim) + " a day. When it is used up they close until tomorrow.");
