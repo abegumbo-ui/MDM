@@ -723,20 +723,30 @@ final class PartBlocker {
         org.json.JSONArray parts = new org.json.JSONArray();
         try {
             AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            // Every recognisable piece that covers the spot, in every branch (a full-screen layer on top, as in Chrome, would
+            // otherwise hide the button underneath), smallest first.
             List<AccessibilityNodeInfo> found = new ArrayList<>();
-            AccessibilityNodeInfo n = root;
-            while (n != null) {
-                if (recognisable(n)) found.add(0, n);
-                AccessibilityNodeInfo next = null;
-                Rect b = new Rect();
-                for (int i = n.getChildCount() - 1; i >= 0; i--) {
+            List<AccessibilityNodeInfo> todo = new ArrayList<>();
+            if (root != null) todo.add(root);
+            int seen = 0;
+            Rect b0 = new Rect();
+            while (!todo.isEmpty() && seen < 3000) {
+                AccessibilityNodeInfo n = todo.remove(todo.size() - 1);
+                seen++;
+                n.getBoundsInScreen(b0);
+                if (!b0.contains(x, y)) continue;
+                if (recognisable(n) && n.isVisibleToUser()) found.add(n);
+                for (int i = 0; i < n.getChildCount(); i++) {
                     AccessibilityNodeInfo ch = n.getChild(i);
-                    if (ch == null || !ch.isVisibleToUser()) continue;
-                    ch.getBoundsInScreen(b);
-                    if (b.contains(x, y)) { next = ch; break; }
+                    if (ch != null) todo.add(ch);
                 }
-                n = next;
             }
+            java.util.Collections.sort(found, (p, q) -> {
+                Rect a = new Rect(), c2 = new Rect();
+                p.getBoundsInScreen(a);
+                q.getBoundsInScreen(c2);
+                return Long.compare((long) a.width() * a.height(), (long) c2.width() * c2.height());
+            });
             android.util.DisplayMetrics m = s.getResources().getDisplayMetrics();
             float w = Math.max(1, m.widthPixels), h = Math.max(1, m.heightPixels);
             for (int i = 0; i < found.size() && i < 8; i++) {
