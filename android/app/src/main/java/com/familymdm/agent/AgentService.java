@@ -228,6 +228,7 @@ public class AgentService extends Service {
             }
             try {
                 PolicyApplier.applyStoredIfDue(this);
+                SelfSetup.ensureUsageAccess(this); // every check-in: usage access cannot stay switched off
             } catch (Exception e) {
                 Log.w(TAG, "stored policy failed: " + e);
             }

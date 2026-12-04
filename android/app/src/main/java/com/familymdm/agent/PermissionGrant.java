@@ -254,6 +254,8 @@ final class PermissionGrant {
     // ---------- the switches in Settings, worked by the accessibility service ----------
 
     /** Starts the next switch if the phone is ready (screen on, unlocked, accessibility on). Cheap to call often. */
+    private static volatile boolean retryPosted;
+
     static void kick(Context c) {
         if (busy()) return;
         synchronized (todo) {
@@ -266,6 +268,12 @@ final class PermissionGrant {
         try {
             if (!c.getSystemService(PowerManager.class).isInteractive() || c.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
                 android.util.Log.i("PermissionGrant", "waiting: screen off or locked");
+                // Look again in 5 seconds: the phone may be unlocked without any new screen opening.
+                if (!retryPosted) {
+                    retryPosted = true;
+                    final Context app = c.getApplicationContext();
+                    main.postDelayed(() -> { retryPosted = false; kick(app); }, 5000);
+                }
                 return;
             }
         } catch (Exception e) {
