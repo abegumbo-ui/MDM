@@ -25,13 +25,68 @@ final class Whereabouts {
 
     /** Called about once a minute (from ScreenTime's tick). */
     static void check(Context c) {
+        if (busy) return;
         int every = Agent.prefs(c).getInt("locationEvery", 0);
-        if (every <= 0 || busy) return;
         long now = System.currentTimeMillis();
-        long last = Agent.prefs(c).getLong("locLast", 0);
-        if (now - last < every * 60000L && last <= now) return;
-        Agent.prefs(c).edit().putLong("locLast", now).apply();
-        fixAsync(c.getApplicationContext(), null);
+        if (every > 0) {
+            long last = Agent.prefs(c).getLong("locLast", 0);
+            if (now - last >= every * 60000L || last > now) {
+                Agent.prefs(c).edit().putLong("locLast", now).apply();
+                fixAsync(c.getApplicationContext(), null);
+                return;
+            }
+        }
+        // A Focus time tied to a place ("School time, only at school") needs to know where the phone is: every 5 minutes. That
+        // position stays on the phone (it is not added to the location history unless the history is switched on).
+        if (needsPlace(c)) {
+            long last = Agent.prefs(c).getLong("placeFixAt", 0);
+            if (now - last >= 5 * 60000L || last > now) {
+                Agent.prefs(c).edit().putLong("placeFixAt", now).apply();
+                fixAsync(c.getApplicationContext(), "place");
+            }
+        }
+    }
+
+    // ---------- where the phone is, for rules by place ----------
+
+    /** The saved places the Focus times refer to ({name, lat, lon, r}), sent by the dashboard as focusPlaces. */
+    static void applyPlaces(Context c, JSONObject policy) {
+        JSONArray p = policy.optJSONArray("focusPlaces");
+        Agent.prefs(c).edit().putString("focusPlaces", p == null ? "[]" : p.toString()).apply();
+    }
+
+    private static boolean needsPlace(Context c) {
+        try {
+            return new JSONArray(Agent.prefs(c).getString("focusPlaces", "[]")).length() > 0;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Is the phone at this saved place now? Judged from its last position (at most 20 minutes old), with the position's own
+     * accuracy added to the place's size. False when it does not know.
+     */
+    static boolean atPlace(Context c, String name) {
+        try {
+            JSONObject fix = new JSONObject(Agent.prefs(c).getString("lastFix", "{}"));
+            if (!fix.has("lat") || System.currentTimeMillis() - fix.optLong("at", 0) > 20 * 60000L) return false;
+            JSONArray places = new JSONArray(Agent.prefs(c).getString("focusPlaces", "[]"));
+            for (int i = 0; i < places.length(); i++) {
+                JSONObject p = places.optJSONObject(i);
+                if (p == null || !name.equals(p.optString("name"))) continue;
+                double d = meters(fix.optDouble("lat"), fix.optDouble("lon"), p.optDouble("lat"), p.optDouble("lon"));
+                return d <= p.optDouble("r", 200) + Math.min(fix.optDouble("accuracy", 0), 200);
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    static double meters(double lat1, double lon1, double lat2, double lon2) {
+        double r = Math.PI / 180, a = Math.pow(Math.sin((lat2 - lat1) * r / 2), 2)
+                + Math.cos(lat1 * r) * Math.cos(lat2 * r) * Math.pow(Math.sin((lon2 - lon1) * r / 2), 2);
+        return 2 * 6371000 * Math.asin(Math.min(1, Math.sqrt(a)));
     }
 
     /** SOS: tell the dashboard now, then where the phone is once it has a fix. */
@@ -63,6 +118,11 @@ final class Whereabouts {
         new Thread(() -> {
             try {
                 JSONObject fix = new JSONObject(Actions.locate(c));
+                Agent.prefs(c).edit().putString("lastFix", new JSONObject(fix.toString()).put("at", System.currentTimeMillis()).toString()).apply();
+                if ("place".equals(why)) {
+                    QuietMode.recheck(); // a Focus time at a place may start or end now
+                    return; // only for the rules on the phone: not added to the history
+                }
                 if (why != null) fix.put("why", why);
                 add(c, fix);
                 if ("sos".equals(why)) {

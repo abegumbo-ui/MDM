@@ -108,6 +108,65 @@ test("website hours: open only / closed at set hours, tidy, and they reach the p
   assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Website hours: youtube\.com, news\.com/.test(l)));
 });
 
+test("websites blocked in single apps: tidy lists per app, and they reach the phone", () => {
+  const c = normalizeConfig({ appSiteBlocks: {
+    "com.instagram.android": ["https://www.YouTube.com/watch?v=1", "youtube.com", "tiktok.com", "not a site", 5],
+    "com.empty.app": ["nothing here"],
+    "bad app!": ["youtube.com"],
+    "com.list": "youtube.com",
+  } });
+  assert.deepEqual(c.appSiteBlocks, { "com.instagram.android": ["youtube.com", "tiktok.com"] }, "cleaned, no repeats, empty and bad entries dropped");
+  assert.deepEqual(normalizeConfig({}).appSiteBlocks, {});
+  assert.deepEqual(buildAgentPolicy(c, []).appSiteBlocks, c.appSiteBlocks, "the phone gets them");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Websites blocked in single apps: com\.instagram\.android \(2\)/.test(l)));
+});
+
+test("chores for extra time: tidy, unique ids, and the phone gets the list", () => {
+  const c = normalizeConfig({ chores: [
+    { id: "c1", name: " Cleaned my room\u0007 ", minutes: 30 },
+    { id: "c1", name: "Dishes", minutes: 15 },
+    { name: "No minutes", minutes: 0 },
+    { name: "", minutes: 10 },
+    { id: "BAD ID", name: "Homework", minutes: 999 },
+    { id: "bad id", name: "Reading", minutes: 20 },
+  ] });
+  assert.equal(c.chores.length, 3);
+  assert.deepEqual(c.chores[0], { id: "c1", name: "Cleaned my room", minutes: 30 });
+  assert.notEqual(c.chores[1].id, "c1", "a repeated id gets a new one");
+  assert.equal(c.chores[2].name, "Reading");
+  assert.deepEqual(buildAgentPolicy(c, []).chores, c.chores, "the phone gets them");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Chores for extra time: Cleaned my room 30 min/.test(l)));
+});
+
+test("a Focus time can be tied to a saved place, and the phone gets only the places it needs", () => {
+  const c = normalizeConfig({
+    places: [{ name: "School", lat: 40.7, lon: -74, r: 300 }, { name: "Grandma", lat: 40.8, lon: -73.9, r: 200 }],
+    focusTimes: [{ name: "School time", days: [1, 2, 3, 4, 5], from: "08:00", to: "15:00", place: " School " }, { name: "Dinner", days: [0], from: "18:00", to: "19:00" }],
+  });
+  assert.equal(c.focusTimes[0].place, "School");
+  assert.equal("place" in c.focusTimes[1], false, "no place: anywhere");
+  const p = buildAgentPolicy(c, []);
+  assert.deepEqual(p.focusPlaces.map((x) => x.name), ["School"], "Grandma's house is not sent: no rule uses it");
+  assert.deepEqual(buildAgentPolicy(normalizeConfig({ places: c.places }), []).focusPlaces, [], "no Focus time at a place: no places sent");
+});
+
+test("followed YouTube Music artists: their new songs are added once a day, only on the main server", async () => {
+  assert.deepEqual(normalizeConfig({ musicArtists: [{ id: "@coolband", title: "Cool Band" }, { id: "@coolband" }, { id: "not an id" }, { id: "UC" + "a".repeat(22) }] }).musicArtists,
+    [{ id: "@coolband", title: "Cool Band" }, { id: "UC" + "a".repeat(22), title: "UC" + "a".repeat(22) }]);
+  const store = new Map();
+  const env = { STATE: { get: async (k, t) => (store.has(k) ? (t === "json" ? JSON.parse(store.get(k)) : store.get(k)) : null), put: async (k, v) => void store.set(k, v), delete: async (k) => void store.delete(k), list: async () => ({ keys: [], list_complete: true }) } };
+  const dev = { id: "d1", config: normalizeConfig({ musicArtists: [{ id: "@coolband", title: "Cool Band" }], sites: { "exact:music.youtube.com:1-0": { type: "exact", url: "https://music.youtube.com/watch?v=OLDSONG0001", label: "Old" } } }) };
+  store.set("device:d1", JSON.stringify(dev));
+  const lookUp = async () => ({ videos: [{ id: "OLDSONG0001", title: "Old" }, { id: "NEWSONG0001", title: "New one", thumb: "t" }] });
+  const { followMusicArtists } = await import("../src/index.js");
+  assert.equal(await followMusicArtists({ ...env, ROLE: "backup" }, [dev], 1e12, lookUp), 0, "the backup server never adds songs");
+  assert.equal(await followMusicArtists(env, [dev], 1e12, lookUp), 1, "only the new song is added");
+  const saved = JSON.parse(store.get("device:d1"));
+  const added = Object.values(saved.config.sites).find((s) => s.url.endsWith("NEWSONG0001"));
+  assert.ok(added && added.group === "Cool Band", "filed under the artist");
+  assert.equal(await followMusicArtists(env, [saved], 1e12 + 3600e3, lookUp), 0, "not again within the day");
+});
+
 test("picture levels: strict / normal / light, and a level for single browsers", () => {
   assert.equal(normalizeConfig({}).pictureLevel, "normal");
   const c = normalizeConfig({ pictureLevel: "strict", pictureLevelApps: { "com.android.chrome": "light", "com.familymdm.browser": "strict", "com.bad": "extreme", "bad app": "light" } });

@@ -39,7 +39,13 @@ final class QuietMode {
     private static volatile long essentialsAt;
     private static long lastToldAt;
 
+    /** Work it out again at the next look (a new position arrived). */
+    static void recheck() {
+        cachedAt = 0;
+    }
+
     static void apply(Context c, JSONObject policy) {
+        Whereabouts.applyPlaces(c, policy);
         JSONObject q = policy.optJSONObject("quietMode");
         JSONArray f = policy.optJSONArray("focusTimes");
         Agent.prefs(c).edit().putString("quietMode", q == null ? "{}" : q.toString())
@@ -84,6 +90,8 @@ final class QuietMode {
                     JSONObject f = list.optJSONObject(i);
                     if (f == null || !f.optBoolean("on", true)) continue;
                     long[] w = focusWindow(f, now);
+                    // Tied to a place ("only at school"): it counts only while the phone is there.
+                    if (w != null && !f.optString("place", "").isEmpty() && !Whereabouts.atPlace(c, f.optString("place"))) w = null;
                     if (w != null) {
                         on = true;
                         until = w[1];

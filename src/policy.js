@@ -384,7 +384,9 @@ export function normalizeFocusTimes(v) {
     const days = [...new Set((Array.isArray(f.days) ? f.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
     if (!days.length || !HHMM.test(f.from) || !HHMM.test(f.to) || f.from === f.to) continue;
     const name = String(f.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Focus time";
-    out.push({ name, on: f.on !== false, days, from: f.from, to: f.to, allowApps: pkgList(f.allowApps, 50), noInternet: f.noInternet === true });
+    // A place ("School", one of the saved places): the Focus time counts only while the phone is there.
+    const place = String(f.place || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+    out.push({ name, on: f.on !== false, days, from: f.from, to: f.to, allowApps: pkgList(f.allowApps, 50), noInternet: f.noInternet === true, ...(place ? { place } : {}) });
     if (out.length >= 10) break;
   }
   return out;
@@ -414,12 +416,70 @@ export function normalizeQuietMode(v) {
  * "only" entries for one site add up); "never" = the site is closed in these hours. Checked on the phone by its own clock,
  * in every browser (the phone's filter) and in our Browser and YouTube. A time may run past midnight.
  */
+/**
+ * Earn screen time: chores the child can say they did, each worth some minutes ([{id, name, minutes}], at most 30). The
+ * phone sends the chore's id; the dashboard gives the minutes from this list when the administrator approves.
+ */
+export function normalizeChores(v) {
+  const out = [], ids = new Set();
+  for (const ch of Array.isArray(v) ? v : []) {
+    if (!ch || typeof ch !== "object") continue;
+    const name = String(ch.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+    const minutes = Number.isInteger(ch.minutes) && ch.minutes >= 1 && ch.minutes <= 240 ? ch.minutes : 0;
+    if (!name || !minutes) continue;
+    let id = /^[a-z0-9]{1,12}$/.test(ch.id) ? ch.id : "c" + (out.length + 1);
+    while (ids.has(id)) id = "c" + Math.floor(Math.random() * 1e9).toString(36);
+    ids.add(id);
+    out.push({ id, name, minutes });
+    if (out.length >= 30) break;
+  }
+  return out;
+}
+
+/**
+ * YouTube Music artists whose new songs are allowed by themselves ([{id, title}], at most 20): id is the artist's channel
+ * (@name or UC...). Used only by the server (followMusicArtists); the phone just gets the songs.
+ */
+export function normalizeMusicArtists(v) {
+  const out = [], seen = new Set();
+  for (const a of Array.isArray(v) ? v : []) {
+    if (!a || typeof a !== "object") continue;
+    const id = String(a.id || "").trim();
+    if (!/^(@[A-Za-z0-9._-]{1,100}|UC[A-Za-z0-9_-]{22})$/.test(id) || seen.has(id)) continue;
+    seen.add(id);
+    out.push({ id, title: String(a.title || id).replace(/[\u0000-\u001f]/g, "").trim().slice(0, 80) || id });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+/** A site name from whatever was typed or pasted ("https://www.YouTube.com/watch?v=1" -> "youtube.com"), or null. */
+export function cleanSiteHost(raw) {
+  const host = String(raw || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
+  return host.length <= 100 && /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host) ? host : null;
+}
+
+/**
+ * Websites blocked inside single apps: {pkg: [site, ...]} (youtube.com closed in Instagram's built-in browser). The same
+ * list is shown on the app's own page and on the Websites page. At most 100 apps with 100 sites each.
+ */
+export function normalizeAppSiteBlocks(v) {
+  const out = {};
+  for (const [pkg, list] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})) {
+    if (!PKG_NAME.test(pkg) || !Array.isArray(list)) continue;
+    const hosts = [...new Set(list.map(cleanSiteHost).filter(Boolean))].slice(0, 100);
+    if (hosts.length) out[pkg] = hosts;
+    if (Object.keys(out).length >= 100) break;
+  }
+  return out;
+}
+
 export function normalizeSiteSchedules(v) {
   const out = [];
   for (const s of Array.isArray(v) ? v : []) {
     if (!s || typeof s !== "object") continue;
-    const host = String(s.host || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
-    if (host.length > 100 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) continue;
+    const host = cleanSiteHost(s.host);
+    if (!host) continue;
     const when = normalizeSchedule(s);
     if (!when) continue;
     out.push({ host, mode: s.mode === "never" ? "never" : "only", ...when });
@@ -806,6 +866,9 @@ export function normalizeConfig(input) {
     pictureLevel: PICTURE_LEVELS.includes(c.pictureLevel) ? c.pictureLevel : "normal",
     pictureLevelApps: normalizePictureLevelApps(c.pictureLevelApps),
     siteSchedules: normalizeSiteSchedules(c.siteSchedules),
+    appSiteBlocks: normalizeAppSiteBlocks(c.appSiteBlocks),
+    chores: normalizeChores(c.chores),
+    musicArtists: normalizeMusicArtists(c.musicArtists),
     // "Cover skin of": everyone, or only women / only men (on the phone, NudeNet; in doubt: covered).
     skinWho: ["women", "men"].includes(c.skinWho) ? c.skinWho : "all",
     // Our Browser's own switches (all on unless switched off): open the whole web with no filter,
@@ -1161,6 +1224,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.pictureLevel = cfg.pictureLevel || "normal";
   out.pictureLevelApps = cfg.pictureLevelApps || {};
   out.siteSchedules = cfg.siteSchedules || [];
+  out.appSiteBlocks = cfg.appSiteBlocks || {};
+  out.chores = cfg.chores || [];
   out.skinWho = cfg.skinWho;
   out.browserLook = cfg.browserLook;
   out.blockAds = cfg.blockAds;
@@ -1187,6 +1252,9 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.quietMode = cfg.quietMode;
   out.focusTimes = cfg.focusTimes || [];
+  // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
+  const usedPlaces = new Set(out.focusTimes.filter((f) => f.on && f.place).map((f) => f.place));
+  out.focusPlaces = (cfg.places || []).filter((p) => usedPlaces.has(p.name));
   out.dataLimits = cfg.dataLimits;
   out.blockPageMessage = cfg.blockPageMessage;
   out.blockPageColor = cfg.blockPageColor;
@@ -1291,6 +1359,9 @@ export function summarizeConfigChange(before, after) {
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
   if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
+  if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
+  if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
+    lines.push("Websites blocked in single apps: " + (Object.entries(after.appSiteBlocks || {}).map(([p, l]) => p + " (" + l.length + ")").join(", ") || "none"));
   if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));
   if ((before.pictureLevel || "normal") !== (after.pictureLevel || "normal") || JSON.stringify(before.pictureLevelApps || {}) !== JSON.stringify(after.pictureLevelApps || {}))
     lines.push("Picture check: " + (after.pictureLevel || "normal") + (Object.keys(after.pictureLevelApps || {}).length ? " (" + Object.keys(after.pictureLevelApps).length + " app(s) set differently)" : ""));

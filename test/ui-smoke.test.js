@@ -92,10 +92,16 @@ test("every dashboard page, group and tab opens without an error", async () => {
       "dayLimits:[180,null,null,null,null,null,0],appDayLimits:{'com.chess':[null,30,null,null,null,null,null]}});" +
       "__d.config.siteSchedules=[{host:'youtube.com',mode:'only',days:[0,1,2,3,4],from:'16:00',to:'18:00'}];__d.config.pictureLevel='strict';";
     const time = tryRender("time page with groups and day limits", setUpCode + "goTo('time')");
-    for (const w of ["Shared time for app groups", "Roblox", "Different on some days: Sun 2 h", "Limits for each day of the week", "Chess", "Mon 30 min", "+ Your own"])
+    for (const w of ["Shared time for app groups", "Roblox", "Different on some days: Sun 2 h", "Limits for each day of the week", "Chess", "Mon 30 min", "+ Your own", "Earn extra time (0)", "+ Cleaned my room"])
       assert.ok(time.includes(w), "the Time page shows: " + w);
+    vm.runInContext("__d.config.appSiteBlocks={'com.chess':['chess-chat.com']}", ctx);
     const web = tryRender("websites page with hours", "goTo('browser')");
-    for (const w of ["Website hours (1)", "youtube.com", "Open only Sun Mon Tue Wed Thu 16:00–18:00", "Add hours for a site"]) assert.ok(web.includes(w), "the Websites page shows: " + w);
+    for (const w of ["Website hours (1)", "youtube.com", "Open only Sun Mon Tue Wed Thu 16:00–18:00", "Add hours for a site", "Sites blocked in single apps (1)", "chess-chat.com", "Block a site in one app"])
+      assert.ok(web.includes(w), "the Websites page shows: " + w);
+    // The same list on the app's own page.
+    const appPage = tryRender("app page with a blocked site", "appSel='com.chess';goTo('apps')");
+    for (const w of ["Websites blocked in this app", "chess-chat.com", "Block in this app"]) assert.ok(appPage.includes(w), "the app's page shows: " + w);
+    vm.runInContext("appSel=null;__d.config.appSiteBlocks={}", ctx);
     const pics = tryRender("pictures page with a level", "goTo('pictures')");
     for (const w of ["How strict the picture check is", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
     vm.runInContext("uiMode='legacy'", ctx);

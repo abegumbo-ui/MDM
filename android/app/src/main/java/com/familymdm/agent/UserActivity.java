@@ -114,6 +114,9 @@ public class UserActivity extends Activity {
         if (online && menuOn("site")) {
             Ui.add(root, Ui.rowTile(this, "Request a site or video", "Ask to open a website or a video", R.drawable.ic_browser_tile, v -> promptSiteRequest()), n++ == 0 ? 16 : 8);
         }
+        if (online && Chores.any(this)) {
+            Ui.add(root, Ui.rowTile(this, "I did a chore", "Earn extra screen time", R.drawable.ic_apps_tile, v -> Chores.ask(this, false)), n++ == 0 ? 16 : 8);
+        }
         if (online && menuOn("app")) {
             Ui.add(root, Ui.rowTile(this, "Request a blocked app", "Ask to use an app that is blocked", R.drawable.ic_apps_tile, v -> promptAppRequest()), n++ == 0 ? 16 : 8);
         }

@@ -116,6 +116,10 @@ public class LockActivity extends Activity {
         }
         if (ScreenTime.lockIsOurs(this) && !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null) {
             Ui.add(root, Ui.button(this, "Ask for more time", Ui.TONAL, v -> {
+                if (Chores.any(this)) { // "I did a chore" or a plain ask
+                    Chores.ask(this, true);
+                    return;
+                }
                 Agent.addAppRequest(this, "time", null, null);
                 AgentService.requestSync();
                 Toast.makeText(this, "Sent. The phone opens if the administrator gives more time.", Toast.LENGTH_LONG).show();

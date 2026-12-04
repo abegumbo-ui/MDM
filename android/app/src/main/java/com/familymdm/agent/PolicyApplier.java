@@ -334,6 +334,7 @@ final class PolicyApplier {
         DataLimits.apply(c, policy); // daily data per app
         SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
         PictureLevel.apply(c, policy); // how strict the picture check is, per app
+        AppSiteBlocks.apply(c, policy); // websites blocked inside single apps
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
