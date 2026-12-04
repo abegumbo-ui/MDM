@@ -409,6 +409,38 @@ export function normalizeQuietMode(v) {
   };
 }
 
+/**
+ * Website hours: [{host, mode, days, from, to}], at most 40. mode "only" = the site opens only in these hours (several
+ * "only" entries for one site add up); "never" = the site is closed in these hours. Checked on the phone by its own clock,
+ * in every browser (the phone's filter) and in our Browser and YouTube. A time may run past midnight.
+ */
+export function normalizeSiteSchedules(v) {
+  const out = [];
+  for (const s of Array.isArray(v) ? v : []) {
+    if (!s || typeof s !== "object") continue;
+    const host = String(s.host || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
+    if (host.length > 100 || !/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)) continue;
+    const when = normalizeSchedule(s);
+    if (!when) continue;
+    out.push({ host, mode: s.mode === "never" ? "never" : "only", ...when });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
+/** How strict the picture check is: "strict" hides more (and more by mistake), "light" only what is clearly nudity. */
+export const PICTURE_LEVELS = ["strict", "normal", "light"];
+
+/** A different picture level for single apps: {pkg: level}. Our own Browser is "com.familymdm.browser". */
+export function normalizePictureLevelApps(v) {
+  const out = {};
+  for (const [pkg, lvl] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})) {
+    if (PKG_NAME.test(pkg) && PICTURE_LEVELS.includes(lvl)) out[pkg] = lvl;
+    if (Object.keys(out).length >= 50) break;
+  }
+  return out;
+}
+
 /** Daily data limit per app, in MB: {pkg: MB}. Past it, the app has no internet until midnight (it still opens). */
 export function normalizeDataLimits(v) {
   const out = {};
@@ -448,12 +480,49 @@ export function normalizeSiteLimits(v) {
   return out;
 }
 
+/**
+ * Minutes for each day of the week, Sunday first: [Sun, Mon, ..., Sat]. Each is a number of minutes for that day
+ * (0 = no limit that day) or null = the usual limit. null when every day is the usual one.
+ */
+export function normalizeDayMinutes(v) {
+  if (!Array.isArray(v) || v.length !== 7) return null;
+  const out = v.map((m) => (Number.isInteger(m) && m >= 0 && m <= 24 * 60 ? m : null));
+  return out.some((m) => m !== null) ? out : null;
+}
+
+/**
+ * Time shared by a group of apps: "all games together 1 hour a day". [{name, apps:[package], minutes, days:[7] or null}],
+ * at most 20 groups of at most 100 apps. When the apps together have used the day's minutes, every app in the group is
+ * put away until midnight. days = a different number on some days (see normalizeDayMinutes).
+ */
+export function normalizeAppGroups(v) {
+  const out = [];
+  for (const g of Array.isArray(v) ? v : []) {
+    if (!g || typeof g !== "object") continue;
+    const apps = pkgList(g.apps, 100);
+    const minutes = Number.isInteger(g.minutes) && g.minutes >= 0 && g.minutes <= 24 * 60 ? g.minutes : 0;
+    const days = normalizeDayMinutes(g.days);
+    if (!apps.length || (!minutes && !days)) continue;
+    const name = String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1);
+    out.push({ name, apps, minutes, days });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 export function normalizeScreenTime(raw) {
   const c = raw && typeof raw === "object" ? raw : {};
   const clamp = (v) => (Number.isInteger(v) ? Math.min(Math.max(v, 0), 24 * 60) : 0);
   const appLimits = {};
   for (const [pkg, m] of Object.entries(c.appLimits && typeof c.appLimits === "object" ? c.appLimits : {})) {
     if (/^[A-Za-z0-9_.]{1,200}$/.test(pkg) && clamp(m) > 0) appLimits[pkg] = clamp(m);
+  }
+  // A different limit for an app on some days: {pkg: [Sun..Sat]} (see normalizeDayMinutes).
+  const appDayLimits = {};
+  for (const [pkg, d] of Object.entries(c.appDayLimits && typeof c.appDayLimits === "object" && !Array.isArray(c.appDayLimits) ? c.appDayLimits : {})) {
+    const days = PKG_NAME.test(pkg) ? normalizeDayMinutes(d) : null;
+    if (days) appDayLimits[pkg] = days;
+    if (Object.keys(appDayLimits).length >= 200) break;
   }
   const exempt = [...new Set((Array.isArray(c.exempt) ? c.exempt : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 100);
   // A different limit on chosen days (0 = Sunday ... 6 = Saturday); 0 = the same as every day.
@@ -462,7 +531,7 @@ export function normalizeScreenTime(raw) {
   // A break inside school time (lunch): the phone works normally then.
   const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
   const schoolBreak = c.schoolBreak && hm.test(c.schoolBreak.from) && hm.test(c.schoolBreak.to) && c.schoolBreak.from < c.schoolBreak.to ? { from: c.schoolBreak.from, to: c.schoolBreak.to } : null;
-  return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, bedtime: normalizeSchedule(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
+  return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeSchedule(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
 // Whole groups of apps that can be blocked with one switch, like other parental-control apps offer.
@@ -734,6 +803,9 @@ export function normalizeConfig(input) {
     blockImageSearch: c.blockImageSearch === true,
     // Pictures in our Browser: "off", "nudity" (hide pictures that may show nudity) or "skin" (that, and cover skin).
     pictureGuard: ["nudity", "skin"].includes(c.pictureGuard) ? c.pictureGuard : "off",
+    pictureLevel: PICTURE_LEVELS.includes(c.pictureLevel) ? c.pictureLevel : "normal",
+    pictureLevelApps: normalizePictureLevelApps(c.pictureLevelApps),
+    siteSchedules: normalizeSiteSchedules(c.siteSchedules),
     // "Cover skin of": everyone, or only women / only men (on the phone, NudeNet; in doubt: covered).
     skinWho: ["women", "men"].includes(c.skinWho) ? c.skinWho : "all",
     // Our Browser's own switches (all on unless switched off): open the whole web with no filter,
@@ -1086,6 +1158,9 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockImages = cfg.blockImages;
   out.blockImageSearch = cfg.blockImageSearch;
   out.pictureGuard = cfg.pictureGuard;
+  out.pictureLevel = cfg.pictureLevel || "normal";
+  out.pictureLevelApps = cfg.pictureLevelApps || {};
+  out.siteSchedules = cfg.siteSchedules || [];
   out.skinWho = cfg.skinWho;
   out.browserLook = cfg.browserLook;
   out.blockAds = cfg.blockAds;
@@ -1216,6 +1291,9 @@ export function summarizeConfigChange(before, after) {
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
   if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
+  if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));
+  if ((before.pictureLevel || "normal") !== (after.pictureLevel || "normal") || JSON.stringify(before.pictureLevelApps || {}) !== JSON.stringify(after.pictureLevelApps || {}))
+    lines.push("Picture check: " + (after.pictureLevel || "normal") + (Object.keys(after.pictureLevelApps || {}).length ? " (" + Object.keys(after.pictureLevelApps).length + " app(s) set differently)" : ""));
   if (JSON.stringify(before.dataLimits || {}) !== JSON.stringify(after.dataLimits || {})) lines.push("Daily data limits: " + Object.keys(after.dataLimits || {}).length + " app(s)");
   if ((before.blockPageMessage || "") !== (after.blockPageMessage || "") || (before.blockPageColor || "") !== (after.blockPageColor || "")) lines.push("The \"not allowed\" page changed");
   if ((before.lockScreenMessage || "") !== (after.lockScreenMessage || "")) lines.push("Lock screen message: " + (after.lockScreenMessage ? '"' + after.lockScreenMessage + '"' : "removed"));
@@ -1271,6 +1349,9 @@ export function summarizeConfigChange(before, after) {
   if (stB.dailyLimit !== stA.dailyLimit) lines.push("Daily screen time: " + (stA.dailyLimit ? stA.dailyLimit + " minutes" : "no limit"));
   if (JSON.stringify(stB.bedtime) !== JSON.stringify(stA.bedtime)) lines.push("Bedtime: " + (stA.bedtime ? stA.bedtime.from + " to " + stA.bedtime.to : "off"));
   if (JSON.stringify(stB.siteLimits) !== JSON.stringify(stA.siteLimits)) lines.push("Daily time per site: " + (Object.entries(stA.siteLimits).map(([h, m]) => h + " " + m + " min").join(", ") || "none"));
+  if (JSON.stringify(stB.groups || []) !== JSON.stringify(stA.groups || [])) lines.push("Shared time for app groups: " + ((stA.groups || []).map((g) => g.name).join(", ") || "none"));
+  if (JSON.stringify(stB.dayLimits || null) !== JSON.stringify(stA.dayLimits || null) || JSON.stringify(stB.appDayLimits || {}) !== JSON.stringify(stA.appDayLimits || {}))
+    lines.push("Limits for single days changed");
   if (JSON.stringify(stB.appLimits) !== JSON.stringify(stA.appLimits)) lines.push("App time limits changed (" + Object.keys(stA.appLimits).length + " app(s))");
   if (!!before.safeSearch !== !!after.safeSearch) lines.push("Forced SafeSearch: " + (after.safeSearch ? "on" : "off"));
   if (!!before.safeSearchOff !== !!after.safeSearchOff) lines.push("SafeSearch: " + (after.safeSearchOff ? "off" : "on"));

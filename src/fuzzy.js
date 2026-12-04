@@ -52,6 +52,9 @@ export const SYNONYM_GROUPS = [
   ["device", "phone", "tablet", "mobile"],
   ["crash", "broken", "stopping", "stopped", "freeze", "fake", "glitch", "fail", "kill", "forcestop"],
   ["focus", "school", "homework", "routine", "downtime", "study"],
+  ["strict", "strictness", "sensitivity", "sensitive", "level", "strength", "aggressive"],
+  ["shared", "together", "combined", "total", "bundle", "group"],
+  ["weekday", "weekend", "sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday", "day"],
 ];
 
 /** Lower case, no accents, no apostrophes or hyphens ("Wi-Fi" -> "wifi", "phone's" -> "phones"), then words. */

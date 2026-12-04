@@ -43,6 +43,11 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
      */
     public interface PictureFilter {
         byte[] filter(byte[] picture);
+
+        /** The same, knowing which browser asked (its User-Agent), so each browser can have its own picture level. */
+        default byte[] filter(byte[] picture, String userAgent) {
+            return filter(picture);
+        }
     }
 
     private volatile PictureFilter pictureFilter;
@@ -498,7 +503,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         PictureFilter pf = pictureFilterFor(r);
         if (pf != null && looksLikePicture(body)) {
             try {
-                byte[] changed = pf.filter(body);
+                byte[] changed = pf.filter(body, r.headers == null ? null : r.headers.get("User-Agent"));
                 return changed != null ? changed : body;
             } catch (RuntimeException e) {
                 return body;

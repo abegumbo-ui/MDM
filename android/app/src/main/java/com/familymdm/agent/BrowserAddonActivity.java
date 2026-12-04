@@ -153,7 +153,11 @@ public class BrowserAddonActivity extends Activity {
                 boolean covered = overlay != null && overlay.getVisibility() == View.VISIBLE;
                 if (h != null && !covered) {
                     SiteTime.add(BrowserAddonActivity.this, h, 5000);
-                    if (SiteTime.exhausted(BrowserAddonActivity.this, h)) {
+                    String closed = SiteSchedules.closedNow(BrowserAddonActivity.this, h);
+                    if (closed != null) {
+                        showClosed(closed);
+                        webView.loadUrl("about:blank");
+                    } else if (SiteTime.exhausted(BrowserAddonActivity.this, h)) {
                         showTimeUp(h);
                         webView.loadUrl("about:blank"); // otherwise a video keeps playing under the message
                     }
@@ -164,6 +168,15 @@ public class BrowserAddonActivity extends Activity {
             tickHandler.postDelayed(this, 5000);
         }
     };
+
+    /** Website hours: this site is closed at this hour. */
+    private void showClosed(String why) {
+        webView.setVisibility(View.GONE);
+        ensureOverlay();
+        overlay.removeAllViews();
+        overlay.addView(Ui.titleText(this, "Closed right now"));
+        overlay.addView(Ui.body(this, why, true));
+    }
 
     private void showTimeUp(String host) {
         webView.setVisibility(View.GONE);
@@ -306,6 +319,11 @@ public class BrowserAddonActivity extends Activity {
             return true;
         }
         String hostNow = SitePolicy.hostOf(url);
+        String closedNow = hostNow == null ? null : SiteSchedules.closedNow(this, hostNow);
+        if (closedNow != null) { // website hours: closed at this hour
+            showClosed(closedNow);
+            return true;
+        }
         if (hostNow != null && SiteTime.exhausted(this, hostNow)) { // the day's allowance for this site is used up
             showTimeUp(hostNow);
             return true;

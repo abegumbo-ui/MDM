@@ -120,6 +120,12 @@ final class ScreenTime {
         }
     }
 
+    /** The minutes set for this day of the week in a [Sun..Sat] list, or -1 when that day keeps the usual limit. */
+    static int dayValue(JSONArray days, int dow) {
+        if (days == null || days.length() != 7 || dow < 0 || dow > 6 || days.isNull(dow)) return -1;
+        return days.optInt(dow, -1);
+    }
+
     private static void tick(Context c) throws Exception {
         if (c == null || !Agent.isOwner(c)) return;
         Tamper.check(c); // remembers the phone is on (for "was off for ...") and watches the SIM
@@ -159,6 +165,9 @@ final class ScreenTime {
             int today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1;
             for (int i = 0; wd != null && i < wd.length(); i++) if (wd.optInt(i, -1) == today) dailyLimit = weekendLimit;
         }
+        // A limit set for this day of the week wins over both (0 = no limit today).
+        int todays = dayValue(cfg == null ? null : cfg.optJSONArray("dayLimits"), dow);
+        if (todays >= 0) dailyLimit = todays;
         JSONObject bed = cfg == null ? null : cfg.optJSONObject("bedtime");
         boolean bedNow = false;
         int bedTo = -1;
@@ -223,8 +232,48 @@ final class ScreenTime {
                 limits.put(pkg, al.optInt(pkg, 0));
             }
         }
-        Set<String> timeUp = ScreenTimeRules.overLimit(used, limits, free);
+        // A different limit for an app on this day of the week (0 = no limit for it today).
+        JSONObject adl = cfg == null ? null : cfg.optJSONObject("appDayLimits");
+        if (adl != null) {
+            java.util.Iterator<String> it = adl.keys();
+            while (it.hasNext()) {
+                String pkg = it.next();
+                int v = dayValue(adl.optJSONArray(pkg), dow);
+                if (v == 0) limits.remove(pkg);
+                else if (v > 0) limits.put(pkg, v);
+            }
+        }
+        Set<String> timeUp = new java.util.HashSet<>(ScreenTimeRules.overLimit(used, limits, free));
+        // Apps that share one allowance ("all games together 1 hour"): when the group's time is used up, all of them go.
+        Set<String> groupUp = new java.util.HashSet<>();
+        JSONArray groups = cfg == null ? null : cfg.optJSONArray("groups");
+        for (int gi = 0; groups != null && !free && gi < groups.length(); gi++) {
+            JSONObject g = groups.optJSONObject(gi);
+            if (g == null) continue;
+            int lim = g.optInt("minutes", 0);
+            int v = dayValue(g.optJSONArray("days"), dow);
+            if (v >= 0) lim = v;
+            JSONArray apps = g.optJSONArray("apps");
+            if (lim <= 0 || apps == null) continue;
+            long sum = 0;
+            for (int i = 0; i < apps.length(); i++) {
+                Long ms = used.get(apps.optString(i));
+                if (ms != null) sum += ms;
+            }
+            String name = g.optString("name", "Group");
+            if (sum >= lim * 60_000L) {
+                for (int i = 0; i < apps.length(); i++) groupUp.add(apps.optString(i));
+                String key = "groupUp:" + day + ":" + name;
+                if (!Agent.prefs(c).getBoolean(key, false)) {
+                    Agent.prefs(c).edit().putBoolean(key, true).apply();
+                    Agent.addEvent(c, "restriction", name + " (" + apps.length() + " apps together) has used its " + SiteTime.words(lim) + " for today");
+                }
+            } else if (lim > 10 && canCount && sum >= (lim - 10) * 60_000L) {
+                warnOnce(c, "group:" + day + ":" + name, "10 minutes left for " + name, "These apps share " + SiteTime.words(lim) + " a day. When it is used up they close until tomorrow.");
+            }
+        }
         Set<String> over = new java.util.HashSet<>(timeUp);
+        over.addAll(groupUp);
         // School time: during its hours every app is away except the basics and the "never counted" ones.
         JSONObject school = cfg == null ? null : cfg.optJSONObject("schoolTime");
         boolean schoolNow = false;
