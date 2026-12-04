@@ -33,12 +33,17 @@ final class QuietMode {
     private static volatile boolean cachedActive;
     private static volatile long cachedUntil;
     private static volatile Set<String> essentials;
+    /** What is running now: Shabbos mode's settings or one Focus time's (its name, allowApps, noInternet). */
+    private static volatile JSONObject cachedEntry;
+    private static volatile String cachedName = "Shabbos mode";
     private static volatile long essentialsAt;
     private static long lastToldAt;
 
     static void apply(Context c, JSONObject policy) {
         JSONObject q = policy.optJSONObject("quietMode");
-        Agent.prefs(c).edit().putString("quietMode", q == null ? "{}" : q.toString()).apply();
+        JSONArray f = policy.optJSONArray("focusTimes");
+        Agent.prefs(c).edit().putString("quietMode", q == null ? "{}" : q.toString())
+                .putString("focusTimes", f == null ? "[]" : f.toString()).apply();
         cfg = null;
         cachedAt = 0;
     }
@@ -55,28 +60,79 @@ final class QuietMode {
         return j;
     }
 
-    /** Is Shabbos mode on right now? Worked out at most every 30 seconds. */
+    /** Is Shabbos mode, or one of the Focus times, on right now? Worked out at most every 30 seconds. */
     static boolean active(Context c) {
         long now = System.currentTimeMillis();
         if (now - cachedAt < 30_000) return cachedActive;
         boolean on = false;
         long until = 0;
-        JSONObject q = cfg(c);
-        if (q.optBoolean("on", false) && !EmergencyUnlock.isActive(c)) {
-            long[] w = window(c, q, now);
-            if (w != null && now >= w[0] && now < w[1]) {
-                on = true;
-                until = w[1];
+        JSONObject entry = null;
+        String name = "Shabbos mode";
+        if (!EmergencyUnlock.isActive(c)) {
+            JSONObject q = cfg(c);
+            if (q.optBoolean("on", false)) {
+                long[] w = window(c, q, now);
+                if (w != null && now >= w[0] && now < w[1]) {
+                    on = true;
+                    until = w[1];
+                    entry = q;
+                }
+            }
+            if (!on) {
+                JSONArray list = focusTimes(c);
+                for (int i = 0; i < list.length(); i++) {
+                    JSONObject f = list.optJSONObject(i);
+                    if (f == null || !f.optBoolean("on", true)) continue;
+                    long[] w = focusWindow(f, now);
+                    if (w != null) {
+                        on = true;
+                        until = w[1];
+                        entry = f;
+                        name = f.optString("name", "Focus time");
+                        break;
+                    }
+                }
             }
         }
         cachedActive = on;
         cachedUntil = until;
+        cachedEntry = entry;
+        cachedName = name;
         cachedAt = now;
         return on;
     }
 
+    private static JSONArray focusTimes(Context c) {
+        try {
+            return new JSONArray(Agent.prefs(c).getString("focusTimes", "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    /** A Focus time that contains now (today's, or yesterday's running past midnight): {start, end}, else null. */
+    static long[] focusWindow(JSONObject f, long now) {
+        JSONArray days = f.optJSONArray("days");
+        Calendar cal = Calendar.getInstance();
+        cal.setTimeInMillis(now);
+        for (int back = 0; back <= 1; back++) {
+            Calendar d = (Calendar) cal.clone();
+            d.add(Calendar.DAY_OF_MONTH, -back);
+            int dow = d.get(Calendar.DAY_OF_WEEK) - 1; // 0 = Sunday, as on the dashboard
+            boolean listed = false;
+            for (int i = 0; days != null && i < days.length(); i++) if (days.optInt(i, -1) == dow) listed = true;
+            if (!listed) continue;
+            long start = at(d, f.optString("from", "08:00")), end = at(d, f.optString("to", "15:00"));
+            if (end <= start) end += 86400_000L;
+            if (now >= start && now < end) return new long[]{start, end};
+        }
+        return null;
+    }
+
     static boolean noInternet(Context c) {
-        return cfg(c).optBoolean("noInternet", false) && active(c);
+        if (!active(c)) return false;
+        JSONObject e = cachedEntry;
+        return e != null && e.optBoolean("noInternet", false);
     }
 
     /** The window that contains now, or the last one before it: {start, end} in ms. */
@@ -193,7 +249,8 @@ final class QuietMode {
     /** May this app open during Shabbos mode? The chosen apps, and what a phone needs to work at all. */
     static boolean allowed(Context c, String pkg) {
         if (pkg == null) return true;
-        JSONArray allow = cfg(c).optJSONArray("allowApps");
+        JSONObject e = cachedEntry;
+        JSONArray allow = (e != null ? e : cfg(c)).optJSONArray("allowApps");
         for (int i = 0; allow != null && i < allow.length(); i++) if (pkg.equals(allow.optString(i))) return true;
         return essentials(c).contains(pkg) || pkg.contains("incallui") || pkg.contains("telecom") || pkg.contains("clock")
                 || pkg.contains("contacts") || pkg.contains("permissioncontroller") || pkg.contains("systemui") || pkg.contains("emergency");
@@ -234,7 +291,7 @@ final class QuietMode {
         if (now - lastToldAt < 4000) return;
         lastToldAt = now;
         String until = cachedUntil > 0 ? new java.text.SimpleDateFormat("EEEE h:mm a", java.util.Locale.getDefault()).format(new java.util.Date(cachedUntil)) : "later";
-        final String text = "Shabbos mode: only calls until " + until + ".";
+        final String text = cachedName + ": only calls" + (cachedEntry != null && cachedEntry.optJSONArray("allowApps") != null && cachedEntry.optJSONArray("allowApps").length() > 0 ? " and a few apps" : "") + " until " + until + ".";
         final Context app = c.getApplicationContext();
         new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, text, Toast.LENGTH_LONG).show());
     }

@@ -1060,7 +1060,7 @@ function renderDeviceDetail(m,d){
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Looks broken, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Make an app crash: Looks broken (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Looks broken, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','limits'],['Make an app crash: Looks broken (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -1867,6 +1867,38 @@ function renderQuietMode(m,dv){
   sw(!!q.noInternet,function(on){save({noInternet:on},on?'No internet on Shabbos.':'Internet stays on for the open apps.')})));
  m.append(card)}
 
+/** Screen time → Focus times (like Family Link's School time): named weekly hours when only calls and the chosen apps open, optionally offline. */
+function renderFocusTimes(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Focus times'),h('div',{class:'mute'},'Like school time: on the days and hours you pick, only calls and the apps you choose open; everything else goes back to the home screen. Optionally no internet. They start and end by themselves, even with no internet.'));
+ list.forEach(function(ft,i){
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
+  const name=h('input',{type:'text',value:ft.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  box.append(h('div',{class:'row',style:'align-items:center'},name,sw(ft.on!==false,function(on){const n=list.slice();n[i]=Object.assign({},ft,{on:on});save(n,ft.name+(on?' is on.':' is off.'))}),
+   btn('Delete','outline',function(){if(!confirm('Delete "'+ft.name+'"?'))return;save(list.filter(function(x,j){return j!==i}),ft.name+' deleted.')})));
+  const days=dayPicker(ft.days),from=h('input',{type:'time',value:ft.from}),to=h('input',{type:'time',value:ft.to});
+  box.append(h('div',{style:'margin-top:8px'},days),h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
+   btn('Save','tonal',function(){const d=days.get();if(!d.length){snack('Pick at least one day.',1);return}if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
+    const n=list.slice();n[i]=Object.assign({},ft,{name:name.value.trim()||'Focus time',days:d,from:from.value,to:to.value});save(n,(name.value.trim()||'Focus time')+' saved: '+hoursText({days:d,from:from.value,to:to.value})+'.')})));
+  const allowed=ft.allowApps||[];
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
+  for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it during this time',onclick:function(){const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.filter(function(x){return x!==p})});save(n,labelOf(p)+' closes during '+ft.name+' again.')}},'×')));
+  const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
+  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+  box.append(h('div',{class:'mute small',style:'margin-top:8px'},'Open during this time: calls, contacts, the clock, the keyboard'+(allowed.length?', and:':'.')),chips,
+   h('div',{class:'row',style:'margin-top:6px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.concat([pick.value])});save(n,labelOf(pick.value)+' stays open during '+ft.name+'.')})));
+  box.append(simpleSwitch('No internet during this time','Every app is offline too. Calls and texts still work.',!!ft.noInternet,function(on){const n=list.slice();n[i]=Object.assign({},ft,{noInternet:on});save(n,on?'No internet during '+ft.name+'.':'Internet stays on during '+ft.name+'.')}));
+  card.append(box)});
+ if(list.length<10){
+  const presets=[['School time',[1,2,3,4,5],'08:00','15:00',false],['Homework',[0,1,2,3,4],'16:00','18:00',false],['Dinner',[0,1,2,3,4,5,6],'18:30','19:15',true],['Custom',[1,2,3,4,5],'09:00','10:00',false]];
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const p of presets)add.append(btn('+ '+p[0],'outline',function(){save(list.concat([{name:p[0]==='Custom'?'Focus time':p[0],on:true,days:p[1],from:p[2],to:p[3],allowApps:[],noInternet:p[4]}]),p[0]+' added: '+hoursText({days:p[1],from:p[2],to:p[3]})+'. Change it below.')}));
+  card.append(add)}
+ m.append(card)}
+
 /** Internet → daily data limit per app. */
 function renderDataLimits(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
@@ -2253,7 +2285,7 @@ function renderSearchPictures(m,dv){
 /* ---------- Screen time: what he used, and the limits ---------- */
 function buildTimeGroup(m,dv){
  const sub=getSub('time');
- if(sub==='limits')renderTimeLimits(m,dv);else if(sub==='shabbos')renderQuietMode(m,dv);else renderUsage(m,dv);
+ if(sub==='limits'){renderTimeLimits(m,dv);renderFocusTimes(m,dv)}else if(sub==='shabbos')renderQuietMode(m,dv);else renderUsage(m,dv);
 }
 function fmtMin(n){n=Math.max(0,Math.round(n||0));const hh=Math.floor(n/60),mm=n%60;return hh?(hh+' h'+(mm?' '+mm+' min':'')):mm+' min'}
 function dayName(key){const p=key.split('-');const d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}
@@ -4246,6 +4278,7 @@ function renderSchedules(box,dv){
  if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),null]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');window.scrollTo(0,0)}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goMore('internet','appnet')}])}
+ for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
  const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',null]);
  const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));
  for(const r of rows){
@@ -4674,6 +4707,7 @@ function essTime(box,dv){
  const ml=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'More limits'),h('span',{class:'mute'},'A different limit on some days, school time, apps that do not count')),h('span',{class:'mute'},'›'));
  ml.onclick=function(){goMore('time','limits')};
  box.append(h('div',{class:'card'},ml));
+ renderFocusTimes(box,dv);
  renderQuietMode(box,dv)}
 
 /* ----- YouTube, in the new look ----- */

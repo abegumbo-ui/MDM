@@ -372,6 +372,24 @@ export function normalizeGrayscale(v) {
  * beforeMin = minutes before Friday's sunset it starts (candle lighting, 18 by default); afterMin = minutes after
  * Saturday's sunset it ends (50 by default). from/to = set times, also used when the phone does not know where it is.
  */
+/**
+ * Focus times (like Family Link's School time): named weekly times when only calls and the chosen apps open
+ * (everything else goes back to the home screen), optionally with no internet. A time may run past midnight.
+ * [{name, on, days:[0-6, Sunday=0], from:"HH:MM", to:"HH:MM", allowApps:[package], noInternet}], at most 10.
+ */
+export function normalizeFocusTimes(v) {
+  const out = [];
+  for (const f of Array.isArray(v) ? v : []) {
+    if (!f || typeof f !== "object") continue;
+    const days = [...new Set((Array.isArray(f.days) ? f.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+    if (!days.length || !HHMM.test(f.from) || !HHMM.test(f.to) || f.from === f.to) continue;
+    const name = String(f.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Focus time";
+    out.push({ name, on: f.on !== false, days, from: f.from, to: f.to, allowApps: pkgList(f.allowApps, 50), noInternet: f.noInternet === true });
+    if (out.length >= 10) break;
+  }
+  return out;
+}
+
 export function normalizeQuietMode(v) {
   const q = v && typeof v === "object" ? v : {};
   const day = (d, dflt) => (Number.isInteger(d) && d >= 0 && d <= 6 ? d : dflt);
@@ -780,6 +798,7 @@ export function normalizeConfig(input) {
     neverSilent: c.neverSilent === true,
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
     quietMode: normalizeQuietMode(c.quietMode),
+    focusTimes: normalizeFocusTimes(c.focusTimes),
     dataLimits: normalizeDataLimits(c.dataLimits),
     // The "not allowed" page: your own words under the title, and its colour.
     blockPageMessage: typeof c.blockPageMessage === "string" ? c.blockPageMessage.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -1092,6 +1111,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.neverSilent = cfg.neverSilent;
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.quietMode = cfg.quietMode;
+  out.focusTimes = cfg.focusTimes || [];
   out.dataLimits = cfg.dataLimits;
   out.blockPageMessage = cfg.blockPageMessage;
   out.blockPageColor = cfg.blockPageColor;
@@ -1195,6 +1215,7 @@ export function summarizeConfigChange(before, after) {
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
+  if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
   if (JSON.stringify(before.dataLimits || {}) !== JSON.stringify(after.dataLimits || {})) lines.push("Daily data limits: " + Object.keys(after.dataLimits || {}).length + " app(s)");
   if ((before.blockPageMessage || "") !== (after.blockPageMessage || "") || (before.blockPageColor || "") !== (after.blockPageColor || "")) lines.push("The \"not allowed\" page changed");
   if ((before.lockScreenMessage || "") !== (after.lockScreenMessage || "")) lines.push("Lock screen message: " + (after.lockScreenMessage ? '"' + after.lockScreenMessage + '"' : "removed"));
