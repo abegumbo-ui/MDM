@@ -186,6 +186,14 @@ section.cols>.card{margin:0}
   main{padding:16px 14px 60px}
   section.cols{grid-template-columns:minmax(0,1fr)}
 }
+.choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.choice button{border:1px solid var(--outline);background:var(--surface-1);color:var(--on-surface);border-radius:999px;padding:9px 16px;font:500 14px Inter,system-ui,sans-serif;cursor:pointer;min-height:40px}
+.choice button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.days{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.days button{width:40px;height:40px;border-radius:50%;border:1px solid var(--outline);background:var(--surface-1);color:var(--on-surface);font:600 14px Inter,system-ui,sans-serif;cursor:pointer;padding:0}
+.days button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
+.notice{border-radius:12px;padding:14px;margin:6px 0 4px;background:var(--surface-3)}.notice.warn{background:var(--warn-container);border:1px solid var(--warn)}
+.chip .x{border:0;background:none;color:inherit;font-size:15px;line-height:1;margin-left:2px;padding:0 2px;cursor:pointer;opacity:.7}.chip .x:hover{opacity:1}
 /* Phones (and the phone app's own Administrator screen, which shows this page): a top bar in two rows (the search gets
    the whole width), a smaller title, and the sections as a swipeable row of chips that stays at the top while scrolling. */
 @media (max-width:600px){
@@ -343,7 +351,7 @@ const GROUPS=[
  {key:'calls',label:'Calls & texts',icon:'phone',subs:[['rules','Who can call'],['contacts','Contacts'],['calllog','Call log'],['texts','Texts']]},
 {key:'internet',label:'Internet',icon:'wifi',subs:[['network','Wi-Fi'],['dns','Website filter'],['appnet','Internet for apps'],['traffic','Traffic log']]},
  {key:'security',label:'Security',icon:'shield',subs:[['screen','Screen lock'],['applock','App lock'],['admincode','Admin code'],['restrictions','Restrictions']]},
- {key:'device',label:'Device',icon:'device',subs:[['location','Location'],['usermenu','Phone menu'],['menu','Settings menu'],['updates','Updates'],['device','Controls']]}];
+ {key:'device',label:'Device',icon:'device',subs:[['screen','Screen and sound'],['location','Location'],['usermenu','Phone menu'],['menu','Settings menu'],['updates','Updates'],['device','Controls']]}];
 /** The tabs of a group in the New look. Browser: the two rarely used tabs are one "Advanced", the YouTube tab (a copy of the YouTube group) is gone, and the filter-level tab no longer repeats the choices at the top of the page. Apps: hidden system apps live inside Blocked. Internet: the address lists say what they are. The Legacy look always uses GROUPS as written. */
 const NEW_SUBS={
  apps:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['store','Play Store']],
@@ -370,6 +378,8 @@ function searchSettings(q,extra,allowed){
  scored.sort(function(a,b){return b[0]-a[0]||a[1].t.length-b[1].t.length});
  return scored.slice(0,14).map(function(x){return x[1]})}
 /** "Browser › Filter level": where a search result lives. */
+/** 1234567890 -> "12345 67890": a long recovery code, easier to read out and type. */
+function fmtRecovery(c){return c&&/^\d{10}$/.test(c)?c.slice(0,5)+' '+c.slice(5):c}
 function searchWhere(e){
  if(e.g==='@page')return 'Page';
  const G=GROUPS.find(function(x){return x.key===e.g});if(!G)return '';
@@ -846,6 +856,7 @@ function buildDeviceGroup(m,dv){
  if(sub==='menu')phoneLocalNote(m,'Most of the 16 categories here already work with no setup at all -- they point at a standard Android settings screen (Wi-Fi, Bluetooth, sound, display…) that works the same on every phone, or (Android Auto) jump straight into that app itself. A handful are this phone brand\'s own screens with no standard Android way to open them by name (notably some Motorola-only ones), so for just those few, Settings → Settings Menu → Learn on the phone itself captures the exact screen once, by physically going there -- genuinely needs to happen on the phone, there is no remote equivalent for an unlisted manufacturer screen. Everything else needs nothing here.');
  else if(sub==='usermenu')renderUserMenu(m,dv);
  else if(sub==='location')renderLocation(m,dv);
+ else if(sub==='screen')renderScreenSound(m,dv);
  else if(sub==='updates')renderUpdatesSection(m,dv);
  else if(sub==='device'){renderTemplateCard(m,dv);renderDeviceCard(m,dv)}
 }
@@ -874,7 +885,7 @@ function renderDeviceDetail(m,d){
  if(uiMode!=='new'){renderAllOff(ov,d);renderPause(ov,d);renderInternetOff(ov,d)}
  renderLevels(ov,d);
  const info=h('div',{class:'card'},h('h2',null,'Phone'));
- info.append(kv('Recovery code',d.fallbackCode||'not seen yet (needs a check-in on a current build)'),
+ info.append(kv('Recovery code',fmtRecovery(d.fallbackCode)||'not seen yet (needs a check-in on a current build)'),
   kv('Android',d.info.android||'?'),kv('Agent build',(d.info.versionCode||'?')+(latest?' (latest '+latest.versionCode+')':'')),
   kv('Last check-in',ago(d.lastSeen)),kv('Battery',d.info.battery?d.info.battery.pct+'%'+(d.info.battery.charging?' (charging)':''):'unknown'),
   kv('Connection',d.info.wifi?(d.info.wifi.transport==='wifi'?'Wi-Fi '+(d.info.wifi.ssid||'(name hidden)')+(d.info.wifi.rssi?' · '+d.info.wifi.rssi+' dBm':''):d.info.wifi.transport==='mobile'?'SIM card'+(d.info.wifi.carrier?' — '+d.info.wifi.carrier:''):'None'):'unknown'),
@@ -984,7 +995,7 @@ function renderDeviceDetail(m,d){
   lk.append(mc);
   lk.append(h('div',{class:'card'},h('h2',null,'Recovery code'),
    h('div',{class:'mute'},'This phone\'s own code, generated by the phone itself the first time it ran. Always works here, with no internet, even with no administrator code set — different from every other phone\'s.'),
-   d.fallbackCode?h('div',{class:'code',style:'margin-top:8px;font-size:22px;letter-spacing:2px'},d.fallbackCode):h('div',{class:'mute small',style:'margin-top:8px'},'Not seen yet — shows up after this phone\'s first check-in.')));
+   d.fallbackCode?h('div',{class:'code',style:'margin-top:8px;font-size:22px;letter-spacing:2px'},fmtRecovery(d.fallbackCode)):h('div',{class:'mute small',style:'margin-top:8px'},'Not seen yet — shows up after this phone\'s first check-in.')));
  }
 
  // ----- Apps (hub: Regular Apps / Home Screen Mode / Blocking / System Apps) -----
@@ -1034,7 +1045,7 @@ function renderDeviceDetail(m,d){
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -1641,7 +1652,40 @@ function renderLevels(box,d){
 function renderBlockAds(m,dv){const c=dv.config;
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block ads'),
   h('div',{class:'mute small'},dv.isWindows?'Ad servers are blocked in every browser and program on this computer (on Moderate and Strict). Needs LockGuard from November 13 or later; it updates itself.':dv.isBrowser?'No ads on web pages in this Browser, and no ads on YouTube (before or during videos, banners, promoted videos). Best effort on YouTube: it changes its pages from time to time.':'Ad servers are blocked in every app and browser on the phone, on every level (Chrome, Samsung Internet and the rest too). YouTube\'s own ads are removed in our Browser, the YouTube app, and Chrome with Inspection. A few apps may show empty boxes where ads were; switch it off if one stops working.')),
-  sw(c.blockAds,async function(on){c.blockAds=on;try{await saveConfigFor(dv,on?'Ads blocked from the next check-in.':'Ads allowed again.')}catch(e){snack(e.message,1)}render()}))))}
+  sw(c.blockAds,async function(on){c.blockAds=on;try{await saveConfigFor(dv,on?'Ads blocked from the next check-in.':'Ads allowed again.')}catch(e){snack(e.message,1)}render()}))));
+ renderAdsTuning(m,dv)}
+/**
+ * "Block ads", one part at a time: pause all ad blocking for a while when something stops working, YouTube's ads on or
+ * off, and apps that may show ads (an app that breaks with its ads blocked). Shown under the Block ads switch while it is on.
+ */
+function renderAdsTuning(m,dv){
+ const c=dv.config;if(dv.isWindows||dv.isBrowser||!c.blockAds)return;
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Ad blocking: fine-tune'));
+ const paused=(c.adsOffUntil||0)>Date.now();
+ if(paused){
+  const t=new Date(c.adsOffUntil);
+  card.append(h('div',{class:'notice warn'},h('div',{style:'font-weight:600'},'Ad blocking is paused'),h('div',{class:'mute'},'Ads show everywhere until '+t.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})+', then blocking comes back by itself.'),
+   h('div',{style:'margin-top:10px'},btn('Turn ad blocking back on now','',function(){c.adsOffUntil=0;save('Ad blocking is back on.')}))));
+ }else{
+  const until=function(ms){return function(){c.adsOffUntil=Date.now()+ms;save('Ad blocking paused. It comes back by itself.')}};
+  const tonight=new Date();tonight.setHours(23,59,0,0);
+  card.append(h('div',{class:'setting',style:'flex-wrap:wrap'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Something not working with ads blocked?'),
+   h('div',{class:'mute small'},'Pause all ad blocking for a while. It comes back by itself, even if you forget.')),
+   h('div',{class:'row',style:'flex:1 1 100%;margin-top:8px'},btn('1 hour','outline',until(3600e3)),btn('Until tonight','outline',function(){c.adsOffUntil=tonight.getTime();save('Ad blocking paused until tonight.')}),btn('1 day','outline',until(86400e3)),btn('1 week','outline',until(7*86400e3)))));
+ }
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Remove YouTube ads'),h('div',{class:'mute small'},'In YouTube on the web and in the YouTube icon. Switch off if videos will not play.')),
+  sw(!c.adsYoutubeOff,function(on){c.adsYoutubeOff=!on;save(on?'YouTube ads are removed.':'YouTube shows its ads again; the rest stay blocked.')})));
+ // Apps that may show ads.
+ const allowed=c.adsAllowedApps||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const ap=h('div',{class:'setting',style:'flex-wrap:wrap'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Apps that may show ads'),h('div',{class:'mute small'},'For an app that breaks or will not load with its ads blocked (some games and free apps). Every other app stays ad-free.')));
+ const chips=h('div',{style:'flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px'});
+ for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Block its ads again',onclick:function(){c.adsAllowedApps=allowed.filter(function(x){return x!==p});save(labelOf(p)+': ads blocked again.')}},'×')));
+ const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!x.s&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ ap.append(chips,h('div',{class:'row',style:'flex:1 1 100%;margin-top:6px'},pick,btn('Allow its ads','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}c.adsAllowedApps=[...allowed,pick.value];save(labelOf(pick.value)+' may show ads now.')})));
+ card.append(ap);
+ m.append(card)}
 /** Sites that will not open with ads blocked: their ads load, covered in black (our Browser). */
 function renderAdsCovered(m,dv){const c=dv.config;if(dv.isWindows||!c.blockAds)return;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
@@ -1751,19 +1795,86 @@ function renderTexts(m,dv){
  m.append(card)}
 
 /* ---------- Internet: per-app filter modes ---------- */
+/** Device → Screen and sound: black and white screen, volume limit, never silent, lock screen message. */
+function renderScreenSound(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ // Black and white.
+ const g=c.grayscale||{mode:'off'};
+ const gc=h('div',{class:'card'},h('h2',null,'Black and white screen'),h('div',{class:'mute'},'A grey screen makes games, videos and feeds much less tempting, while the phone works as usual. Many parents use it at night.'));
+ const seg=h('div',{class:'choice'});
+ const editor=h('div',{style:'margin-top:10px'});
+ const showHours=function(){const hs=g.mode==='hours'?g:{days:[0,1,2,3,4,5,6],from:'21:00',to:'07:00'};
+  const dp=dayPicker(hs.days),from=h('input',{type:'time',value:hs.from}),to=h('input',{type:'time',value:hs.to});
+  editor.textContent='';editor.append(h('div',{class:'mute small'},'Black and white on these days, from the first time to the second (past midnight is fine: 21:00 to 07:00).'),dp,
+   h('div',{class:'row',style:'margin-top:8px'},h('span',null,'From'),from,h('span',null,'to'),to,btn('Save','',function(){const d=dp.get();if(!d.length||!from.value||!to.value||from.value===to.value){snack('Pick days and two different times.',1);return}
+    c.grayscale={mode:'hours',days:d,from:from.value,to:to.value};save('Black and white '+hoursText(c.grayscale)+'.')})))};
+ for(const [v,l] of [['off','Off'],['always','Always'],['hours','At set hours']]){const b=h('button',{type:'button',class:g.mode===v?'on':''},l);
+  b.onclick=function(){if(v==='hours'){for(const x of seg.children)x.className='';b.className='on';showHours();return}c.grayscale={mode:v};save(v==='off'?'Colours are back.':'The screen is black and white from the next check-in.')};seg.append(b)}
+ gc.append(seg,editor);if(g.mode==='hours'){gc.append(h('div',{class:'mute small',style:'margin-top:6px'},'Now: '+hoursText(g)+'.'));showHours()}
+ m.append(gc);
+ // Sound.
+ const sc=h('div',{class:'card'},h('h2',null,'Sound'));
+ const vol=h('select');for(const [v,l] of [[0,'No limit'],[30,'Quiet (30%)'],[50,'Half (50%)'],[70,'70%'],[85,'85%']])vol.append(new Option(l,String(v)));vol.value=String(c.maxVolume||0);
+ if(!['0','30','50','70','85'].includes(vol.value)){vol.append(new Option(c.maxVolume+'%',String(c.maxVolume)));vol.value=String(c.maxVolume)}
+ vol.onchange=function(){c.maxVolume=Number(vol.value);save(c.maxVolume?'Music and videos never go louder than '+c.maxVolume+'%.':'No volume limit.')};
+ sc.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Volume limit'),h('div',{class:'mute small'},'The loudest music, videos and games may go, in headphones too (protects hearing). Turned straight back down if it goes higher.')),vol),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Never silent'),h('div',{class:'mute small'},'The ringer cannot be put on silent or vibrate, and never goes below a third of its volume, so your calls always ring.')),
+   sw(!!c.neverSilent,function(on){c.neverSilent=on;save(on?'The phone always rings.':'The ringer can be silenced again.')})));
+ m.append(sc);
+ // Lock screen message.
+ const lc=h('div',{class:'card'},h('h2',null,'Lock screen message'),h('div',{class:'mute'},'Shown on the lock screen, even when the phone is locked. For example: "If found, please call 555-123-4567".'));
+ const inp=h('input',{type:'text',maxlength:'140',placeholder:'If found, please call …',style:'flex:1;min-width:200px'});inp.value=c.lockScreenMessage||'';
+ lc.append(h('div',{class:'row',style:'margin-top:10px'},inp,btn('Save','',function(){c.lockScreenMessage=inp.value.trim();save(c.lockScreenMessage?'The lock screen shows it from the next check-in.':'Lock screen message removed.')}),
+  c.lockScreenMessage?btn('Remove','outline',function(){c.lockScreenMessage='';save('Lock screen message removed.')}):null));
+ m.append(lc)}
+
+/** Day buttons (S M T W T F S) that toggle; .get() gives the chosen days (0 = Sunday). */
+function dayPicker(days){
+ const box=h('div',{class:'days'});const on=new Set(days||[]);
+ ['S','M','T','W','T','F','S'].forEach(function(n,i){const b=h('button',{type:'button',class:on.has(i)?'on':'',title:DAY_NAMES[i]},n);b.onclick=function(){if(on.has(i))on.delete(i);else on.add(i);b.className=on.has(i)?'on':''};box.append(b)});
+ box.get=function(){return [...on].sort()};return box}
+/** "Mon–Fri 8:00–20:00": a schedule in a few words. */
+function hoursText(s){if(!s||!s.days)return '';const d=s.days.slice().sort().join(',');
+ const days=d==='1,2,3,4,5'?'Mon–Fri':d==='0,1,2,3,4,5,6'?'Every day':d==='0,6'?'Weekends':s.days.slice().sort().map(function(i){return DAY_NAMES[i]}).join(' ');
+ return days+' '+s.from+'–'+s.to}
+
+/** Internet for each app: filtered, not filtered, none (it still opens and works offline), Wi-Fi only, or only at set hours. */
 function renderAppFilterModes(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Filtering per app'),h('div',{class:'mute'},'"Filtered" is normal: the site filter, safe search and blocked words apply. "Not filtered": the site filter leaves this app alone, useful when the filter breaks an app you trust. "No internet": the app opens but cannot go online.'));
- const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{};
+ const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Choose for each app. Whatever you choose, the app itself still opens and works offline: only its connection changes. "Not filtered" helps when the filter breaks an app you trust.'));
+ const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{},ai=c.appInternet||{};
+ const OPTS=[['normal','Filtered'],['skip','Not filtered'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
+ const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:skip.has(p)?'skip':'normal'};
+ const setMode=function(p,mode,hours){const ns=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
+  ns.delete(p);delete nb[p];delete na[p];
+  if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
+  c.filterSkipApps=[...ns];c.networkBlocklist=nb;c.appInternet=na};
  const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
- const changed=apps.filter(function(a){return skip.has(a.p)||nonet[a.p]});
- const row=function(a){const s=h('select',null,new Option('Filtered','normal'),new Option('Not filtered','skip'),new Option('No internet','nonet'));s.value=nonet[a.p]?'nonet':skip.has(a.p)?'skip':'normal';
-  s.onchange=function(){const ns=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{});ns.delete(a.p);delete nb[a.p];
-   if(s.value==='skip')ns.add(a.p);if(s.value==='nonet')nb[a.p]={paused:false};c.filterSkipApps=[...ns];c.networkBlocklist=nb;save('Saved. Applies at the next check-in.')};
-  return h('div',{class:'setting'},h('div',{class:'grow'},a.l||a.p),s)};
- for(const a of changed)card.append(row(a));
+ const row=function(a){
+  const cur=modeOf(a.p),s=h('select',{style:'max-width:220px'});for(const o of OPTS)s.append(new Option(o[1],o[0]));s.value=cur;
+  const wrap=h('div',{class:'setting',style:'flex-wrap:wrap'});
+  const name=h('div',{class:'grow'},h('div',{style:'font-weight:500'},a.l||a.p),cur==='hours'?h('div',{class:'mute small'},'Internet '+hoursText(ai[a.p])+'; offline the rest of the time'):cur==='wifi'?h('div',{class:'mute small'},'No internet on mobile data'):cur==='nonet'?h('div',{class:'mute small'},'Never goes online; still opens and works offline'):cur==='skip'?h('div',{class:'mute small'},'The site filter leaves it alone'):null);
+  const editor=h('div',{style:'flex:1 1 100%;display:none;margin-top:6px'});
+  const openHours=function(){const hs=ai[a.p]&&ai[a.p].mode==='hours'?ai[a.p]:{days:[1,2,3,4,5],from:'08:00',to:'20:00'};
+   const dp=dayPicker(hs.days),from=h('input',{type:'time',value:hs.from}),to=h('input',{type:'time',value:hs.to});
+   editor.textContent='';editor.append(h('div',{class:'mute small'},'Internet only on these days, between these times. Outside them the app still opens, offline.'),dp,
+    h('div',{class:'row',style:'margin-top:8px'},h('span',null,'From'),from,h('span',null,'to'),to,btn('Save','',function(){const d=dp.get();if(!d.length){snack('Pick at least one day.',1);return}
+     if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
+     setMode(a.p,'hours',{days:d,from:from.value,to:to.value});save((a.l||a.p)+': internet '+hoursText({days:d,from:from.value,to:to.value})+'.')}),
+     btn('Cancel','outline',function(){s.value=cur;editor.style.display='none'})));editor.style.display='block'};
+  s.onchange=function(){if(s.value==='hours'){openHours();return}editor.style.display='none';setMode(a.p,s.value);
+   save((a.l||a.p)+': '+({normal:'filtered as usual',skip:'not filtered',nonet:'no internet (it still works offline)',wifi:'internet on Wi-Fi only'}[s.value]||s.value)+'.')};
+  wrap.append(name,s,editor);
+  if(cur==='hours'){const edit=btn('Change hours','outline',openHours);edit.style.marginLeft='auto';name.append(edit)}
+  return wrap};
+ const changed=apps.filter(function(a){return modeOf(a.p)!=='normal'});
+ if(changed.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Set differently ('+changed.length+')'));for(const a of changed)card.append(row(a))}
  const rest=apps.filter(function(a){return !changed.includes(a)});
- if(rest.length){const more=h('details',{style:'margin-top:8px'},h('summary',{style:'cursor:pointer'},(changed.length?'Other apps':'All apps')+' ('+rest.length+')'));for(const a of rest)more.append(row(a));card.append(more)}
+ if(rest.length){const more=h('details',{style:'margin-top:10px'},h('summary',{style:'cursor:pointer;font-weight:500'},(changed.length?'Every other app':'All apps')+' ('+rest.length+')'));
+  const q=h('input',{type:'text',placeholder:'Find an app',style:'width:100%;margin:8px 0'});const list=h('div');
+  const draw=function(){list.textContent='';for(const a of rest)if(fuzzyHit(q.value,(a.l||'')+' '+a.p.split('.').join(' ')))list.append(row(a))};q.oninput=draw;draw();
+  more.append(q,list);card.append(more)}
  if(!apps.length)card.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
  m.append(card)}
 
@@ -2418,7 +2529,7 @@ function ytWhichCard(m,dv,k){
  if((cur==='free'||cur==='filtered')&&c[a.addon]===true)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Our '+L+' icon is also on the phone. Choosing one above turns the other off.'));
  if(cur==='filtered'){
   const rm=c.youtubeDns==='strict'?'strict':'moderate';
-  const seg=h('div',{class:'seg',style:'margin-top:10px'});
+  const seg=h('div',{class:'choice'});
   for(const o of [['moderate','Moderate'],['strict','Strict']]){const b=h('button',{type:'button',class:rm===o[0]?'on':''},o[1]);b.onclick=function(){c.youtubeDns=o[0];save('Restricted Mode: '+o[1]+'.')};seg.append(b)}
   card.append(h('div',{class:'mute small',style:'margin-top:10px'},'How strict Restricted Mode is. It is one setting for the whole phone, so it also applies to Chrome and to the other YouTube app. Strict refuses the most videos.'),seg)}
  if(cur==='free'&&(c.youtubeDns||'off')!=='off')card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Restricted Mode is on for the rest of the phone. This app is exempt from it.'));
@@ -2445,7 +2556,7 @@ function renderYoutube(m,dv){
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Let them search YouTube and ask for videos'),
   h('div',{class:'mute'},'With "Only what I allow": YouTube search works. Videos that are not allowed show only their title, no picture, with an "Ask for access" button that sends you a request. Off: search is blocked.')),
   sw(!c.youtubeSearchOff,function(on){c.youtubeSearchOff=!on;save(on?'They can search YouTube and ask for videos.':'YouTube search is blocked.')})),
-  c.youtubeSearchOff?null:(function(){const seg=h('div',{class:'seg',style:'margin-top:10px'});
+  c.youtubeSearchOff?null:(function(){const seg=h('div',{class:'choice'});
    for(const [v,l] of YT_SEARCH_PICS){const b=h('button',{type:'button',class:(c.youtubeSearchPictures||'hide')===v?'on':''},l);
     b.onclick=function(){c.youtubeSearchPictures=v;save(YT_SEARCH_PICS_SAVED[v])};seg.append(b)}
    return h('div',null,h('div',{class:'mute small',style:'margin-top:10px'},'Pictures (thumbnails) of the videos in search results that are not allowed yet:'),seg,
@@ -4091,7 +4202,7 @@ function essSafeBrowsing(box,dv){
  pic.onchange=function(){if(pic.value==='none'){c.blockImages=true}else{c.blockImages=false;c.pictureGuard=pic.value}save(pic.value==='off'?'All pictures shown.':pic.value==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')};
  sf.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages'),h('div',{class:'mute'},'Checked on the phone before they show. Each site can be set differently below.')),pic));
  sf.append(simpleSwitch('Block videos on web pages','Videos do not play. Allow one site\'s videos in the list below. YouTube has its own page.',!!c.blockVideos,function(on){c.blockVideos=on;save(on?'Videos on web pages are blocked.':'Videos on web pages are allowed.')}));
- box.append(sf)}
+ box.append(sf);renderAdsTuning(box,dv)}
 function essBrowser(box,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};

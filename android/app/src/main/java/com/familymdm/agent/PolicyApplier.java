@@ -279,7 +279,7 @@ final class PolicyApplier {
         try {
             // "Block ads" asks for the level's "+ads" lists (the same level without ads until they are published).
             // On "Approved sites only" it is the ad servers alone ("ads"), so ads are blocked on every level.
-            String withAds = !policy.optBoolean("blockAds", false) ? filterTier : "off".equals(filterTier) ? "ads" : filterTier + "+ads";
+            String withAds = !Protection.adsOn(policy) ? filterTier : "off".equals(filterTier) ? "ads" : filterTier + "+ads";
             WebFilter.setExtras(c, policy.optJSONArray("filterExtras")); // news, shopping... on top of the level
             WebFilter.setPolicy(c, withAds, filterBase); // starts downloading the category lists if needed
             // "Approved sites only" applies in Chrome and every other browser too (BrowserCategoryFilter).
@@ -297,6 +297,7 @@ final class PolicyApplier {
         }
         // Forced SafeSearch / YouTube Restricted Mode are answered by the same filter (see SafeSearchDns).
         Protection.apply(c, policy); // pause, internet only for chosen apps, image search
+        ScreenSound.apply(c, policy, dpm, admin); // black and white, volume limit, never silent, lock screen message
         Whereabouts.apply(c, policy); // location history
         Monitor.apply(c, policy); // message alerts (the child is told)
         Calls.apply(c, policy); // who may call, call log, texts log
@@ -310,7 +311,7 @@ final class PolicyApplier {
                 || policy.optBoolean("internetOnlyApps", false)
                 || policy.optLong("internetOffUntil", 0) > System.currentTimeMillis()
                 || policy.optBoolean("recordSites", false)
-                || policy.optBoolean("blockAds", false));
+                || Protection.adsOn(policy));
         applyDnsAllowlist(c, policy.optJSONArray("dnsAllowlist"));
         if (NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
             NetworkBlocklist.seed(c);
@@ -1021,7 +1022,7 @@ final class PolicyApplier {
             String[] adsCovered = new String[acArr == null ? 0 : acArr.length()];
             for (int i = 0; i < adsCovered.length; i++) adsCovered[i] = acArr.optString(i);
             boolean adsAutoCover = policy.optBoolean("adsAutoCover", true);
-            boolean blockAdsB = policy.optBoolean("blockAds", false);
+            boolean blockAdsB = Protection.adsOn(policy); // off while "turn ad blocking off for a while" runs
             JSONArray npArr = policy.optJSONArray("noPictureSites");
             String[] noPictureSites = new String[npArr == null ? 0 : npArr.length()];
             for (int i = 0; i < noPictureSites.length; i++) noPictureSites[i] = npArr.optString(i);

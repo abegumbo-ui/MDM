@@ -2066,7 +2066,7 @@ async function agentApi(request, env, url, ctx) {
         dirty = true;
       }
     }
-    if (/^[0-9]{6}$/.test(body.fallbackCode || "") && body.fallbackCode !== d.fallbackCode) {
+    if (/^[0-9]{6,12}$/.test(body.fallbackCode || "") && body.fallbackCode !== d.fallbackCode) {
       // This phone's own always-on recovery code, generated once on the phone itself.
       d.fallbackCode = body.fallbackCode;
       dirty = true;

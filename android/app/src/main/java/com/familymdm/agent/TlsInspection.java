@@ -283,7 +283,7 @@ final class TlsInspection {
         rules.setYoutubeOff("blocked".equals(policy.optString("youtubeMode", "")));
         youtubeChannels(policy);
         rules.setStrictSearch("strict".equals(policy.optString("browserFilter", "off")));
-        rules.setYoutubeAdBlock(policy.optBoolean("blockAds", false) ? com.familymdm.agent.sitepolicy.YoutubeScripts.adBlock() : null);
+        rules.setYoutubeAdBlock(Protection.youtubeAdsOff(policy) ? com.familymdm.agent.sitepolicy.YoutubeScripts.adBlock() : null);
         Set<String> noPics = new HashSet<>();
         JSONArray np = policy.optJSONArray("noPictureSites");
         for (int i = 0; np != null && i < np.length(); i++) {

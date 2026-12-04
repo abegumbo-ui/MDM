@@ -84,9 +84,17 @@ final class Agent {
      */
     static String fallbackCode(Context c) {
         String v = prefs(c).getString("fallbackCode", null);
-        if (v == null) {
-            v = String.format("%06d", new java.security.SecureRandom().nextInt(1000000));
+        // Ten digits (ten billion possibilities, not a million). A phone that still has an old six-digit code gets a new
+        // one once; the dashboard shows it after the next check-in.
+        if (v == null || v.length() < 10) {
+            boolean had = v != null;
+            java.security.SecureRandom r = new java.security.SecureRandom();
+            StringBuilder sb = new StringBuilder();
+            sb.append(1 + r.nextInt(9)); // never starts with 0, so it is always read as ten digits
+            for (int i = 1; i < 10; i++) sb.append(r.nextInt(10));
+            v = sb.toString();
             prefs(c).edit().putString("fallbackCode", v).apply();
+            if (had) addEvent(c, "restriction", "The phone's recovery code is now 10 digits (the old 6-digit one no longer works); the dashboard shows the new one");
         }
         return v;
     }

@@ -219,6 +219,11 @@ final class PermissionGrant {
         return any;
     }
 
+    /** The agent's own Do Not Disturb access (to keep the ringer on when "never silent" is set and Do Not Disturb is on). */
+    static void allowDndAccess(Context c) {
+        addToSecureList(c, "enabled_notification_policy_access_packages", c.getPackageName());
+    }
+
     /** Adds one entry to a ':'-separated secure setting. True when it was added (false: already there, or refused). */
     private static boolean addToSecureList(Context c, String key, String entry) {
         try {

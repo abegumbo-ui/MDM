@@ -51,6 +51,8 @@ final class BrowserCategoryFilter {
         if (approvedOnlyBlocks(c, pkg, host)) return true;
         if (host == null || "off".equals(WebFilter.tier(c)) || !WebFilter.active(c)) return false;
         boolean core = WebFilter.blocksCore(c, host);
+        // An app that breaks with ads blocked (chosen on the dashboard) gets its ad servers; nothing else is let through.
+        if (core && Protection.adsAllowedFor(c, pkg) && WebFilter.blockedOnlyAsAd(c, host)) return false;
         boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
         return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg));

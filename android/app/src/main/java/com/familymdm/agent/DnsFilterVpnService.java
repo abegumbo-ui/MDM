@@ -81,7 +81,7 @@ public class DnsFilterVpnService extends VpnService {
     private String shapeNow() {
         android.content.SharedPreferences p = Agent.prefs(this);
         boolean allOff = EmergencyUnlock.isActive(this);
-        boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this);
+        boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this) || Protection.hasAppInternetRules(this);
         boolean light = allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false)));
         return (light ? "dns" : "full") + "|" + p.getString("filterSkipApps", "");
     }
