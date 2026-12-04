@@ -206,6 +206,15 @@ final class FilterStore {
         return prefs(c).getString("pictureGuard", "off");
     }
 
+    /** How strict the picture check is: "strict", "normal" or "light" (see NudityPrep.threshold). */
+    static void setPictureLevel(Context c, String level) {
+        prefs(c).edit().putString("pictureLevel", "strict".equals(level) || "light".equals(level) ? level : "normal").apply();
+    }
+
+    static String pictureLevel(Context c) {
+        return prefs(c).getString("pictureLevel", "normal");
+    }
+
     /** What was chosen for single sites: {"host":"off"|"nudity"|"skin"} for pictures and for videos ("off" = show as they are). */
     static void setSiteMedia(Context c, String pictures, String videos) {
         prefs(c).edit().putString("pictureSiteModes", pictures == null ? "" : pictures).putString("videoSiteModes", videos == null ? "" : videos).apply();

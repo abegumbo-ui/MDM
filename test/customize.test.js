@@ -62,6 +62,64 @@ test("Shabbos mode, data limits and the block page are kept tidy and reach the p
   for (const k of ["quietMode", "dataLimits", "blockPageMessage", "blockPageColor"]) assert.deepEqual(p[k], c[k], k + " reaches the phone");
 });
 
+test("app groups share one allowance: tidy, at most 20, and they reach the phone", () => {
+  const c = normalizeConfig({ screenTime: { groups: [
+    { name: " Games\u0007 ", apps: ["com.roblox.client", "com.chess", "com.chess", "bad app"], minutes: 60, days: [120, null, "x", null, null, null, 0] },
+    { name: "No apps", apps: [], minutes: 30 },
+    { name: "No time", apps: ["a.b"], minutes: 0 },
+    { name: "", apps: ["a.b"], minutes: 9999 },
+    "nonsense",
+  ] } });
+  const g = c.screenTime.groups;
+  assert.equal(g.length, 1, "a group needs apps and some time");
+  assert.deepEqual(g[0], { name: "Games", apps: ["com.roblox.client", "com.chess"], minutes: 60, days: [120, null, null, null, null, null, 0] });
+  assert.equal(normalizeConfig({ screenTime: { groups: [{ apps: ["a.b"], days: [null, 45, null, null, null, null, null] }] } }).screenTime.groups[0].name, "Group 1", "a group with only a day's time is kept and named");
+  assert.equal(normalizeConfig({ screenTime: { groups: Array.from({ length: 25 }, () => ({ apps: ["a.b"], minutes: 10 })) } }).screenTime.groups.length, 20);
+  assert.deepEqual(buildAgentPolicy(c, []).screenTime.groups, g, "the phone gets them");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Shared time for app groups: Games/.test(l)));
+});
+
+test("limits for single days of the week: 7 days, Sunday first, usual = null, 0 = no limit", () => {
+  const st = normalizeConfig({ screenTime: { dailyLimit: 120, dayLimits: [240, null, null, null, null, null, 0], appDayLimits: { "com.chess": [null, 30, null, null, null, null, null], "com.none": [null, null, null, null, null, null, null], "bad app": [1, 1, 1, 1, 1, 1, 1] } } }).screenTime;
+  assert.deepEqual(st.dayLimits, [240, null, null, null, null, null, 0]);
+  assert.deepEqual(st.appDayLimits, { "com.chess": [null, 30, null, null, null, null, null] }, "all-usual and bad names are dropped");
+  assert.equal(normalizeConfig({ screenTime: { dayLimits: [1, 2, 3] } }).screenTime.dayLimits, null, "not 7 days: ignored");
+  assert.deepEqual(normalizeConfig({ screenTime: { dayLimits: [99999, -1, 1.5, "2", null, null, 60] } }).screenTime.dayLimits, [null, null, null, null, null, null, 60], "out of range values are the usual limit");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), normalizeConfig({ screenTime: { dayLimits: [60, null, null, null, null, null, null] } })).includes("Limits for single days changed"));
+});
+
+test("website hours: open only / closed at set hours, tidy, and they reach the phone", () => {
+  const c = normalizeConfig({ siteSchedules: [
+    { host: "https://www.YouTube.com/watch?v=1", mode: "only", days: [0, 1, 2, 3, 4, 9], from: "16:00", to: "18:00" },
+    { host: "news.com", mode: "never", days: [1, 2, 3, 4, 5], from: "22:00", to: "06:00" },
+    { host: "news.com", mode: "weird", days: [6], from: "10:00", to: "11:00" },
+    { host: "not a site", mode: "only", days: [1], from: "10:00", to: "11:00" },
+    { host: "x.com", mode: "only", days: [], from: "10:00", to: "11:00" },
+    { host: "y.com", mode: "only", days: [1], from: "10:00", to: "10:00" },
+  ] });
+  assert.deepEqual(c.siteSchedules, [
+    { host: "youtube.com", mode: "only", days: [0, 1, 2, 3, 4], from: "16:00", to: "18:00" },
+    { host: "news.com", mode: "never", days: [1, 2, 3, 4, 5], from: "22:00", to: "06:00" },
+    { host: "news.com", mode: "only", days: [6], from: "10:00", to: "11:00" },
+  ]);
+  assert.equal(normalizeConfig({ siteSchedules: Array.from({ length: 50 }, () => ({ host: "a.com", days: [1], from: "08:00", to: "09:00" })) }).siteSchedules.length, 40);
+  assert.deepEqual(buildAgentPolicy(c, []).siteSchedules, c.siteSchedules, "the phone gets them");
+  assert.deepEqual(buildAgentPolicy(normalizeConfig({}), []).siteSchedules, [], "none by default");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Website hours: youtube\.com, news\.com/.test(l)));
+});
+
+test("picture levels: strict / normal / light, and a level for single browsers", () => {
+  assert.equal(normalizeConfig({}).pictureLevel, "normal");
+  const c = normalizeConfig({ pictureLevel: "strict", pictureLevelApps: { "com.android.chrome": "light", "com.familymdm.browser": "strict", "com.bad": "extreme", "bad app": "light" } });
+  assert.equal(c.pictureLevel, "strict");
+  assert.deepEqual(c.pictureLevelApps, { "com.android.chrome": "light", "com.familymdm.browser": "strict" });
+  assert.equal(normalizeConfig({ pictureLevel: "max" }).pictureLevel, "normal");
+  const p = buildAgentPolicy(c, []);
+  assert.equal(p.pictureLevel, "strict");
+  assert.deepEqual(p.pictureLevelApps, c.pictureLevelApps);
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Picture check: strict \(2 app/.test(l)));
+});
+
 test("Focus times: kept tidy, at most 10, past midnight allowed, and they reach the phone", () => {
   const c = normalizeConfig({ focusTimes: [
     { name: "School time", days: [1, 2, 3, 4, 5, 5, 9], from: "08:00", to: "15:00", allowApps: ["com.calc", "bad app"], noInternet: false },

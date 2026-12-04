@@ -85,6 +85,25 @@ test("every dashboard page, group and tab opens without an error", async () => {
   tryRender("badge: Cloudflare page, Pi off", "state.server={runtime:'cloudflare',role:'backup',primary:'https://pi.example',backup:'https://cf.example',primaryUp:false,outage:true};tab='devices';openId=null;render()");
   seen.badgeCfPiDown = reg.get("srv").textContent;  tryRender("back to Cloudflare", "state.server=__s0;piInfo=null;piWifi=null");
   tryRender("back to the phone", "tab='devices';openId=devices[0].id;render()");
+  // Shared time for app groups, limits per day, website hours and picture levels show on their pages with what was set.
+  {
+    const setUpCode = "var __d=devices[0];__d.packages=(__d.packages||[]).concat([{p:'com.roblox.client',l:'Roblox'},{p:'com.chess',l:'Chess'}]);" +
+      "__d.config.screenTime=Object.assign({},__d.config.screenTime||{},{groups:[{name:'Games',apps:['com.roblox.client','com.chess'],minutes:60,days:[120,null,null,null,null,null,null]}]," +
+      "dayLimits:[180,null,null,null,null,null,0],appDayLimits:{'com.chess':[null,30,null,null,null,null,null]}});" +
+      "__d.config.siteSchedules=[{host:'youtube.com',mode:'only',days:[0,1,2,3,4],from:'16:00',to:'18:00'}];__d.config.pictureLevel='strict';";
+    const time = tryRender("time page with groups and day limits", setUpCode + "goTo('time')");
+    for (const w of ["Shared time for app groups", "Roblox", "Different on some days: Sun 2 h", "Limits for each day of the week", "Chess", "Mon 30 min", "+ Your own"])
+      assert.ok(time.includes(w), "the Time page shows: " + w);
+    const web = tryRender("websites page with hours", "goTo('browser')");
+    for (const w of ["Website hours (1)", "youtube.com", "Open only Sun Mon Tue Wed Thu 16:00–18:00", "Add hours for a site"]) assert.ok(web.includes(w), "the Websites page shows: " + w);
+    const pics = tryRender("pictures page with a level", "goTo('pictures')");
+    for (const w of ["How strict the picture check is", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
+    vm.runInContext("uiMode='legacy'", ctx);
+    const legacy = tryRender("legacy limits tab", "goMore('time','limits')");
+    for (const w of ["Shared time for app groups", "Limits for each day of the week"]) assert.ok(legacy.includes(w), "the Legacy limits tab shows: " + w);
+    vm.runInContext("uiMode='new';__d.config.screenTime.groups=[];__d.config.screenTime.dayLimits=null;__d.config.screenTime.appDayLimits={};__d.config.siteSchedules=[];__d.config.pictureLevel='normal'", ctx);
+    tryRender("back to the phone", "tab='devices';openId=devices[0].id;setDeviceSection(null);render()");
+  }
   // The Apps page lists every app, built-in ones too, in groups; "Show" picks one group.
   {
     vm.runInContext("var __snap=JSON.stringify({p:devices[0].packages,a:devices[0].config.apps,l:(devices[0].config.screenTime||{}).appLimits})", ctx); // put back afterwards: the other checks use the same phone

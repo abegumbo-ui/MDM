@@ -54,7 +54,7 @@ final class BrowserSites {
         long now = System.currentTimeMillis();
         if (!newScreen && now - lastLook < 1500) return;
         lastLook = now;
-        if (SiteTime.limits(s).length() == 0) return;
+        if (SiteTime.limits(s).length() == 0 && !SiteSchedules.any(s)) return;
         try {
             AccessibilityNodeInfo root = s.getRootInActiveWindow();
             if (root == null) return;
@@ -99,9 +99,9 @@ final class BrowserSites {
             public void run() {
                 try {
                     String host = curHost;
-                    if (host != null && isBrowser(curPkg) && screenOn(s) && SiteTime.limits(s).length() > 0) {
-                        SiteTime.add(s, host, 5000);
-                        check(s, host);
+                    if (host != null && isBrowser(curPkg) && screenOn(s)) {
+                        if (SiteTime.limits(s).length() > 0) SiteTime.add(s, host, 5000);
+                        if (SiteTime.limits(s).length() > 0 || SiteSchedules.any(s)) check(s, host);
                     }
                 } catch (Exception ignored) {
                 }
@@ -117,12 +117,14 @@ final class BrowserSites {
     }
 
     private static void check(AccessibilityService s, String host) {
-        if (!SiteTime.exhausted(s, host)) return;
+        // Website hours first (closed at this hour), then the day's time for the site.
+        String closed = SiteSchedules.closedNow(s, host);
+        if (closed == null && !SiteTime.exhausted(s, host)) return;
         s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
         long now = System.currentTimeMillis();
         if (now - lastNote > 4000) {
             lastNote = now;
-            final String text = "Time is up for today. " + SiteTime.message(s, host);
+            final String text = closed != null ? "Closed right now. " + closed : "Time is up for today. " + SiteTime.message(s, host);
             main.post(() -> Toast.makeText(s.getApplicationContext(), text, Toast.LENGTH_LONG).show());
         }
         curHost = null;

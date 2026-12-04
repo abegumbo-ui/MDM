@@ -125,7 +125,7 @@ final class PictureGuard {
         if (b == null) return blank(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
         float score = score(c, b);
-        if (score >= NudityPrep.THRESHOLD) {
+        if (score >= NudityPrep.threshold(FilterStore.pictureLevel(c))) {
             byte[] grey = encode(Bitmap.createBitmap(new int[]{SkinMask.GREY}, 1, 1, Bitmap.Config.ARGB_8888), w, h);
             cache.put(key, grey);
             return image(grey);

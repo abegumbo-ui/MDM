@@ -36,6 +36,13 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
 
     @Override
     public byte[] filter(byte[] raw) {
+        return filter(raw, null);
+    }
+
+    /** userAgent tells which browser asked: each can have its own picture level (PictureLevel). */
+    @Override
+    public byte[] filter(byte[] raw, String userAgent) {
+        float cutOff = PictureLevel.threshold(c, PictureLevel.packageForUserAgent(userAgent));
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
@@ -48,7 +55,7 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return grey(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
-        if (NudityCheck.score(c, b) >= NudityPrep.THRESHOLD) return grey(w, h);
+        if (NudityCheck.score(c, b) >= cutOff) return grey(w, h);
         if (!skin) return null;
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);

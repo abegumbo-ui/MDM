@@ -90,6 +90,7 @@ public final class Guard {
             FilterStore.setBlockedWords(c, b.getStringArray("blockedWords"));
             FilterStore.setBlockImageSearch(c, b.getBoolean("blockImageSearch", false));
             FilterStore.setPictureGuard(c, b.getString("pictureGuard", "off"));
+            FilterStore.setPictureLevel(c, b.getString("pictureLevel", "normal"));
             FilterStore.setSiteMedia(c, b.getString("pictureSiteModes", ""), b.getString("videoSiteModes", ""));
             FilterStore.setSwitches(c, b.getBoolean("safeSearch", true), b.getBoolean("adultBlock", true), b.getBoolean("allowSearch", true));
             FilterStore.setNoPictureSites(c, b.getStringArray("noPictureSites"));
@@ -185,8 +186,37 @@ public final class Guard {
         return page("Time is up for today", esc(SiteTime.message(limits, host)), "<a class=b href='" + SCHEME + "://moretime'>Ask for more time</a>" + homeButton());
     }
 
+    /** Website hours from the dashboard (sites open only, or closed, at set hours); null when there are none. */
+    private static org.json.JSONArray siteSchedules(Context c) {
+        Bundle b = agentBundle(c);
+        if (b == null) return null;
+        try {
+            String s = b.getString("siteSchedules", "");
+            if (s == null || s.isEmpty()) return null;
+            org.json.JSONArray a = new org.json.JSONArray(s);
+            return a.length() == 0 ? null : a;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Why this host is closed at this hour, or null. */
+    private static String closedNow(Context c, String host) {
+        org.json.JSONArray list = siteSchedules(c);
+        if (list == null || host == null) return null;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        return com.familymdm.agent.sitepolicy.SiteSchedule.closedNow(list, host, cal.get(java.util.Calendar.DAY_OF_WEEK) - 1,
+                cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE));
+    }
+
+    static String closedPage(String why) {
+        return page("Closed right now", esc(why), homeButton());
+    }
+
     /** The "Time is up" answer when this address belongs to a site whose allowance for today is used up; null otherwise. */
     private static Decision timeCheck(Context c, String url) {
+        String closed = closedNow(c, SitePolicy.hostOf(url));
+        if (closed != null) return Decision.no(closedPage(closed));
         JSONObject limits = siteLimits(c);
         if (limits == null) return null;
         String host = SitePolicy.hostOf(url);
@@ -202,7 +232,11 @@ public final class Guard {
                 try {
                     WebView v = pageView;
                     JSONObject limits = siteLimits(c);
-                    if (v != null && limits != null) {
+                    String cu = v == null ? null : v.getUrl();
+                    String closed = cu != null && cu.startsWith("http") ? closedNow(c, SitePolicy.hostOf(cu)) : null;
+                    if (closed != null) {
+                        showPage(v, null, closedPage(closed));
+                    } else if (v != null && limits != null) {
                         String u = v.getUrl();
                         String host = u != null && u.startsWith("http") ? SitePolicy.hostOf(u) : null;
                         if (host != null) {
@@ -260,6 +294,7 @@ public final class Guard {
                 FilterStore.setBlockedWords(c, words);
                 FilterStore.setBlockImageSearch(c, f != null && f.optBoolean("imageSearch", false));
                 FilterStore.setPictureGuard(c, f == null ? "off" : f.optString("pictureGuard", "off"));
+                FilterStore.setPictureLevel(c, f == null ? "normal" : f.optString("pictureLevel", "normal"));
                 FilterStore.setSwitches(c, f == null || f.optBoolean("safeSearch", true), f == null || f.optBoolean("adultBlock", true), f == null || f.optBoolean("allowSearch", true));
                 JSONArray np = f == null ? null : f.optJSONArray("noPictureSites");
                 String[] npSites = new String[np == null ? 0 : np.length()];

@@ -286,7 +286,9 @@ public class YoutubeAddonActivity extends Activity {
                 String h = u != null && u.startsWith("http") ? SitePolicy.hostOf(u) : null;
                 if (h != null && !showingBlock) {
                     SiteTime.add(YoutubeAddonActivity.this, h, 5000);
-                    if (SiteTime.exhausted(YoutubeAddonActivity.this, h)) show(timeUpPage(h));
+                    String closed = SiteSchedules.closedNow(YoutubeAddonActivity.this, h);
+                    if (closed != null) show(closedPage(closed));
+                    else if (SiteTime.exhausted(YoutubeAddonActivity.this, h)) show(timeUpPage(h));
                 }
             } catch (RuntimeException ignored) {
                 // a counting problem must never break the page
@@ -294,6 +296,11 @@ public class YoutubeAddonActivity extends Activity {
             tickHandler.postDelayed(this, 5000);
         }
     };
+
+    /** Website hours: the site is closed at this hour. */
+    private String closedPage(String why) {
+        return page("Closed right now", esc(why), homeButton());
+    }
 
     private String timeUpPage(String host) {
         return page("Time is up for today", esc(SiteTime.message(this, host)), "<a class=b href='" + SCHEME + "://moretime'>Ask for more time</a>");
@@ -342,6 +349,8 @@ public class YoutubeAddonActivity extends Activity {
         boolean musicHost = "music.youtube.com".equals(h);
         if (music() && !musicHost) return notAllowed(url, "Only YouTube Music opens in this app. YouTube has its own icon.", homeButton());
         if (!music() && musicHost) return notAllowed(url, "YouTube Music has its own icon.", homeButton());
+        String closedNow = SiteSchedules.closedNow(this, h);
+        if (closedNow != null) return closedPage(closedNow); // website hours: closed at this hour
         if (SiteTime.exhausted(this, h)) return timeUpPage(h); // the day's allowance for this site is used up
         String m = mode();
         if ("blocked".equals(m)) return offPage();

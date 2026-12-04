@@ -81,7 +81,7 @@ final class PhotoWatch {
                 Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
                 Bitmap b = load(c, uri);
                 float score = b != null ? NudityCheck.score(c, b) : -1;
-                if (score >= NudityPrep.THRESHOLD) keep(c, cur.getLong(1) * 1000L, cur.getString(2), score);
+                if (score >= PictureLevel.threshold(c, null)) keep(c, cur.getLong(1) * 1000L, cur.getString(2), score);
                 Agent.prefs(c).edit().putLong("nudityLastId", id).apply();
             }
         } catch (SecurityException e) {

@@ -1,7 +1,7 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
 import { SETTINGS_INDEX } from "./search-index.js";
-import { BLOCK_PAGE_COLORS } from "./policy.js";
+import { BLOCK_PAGE_COLORS, APP_GROUPS } from "./policy.js";
 
 const STYLE = String.raw`
 /* Neutral, professional console look (light by default, dark when the device is set to dark).
@@ -16,6 +16,8 @@ const STYLE = String.raw`
   --shadow:0 1px 2px rgba(16,24,40,.05);
 }
 .core{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 12px}
+.daymins{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:6px;margin-top:8px}
+.daymin{display:flex;flex-direction:column;gap:2px}.daymin select{width:100%;min-width:0}
 .core button{display:flex;flex-direction:column;align-items:flex-start;gap:6px;padding:14px;min-height:118px;border:1px solid var(--outline-variant);border-radius:16px;background:var(--surface-1);color:var(--on-surface);text-align:left;font:inherit;cursor:pointer;box-shadow:var(--shadow)}
 .core button:hover{border-color:var(--primary)}
 .core .avatar{width:40px;height:40px;border-radius:12px;background:var(--primary-container);color:var(--on-primary-container);display:flex;align-items:center;justify-content:center;flex:none}
@@ -335,6 +337,7 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 ${FUZZY_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
+const GROUP_PRESETS=${JSON.stringify({ games: APP_GROUPS.games.packages, social: APP_GROUPS.social.packages, video: APP_GROUPS.video.packages })};
 const DAYS=['S','M','T','W','T','F','S'];
 // Which pager page a device's detail view is on, kept across re-renders (e.g. typing in a search
 // box) -- and in sessionStorage too, because a phone browser backgrounded for a minute or so often
@@ -1899,6 +1902,137 @@ function renderFocusTimes(m,dv){
   card.append(add)}
  m.append(card)}
 
+/** Minutes for each day of the week, Sunday first: "Usual" (null) keeps the normal limit, "No limit" is 0. .get() gives the list back, or null when every day is usual. */
+const DAY_MIN_CHOICES=[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
+function dayMinutes(vals){
+ const box=h('div',{class:'daymins'}),sels=[];
+ for(let i=0;i<7;i++){
+  const s=h('select');s.append(new Option('Usual',''),new Option('No limit','0'));for(const o of DAY_MIN_CHOICES)s.append(new Option(o[1],String(o[0])));
+  const v=vals&&vals[i]!=null?vals[i]:null;
+  if(v!=null&&v!==0&&!DAY_MIN_CHOICES.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v),String(v)));
+  s.value=v==null?'':String(v);sels.push(s);
+  box.append(h('label',{class:'daymin'},h('span',{class:'mute small'},DAY_NAMES[i]),s))}
+ box.get=function(){const a=sels.map(function(s){return s.value===''?null:parseInt(s.value,10)});return a.some(function(x){return x!==null})?a:null};
+ return box}
+function dayMinutesText(a){return (a||[]).map(function(v,i){return v==null?null:DAY_NAMES[i]+' '+(v===0?'no limit':fmtMin(v))}).filter(Boolean).join(' · ')}
+
+/** Time → a different limit on single days of the week, for the whole phone and for single apps. */
+function renderDayLimits(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
+ st.appLimits=st.appLimits||{};const adl=st.appDayLimits=st.appDayLimits||{};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Limits for each day of the week'),h('div',{class:'mute'},'Give some days a different amount: more on Sunday, less on school nights. "Usual" keeps the normal limit that day; "No limit" means no limit at all that day.'));
+ const whole=dayMinutes(st.dayLimits);
+ card.append(h('div',{style:'font-weight:500;margin-top:12px'},'The whole phone'),
+  h('div',{class:'mute small'},'Usual: '+(st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'no daily limit')+(st.weekendLimit?', '+fmtMin(st.weekendLimit)+' on the chosen days':'')+'.'),whole,
+  h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){st.dayLimits=whole.get();save(st.dayLimits?'Saved: '+dayMinutesText(st.dayLimits)+'.':'Every day has the usual limit again.')})));
+ card.append(h('div',{style:'font-weight:500;margin-top:16px'},'Single apps'));
+ const sel=h('select',{style:'flex:1;min-width:170px'}),holder=h('div');
+ const open=function(p){sel.value=p;holder.textContent='';if(!p)return;const ed=dayMinutes(adl[p]);
+  holder.append(h('div',{class:'mute small',style:'margin-top:8px'},'Usual for '+labelOf(p)+': '+(st.appLimits[p]?fmtMin(st.appLimits[p])+' a day':'no limit')+'.'),ed,
+   h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){const v=ed.get();if(v)adl[p]=v;else delete adl[p];save(labelOf(p)+(v?': '+dayMinutesText(v)+'.':': the usual limit every day.'))})))};
+ for(const p of Object.keys(adl))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},dayMinutesText(adl[p]))),
+  btn('Change','outline',function(){open(p)}),btn('Remove','outline',function(){delete adl[p];save(labelOf(p)+': the usual limit every day.')})));
+ sel.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&(!x.s||st.appLimits[x.p]||adl[x.p])}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))sel.append(new Option(a.l||a.p,a.p));
+ sel.onchange=function(){open(sel.value)};
+ card.append(h('div',{class:'row',style:'margin-top:8px'},sel),holder);
+ m.append(card)}
+
+/** Time → apps that share one allowance: "all games together 1 hour a day". */
+function renderSharedTime(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
+ const list=(st.groups||[]).map(function(g){return Object.assign({},g)});
+ const save=async function(next,msg){st.groups=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const pkgs=(dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
+ const labelOf=function(p){const a=pkgs.find(function(x){return x.p===p});return a?(a.l||p):p};
+ const usage=dv.usage||{},dk=Object.keys(usage).sort().reverse(),today=dk.length?usage[dk[0]]:null;
+ const usedOf=function(apps){if(!today||!today.apps)return null;let t=0;for(const a of today.apps)if(apps.includes(a.p))t+=a.m||0;return t};
+ const minSel=function(v,onpick){const s=h('select');for(const o of DAY_MIN_CHOICES)s.append(new Option(o[1]+' a day',String(o[0])));
+  if(v&&!DAY_MIN_CHOICES.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v)+' a day',String(v)));s.value=String(v||60);if(onpick)s.onchange=function(){onpick(parseInt(s.value,10))};return s};
+ const appSel=function(skip){const s=h('select',{style:'flex:1;min-width:170px'});s.append(new Option('Choose an app…',''));for(const a of pkgs.filter(function(x){return !skip.includes(x.p)&&!x.s}))s.append(new Option(a.l||a.p,a.p));return s};
+ const card=h('div',{class:'card'},h('h2',null,'Shared time for app groups'),h('div',{class:'mute'},'Several apps share one allowance, for example all games together 1 hour a day. When the group has used it, every app in the group closes until midnight. An app can still have its own limit as well.'));
+ list.forEach(function(g,i){
+  const set=function(patch,msg){const n=list.slice();n[i]=Object.assign({},g,patch);save(n,msg)};
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
+  const name=h('input',{type:'text',value:g.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  name.onchange=function(){const v=name.value.trim()||g.name;set({name:v},'Renamed to '+v+'.')};
+  box.append(h('div',{class:'row',style:'align-items:center;flex-wrap:wrap'},name,minSel(g.minutes,function(v){set({minutes:v},g.name+': '+fmtMin(v)+' a day together.')}),
+   btn('Delete','outline',function(){if(!confirm('Delete the group "'+g.name+'"? Its apps keep their own limits.'))return;save(list.filter(function(x,j){return j!==i}),g.name+' deleted.')})));
+  const dayLim=g.days&&g.days[new Date().getDay()]!=null?g.days[new Date().getDay()]:g.minutes,used=usedOf(g.apps);
+  if(used!=null&&dayLim)box.append(h('div',{class:'mute small',style:'margin-top:6px'},'Used today: '+fmtMin(used)+' of '+fmtMin(dayLim)+(used>=dayLim?'. Closed until midnight.':'')),
+   h('div',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*used/dayLim))+'%'})));
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+  for(const p of g.apps)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Take it out of the group',onclick:function(){
+   if(g.apps.length<2){snack('A group needs at least one app. Delete the group instead.',1);return}set({apps:g.apps.filter(function(x){return x!==p})},labelOf(p)+' is out of '+g.name+'.')}},'×')));
+  const pick=appSel(g.apps);
+  box.append(chips,h('div',{class:'row',style:'margin-top:6px'},pick,btn('Add to group','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}set({apps:g.apps.concat([pick.value])},labelOf(pick.value)+' now shares '+g.name+'\'s time.')})));
+  const dm=dayMinutes(g.days);
+  box.append(h('details',{class:'more',style:'margin-top:8px'},h('summary',null,'Different on some days'+(g.days?': '+dayMinutesText(g.days):'')),dm,
+   h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){const v=dm.get();set({days:v},v?g.name+': '+dayMinutesText(v)+'.':g.name+': the same every day.')}))));
+  card.append(box)});
+ if(list.length<20){
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const [k,label] of [['games','Games'],['social','Social media'],['video','Videos']])add.append(btn('+ '+label,'outline',function(){
+   const apps=pkgs.filter(function(x){return GROUP_PRESETS[k].includes(x.p)}).map(function(x){return x.p});
+   if(!apps.length){snack('None of the usual '+label.toLowerCase()+' apps is on this phone. Use "+ Your own" and choose them.',1);return}
+   save(list.concat([{name:label,apps:apps,minutes:60,days:null}]),label+': '+apps.length+' app'+(apps.length===1?'':'s')+' share 1 hour a day. Change it below.')}));
+  const own=h('div',{style:'display:none;margin-top:10px'});
+  add.append(btn('+ Your own','outline',function(){own.style.display=own.style.display==='none'?'':'none'}));
+  const gname=h('input',{type:'text',maxlength:'40',placeholder:'Name, for example Games',style:'flex:1;min-width:140px'}),gmin=minSel(60),gapp=appSel([]);
+  own.append(h('div',{class:'row',style:'flex-wrap:wrap'},gname,gmin),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},gapp,btn('Make the group','',function(){
+   if(!gapp.value){snack('Choose the first app. You can add more after.',1);return}const nm=gname.value.trim()||'Group '+(list.length+1);
+   save(list.concat([{name:nm,apps:[gapp.value],minutes:parseInt(gmin.value,10),days:null}]),nm+' made. Add more apps to it below.')})));
+  card.append(add,own)}
+ m.append(card)}
+
+/** Websites → hours for single sites: open only at set hours, or closed at set hours. */
+function renderSiteSchedules(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.siteSchedules||[]).slice();
+ const save=async function(next,msg){c.siteSchedules=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Website hours ('+list.length+')'),h('div',{class:'mute'},'A site that opens only at set hours (YouTube from 16:00 to 18:00), or one that is closed at set hours (no news in the morning). It works in every browser on the phone and in our Browser and YouTube, by the phone\'s own clock, also with no internet. Past midnight is fine: 22:00 to 06:00.'));
+ list.forEach(function(s,i){card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},s.host),h('div',{class:'mute small'},(s.mode==='never'?'Closed ':'Open only ')+hoursText(s))),
+  btn('Remove','outline',function(){save(list.filter(function(x,j){return j!==i}),s.host+': no set hours now.')})))});
+ if(list.length<40){
+  const host=h('input',{type:'text',placeholder:'youtube.com',style:'flex:2;min-width:160px'});
+  const mode=h('select',{style:'flex:1;min-width:170px'});mode.append(new Option('Open only at these hours','only'),new Option('Closed at these hours','never'));
+  const days=dayPicker([0,1,2,3,4,5,6]),from=h('input',{type:'time',value:'16:00'}),to=h('input',{type:'time',value:'18:00'});
+  mode.onchange=function(){if(mode.value==='never'&&from.value==='16:00'&&to.value==='18:00'){from.value='08:00';to.value='15:00'}};
+  card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Add hours for a site'),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},host,mode),h('div',{style:'margin-top:6px'},days),
+   h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
+    btn('Add','',function(){
+     const hv=(hostOfUrl(host.value.trim())||'').toLowerCase(),d=days.get();
+     if(!hv||hv.indexOf('.')<0||hv.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+     if(!d.length){snack('Pick at least one day.',1);return}
+     if(!from.value||!to.value||from.value===to.value){snack('Pick two different times.',1);return}
+     const e={host:hv,mode:mode.value,days:d,from:from.value,to:to.value};
+     save(list.concat([e]),hv+(e.mode==='never'?' is closed ':' opens only ')+hoursText(e)+'. The phone follows it '+pickup()+'.')})))}
+ m.append(card)}
+
+/** Pictures → how strict the check is, for the whole phone and for single browsers. */
+const PICTURE_LEVEL_CHOICES=[['strict','Strict','Hides more: also some pictures that are fine, like swimwear or close-ups of skin.'],['normal','Normal','The usual balance.'],['light','Light','Hides only what is clearly nudity. Fewer mistakes, but more gets through.']];
+const PICTURE_LEVEL_APPS=[['com.familymdm.browser','Our Browser and YouTube'],['com.android.chrome','Chrome'],['com.sec.android.app.sbrowser','Samsung Internet'],['com.microsoft.emmx','Edge']];
+function renderPictureLevel(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,lv=c.pictureLevel||'normal',per=Object.assign({},c.pictureLevelApps||{});
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const word=function(v){const o=PICTURE_LEVEL_CHOICES.find(function(x){return x[0]===v});return o?o[1]:'Normal'};
+ const card=h('div',{class:'card'},h('h2',null,'How strict the picture check is'),h('div',{class:'mute'},'How sure the phone has to be before it hides a picture.'+(c.blockImages||(c.pictureGuard||'off')==='off'?' It counts once pictures that may show nudity are hidden (above).':'')));
+ card.append(choiceList(PICTURE_LEVEL_CHOICES,lv,function(v){c.pictureLevel=v;save('Picture check: '+word(v)+'. From the next check-in.')}));
+ const installed=new Set((dv.packages||[]).map(function(x){return x.p}));
+ const rows=PICTURE_LEVEL_APPS.filter(function(a){return a[0]==='com.familymdm.browser'||installed.has(a[0])});
+ card.append(h('div',{style:'font-weight:500;margin-top:14px'},'A different level for one browser'));
+ for(const a of rows){
+  const s=h('select');s.append(new Option('Same as above ('+word(lv)+')',''));for(const o of PICTURE_LEVEL_CHOICES)s.append(new Option(o[1],o[0]));s.value=per[a[0]]||'';
+  s.onchange=function(){if(s.value)per[a[0]]=s.value;else delete per[a[0]];c.pictureLevelApps=per;save(a[1]+': '+(s.value?word(s.value):'the same as everywhere')+'.')};
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},a[1])),s))}
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Photo alerts use the level above. A picture of the screen that may show nudity is never sent to you, whatever the level.'));
+ m.append(card)}
+
 /** Internet → daily data limit per app. */
 function renderDataLimits(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
@@ -2381,6 +2515,8 @@ function renderTimeLimits(m,dv){
    pick(st.appLimits[a.p]||0,[[0,'No limit'],[15,'15 min a day'],[30,'30 min a day'],[45,'45 min a day'],[60,'1 hour a day'],[90,'1.5 hours a day'],[120,'2 hours a day'],[180,'3 hours a day']],function(v){if(v)st.appLimits[a.p]=v;else delete st.appLimits[a.p];save()})))}
  m.append(ac);
  renderSiteLimits(m,dv,st,function(msg){return save(msg).then(render)});
+ renderSharedTime(m,dv);
+ renderDayLimits(m,dv);
  m.append(h('div',{class:'card'},h('h2',null,'Good to know'),h('div',{class:'mute'},'Time is counted on the phone itself, so limits keep working with no internet. The count needs Android\'s "usage access" for the Agent: it asks for it by itself, and the Usage tab tells you if a phone refused. A lock you send yourself from Security always wins over these.')))}
 
 /** "YouTube for 2 hours EVERY day": a daily time allowance per site. It starts again each morning; it is not 2 hours from when it was approved. */
@@ -4261,6 +4397,7 @@ function essPictures(box,dv){
   for(const o of [['all','Everyone'],['women','Women only'],['men','Men only']]){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];save('Saved. From the next check-in.')}};wh.append(b)}
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),h('div',{class:'mute'},'When the phone cannot tell, it covers. Videos are covered for everyone.')),wh))}
  box.append(card);
+ renderPictureLevel(box,dv);
  const vc=h('div',{class:'card'},h('h2',null,'Videos on web pages'));
  vc.append(choiceList([['allow','Play as they are',''],['block','Blocked','Videos do not play. YouTube has its own page.']],c.blockVideos?'block':'allow',function(v){c.blockVideos=v==='block';save(c.blockVideos?'Videos on web pages are blocked.':'Videos on web pages play.')}));
  box.append(vc);
@@ -4278,6 +4415,7 @@ function renderSchedules(box,dv){
  if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),null]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');window.scrollTo(0,0)}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goMore('internet','appnet')}])}
+ for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser');window.scrollTo(0,0)}]);
  for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
  const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',null]);
  const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));
@@ -4475,6 +4613,7 @@ function essBrowser(box,dv){
    h('div',{class:'mute small',style:'margin-top:6px'},SITE_FILTER_HELP)),
    btn('Remove','outline',async function(){if(!confirm('Remove '+(s.label||s.url)+'?'))return;delete c.sites[k];await save('Removed.')})))}
  box.append(ap);
+ renderSiteSchedules(box,dv);
  // 5. Our own browser, and the other parts.
  const ob=h('div',{class:'card'},h('h2',null,'Our browser on the phone'));
  ob.append(simpleSwitch('Browser icon in the LockGuard app','A light browser that opens only the sites on your list.',!!c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'The Browser icon is on the phone now.':'The Browser icon is off.')}));
@@ -4704,6 +4843,8 @@ function essTime(box,dv){
  box.append(card);
  renderSchedules(box,dv);
  renderSiteLimits(box,dv,st,save);
+ renderSharedTime(box,dv);
+ renderDayLimits(box,dv);
  const ml=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'More limits'),h('span',{class:'mute'},'A different limit on some days, school time, apps that do not count')),h('span',{class:'mute'},'›'));
  ml.onclick=function(){goMore('time','limits')};
  box.append(h('div',{class:'card'},ml));

@@ -332,6 +332,8 @@ final class PolicyApplier {
         ScreenSound.apply(c, policy, dpm, admin); // black and white, volume limit, never silent, lock screen message
         QuietMode.apply(c, policy); // Shabbos mode
         DataLimits.apply(c, policy); // daily data per app
+        SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
+        PictureLevel.apply(c, policy); // how strict the picture check is, per app
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
@@ -1076,7 +1078,11 @@ final class PolicyApplier {
             JSONObject siteLimitsNow = stForBrowser == null ? null : stForBrowser.optJSONObject("siteLimits");
             String siteLimitsStr = siteLimitsNow == null ? "" : siteLimitsNow.toString();
             long siteFreeUntil = Math.max(Agent.prefs(c).getLong("timeFreeUntil", 0), Agent.prefs(c).getLong("restrictionsOffUntil", 0));
-            String cacheKey = "bundle2|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
+            // Website hours (lifted while every restriction is off) and how strict the picture check is in our Browser.
+            JSONArray schedArr = policy.optJSONArray("siteSchedules");
+            String siteSchedulesStr = schedArr == null || schedArr.length() == 0 || EmergencyUnlock.isActive(c) ? "" : schedArr.toString();
+            String browserPictureLevel = PictureLevel.levelFor(policy, PictureLevel.OUR_BROWSER);
+            String cacheKey = "bundle3|" + siteSchedulesStr + "|" + browserPictureLevel + "|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
             // Only skip when the Browser really holds these rules now: it loses them when it is removed and
             // installed again, and then it would look "not connected" (the connect screen) until a rule changed.
             Bundle held = null;
@@ -1092,6 +1098,8 @@ final class PolicyApplier {
             // "ClassCastException: Long cannot be cast to String[]" while saving it, and from then on EVERY policy change fails, PIN control included).
             b.putString("browseUntil", Long.toString(browseUntil));
             b.putString("siteLimits", siteLimitsStr);
+            b.putString("siteSchedules", siteSchedulesStr);
+            b.putString("pictureLevel", browserPictureLevel);
             b.putString("siteFreeUntil", Long.toString(siteFreeUntil));
             b.putString("filterTier", filterTier);
             b.putString("filterBase", filterBase);

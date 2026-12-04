@@ -162,7 +162,8 @@ final class TlsInspection {
             float score = NudityCheck.score(c, b);
             b.recycle();
             if (score < 0) return InspectProxy.Response.json(200, "{\"nude\":false,\"checked\":false}"); // no checker in this build
-            return InspectProxy.Response.json(200, "{\"nude\":" + (score >= com.familymdm.agent.sitepolicy.NudityPrep.THRESHOLD) + ",\"checked\":true}");
+            float cutOff = PictureLevel.threshold(c, PictureLevel.packageForUserAgent(r.headers == null ? null : r.headers.get("User-Agent")));
+            return InspectProxy.Response.json(200, "{\"nude\":" + (score >= cutOff) + ",\"checked\":true}");
         } catch (RuntimeException e) {
             return InspectProxy.Response.json(500, "{\"error\":\"could not check\"}");
         }

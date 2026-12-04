@@ -31,4 +31,14 @@ public final class NudityPrep {
 
     /** At or above this the picture is counted as "may show nudity". */
     public static final float THRESHOLD = 0.8f;
+
+    /**
+     * The cut-off for a picture-check level from the dashboard: "strict" hides more (also more pictures by mistake),
+     * "light" hides only what the checker is very sure of, anything else is the usual THRESHOLD.
+     */
+    public static float threshold(String level) {
+        if ("strict".equals(level)) return 0.6f;
+        if ("light".equals(level)) return 0.92f;
+        return THRESHOLD;
+    }
 }
