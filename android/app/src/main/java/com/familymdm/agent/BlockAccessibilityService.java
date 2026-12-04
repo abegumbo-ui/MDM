@@ -117,6 +117,15 @@ public class BlockAccessibilityService extends AccessibilityService {
             showStopped(pkg, now);
             return;
         }
+        // Shabbos mode: only calls and the chosen apps; anything else goes straight back to the home screen.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !pkg.equals(getPackageName()) && QuietMode.active(this) && !QuietMode.allowed(this, pkg)) {
+            if (now - lastHomeAt > 400) {
+                lastHomeAt = now;
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
+            QuietMode.tell(this);
+            return;
+        }
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || type == AccessibilityEvent.TYPE_VIEW_SCROLLED) PartBlocker.onScreen(this, pkg);
         // Daily time per site in Chrome and other browsers (their address bar).
         if (!EmergencyUnlock.isActive(this) && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) BrowserSites.look(this, pkg, type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED);

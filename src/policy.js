@@ -366,6 +366,44 @@ export function normalizeGrayscale(v) {
   return { mode: "off" };
 }
 
+/**
+ * Shabbos mode: from before sunset on Friday to after nightfall on Saturday (worked out on the phone from where it is,
+ * by its own clock), or between set times, only calls and the apps chosen here open. How: "sunset" or "times".
+ * beforeMin = minutes before Friday's sunset it starts (candle lighting, 18 by default); afterMin = minutes after
+ * Saturday's sunset it ends (50 by default). from/to = set times, also used when the phone does not know where it is.
+ */
+export function normalizeQuietMode(v) {
+  const q = v && typeof v === "object" ? v : {};
+  const day = (d, dflt) => (Number.isInteger(d) && d >= 0 && d <= 6 ? d : dflt);
+  const num = (n, lo, hi, dflt) => (Number.isInteger(n) && n >= lo && n <= hi ? n : dflt);
+  const coord = (x, lim) => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= lim ? Math.round(x * 1e4) / 1e4 : null);
+  const lat = coord(q.lat, 90), lon = coord(q.lon, 180);
+  return {
+    on: q.on === true,
+    how: q.how === "times" ? "times" : "sunset",
+    beforeMin: num(q.beforeMin, 0, 120, 18),
+    afterMin: num(q.afterMin, 0, 180, 50),
+    fromDay: day(q.fromDay, 5), fromTime: HHMM.test(q.fromTime) ? q.fromTime : "16:00",
+    toDay: day(q.toDay, 6), toTime: HHMM.test(q.toTime) ? q.toTime : "18:30",
+    allowApps: pkgList(q.allowApps, 50),
+    noInternet: q.noInternet === true,
+    ...(lat !== null && lon !== null ? { lat, lon } : {}),
+  };
+}
+
+/** Daily data limit per app, in MB: {pkg: MB}. Past it, the app has no internet until midnight (it still opens). */
+export function normalizeDataLimits(v) {
+  const out = {};
+  for (const [pkg, mb] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})) {
+    if (PKG_NAME.test(pkg) && Number.isInteger(mb) && mb >= 10 && mb <= 100000) out[pkg] = mb;
+    if (Object.keys(out).length >= 200) break;
+  }
+  return out;
+}
+
+/** The colours the "not allowed" page may have (the dashboard offers these). */
+export const BLOCK_PAGE_COLORS = ["#4F46E5", "#2563EB", "#0F766E", "#15803D", "#B45309", "#B91C1C", "#BE185D", "#7C3AED", "#334155"];
+
 /** Google account IDs (21-digit numbers) allowed to set the phone up again after a reset from recovery mode. */
 export function normalizeFrpAccounts(list) {
   const ids = (Array.isArray(list) ? list : []).map((x) => String(x).replace(/^people\//, "").trim()).filter((x) => /^\d{15,25}$/.test(x));
@@ -741,6 +779,11 @@ export function normalizeConfig(input) {
     maxVolume: Number.isInteger(c.maxVolume) && c.maxVolume >= 10 && c.maxVolume < 100 ? c.maxVolume : 0,
     neverSilent: c.neverSilent === true,
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
+    quietMode: normalizeQuietMode(c.quietMode),
+    dataLimits: normalizeDataLimits(c.dataLimits),
+    // The "not allowed" page: your own words under the title, and its colour.
+    blockPageMessage: typeof c.blockPageMessage === "string" ? c.blockPageMessage.replace(/\s+/g, " ").trim().slice(0, 200) : "",
+    blockPageColor: BLOCK_PAGE_COLORS.includes(c.blockPageColor) ? c.blockPageColor : "",
     // Automatic screenshots: about every N minutes at random moments (0 = off). Raspberry Pi only.
     autoShotEvery: [15, 30, 60, 120].includes(c.autoShotEvery) ? c.autoShotEvery : 0,
     internetApps: [...new Set((Array.isArray(c.internetApps) ? c.internetApps : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 300),
@@ -1048,6 +1091,10 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.maxVolume = cfg.maxVolume;
   out.neverSilent = cfg.neverSilent;
   out.lockScreenMessage = cfg.lockScreenMessage;
+  out.quietMode = cfg.quietMode;
+  out.dataLimits = cfg.dataLimits;
+  out.blockPageMessage = cfg.blockPageMessage;
+  out.blockPageColor = cfg.blockPageColor;
   out.youtubeOffMessage = cfg.youtubeOffMessage;
   out.pauseUntil = cfg.pauseUntil;
   out.internetOffUntil = cfg.internetOffUntil;
@@ -1147,6 +1194,9 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.grayscale || {}) !== JSON.stringify(after.grayscale || {})) lines.push("Black and white screen: " + ({ always: "always", hours: "at set hours" }[(after.grayscale || {}).mode] || "off"));
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
+  if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
+  if (JSON.stringify(before.dataLimits || {}) !== JSON.stringify(after.dataLimits || {})) lines.push("Daily data limits: " + Object.keys(after.dataLimits || {}).length + " app(s)");
+  if ((before.blockPageMessage || "") !== (after.blockPageMessage || "") || (before.blockPageColor || "") !== (after.blockPageColor || "")) lines.push("The \"not allowed\" page changed");
   if ((before.lockScreenMessage || "") !== (after.lockScreenMessage || "")) lines.push("Lock screen message: " + (after.lockScreenMessage ? '"' + after.lockScreenMessage + '"' : "removed"));
   if (!!before.blockImageSearch !== !!after.blockImageSearch) lines.push("Image search: " + (after.blockImageSearch ? "blocked" : "allowed"));
   if ((before.internetOffUntil || 0) !== (after.internetOffUntil || 0)) lines.push(after.internetOffUntil ? "Internet off for a while" : "Internet back on");

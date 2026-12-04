@@ -237,6 +237,11 @@ public class AgentService extends Service {
                 Log.w(TAG, "timed lock check failed: " + e);
             }
             try {
+                DataLimits.check(this); // daily data per app (every few minutes)
+            } catch (Exception e) {
+                Log.w(TAG, "data limits: " + e);
+            }
+            try {
                 // Wake up in time to close a Play Store window on the minute, not at the next check-in.
                 int storeLeft = StoreAccess.minutesLeft(this);
                 if (StoreAccess.open(this) && storeLeft >= 0) sleepSeconds = Math.min(sleepSeconds, storeLeft * 60L + 2);
