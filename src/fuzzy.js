@@ -50,6 +50,7 @@ export const SYNONYM_GROUPS = [
   ["admin", "administrator", "master", "recovery", "manager"],
   ["computer", "pc", "windows", "laptop", "desktop"],
   ["device", "phone", "tablet", "mobile"],
+  ["crash", "broken", "stopping", "stopped", "freeze", "fake", "glitch", "fail"],
 ];
 
 /** Lower case, no accents, no apostrophes or hyphens ("Wi-Fi" -> "wifi", "phone's" -> "phones"), then words. */

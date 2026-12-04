@@ -30,6 +30,13 @@ public class InstallReceiver extends BroadcastReceiver {
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
         Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
                 : (uninstall ? "Uninstall failed: " : "Install failed: ") + text, Toast.LENGTH_LONG).show();
+        // "Unknown sources" stays blocked during the agent's own installs. If Android here refused one as blocked while it
+        // was, this phone goes back to lifting every install restriction for the agent's installs (once, noted in the log).
+        if (!ok && !uninstall && status == PackageInstaller.STATUS_FAILURE_BLOCKED && !Agent.prefs(context).getBoolean("installLiftAll", false)) {
+            Agent.prefs(context).edit().putBoolean("installLiftAll", true).apply();
+            Agent.addEvent(context, "restriction", "Android on this phone blocked an install by LockGuard while installs from unknown sources were blocked: "
+                    + "from now on they are paused for LockGuard's own installs too. Send the app again.");
+        }
         Installer.closeWindow(context); // the install/uninstall restrictions come back now
         // Installed from the dashboard with "give it every permission": done now, in the background.
         long wanted = Agent.prefs(context).getLong("grantAllAfterInstall", 0);

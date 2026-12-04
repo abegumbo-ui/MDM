@@ -428,15 +428,16 @@ final class PartBlocker {
 
     /**
      * "Protect the LockGuard app": in Settings, the page of this app (its accessibility switch, App info, notifications...)
-     * and the pages that list or remove the phone's certificate close the moment they open. Off from the dashboard,
-     * and not applied during an emergency unlock.
+     * always close the moment they open; the pages that list or remove the phone's certificate too unless switched off from
+     * the dashboard ("protectScreens"). Not applied during an emergency unlock.
      */
     private static boolean protectedPage(Context c, List<String> top) {
         String label = appLabel(c, c.getPackageName());
+        boolean certToo = protectOn(c);
         for (int i = 0; i < top.size() && i < 4; i++) {
             String t = top.get(i);
             if (label != null && t.equalsIgnoreCase(label)) return true;
-            if (i < 3) for (String p : CERTIFICATE_PAGES) if (t.equalsIgnoreCase(p)) return true;
+            if (certToo && i < 3) for (String p : CERTIFICATE_PAGES) if (t.equalsIgnoreCase(p)) return true;
             // "Reset accessibility settings" (page or its question): it could switch the MDM's accessibility off.
             if (t.toLowerCase(java.util.Locale.ROOT).contains("reset accessibility")) return true;
         }
@@ -460,7 +461,9 @@ final class PartBlocker {
 
     private static boolean screenBlockedNow(AccessibilityService s, String pkg) {
         java.util.Set<String> all = blockedScreens(s);
-        boolean guard = isSettingsApp(pkg) && protectOn(s);
+        // LockGuard's own Settings pages are always guarded (its rights cannot be taken away); the certificate pages only
+        // with the dashboard's "protect the certificate" switch (see protectedPage).
+        boolean guard = isSettingsApp(pkg);
         List<String> mine = new ArrayList<>();
         for (String sig : all) if (sig.startsWith(pkg + SEP)) mine.add(sig);
         if (mine.isEmpty() && !guard) return false;

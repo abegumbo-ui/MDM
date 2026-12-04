@@ -245,7 +245,8 @@ final class PolicyApplier {
         applyFrp(c, dpm, admin, policy.optJSONArray("frpAccounts"));
         SelfSetup.run(c, dpm, admin); // grants itself what it needs, switches its accessibility service on, keeps it on
         removeOldBrowserApp(c); // the Browser is an add-on of this app now: the separate Browser app goes
-        if (policy.optBoolean("reportWifi", true)) enableWifiName(c, dpm, admin);
+        // Location for the agent, granted by itself and Android's Location switched on: for the Wi-Fi name and for location history.
+        if (policy.optBoolean("reportWifi", true) || policy.optInt("locationEvery", 0) > 0) enableWifiName(c, dpm, admin);
         applyUpdateFreeze(c, dpm, admin, policy.optBoolean("freezeUpdates", false));
         applyAccessibilityLock(c, dpm, admin, policy.optBoolean("blockAccessibility", false));
         applyBiometricLock(c, dpm, admin, policy.optBoolean("disableBiometricUnlock", false));
@@ -472,7 +473,7 @@ final class PolicyApplier {
         boolean window = System.currentTimeMillis() < Agent.prefs(c).getLong("installWindowUntil", 0) || StoreAccess.open(c);
         Set<String> tempCleared = Agent.getSet(c, "tempCleared");
         if (window) {
-            for (String r : INSTALL_RELATED) if (wanted.remove(r)) tempCleared.add(r);
+            for (String r : liftedForWindow(c)) if (wanted.remove(r)) tempCleared.add(r);
         }
         Set<String> applied = Agent.getSet(c, "restrictions");
         Set<String> nowOn = new HashSet<>();
@@ -1147,6 +1148,26 @@ final class PolicyApplier {
         Agent.prefs(c).edit().putLong("browseUntil", until).apply();
         Agent.addEvent(c, "restriction", "Browser can open any site for " + minutes + " minutes; new sites visited will need your approval");
         applyStored(c);
+    }
+
+    /**
+     * What an install or uninstall by the agent itself needs lifted for its few minutes. "Unknown sources" stays blocked:
+     * Android lets the device owner install without it, so an app sent from the dashboard never opens the door for the
+     * child too. Only "block all installs" (which stops the device owner as well) is lifted for an install, and the
+     * uninstall restrictions for an uninstall. If Android on some phone did refuse the agent's own install while unknown
+     * sources was blocked (InstallReceiver notes it once), that phone goes back to lifting everything, as before.
+     */
+    static Set<String> liftedForWindow(Context c) {
+        Set<String> out = new HashSet<>();
+        String kind = Agent.prefs(c).getString("installWindowKind", "install");
+        boolean timed = System.currentTimeMillis() < Agent.prefs(c).getLong("installWindowUntil", 0);
+        if (StoreAccess.open(c) || (timed && "install".equals(kind))) out.add("no_install_apps");
+        if (timed && "uninstall".equals(kind)) {
+            out.add("no_uninstall_apps");
+            out.add("no_control_apps");
+        }
+        if (timed && Agent.prefs(c).getBoolean("installLiftAll", false)) out.addAll(INSTALL_RELATED);
+        return out;
     }
 
     /** Stops the agent itself from being uninstalled or force-stopped from Settings. */
