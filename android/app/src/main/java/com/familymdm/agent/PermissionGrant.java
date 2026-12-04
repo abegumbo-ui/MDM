@@ -300,20 +300,25 @@ final class PermissionGrant {
         currentSince = System.currentTimeMillis();
         // LockGuard's own switches are greyed out in Settings (it marks itself "not user-controllable", so nobody can
         // switch them off): for its own repair that is lifted for these few seconds, and put back in done().
-        if (j[0].equals(c.getPackageName())) setOwnControlLocked(c, false);
-        try {
-            // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
-            // ("remove permissions if unused") is the wrong one.
-            Intent i = (Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2]) ? new Intent(j[2]) : new Intent(j[2], Uri.parse("package:" + j[0]))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
-            c.startActivity(i);
-        } catch (Exception e) {
-            done(c, false, "this phone has no screen for it");
-            return;
-        }
+        final boolean own = j[0].equals(c.getPackageName());
+        if (own) setOwnControlLocked(c, false);
         final String[] mine = j;
+        // Its own: Settings is opened a moment after the lock is lifted, or it may still draw the switch greyed out.
         main.postDelayed(() -> {
-            if (current == mine) done(c, false, "the switch was not found");
-        }, 9000);
+            if (current != mine) return;
+            try {
+                // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
+                // ("remove permissions if unused") is the wrong one.
+                Intent i = (Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(mine[2]) ? new Intent(mine[2]) : new Intent(mine[2], Uri.parse("package:" + mine[0]))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
+                c.startActivity(i);
+            } catch (Exception e) {
+                done(c, false, "this phone has no screen for it");
+                return;
+            }
+            main.postDelayed(() -> {
+                if (current == mine) done(c, false, "the switch was not found");
+            }, 9000);
+        }, own ? 900 : 0);
     }
 
     private static String[] find(String perm) {
