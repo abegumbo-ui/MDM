@@ -136,12 +136,18 @@ final class LocalBridge {
                     String k = it.next();
                     if (!local.has(k)) patch.put(k, JSONObject.NULL);
                 }
-                PhoneRules.queueFullPatch(c, patch);
+                if (patch.length() > 0) PhoneRules.queueFullPatch(c, patch);
             }
         } catch (Exception e) {
             android.util.Log.w("LocalBridge", "offline change not kept: " + e);
         }
         AgentService.requestLocalApply();
+    }
+
+    /** The name this phone has on the dashboard ("" when it has none), so the screen shows the same name offline. */
+    @JavascriptInterface
+    public String serverName() {
+        return Agent.standalone(c) ? "" : Agent.prefs(c).getString("dashName", "");
     }
 
     @JavascriptInterface

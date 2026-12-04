@@ -88,10 +88,12 @@ test("a phone with no dashboard: the built-in server sets the phone up with its 
 test("a phone that has a dashboard and is offline: the screen starts from the dashboard's last settings", async (t) => {
   const bridge = fakeBridge({ info: { model: "A16" } });
   bridge.prefs.serverConfig = JSON.stringify({ blockAds: true, browserFilter: "strict" });
+  bridge.serverName = () => "gumbos a16";
   const { mod, dir } = await loadServer(bridge);
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   await mod.ready;
   const cfg = JSON.parse(await mod.currentConfig());
   assert.equal(cfg.blockAds, true);
   assert.equal(cfg.browserFilter, "strict");
+  assert.equal((await (await mod.call("/api/devices")).json())[0].name, "gumbos a16", "the same name as on the dashboard");
 });
