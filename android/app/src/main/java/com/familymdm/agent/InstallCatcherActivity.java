@@ -44,6 +44,22 @@ public class InstallCatcherActivity extends Activity {
         new Thread(() -> {
             try {
                 JSONObject o = HeldInstalls.hold(this, uri, fromPkg);
+                // An app that may update itself: its new version goes in at once.
+                if (HeldInstalls.selfUpdateAllowed(this, o)) {
+                    String msg;
+                    try {
+                        msg = HeldInstalls.install(this, o.optString("id"));
+                        Agent.addEvent(this, "install", "Updated by itself (allowed): " + HeldInstalls.describe(o));
+                    } catch (Exception e) {
+                        msg = "Update failed: " + e.getMessage();
+                    }
+                    final String shown = msg.startsWith("Update failed") ? msg : "Updating " + o.optString("label") + "…";
+                    runOnUiThread(() -> {
+                        Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                        finish();
+                    });
+                    return;
+                }
                 // Straight to the dashboard: "wants to install ..." with Approve.
                 Agent.addAppRequest(this, "install", o.optString("id"), HeldInstalls.describe(o));
                 Agent.addEvent(this, "install", "Tried to install " + HeldInstalls.describe(o) + ": held until you approve it");

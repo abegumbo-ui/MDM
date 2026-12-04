@@ -1910,6 +1910,27 @@ async function agentApi(request, env, url, ctx) {
     }
     let { cfg: config, seeded } = await configOf(env, d);
     if (seeded) dirty = true;
+    // An app installed through LockGuard (sent from the dashboard, or a held app file that was approved) is allowed: "new apps
+    // wait for you" must not hide what the parent installed (seen on the A16: an app installed from a link stayed hidden).
+    // Only apps with no rule yet; LockGuard's own updates are left out. Only when the install came from the dashboard (an
+    // "install" or "installHeld" command in the last 15 minutes): an app the child installed with a code still waits for you.
+    const fromDashboard = (d.results || []).some((r) => (r.type === "install" || r.type === "installHeld") && now - (r.at || 0) < 15 * 60 * 1000);
+    const installedNow = (fromDashboard && Array.isArray(body.results) ? body.results : [])
+      .map((r) => (r && r.type === "install-result" && r.ok !== false ? /^([A-Za-z0-9_.]{1,200}): done$/.exec(String(r.msg || "")) : null))
+      .filter(Boolean).map((m) => m[1]).filter((p) => p !== "com.familymdm.agent");
+    const newlyAllowed = installedNow.filter((p) => !(config.apps || {})[p]);
+    if (newlyAllowed.length) {
+      const apps = { ...(config.apps || {}) };
+      for (const p of newlyAllowed) {
+        const known = (d.packages || []).find((x) => x.p === p);
+        apps[p] = { mode: "allow", label: (known && known.l) || p };
+      }
+      config = normalizeConfig({ ...config, apps });
+      d.config = config;
+      d.known = [...new Set([...(d.known || []), ...newlyAllowed])];
+      d.pushLog = [...(d.pushLog || []), { at: now, changes: [`Allowed (installed by you): ${newlyAllowed.join(", ")}`] }].slice(-30);
+      dirty = true;
+    }
     // Settings changed on the phone's own Administrator screen (same settings as the dashboard).
     // Each change has a number; a change is taken once, and only while the dashboard allows the
     // phone to be managed from itself ("Only control from the dashboard" off).

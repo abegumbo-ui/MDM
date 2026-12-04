@@ -453,6 +453,15 @@ export function normalizeMusicArtists(v) {
   return out;
 }
 
+/** Web browsers: they stay filtered when other apps are "not filtered" by default. */
+export const BROWSER_PACKAGES = new Set(["com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta",
+  "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus", "com.microsoft.emmx", "com.brave.browser", "com.opera.browser", "com.opera.mini.native",
+  "com.opera.gx", "com.duckduckgo.mobile.android", "com.vivaldi.browser", "com.kiwibrowser.browser", "com.mi.globalbrowser", "com.UCMobile.intl", "com.yandex.browser",
+  "org.torproject.torbrowser", "com.familymdm.browser", "com.android.browser", "com.google.android.googlequicksearchbox"]);
+export function isBrowserPackage(p) {
+  return BROWSER_PACKAGES.has(p) || /browser/i.test(p);
+}
+
 /** A site name from whatever was typed or pasted ("https://www.YouTube.com/watch?v=1" -> "youtube.com"), or null. */
 export function cleanSiteHost(raw) {
   const host = String(raw || "").trim().toLowerCase().replace(/^[a-z]+:\/\//, "").replace(/^www\./, "").replace(/[/?#:].*$/, "");
@@ -954,6 +963,11 @@ export function normalizeConfig(input) {
     callLog: c.callLog === true,
     // Apps the site filter leaves alone ("Not filtered"); an app it breaks can be put here.
     filterSkipApps: [...new Set((Array.isArray(c.filterSkipApps) ? c.filterSkipApps : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 300),
+    // Apps are not filtered unless set to Filtered (browsers always are, unless set to Not filtered); "filter" = the old way.
+    appsFilterDefault: c.appsFilterDefault === "filter" ? "filter" : "skip",
+    filterOnlyApps: pkgList(c.filterOnlyApps, 300),
+    // Apps that may update themselves (their own Update button): the new version they hand to LockGuard installs at once.
+    selfUpdateApps: pkgList(c.selfUpdateApps, 100),
     // Keeps a list of the sites the phone opens (Browser → Sites visited); runs the site filter for it.
     recordSites: c.recordSites === true,
     // Keeps what is typed into search boxes (Google, YouTube, browsers...) for the dashboard. The child is told.
@@ -1266,6 +1280,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.internetApps = cfg.internetApps;
   out.locationEvery = cfg.locationEvery;
   out.filterSkipApps = cfg.filterSkipApps;
+  // "Not filtered" by default: every installed app skips the web filter except browsers and the apps set to Filtered.
+  if (cfg.appsFilterDefault === "skip") {
+    const only = new Set(cfg.filterOnlyApps);
+    // YouTube's own apps are left to the YouTube page ("regular, filtered" works through the filter: Restricted Mode).
+    const youtubeApps = new Set(["com.google.android.youtube", "com.google.android.apps.youtube.music", "com.google.android.apps.youtube.kids"]);
+    out.filterSkipApps = [...new Set([...cfg.filterSkipApps, ...reportedPackages.filter((p) => typeof p === "string" && !only.has(p) && !isBrowserPackage(p) && !youtubeApps.has(p) && p !== "com.familymdm.agent")])];
+  }
+  out.selfUpdateApps = cfg.selfUpdateApps;
   out.recordSites = cfg.recordSites;
   out.recordSearches = cfg.recordSearches;
   out.recordVideos = cfg.recordVideos;

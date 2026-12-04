@@ -76,6 +76,11 @@ test("requests from the phone's menu arrive once, can be dismissed, and Play Sto
   const held = (await sync({})).commands;
   assert.deepEqual(held.map((c) => [c.type, c.args.id]), [["installHeld", "mhx3k9a2"]]);
   await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("install:mhx3k9a2")}`, { method: "DELETE", headers: { cookie } });
+  // An app installed with a code (no dashboard command) still waits; one the parent installed from the dashboard is allowed.
+  await sync({ results: [{ id: "r1", type: "install-result", ok: true, msg: "com.codeapp: done" }] });
+  assert.equal(((await device()).config.apps || {})["com.codeapp"], undefined, "installed with a code: no rule, so it waits");
+  await sync({ results: [{ id: held[0].id, type: "installHeld", ok: true, msg: "Cool Game: install started" }, { id: "r2", type: "install-result", ok: true, msg: "com.coolgame: done" }] });
+  assert.deepEqual(((await device()).config.apps || {})["com.coolgame"], { mode: "allow", label: "com.coolgame" }, "installed by the parent: allowed");
 
   // Opening the Play Store from the dashboard: a queued command with a sane number of minutes.
   const open = await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "openStore", args: { minutes: 999999 } }) });

@@ -19,6 +19,7 @@ public class UserActivity extends Activity {
     private static final int PICK_APK = 1;
     private static final int REQUEST_CODE_ENTRY = 2;
     private static final int REQUEST_STORE_CODE = 3;
+    private static final int REQUEST_HELD_CODE = 4;
     private static final long PICK_WINDOW_MS = 5 * 60 * 1000;
 
     private boolean showingUpdates;
@@ -133,6 +134,11 @@ public class UserActivity extends Activity {
         }
         if (menuOn("install")) {
             Ui.add(root, Ui.rowTile(this, "Install an app from a file", "Needs a code from the administrator", R.drawable.ic_device_tile, v -> promptInstallCode()), n++ == 0 ? 16 : 8);
+        }
+        // App files LockGuard caught when an app tried to install them: each one can be installed with a one-time code.
+        int heldCount = HeldInstalls.list(this).length();
+        if (heldCount > 0) {
+            Ui.add(root, Ui.rowTile(this, "Apps waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_device_tile, v -> showHeld()), n++ == 0 ? 16 : 8);
         }
         if (menuOn("updates")) {
             Ui.add(root, Ui.rowTile(this, "App updates", "Update the apps on this phone", R.drawable.ic_update_tile, v -> {
@@ -327,6 +333,43 @@ public class UserActivity extends Activity {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
 
+    private String heldPicked;
+
+    /** Every app file that was stopped from installing: pick one, then enter a one-time install code (or remove it). */
+    private void showHeld() {
+        final org.json.JSONArray l = HeldInstalls.list(this);
+        if (l.length() == 0) {
+            toast("No apps are waiting.");
+            return;
+        }
+        String[] items = new String[l.length()];
+        for (int i = 0; i < l.length(); i++) items[i] = HeldInstalls.describe(l.optJSONObject(i));
+        new android.app.AlertDialog.Builder(this)
+                .setTitle("Apps waiting for a code")
+                .setItems(items, (d, which) -> {
+                    final org.json.JSONObject o = l.optJSONObject(which);
+                    new android.app.AlertDialog.Builder(this)
+                            .setTitle(o.optString("label"))
+                            .setMessage(HeldInstalls.describe(o) + "\n\nYour parent was asked and can approve it from their dashboard. Or enter a one-time install code from a parent or the administrator.")
+                            .setPositiveButton("Enter code", (d2, w) -> {
+                                heldPicked = o.optString("id");
+                                startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                                        .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install " + o.optString("label"))
+                                        .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the one-time install code you were given.")
+                                        .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Install"), REQUEST_HELD_CODE);
+                            })
+                            .setNeutralButton("Remove", (d2, w) -> {
+                                HeldInstalls.drop(this, o.optString("id"));
+                                toast("Removed.");
+                                build();
+                            })
+                            .setNegativeButton("Cancel", null)
+                            .show();
+                })
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
     private void promptInstallCode() {
         startActivityForResult(new Intent(this, CodeEntryActivity.class)
                 .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install an App")
@@ -366,6 +409,33 @@ public class UserActivity extends Activity {
                             toast("The Play Store is open for " + mins + " minutes.");
                             build();
                             StoreAccess.launch(this);
+                        });
+                    }).start();
+                });
+            }
+            return;
+        }
+        if (requestCode == REQUEST_HELD_CODE) {
+            if (resultCode == RESULT_OK && data != null && heldPicked != null) {
+                final String id = heldPicked;
+                String code = data.getStringExtra(CodeEntryActivity.EXTRA_CODE);
+                CodeRedeem.redeem(this, "install", code == null ? "" : code.trim(), err -> {
+                    if (err != null) {
+                        toast(err);
+                        return;
+                    }
+                    toast("Installing...");
+                    new Thread(() -> {
+                        String msg;
+                        try {
+                            msg = HeldInstalls.install(this, id);
+                        } catch (Exception e) {
+                            msg = "Install failed: " + e.getMessage();
+                        }
+                        final String shown = msg;
+                        runOnUiThread(() -> {
+                            toast(shown);
+                            build();
                         });
                     }).start();
                 });
