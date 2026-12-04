@@ -41,3 +41,23 @@ test("screen and sound: black and white, volume limit, never silent, lock screen
   const lines = summarizeConfigChange(normalizeConfig({}), c);
   assert.ok(lines.some((l) => /Black and white/.test(l)) && lines.some((l) => /Volume limit: 50%/.test(l)) && lines.some((l) => /cannot be silenced/.test(l)), "the change log says it in words");
 });
+
+test("Shabbos mode, data limits and the block page are kept tidy and reach the phone", () => {
+  const c = normalizeConfig({
+    quietMode: { on: true, how: "sunset", beforeMin: 18, afterMin: 72, allowApps: ["com.siddur", "bad!"], noInternet: true, lat: 40.71284, lon: -74.00601 },
+    dataLimits: { "com.google.android.youtube": 500, "com.tiny": 1, "bad name": 100 },
+    blockPageMessage: "  Not for our home.   Ask Dad. ", blockPageColor: "#0F766E",
+  });
+  assert.equal(c.quietMode.on, true);
+  assert.equal(c.quietMode.afterMin, 72);
+  assert.deepEqual(c.quietMode.allowApps, ["com.siddur"]);
+  assert.equal(c.quietMode.lat, 40.7128, "a fallback place for sunset");
+  assert.equal(c.quietMode.fromDay, 5, "set times default to Friday to Saturday");
+  assert.deepEqual(c.dataLimits, { "com.google.android.youtube": 500 }, "too small or not an app: left out");
+  assert.equal(c.blockPageMessage, "Not for our home. Ask Dad.");
+  assert.equal(c.blockPageColor, "#0F766E");
+  assert.equal(normalizeConfig({ blockPageColor: "javascript:alert(1)" }).blockPageColor, "", "only the offered colours");
+  assert.equal(normalizeConfig({ quietMode: { on: true, beforeMin: 999 } }).quietMode.beforeMin, 18);
+  const p = buildAgentPolicy(c, []);
+  for (const k of ["quietMode", "dataLimits", "blockPageMessage", "blockPageColor"]) assert.deepEqual(p[k], c[k], k + " reaches the phone");
+});

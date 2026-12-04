@@ -153,7 +153,7 @@ final class Protection {
     /** True while "internet only for these apps" is on, so the filter has to work out which app is asking. */
     /** "Turn the internet off for a while": every app but Android's essentials and the "internet only" apps. */
     static boolean internetOff(Context c) {
-        return Agent.prefs(c).getLong("internetOffUntil", 0) > System.currentTimeMillis();
+        return Agent.prefs(c).getLong("internetOffUntil", 0) > System.currentTimeMillis() || QuietMode.noInternet(c); // Shabbos mode can turn it off too
     }
 
     /** When the current "internet off" ends (0 = not on): a connection checked for one period is checked again for the next. */
@@ -164,12 +164,13 @@ final class Protection {
 
     static boolean needsUid(Context c) {
         return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty()
-                || hasAppInternetRules(c) || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty();
+                || hasAppInternetRules(c) || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
     }
 
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
         if (!appInternetAllows(c, pkg)) return false;
+        if (DataLimits.over(c, pkg)) return false; // used its data for today
         boolean on = Agent.prefs(c).getBoolean("internetOnlyApps", false);
         if (!on) return true;
         return ProtectionRules.internetAllowed(pkg, true, apps(c));

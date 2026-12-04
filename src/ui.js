@@ -1,6 +1,7 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
 import { SETTINGS_INDEX } from "./search-index.js";
+import { BLOCK_PAGE_COLORS } from "./policy.js";
 
 const STYLE = String.raw`
 /* Neutral, professional console look (light by default, dark when the device is set to dark).
@@ -186,6 +187,8 @@ section.cols>.card{margin:0}
   main{padding:16px 14px 60px}
   section.cols{grid-template-columns:minmax(0,1fr)}
 }
+.swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0;box-shadow:0 0 0 1px var(--outline)}.swatches button.on{border-color:var(--surface-1);box-shadow:0 0 0 2px var(--on-surface)}
+.bp-preview{margin-top:14px;border-radius:16px;padding:20px 16px;text-align:center;background:var(--surface-3)}.bp-badge{width:52px;height:52px;border-radius:15px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}.bp-badge svg{width:28px;height:28px}.bp-title{font-weight:600;font-size:17px}.bp-preview p{color:var(--on-surface-variant);margin:6px 0 0}
 .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
 .choice button{border:1px solid var(--outline);background:var(--surface-1);color:var(--on-surface);border-radius:999px;padding:9px 16px;font:500 14px Inter,system-ui,sans-serif;cursor:pointer;min-height:40px}
 .choice button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
@@ -323,6 +326,7 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <script>
 ${FUZZY_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
+const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
 const DAYS=['S','M','T','W','T','F','S'];
 // Which pager page a device's detail view is on, kept across re-renders (e.g. typing in a search
 // box) -- and in sessionStorage too, because a phone browser backgrounded for a minute or so often
@@ -346,7 +350,7 @@ const GROUPS=[
  {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
  {key:'apps',label:'Apps',icon:'apps',subs:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store']]},
  {key:'youtube',label:'YouTube',icon:'apps',subs:[['yt','YouTube'],['music','YouTube Music']]},
- {key:'time',label:'Screen time',icon:'clock',subs:[['report','Usage'],['limits','Limits']]},
+ {key:'time',label:'Screen time',icon:'clock',subs:[['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']]},
  {key:'browser',label:'Browser',icon:'globe',subs:[['summary','At a glance'],['access','Filter level'],['youtube','YouTube'],['history','Sites visited'],['sites','Allowed sites'],['apps','Browser apps'],['inspect','Inspection (advanced)']]},
  {key:'calls',label:'Calls & texts',icon:'phone',subs:[['rules','Who can call'],['contacts','Contacts'],['calllog','Call log'],['texts','Texts']]},
 {key:'internet',label:'Internet',icon:'wifi',subs:[['network','Wi-Fi'],['dns','Website filter'],['appnet','Internet for apps'],['traffic','Traffic log']]},
@@ -849,7 +853,7 @@ function buildInternetGroup(m,dv){
  if(sub==='network')renderNetworkSection(m,dv);
  else if(sub==='dns'){renderDnsBlocklist(m,dv);renderDnsAllowlist(m,dv)}
  else if(sub==='traffic')renderTrafficLog(m,dv);
- else if(sub==='appnet'){renderAppFilterModes(m,dv);renderInternetApps(m,dv)}
+ else if(sub==='appnet'){renderAppFilterModes(m,dv);renderDataLimits(m,dv);renderInternetApps(m,dv)}
 }
 function buildDeviceGroup(m,dv){
  const sub=getSub('device');
@@ -1045,7 +1049,7 @@ function renderDeviceDetail(m,d){
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -1795,6 +1799,94 @@ function renderTexts(m,dv){
  m.append(card)}
 
 /* ---------- Internet: per-app filter modes ---------- */
+/** Sunset at a place on a day (the phone uses the same almanac formula: QuietMode.sunsetMs). A Date in this browser's time. */
+function sunsetAt(day,lat,lon){
+ const rad=Math.PI/180,sin=function(x){return Math.sin(x*rad)},norm=function(v,r){v%=r;return v<0?v+r:v};
+ const y=day.getFullYear(),mo=day.getMonth()+1,d=day.getDate();
+ const n=Math.floor(275*mo/9)-Math.floor((mo+9)/12)*(1+Math.floor((y-4*Math.floor(y/4)+2)/3))+d-30,lh=lon/15,t=n+(18-lh)/24,M=0.9856*t-3.289;
+ const L=norm(M+1.916*sin(M)+0.020*sin(2*M)+282.634,360);let RA=norm(Math.atan(0.91764*Math.tan(L*rad))/rad,360);RA=(RA+Math.floor(L/90)*90-Math.floor(RA/90)*90)/15;
+ const sd=0.39782*sin(L),cd=Math.cos(Math.asin(sd)),cosH=(Math.cos(90.833*rad)-sd*sin(lat))/(cd*Math.cos(lat*rad));if(cosH>1||cosH<-1)return null;
+ const ut=norm(Math.acos(cosH)/rad/15+RA-0.06571*t-6.622-lh,24);let ms=Date.UTC(y,mo-1,d)+ut*3600e3;const noon=new Date(y,mo-1,d,12).getTime();
+ while(ms<noon)ms+=86400e3;while(ms>noon+86400e3)ms-=86400e3;return new Date(ms)}
+/** Where the phone was last seen (its location history), or the first saved place; null if neither. */
+function phonePlace(dv){const l=(dv.locations||[])[(dv.locations||[]).length-1];if(l&&l.lat!=null)return {lat:l.lat,lon:l.lon,what:'where the phone was last'};
+ const p=(dv.config.places||[])[0];return p?{lat:p.lat,lon:p.lon,what:p.name}:null}
+/** "Fri 4:10 PM" */
+function shortWhen(d){return d.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}
+
+/** Screen time → Shabbos mode: only calls and chosen apps from Friday before sunset to Saturday night. */
+function renderQuietMode(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,q=Object.assign({on:false,how:'sunset',beforeMin:18,afterMin:50,fromDay:5,fromTime:'16:00',toDay:6,toTime:'18:30',allowApps:[],noInternet:false},c.quietMode||{});
+ const save=async function(next,msg){c.quietMode=Object.assign({},q,next);try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const place=phonePlace(dv);
+ const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:600;font-size:16px'},'Shabbos mode'),
+  h('div',{class:'mute small'},'Only calls and the apps you choose open; everything else goes straight back to the home screen. Incoming calls, the alarm clock and the keyboard always work. It starts and ends by itself, even with no internet.')),
+  sw(q.on,function(on){save({on:on,...(place&&!q.lat?{lat:place.lat,lon:place.lon}:{})},on?'Shabbos mode is on. It starts by itself each week.':'Shabbos mode is off.')})));
+ // This week, worked out here the same way the phone does.
+ const fri=new Date();fri.setDate(fri.getDate()+((5-fri.getDay()+7)%7));fri.setHours(12,0,0,0);const sat=new Date(fri.getTime()+86400e3);
+ let preview='';
+ if(q.how==='sunset'&&place){const a=sunsetAt(fri,place.lat,place.lon),b=sunsetAt(sat,place.lat,place.lon);
+  if(a&&b)preview='This week: starts '+shortWhen(new Date(a.getTime()-q.beforeMin*60e3))+', ends '+shortWhen(new Date(b.getTime()+q.afterMin*60e3))+' (sunset near '+place.what+').'}
+ else if(q.how==='sunset')preview='The phone works out sunset from where it is. Until it knows, it uses the set times below.';
+ else preview='Every week from '+DAY_NAMES[q.fromDay]+' '+q.fromTime+' to '+DAY_NAMES[q.toDay]+' '+q.toTime+'.';
+ card.append(h('div',{class:'notice',style:'margin-top:10px'},h('div',{style:'font-weight:500'},preview)));
+ const how=h('div',{class:'choice'});
+ for(const [v,l] of [['sunset','By sunset (automatic)'],['times','Set times']]){const b=h('button',{type:'button',class:q.how===v?'on':''},l);b.onclick=function(){save({how:v},v==='sunset'?'Shabbos mode follows sunset.':'Shabbos mode uses set times.')};how.append(b)}
+ card.append(h('div',{style:'margin-top:12px;font-weight:500'},'When'),how);
+ const minSel=function(vals,cur,label,key){const s=h('select');for(const v of vals)s.append(new Option(v+' minutes '+label,String(v)));if(!vals.includes(cur))s.append(new Option(cur+' minutes '+label,String(cur)));s.value=String(cur);
+  s.onchange=function(){const o={};o[key]=Number(s.value);save(o,'Saved.')};return s};
+ if(q.how==='sunset'){
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Starts on Friday'),h('div',{class:'mute small'},'Before sunset (candle lighting is usually 18 minutes before).')),minSel([0,10,18,20,30,40],q.beforeMin,'before sunset','beforeMin')),
+   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ends on Saturday night'),h('div',{class:'mute small'},'After sunset (42, 50 or 72 minutes, as your community keeps).')),minSel([42,50,60,72],q.afterMin,'after sunset','afterMin')))}
+ const daySel=function(cur){const s=h('select');DAY_NAMES.forEach(function(n,i){s.append(new Option(n,String(i)))});s.value=String(cur);return s};
+ const fd=daySel(q.fromDay),ft=h('input',{type:'time',value:q.fromTime}),td=daySel(q.toDay),tt=h('input',{type:'time',value:q.toTime});
+ card.append(h('div',{style:'margin-top:12px;font-weight:500'},q.how==='times'?'Set times':'Set times (used until the phone knows where it is)'),
+  h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},h('span',null,'From'),fd,ft,h('span',null,'to'),td,tt,btn('Save times','tonal',function(){save({fromDay:Number(fd.value),fromTime:ft.value||'16:00',toDay:Number(td.value),toTime:tt.value||'18:30'},'Times saved.')})));
+ // Apps that stay open.
+ const allowed=q.allowApps||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+ for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it on Shabbos',onclick:function(){save({allowApps:allowed.filter(function(x){return x!==p})},labelOf(p)+' closes on Shabbos again.')}},'×')));
+ const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Apps that stay open'),h('div',{class:'mute small'},'Calls, contacts, the clock and the keyboard are always open. Add others (a siddur, a calculator, a torch…).'),chips,
+  h('div',{class:'row',style:'margin-top:8px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}save({allowApps:[...allowed,pick.value]},labelOf(pick.value)+' stays open on Shabbos.')})));
+ card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'No internet either'),h('div',{class:'mute small'},'Every app is offline too. Calls and texts still work.')),
+  sw(!!q.noInternet,function(on){save({noInternet:on},on?'No internet on Shabbos.':'Internet stays on for the open apps.')})));
+ m.append(card)}
+
+/** Internet → daily data limit per app. */
+function renderDataLimits(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,lim=c.dataLimits||{},save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const amount=function(mb){return mb>=1024?(Math.round(mb/102.4)/10)+' GB':mb+' MB'};
+ const card=h('div',{class:'card'},h('h2',null,'Daily data limit per app'),h('div',{class:'mute'},'Wi-Fi and mobile data together. Once an app has used its amount for the day it has no internet until midnight; it still opens and works offline. A video app uses about 1 GB an hour.'));
+ for(const p of Object.keys(lim))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},amount(lim[p])+' a day')),
+  btn('Remove','outline',function(){const n=Object.assign({},lim);delete n[p];c.dataLimits=n;save(labelOf(p)+': no data limit.')})));
+ const pick=h('select',{style:'flex:2;min-width:160px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!lim[x.p]}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ const mb=h('select',{style:'flex:1;min-width:110px'});for(const v of [100,250,500,1024,2048,5120])mb.append(new Option(amount(v)+' a day',String(v)));mb.value='500';
+ card.append(h('div',{class:'row',style:'margin-top:10px;flex-wrap:wrap'},pick,mb,btn('Add limit','',function(){if(!pick.value){snack('Choose an app first.',1);return}
+  c.dataLimits=Object.assign({},lim,{[pick.value]:Number(mb.value)});save(labelOf(pick.value)+': '+amount(Number(mb.value))+' a day.')})));
+ m.append(card)}
+
+/** Browser → the "not allowed" page: your own words and colour, with a live preview. */
+function renderBlockPageLook(m,dv){
+ if(dv.isWindows)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ let color=c.blockPageColor||BLOCK_PAGE_COLORS[0];
+ const msg=h('input',{type:'text',maxlength:'200',placeholder:'Contact your administrator if you have any questions.',style:'width:100%;margin-top:10px'});msg.value=c.blockPageMessage||'';
+ const pv=h('div',{class:'bp-preview'}),badge=h('div',{class:'bp-badge'},svgIcon('shield','#fff')),pmsg=h('p',null);
+ pv.append(badge,h('div',{class:'bp-title'},'This site is not allowed'),pmsg);
+ const paint=function(){badge.style.background=color;pmsg.textContent=msg.value.trim()||'Contact your administrator if you have any questions.'};msg.oninput=paint;
+ const sw2=h('div',{class:'swatches'});
+ for(const col of BLOCK_PAGE_COLORS){const b=h('button',{type:'button',class:col===color?'on':'',title:col,style:'background:'+col});b.onclick=function(){color=col;for(const x of sw2.children)x.className='';b.className='on';paint()};sw2.append(b)}
+ paint();
+ m.append(h('div',{class:'card'},h('h2',null,'Your "not allowed" page'),h('div',{class:'mute'},'What the phone shows when a site is closed: in the Browser, in YouTube and in Chrome. Say it your way.'),
+  msg,sw2,pv,h('div',{class:'row',style:'margin-top:10px'},btn('Save','',function(){c.blockPageMessage=msg.value.trim();c.blockPageColor=color;save('Saved. The phone shows it from the next check-in.')}),
+   (c.blockPageMessage||c.blockPageColor)?btn('Back to the usual','outline',function(){c.blockPageMessage='';c.blockPageColor='';save('The usual page again.')}):null)))}
+
 /** Device → Screen and sound: black and white screen, volume limit, never silent, lock screen message. */
 function renderScreenSound(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
@@ -2149,7 +2241,7 @@ function renderSearchPictures(m,dv){
 /* ---------- Screen time: what he used, and the limits ---------- */
 function buildTimeGroup(m,dv){
  const sub=getSub('time');
- if(sub==='limits')renderTimeLimits(m,dv);else renderUsage(m,dv);
+ if(sub==='limits')renderTimeLimits(m,dv);else if(sub==='shabbos')renderQuietMode(m,dv);else renderUsage(m,dv);
 }
 function fmtMin(n){n=Math.max(0,Math.round(n||0));const hh=Math.floor(n/60),mm=n%60;return hh?(hh+' h'+(mm?' '+mm+' min':'')):mm+' min'}
 function dayName(key){const p=key.split('-');const d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}
@@ -3036,7 +3128,7 @@ function renderWinDetail(m,w){
     btn('End now','outline',function(){w.config.dnsAllowTimed=timed.filter(function(x){return x.host!==t.host});save(t.host+' is blocked again.')})));
    if(!timed.length)tc.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing right now.'));
    m.append(tc);
-   renderBlockAds(m,dv);
+   renderBlockAds(m,dv);renderBlockPageLook(m,dv);
    renderBlockedWords(m,dv);
   }
  }
@@ -4202,7 +4294,7 @@ function essSafeBrowsing(box,dv){
  pic.onchange=function(){if(pic.value==='none'){c.blockImages=true}else{c.blockImages=false;c.pictureGuard=pic.value}save(pic.value==='off'?'All pictures shown.':pic.value==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')};
  sf.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages'),h('div',{class:'mute'},'Checked on the phone before they show. Each site can be set differently below.')),pic));
  sf.append(simpleSwitch('Block videos on web pages','Videos do not play. Allow one site\'s videos in the list below. YouTube has its own page.',!!c.blockVideos,function(on){c.blockVideos=on;save(on?'Videos on web pages are blocked.':'Videos on web pages are allowed.')}));
- box.append(sf);renderAdsTuning(box,dv)}
+ box.append(sf);renderAdsTuning(box,dv);renderBlockPageLook(box,dv)}
 function essBrowser(box,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
@@ -4466,7 +4558,8 @@ function essTime(box,dv){
  renderSiteLimits(box,dv,st,save);
  const ml=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'More limits'),h('span',{class:'mute'},'A different limit on some days, school time, apps that do not count')),h('span',{class:'mute'},'›'));
  ml.onclick=function(){goMore('time','limits')};
- box.append(h('div',{class:'card'},ml))}
+ box.append(h('div',{class:'card'},ml));
+ renderQuietMode(box,dv)}
 
 /* ----- YouTube, in the new look ----- */
 function essYoutube(box,dv){

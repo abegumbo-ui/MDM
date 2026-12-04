@@ -298,6 +298,10 @@ final class PolicyApplier {
         // Forced SafeSearch / YouTube Restricted Mode are answered by the same filter (see SafeSearchDns).
         Protection.apply(c, policy); // pause, internet only for chosen apps, image search
         ScreenSound.apply(c, policy, dpm, admin); // black and white, volume limit, never silent, lock screen message
+        QuietMode.apply(c, policy); // Shabbos mode
+        DataLimits.apply(c, policy); // daily data per app
+        // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
+        com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
         Monitor.apply(c, policy); // message alerts (the child is told)
         Calls.apply(c, policy); // who may call, call log, texts log
