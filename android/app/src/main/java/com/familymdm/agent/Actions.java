@@ -39,9 +39,13 @@ final class Actions {
         android.location.LocationManager lm = (android.location.LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
         if (lm == null || !lm.isLocationEnabled()) throw new Exception("Location is turned off on this phone");
 
-        String provider = lm.isProviderEnabled(android.location.LocationManager.GPS_PROVIDER)
-                ? android.location.LocationManager.GPS_PROVIDER
-                : android.location.LocationManager.NETWORK_PROVIDER;
+        // Android's combined source first (it uses Wi-Fi as well, so it answers indoors, at school too), then the network one,
+        // then GPS. GPS alone timed out indoors on the A16 and the "last known" position it fell back to was days old.
+        String provider;
+        if (android.os.Build.VERSION.SDK_INT >= 31 && lm.hasProvider(android.location.LocationManager.FUSED_PROVIDER)
+                && lm.isProviderEnabled(android.location.LocationManager.FUSED_PROVIDER)) provider = android.location.LocationManager.FUSED_PROVIDER;
+        else if (lm.isProviderEnabled(android.location.LocationManager.NETWORK_PROVIDER)) provider = android.location.LocationManager.NETWORK_PROVIDER;
+        else provider = android.location.LocationManager.GPS_PROVIDER;
         final java.util.concurrent.ArrayBlockingQueue<android.location.Location> queue = new java.util.concurrent.ArrayBlockingQueue<>(1);
         android.location.LocationListener listener = new android.location.LocationListener() {
             @Override
@@ -56,7 +60,12 @@ final class Actions {
         } finally {
             lm.removeUpdates(listener);
         }
-        if (fix == null) fix = lm.getLastKnownLocation(provider); // a fresh fix timed out -- settle for the last one
+        if (fix == null) { // a fresh fix timed out -- settle for the newest one any source has (its time is sent with it)
+            for (String p : lm.getProviders(true)) {
+                android.location.Location l = lm.getLastKnownLocation(p);
+                if (l != null && (fix == null || l.getTime() > fix.getTime())) fix = l;
+            }
+        }
         if (fix == null) throw new Exception("could not get a location fix (no signal, or none ever recorded)");
 
         org.json.JSONObject out = new org.json.JSONObject();
