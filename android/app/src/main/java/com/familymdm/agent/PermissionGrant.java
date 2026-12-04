@@ -298,6 +298,9 @@ final class PermissionGrant {
         }
         current = j;
         currentSince = System.currentTimeMillis();
+        // LockGuard's own switches are greyed out in Settings (it marks itself "not user-controllable", so nobody can
+        // switch them off): for its own repair that is lifted for these few seconds, and put back in done().
+        if (j[0].equals(c.getPackageName())) setOwnControlLocked(c, false);
         try {
             // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
             // ("remove permissions if unused") is the wrong one.
@@ -318,8 +321,20 @@ final class PermissionGrant {
         return SPECIAL[0];
     }
 
+    /** Greys LockGuard's own controls out in Settings again (true), or lifts that for a moment (false). */
+    static void setOwnControlLocked(Context c, boolean locked) {
+        if (Build.VERSION.SDK_INT < 30) return;
+        try {
+            List<String> pkgs = new ArrayList<>();
+            if (locked) pkgs.add(c.getPackageName());
+            Agent.dpm(c).setUserControlDisabledPackages(Agent.admin(c), pkgs);
+        } catch (Exception ignored) {
+        }
+    }
+
     private static void done(Context c, boolean ok, String why) {
         String[] j = current;
+        if (j != null && j[0].equals(c.getPackageName())) setOwnControlLocked(c, true);
         android.util.Log.i("PermissionGrant", "done " + (j == null ? "-" : j[0] + " " + j[3]) + ": " + (ok ? "on" : why));
         current = null;
         if (j != null) {
