@@ -453,6 +453,24 @@ export function normalizeMusicArtists(v) {
   return out;
 }
 
+/**
+ * Applies a JSON merge patch (RFC 7386) to settings: objects are merged key by key, null removes a key, anything else
+ * replaces. The dashboard sends only what was changed on its page, so a page opened before somebody else's change (an
+ * other tab, the phone's own panel, the server allowing an app) can never undo that change. Seen 2026-12-04: a save from
+ * an older page set an app back to "no rule" and dropped "May update itself".
+ */
+export function applyMergePatch(target, patch) {
+  if (!patch || typeof patch !== "object" || Array.isArray(patch)) return patch;
+  const out = target && typeof target === "object" && !Array.isArray(target) ? { ...target } : {};
+  for (const [k, v] of Object.entries(patch)) {
+    if (k === "__proto__" || k === "constructor" || k === "prototype") continue;
+    if (v === null) delete out[k];
+    else if (typeof v === "object" && !Array.isArray(v)) out[k] = applyMergePatch(out[k], v);
+    else out[k] = v;
+  }
+  return out;
+}
+
 /** Web browsers: they stay filtered when other apps are "not filtered" by default. */
 export const BROWSER_PACKAGES = new Set(["com.android.chrome", "com.chrome.beta", "com.chrome.dev", "com.chrome.canary", "com.sec.android.app.sbrowser", "com.sec.android.app.sbrowser.beta",
   "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus", "com.microsoft.emmx", "com.brave.browser", "com.opera.browser", "com.opera.mini.native",

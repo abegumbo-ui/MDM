@@ -1,4 +1,4 @@
-import { cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { applyMergePatch, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -1211,7 +1211,8 @@ async function adminApiInner(request, env, url, session) {
     if (devConfig[2] === "config" && method === "PUT") {
       await markAdminActive(env); // phones check in every 30 s for a while
       const { cfg: before } = await configOf(env, d);
-      const next = normalizeConfig(body);
+      // Only what was changed on the dashboard's page, applied on top of the newest settings (see applyMergePatch).
+      const next = normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body);
       const lim = limitsOf(session);
       if (lim) {
         const denied = deniedConfigKeys(before, next, lim);
@@ -1281,8 +1282,9 @@ async function adminApiInner(request, env, url, session) {
     if (brConfig[2] === "config" && method === "PUT") {
       // An omitted browserFilter becomes "off" (allowlist-only), the stricter setting, so a stale
       // dashboard tab can never accidentally open the web.
-      const nextB = normalizeConfig({ sites: body.sites, restrictBrowsing: body.restrictBrowsing, browserFilter: body.browserFilter, youtubeMode: body.youtubeMode, blockImages: body.blockImages, blockedWords: body.blockedWords, blockImageSearch: body.blockImageSearch,
-        pictureGuard: body.pictureGuard, openWeb: body.openWeb, safeSearchOff: body.safeSearchOff, adultListOff: body.adultListOff, searchOff: body.searchOff, browserLook: body.browserLook, noPictureSites: body.noPictureSites, skinWho: body.skinWho, blockAds: body.blockAds, youtubeOffMessage: body.youtubeOffMessage, adsCoveredSites: body.adsCoveredSites, adsAutoCoverOff: body.adsAutoCoverOff, youtubeSearchOff: body.youtubeSearchOff, youtubeSearchPictures: body.youtubeSearchPictures, youtubeSignIn: body.youtubeSignIn });
+      const bsrc = body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(normalizeConfig(d.config || {}), body.__mergePatch) : body; // only what was changed (see applyMergePatch)
+      const nextB = normalizeConfig({ sites: bsrc.sites, restrictBrowsing: bsrc.restrictBrowsing, browserFilter: bsrc.browserFilter, youtubeMode: bsrc.youtubeMode, blockImages: bsrc.blockImages, blockedWords: bsrc.blockedWords, blockImageSearch: bsrc.blockImageSearch,
+        pictureGuard: bsrc.pictureGuard, openWeb: bsrc.openWeb, safeSearchOff: bsrc.safeSearchOff, adultListOff: bsrc.adultListOff, searchOff: bsrc.searchOff, browserLook: bsrc.browserLook, noPictureSites: bsrc.noPictureSites, skinWho: bsrc.skinWho, blockAds: bsrc.blockAds, youtubeOffMessage: bsrc.youtubeOffMessage, adsCoveredSites: bsrc.adsCoveredSites, adsAutoCoverOff: bsrc.adsAutoCoverOff, youtubeSearchOff: bsrc.youtubeSearchOff, youtubeSearchPictures: bsrc.youtubeSearchPictures, youtubeSignIn: bsrc.youtubeSignIn });
       const limB = limitsOf(session);
       if (limB) {
         const denied = deniedConfigKeys(normalizeConfig(d.config || {}), nextB, limB);

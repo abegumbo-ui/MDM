@@ -516,14 +516,23 @@ function ask(title,fields,okLabel,note){
 
 /* ---------- data ---------- */
 async function load(){
- state=await call('GET','/api/state');devices=await call('GET','/api/devices');browsers=await call('GET','/api/browsers');windevices=await call('GET','/api/windevices');
+ state=await call('GET','/api/state');devices=stampBase(await call('GET','/api/devices'));browsers=stampBase(await call('GET','/api/browsers'));windevices=await call('GET','/api/windevices');
  for(const b of browsers)b.isBrowser=true;
  if(state.session.role==='admin')clients=await call('GET','/api/clients');
  render();
  call('GET','/api/latest-agent').then(function(r){if(JSON.stringify(r.latest)!==JSON.stringify(latest)){latest=r.latest;render()}}).catch(function(){})}
 async function saveConfigFor(d,msg){
  if(d.isWindows){const r=await call('PUT','/api/windevices/'+d.id+'/config',{config:d.config,filterOn:d.filterOn,win:d.win});snack(msg||'Saved. The computer applies it within a minute.');return r}
- const r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',d.config);snack(msg||'Saved. Phones update '+pickup()+'.');return r}
+ // Only what was changed on this page goes to the server, on top of the newest settings: an older page never undoes a newer change.
+ const now=JSON.parse(JSON.stringify(d.config)),base=d.__base?JSON.parse(d.__base):null;
+ const r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now);d.__base=JSON.stringify(now);snack(msg||'Saved. Phones update '+pickup()+'.');return r}
+/** The settings as the page got them, to send only what changes (see saveConfigFor). */
+function stampBase(list){for(const x of list||[])if(x&&x.config)x.__base=JSON.stringify(x.config);return list}
+/** A JSON merge patch from a to b: changed keys, null for removed ones, objects key by key. */
+function mergePatch(a,b){if(!b||typeof b!=='object'||Array.isArray(b))return b;const isObj=function(x){return x&&typeof x==='object'&&!Array.isArray(x)};const out={};
+ for(const k of Object.keys(a||{}))if(!(k in b))out[k]=null;
+ for(const k of Object.keys(b)){const x=(a||{})[k],y=b[k];if(JSON.stringify(x)===JSON.stringify(y))continue;out[k]=isObj(x)&&isObj(y)?mergePatch(x,y):y}
+ return out}
 
 /* ---------- shell ---------- */
 // Everything is sandboxed to its own thing: the top bar only ever says "Devices". Apps and Sites
@@ -5305,7 +5314,7 @@ async function liveRefresh(){
   const same=JSON.stringify(d)===JSON.stringify(devices);
   if(same)return;
   const ae2=document.activeElement;if(ae2&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae2.tagName||''))return;
-  devices=d;if(tab==='devices')render()}catch(e){}}
+  devices=stampBase(d);if(tab==='devices')render()}catch(e){}}
 
 load().catch(function(e){snack(e.message,1);document.getElementById('main').textContent='Could not load: '+e.message});
 // Every 5 minutes, not 60 seconds -- each of these three calls reads every device from Workers KV
@@ -5313,8 +5322,8 @@ load().catch(function(e){snack(e.message,1);document.getElementById('main').text
 // through the free tier's ~100,000 reads/day cap. Any action you take still reloads immediately on
 // its own, so this interval is only about catching changes from elsewhere (another tab, a phone).
 setInterval(function(){if(document.hidden)return;
- call('GET','/api/devices').then(function(d){devices=d;if(tab==='devices')render()}).catch(function(){});
- call('GET','/api/browsers').then(function(b){for(const x of b)x.isBrowser=true;browsers=b;if(tab==='devices')render()}).catch(function(){});
+ call('GET','/api/devices').then(function(d){devices=stampBase(d);if(tab==='devices')render()}).catch(function(){});
+ call('GET','/api/browsers').then(function(b){for(const x of b)x.isBrowser=true;browsers=stampBase(b);if(tab==='devices')render()}).catch(function(){});
  call('GET','/api/windevices').then(function(w){windevices=w;if(tab==='devices')render()}).catch(function(){});
 },300000);
 // The Raspberry Pi has no limits, so there the dashboard keeps itself fresh every few seconds (see liveRefresh).
