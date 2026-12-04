@@ -44,7 +44,7 @@ public class PanelActivity extends Activity {
         super.onCreate(savedInstanceState);
         if (!unlocked()) return;
         if (Agent.standalone(this)) {
-            classic(null);
+            openLocal(null); // no dashboard: the built-in one, on the phone
             return;
         }
         LinearLayout wait = new LinearLayout(this);
@@ -64,7 +64,7 @@ public class PanelActivity extends Activity {
                 final String url = r.getString("url");
                 runOnUiThread(() -> open(url));
             } catch (Exception e) {
-                runOnUiThread(() -> classic("No connection to the dashboard right now: the phone's own screen opened instead."));
+                runOnUiThread(() -> openLocal("No internet right now: changes work on the phone at once and go to the dashboard when it is back."));
             }
         }, "panel-ticket").start();
     }
@@ -96,11 +96,67 @@ public class PanelActivity extends Activity {
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest req, android.webkit.WebResourceError err) {
-                if (req.isForMainFrame()) classic("The dashboard did not open (" + err.getDescription() + "): the phone's own screen opened instead.");
+                if (req.isForMainFrame()) openLocal("The dashboard did not open (" + err.getDescription() + "): the settings open on the phone instead.");
             }
         });
         setContentView(web);
         web.loadUrl(url);
+    }
+
+    /**
+     * The same screen with no dashboard or no internet: the dashboard page and its server code, built into the app
+     * (web/panel.html -> server.js -> src/index.js), answering for this phone only. Changes are on the phone a moment later;
+     * a phone that has a dashboard sends them up when it is back online.
+     */
+    @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
+    private void openLocal(String why) {
+        if (isFinishing()) return;
+        if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        if (web != null) {
+            web.destroy();
+            web = null;
+        }
+        origin = WebAssets.ORIGIN;
+        web = new WebView(this);
+        WebSettings s = web.getSettings();
+        s.setJavaScriptEnabled(true);
+        s.setDomStorageEnabled(true);
+        s.setAllowFileAccess(false);
+        s.setAllowContentAccess(false);
+        s.setSupportMultipleWindows(false);
+        s.setUserAgentString(s.getUserAgentString() + " LGPanel/" + key);
+        web.addJavascriptInterface(new Bridge(), "LockGuardApp");
+        web.addJavascriptInterface(new LocalBridge(this, new LocalBridge.Events() {
+            @Override
+            public void ready() {
+            }
+
+            @Override
+            public void failed(String why) {
+                // Never stuck: the phone's own built-in screen opens instead.
+                runOnUiThread(() -> classic("The settings could not open here: the phone's own screen opened instead."));
+            }
+
+            @Override
+            public void reply(String id, String json) {
+            }
+        }), "LockGuardLocal");
+        web.setWebChromeClient(new WebChromeClient());
+        final android.content.Context app = getApplicationContext();
+        web.setWebViewClient(new WebViewClient() {
+            @Override
+            public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
+                return WebAssets.answer(app, req);
+            }
+
+            @Override
+            public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest req) {
+                Uri to = req.getUrl();
+                return !(WebAssets.ORIGIN.equals(to.getScheme() + "://" + to.getAuthority()));
+            }
+        });
+        setContentView(web);
+        web.loadUrl(WebAssets.ORIGIN + "/web/panel.html");
     }
 
     /** The phone's own built-in Administrator screen (works with no internet; also has what only the phone can do). */

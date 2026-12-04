@@ -53,7 +53,8 @@ export async function serverInfo(env) {
   return {
     // True when the Raspberry Pi is up (always true on the Pi itself): lets the Cloudflare page say the Pi is the one running.
     primaryUp: await primaryAnswers(env, s),
-    runtime: env.RUNTIME === "pi" ? "pi" : "cloudflare",
+    // "phone" = the copy built into the phone app (its own settings screen with no dashboard or no internet).
+    runtime: env.RUNTIME === "pi" ? "pi" : env.RUNTIME === "phone" ? "phone" : "cloudflare",
     role: env.ROLE || "",
     primary: s ? s.primary : "",
     backup: s ? s.backup : "",

@@ -33,6 +33,19 @@ public class AgentService extends Service {
     private Thread thread;
     private BroadcastReceiver packageReceiver;
 
+    /** How a check-in goes: to the dashboard, to the built-in server (a phone with no dashboard), or to the built-in server
+     *  only to apply changes made offline on a phone that has a dashboard (nothing reported is used up then). */
+    private static final int REMOTE = 0, LOCAL = 1, LIGHT = 2;
+    private volatile boolean localApplyWanted;
+
+    /** The Administrator screen changed something with no internet (or no dashboard): apply it on the phone now. */
+    static void requestLocalApply() {
+        AgentService s = instance;
+        if (s == null) return;
+        s.localApplyWanted = true;
+        if (s.thread != null) s.thread.interrupt();
+    }
+
     /** Ask the running service to check in right now (used by the on-phone admin panel). */
     static void requestSync() {
         AgentService s = instance;
@@ -189,7 +202,17 @@ public class AgentService extends Service {
         while (running) {
             long sleepSeconds = 60;
             try {
-                sleepSeconds = Agent.syncPaused(this) ? 1800 : Agent.standalone(this) ? standaloneOnce() : syncOnce();
+                // Changes made on the Administrator screen while this phone (which has a dashboard) is offline: the built-in
+                // server works out the rules at once (LocalServer); the changes go up to the dashboard at the next check-in.
+                if (localApplyWanted && !Agent.standalone(this)) {
+                    localApplyWanted = false;
+                    try {
+                        syncOnce(LIGHT);
+                    } catch (Exception e) {
+                        Log.w(TAG, "offline changes not applied: " + e);
+                    }
+                }
+                sleepSeconds = Agent.syncPaused(this) ? 1800 : Agent.standalone(this) ? standaloneOnce() : syncOnce(REMOTE);
                 if (ranCommands) sleepSeconds = 3; // report what a command did right away
                 refreshNotification();
             } catch (Api.HttpException e) {
@@ -293,18 +316,30 @@ public class AgentService extends Service {
         return o;
     }
 
-    /** Offline mode: no server. Work out the policy from the phone's own settings and apply it. */
+    /**
+     * Offline mode: no dashboard. The built-in server (the dashboard's own code, run on the phone: LocalServer) works out
+     * the rules from this phone's settings, exactly as a dashboard would. Only when it has never worked on this phone (no
+     * usable WebView) does the phone's own smaller copy of the rules (LocalConfig / LocalPolicy) do it instead.
+     */
     private long standaloneOnce() throws Exception {
+        try {
+            long s = syncOnce(LOCAL);
+            Agent.prefs(this).edit().putBoolean("localServerOk", true).apply();
+            return s;
+        } catch (Exception e) {
+            Log.w(TAG, "built-in server: " + e);
+            if (Agent.prefs(this).getBoolean("localServerOk", false)) return 120; // it worked before: keep its last rules, try again soon
+        }
         LocalConfig.refresh(this);
         Agent.prefs(this).edit().putLong("lastSync", System.currentTimeMillis()).apply();
         return 60;
     }
 
     /** One check-in. Returns how many seconds to wait before the next one. */
-    private long syncOnce() throws Exception {
+    private long syncOnce(int mode) throws Exception {
         String server = Agent.prefs(this).getString("server", null);
         String token = Agent.prefs(this).getString("token", null);
-        if (server == null || token == null) {
+        if (mode == REMOTE && (server == null || token == null)) {
             stopSelf();
             return 60;
         }
@@ -429,6 +464,56 @@ public class AgentService extends Service {
         if (icons.length() > 0) body.put("icons", icons);
 
         // The Raspberry Pi and its backup (set up under "Server" in the dashboard); empty = one server only.
+        if (mode != REMOTE) {
+            // The built-in server (LocalServer). A phone with no dashboard keeps everything there (it is its dashboard);
+            // a phone that has one only borrows it to apply offline changes, so nothing is used up then.
+            JSONObject reply = LocalServer.sync(this, body);
+            if (reply.has("error")) throw new Exception("built-in server: " + reply.optString("error"));
+            if (mode == LOCAL) {
+                Agent.dropResults(this, results.length());
+                Agent.dropEvents(this, events.length());
+                Agent.dropSiteRequests(this, siteRequests.length());
+                Agent.dropAppRequests(this, appRequests.length());
+                Agent.dropMessages(this, messages.length());
+                TrafficLog.dropPending(this, trafficLog.length());
+                Whereabouts.drop(this, locations.length());
+                Monitor.drop(this, msgAlerts.length());
+                Monitor.dropSearches(this, searches.length());
+                Monitor.dropVideos(this, videos.length());
+                PhotoWatch.drop(this, nudity.length());
+                Calls.dropCalls(this, calls.length());
+                Calls.dropTexts(this, texts.length());
+                if (contacts != null) ContactSync.sent(this);
+                if (downloaded != null) Downloads.sent(this);
+                PhoneRules.adopt(this, reply); // changes from the old Rules screen, once taken
+                Agent.adoptOverrides(this, reply.optJSONObject("overrides"), reply.optLong("overridesRev", 0), sentOverridesRev);
+                Agent.adoptRestrictionOverrides(this, reply.optJSONObject("restrictionOverrides"), reply.optLong("restrictionOverridesRev", 0), sentRestrictionRev);
+                if (!iconsSent.isEmpty()) {
+                    Set<String> sent = Agent.getSet(this, "icons_sent");
+                    sent.addAll(iconsSent);
+                    Agent.putSet(this, "icons_sent", sent);
+                }
+                // The settings, kept in the phone's own copy too (its smaller rules use them if the built-in server ever cannot start).
+                JSONObject cfg = reply.optJSONObject("config");
+                if (cfg != null) {
+                    Agent.prefs(this).edit().putString("localServerConfig", cfg.toString()).apply();
+                    LocalConfig.save(this, cfg);
+                }
+                Agent.prefs(this).edit().putLong("lastSync", System.currentTimeMillis()).apply();
+            }
+            JSONObject policy = reply.optJSONObject("policy");
+            if (policy != null) {
+                Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
+                PolicyApplier.apply(this, policy);
+                if (mode == LOCAL) Updater.maybeAutoUpdate(this, policy);
+            }
+            JSONArray commands = reply.optJSONArray("commands");
+            ranCommands = commands != null && commands.length() > 0;
+            if (commands != null) {
+                for (int i = 0; i < commands.length(); i++) runCommand(commands.getJSONObject(i));
+            }
+            return 300; // nothing waits on a server here: changes on the screen ask for a check-in at once
+        }
         Api.setServers(Agent.prefs(this).getString("serverPrimary", null), Agent.prefs(this).getString("serverBackup", null));
         JSONObject reply = Api.post(server + "/agent/sync", body, token);
         String problem = Api.takePrimaryProblem();

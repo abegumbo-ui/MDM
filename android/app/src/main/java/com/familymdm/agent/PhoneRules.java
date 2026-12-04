@@ -68,7 +68,8 @@ final class PhoneRules {
     static void set(Context c, JSONObject values, String what) {
         try {
             android.content.SharedPreferences p = Agent.prefs(c);
-            if (offline(c)) {
+            // No dashboard, but the built-in server works on this phone: it takes the change like a dashboard would.
+            if (offline(c) && !p.getBoolean("localServerOk", false)) {
                 JSONObject extras = new JSONObject(p.getString("localExtras", "{}"));
                 for (Iterator<String> it = values.keys(); it.hasNext(); ) {
                     String k = it.next();
@@ -106,6 +107,25 @@ final class PhoneRules {
         }
     }
 
+    /**
+     * Changes made on the Administrator screen while offline (or, on a phone with no dashboard, on the old screens): any
+     * setting. They wait here, numbered like the Rules changes, and go up at the next check-in (to the dashboard, or to
+     * the built-in server). values = only what changed; a later change to the same setting replaces it.
+     */
+    static void queueFullPatch(Context c, JSONObject values) {
+        try {
+            android.content.SharedPreferences p = Agent.prefs(c);
+            JSONObject pend = new JSONObject(p.getString("configPatchValues", "{}"));
+            for (Iterator<String> it = values.keys(); it.hasNext(); ) {
+                String k = it.next();
+                pend.put(k, values.get(k));
+            }
+            long rev = Math.max(p.getLong("configPatchRev", 0), p.getLong("configPatchAck", 0)) + 1;
+            p.edit().putString("configPatchValues", pend.toString()).putLong("configPatchRev", rev).putBoolean("configPatchFull", true).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
     /** For the check-in: the change waiting to go up, or null. */
     static JSONObject pendingPatch(Context c) {
         try {
@@ -114,6 +134,8 @@ final class PhoneRules {
             JSONObject o = new JSONObject();
             o.put("rev", Agent.prefs(c).getLong("configPatchRev", 1));
             o.put("values", pend);
+            // Changes made on the Administrator screen (the dashboard page) while offline: any setting, not just the Rules ones.
+            if (Agent.prefs(c).getBoolean("configPatchFull", false)) o.put("full", true);
             return o;
         } catch (Exception e) {
             return null;
@@ -130,7 +152,7 @@ final class PhoneRules {
         long mine = p.getLong("configPatchRev", 0);
         if (ack > 0) {
             e.putLong("configPatchAck", ack);
-            if (ack == mine) e.remove("configPatchValues"); // the dashboard took exactly this change
+            if (ack == mine) e.remove("configPatchValues").remove("configPatchFull"); // the dashboard took exactly this change
             else if (ack > mine && p.contains("configPatchValues")) {
                 // The dashboard's count is ahead of ours (this app was reset or reinstalled), so it
                 // ignored our change: number it after the dashboard's and send it again.
