@@ -11,6 +11,20 @@
 //    can show how much of the free allowance is used.
 import crypto from 'node:crypto';
 import { skipKey } from '../src/replicate.js';
+import { applyMergePatch } from '../src/policy.js';
+
+/** A JSON merge patch from a to b (what changed from a to b; null = removed). */
+function diffPatch(a, b) {
+  const isObj = (x) => x && typeof x === 'object' && !Array.isArray(x);
+  if (!isObj(a) || !isObj(b)) return b;
+  const out = {};
+  for (const k of Object.keys(a)) if (!(k in b)) out[k] = null;
+  for (const k of Object.keys(b)) {
+    if (JSON.stringify(a[k]) === JSON.stringify(b[k])) continue;
+    out[k] = isObj(a[k]) && isObj(b[k]) ? diffPatch(a[k], b[k]) : b[k];
+  }
+  return out;
+}
 
 const BATCH = 200;
 
@@ -23,6 +37,8 @@ const utcDay = (t) => new Date(t).toISOString().slice(0, 10);
 const REAL_FIELDS = ['id', 'name', 'tokenHash', 'ownerId', 'config', 'queue', 'enabled', 'filterOn', 'win', 'allowedPrograms'];
 const isPhoneKey = (k) => /^(device|browserDevice|winDevice):/.test(k);
 const fpOf = (d) => crypto.createHash('sha1').update(JSON.stringify(REAL_FIELDS.map((f) => d[f]))).digest('hex');
+/** A phone record's settings fields (what the last copy to Cloudflare held), for the field-by-field merge. */
+const realOf = (d) => Object.fromEntries(REAL_FIELDS.filter((f) => f in d).map((f) => [f, d[f]]));
 
 /**
  * What makes a phone record "really changed" for the copy to Cloudflare: see REAL_FIELDS.
@@ -48,10 +64,40 @@ export function fingerprint(key, rec) {
  *  - routine state (last seen, events, call and text logs, usage...): whichever record was seen last, because that phone reported to that server.
  * Returns the JSON text to keep.
  */
-export function mergePhoneRecords(piText, cfText, lastCopiedFp) {
+export function mergePhoneRecords(piText, cfText, lastCopied) {
   let p, c;
   try { p = JSON.parse(piText); c = JSON.parse(cfText); } catch { return cfText; }
   if (!p || !c || typeof p !== 'object' || typeof c !== 'object') return cfText;
+  // Newer: what the Pi last copied to Cloudflare, field by field (kept across restarts, see startReplication). Each settings field
+  // then has its own answer: changed only on Cloudflare -> Cloudflare's; changed only here -> this Pi's; changed on both -> the
+  // settings are merged key by key (Cloudflare's changes on top of this Pi's). Seen 2026-12-04: after a Pi restart the old
+  // "everything from Cloudflare" rule undid an app allowed on the Pi a minute before, and the phone hid the app again.
+  if (lastCopied && typeof lastCopied === 'object' && lastCopied.real) {
+    const base = lastCopied.real;
+    const routine = (Number(p.lastSeen) || 0) >= (Number(c.lastSeen) || 0) ? p : c;
+    const out = { ...routine };
+    for (const f of REAL_FIELDS) {
+      const b = JSON.stringify(base[f]), pv = JSON.stringify(p[f]), cv = JSON.stringify(c[f]);
+      let v;
+      if (cv === b || cv === pv) v = p[f]; // Cloudflare did not change it (or both agree)
+      else if (pv === b) v = c[f]; // only Cloudflare changed it
+      else if (f === 'config' && p[f] && c[f] && typeof p[f] === 'object' && typeof c[f] === 'object') v = applyMergePatch(p[f], diffPatch(base[f] || {}, c[f]));
+      else v = c[f]; // both changed something that cannot be merged: Cloudflare's, as before
+      if (v === undefined) delete out[f]; else out[f] = v;
+    }
+    const text = JSON.stringify(out);
+    return text === JSON.stringify(p) ? piText : text;
+  }
+  // Nothing known about the last copy (the old in-memory note, or a test passing a fingerprint).
+  if (!lastCopied) {
+    // Not known what was last copied: this Pi is the main server, so its settings are kept; only routine state may come from Cloudflare.
+    const routine = (Number(p.lastSeen) || 0) >= (Number(c.lastSeen) || 0) ? p : c;
+    if (routine === p) return piText;
+    const out = { ...c };
+    for (const f of REAL_FIELDS) { if (f in p) out[f] = p[f]; else delete out[f]; }
+    return JSON.stringify(out);
+  }
+  const lastCopiedFp = lastCopied;
   const cfChangedForReal = !(lastCopiedFp && lastCopiedFp === fpOf(c));
   const routine = (Number(p.lastSeen) || 0) >= (Number(c.lastSeen) || 0) ? p : c;
   const settings = cfChangedForReal ? c : p;
@@ -67,7 +113,24 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
   if (!secret || !backup) return { stop() {}, flush: async () => ({ skipped: true }), importAll: async () => 0, status: () => ({ configured: false }) };
 
   const dirty = new Map(); // key -> record | null (the newest value to copy; null = deleted)
-  const copied = new Map(); // key -> { fp, at }: what the last copy of it looked like
+  const copied = new Map(); // key -> { fp, at, real? }: what the last copy of it looked like (real = its settings fields, for phones)
+  // Kept on this Pi's own storage (never copied: "repl:" keys are this server's own), so a restart still knows what Cloudflare
+  // was last given: without it, taking back after a restart could not tell whose settings were newer (see mergePhoneRecords).
+  try {
+    const saved = kv.map && kv.map.get('repl:copied');
+    const list = saved && saved.t === 's' ? JSON.parse(saved.v) : [];
+    for (const [k, v] of list) if (v && typeof v === 'object') copied.set(k, v);
+  } catch { /* start without it */ }
+  let copiedTimer = null;
+  function saveCopied() {
+    if (copiedTimer) return;
+    copiedTimer = setTimeout(() => {
+      copiedTimer = null;
+      const list = [...copied].filter(([k]) => isPhoneKey(k)).map(([k, v]) => [k, v]);
+      kv.put('repl:copied', JSON.stringify(list)).catch(() => {});
+    }, 2000);
+    if (copiedTimer.unref) copiedTimer.unref();
+  }
   const info = { lastCopyAt: 0, lastCopyCount: 0, lastImportAt: 0, lastImportCount: 0, lastError: '', lastTriedAt: 0, backupReachable: null, outagesRecovered: 0 };
   let soon = null;
   let busy = false;
@@ -146,7 +209,8 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
       if (!theirs) { entries.push({ k, r: mine }); sendBack.push(k); continue; }
       if (!theirs.r || theirs.r.t !== 's' || typeof theirs.r.v !== 'string') continue;
       const cfText = theirs.r.v;
-      const kept = mergePhoneRecords(mine.v, cfText, (copied.get(k) || {}).fp);
+      const last = copied.get(k) || {};
+      const kept = mergePhoneRecords(mine.v, cfText, last.real ? last : last.fp);
       if (kept !== cfText) {
         theirs.r = { ...theirs.r, v: kept };
         // Cloudflare is only sent the record back when its settings differ from what it holds (a difference in routine state is not worth a save).
@@ -161,8 +225,9 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
     const at = now();
     for (const e of entries) {
       if (!isPhoneKey(e.k) || sendBack.includes(e.k) || !e.r || e.r.t !== 's') continue;
-      try { copied.set(e.k, { fp: fpOf(JSON.parse(e.r.v)), at }); } catch { /* not a record */ }
+      try { const d = JSON.parse(e.r.v); copied.set(e.k, { fp: fpOf(d), at, real: realOf(d) }); } catch { /* not a record */ }
     }
+    saveCopied();
     for (const k of sendBack) dirty.set(k, kv.inflate(kv.map.get(k))); // Cloudflare gets what only this Pi had, with the next copy
     info.lastImportAt = now();
     info.lastImportCount = entries.length;
@@ -237,8 +302,14 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
       }
       // What was sent is done; a phone record that changed in nothing but its routine check-in stays waiting for its next turn.
       const at = now();
-      for (const p of puts) { dirty.delete(p.k); copied.set(p.k, { fp: fingerprint(p.k, p.r), at }); }
+      for (const p of puts) {
+        dirty.delete(p.k);
+        let real;
+        try { if (isPhoneKey(p.k) && p.r && p.r.t === 's') real = realOf(JSON.parse(p.r.v)); } catch { /* not a record */ }
+        copied.set(p.k, { fp: fingerprint(p.k, p.r), at, ...(real ? { real } : {}) });
+      }
       for (const k of deletes) { dirty.delete(k); copied.delete(k); }
+      if (puts.length || deletes.length) saveCopied();
       for (const k of [...dirty.keys()]) if (skipKey(k)) dirty.delete(k);
       info.lastCopyAt = at;
       info.lastCopyCount = sent;
