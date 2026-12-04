@@ -139,7 +139,10 @@ final class PermissionGrant {
                     continue;
                 }
                 synchronized (todo) {
-                    todo.add(new String[]{pkg, s[0], s[2], s[3]});
+                    // Not twice: a second request for the same switch while one is queued or being worked is dropped.
+                    boolean dup = current != null && pkg.equals(current[0]) && s[0].equals(current[1]);
+                    for (String[] q : todo) if (pkg.equals(q[0]) && s[0].equals(q[1])) dup = true;
+                    if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3]});
                 }
                 queued.add(s[3]);
             }

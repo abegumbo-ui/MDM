@@ -63,6 +63,13 @@ final class SelfSetup {
             new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), true, false), "self-grant").start();
         }
         watchUsageAccess(c);
+        // The safety net under the watcher: usage access found off at any rules pass (about once a minute) is switched
+        // back on, at most every 2 minutes, so it cannot stay taken away even if a change was missed.
+        if (!Agent.usageAccessOn(c) && !EmergencyUnlock.isActive(c) && now - Agent.prefs(c).getLong("usageFixAt", 0) > 120_000L) {
+            Agent.prefs(c).edit().putLong("usageFixAt", now).apply();
+            final Context app2 = c.getApplicationContext();
+            new Thread(() -> PermissionGrant.grantAll(app2, app2.getPackageName(), true, true), "usage-fix").start();
+        }
     }
 
     private static android.app.AppOpsManager.OnOpChangedListener usageWatcher;

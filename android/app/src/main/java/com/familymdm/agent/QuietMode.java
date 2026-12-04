@@ -290,7 +290,8 @@ final class QuietMode {
         long now = System.currentTimeMillis();
         if (now - lastToldAt < 4000) return;
         lastToldAt = now;
-        String until = cachedUntil > 0 ? new java.text.SimpleDateFormat("EEEE h:mm a", java.util.Locale.getDefault()).format(new java.util.Date(cachedUntil)) : "later";
+        boolean today = cachedUntil > 0 && android.text.format.DateUtils.isToday(cachedUntil);
+        String until = cachedUntil > 0 ? new java.text.SimpleDateFormat(today ? "h:mm a" : "EEEE h:mm a", java.util.Locale.getDefault()).format(new java.util.Date(cachedUntil)) : "later";
         final String text = cachedName + ": only calls" + (cachedEntry != null && cachedEntry.optJSONArray("allowApps") != null && cachedEntry.optJSONArray("allowApps").length() > 0 ? " and a few apps" : "") + " until " + until + ".";
         final Context app = c.getApplicationContext();
         new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, text, Toast.LENGTH_LONG).show());
