@@ -33,7 +33,7 @@ public final class SiteScheduleCheck {
         check(SiteSchedule.closedNow(never, "chat.com", 3, at("05:59")) != null, "past midnight: still closed at 05:59 the next day");
         check(SiteSchedule.closedNow(never, "chat.com", 3, at("06:00")) == null, "open again at 06:00");
         check(SiteSchedule.closedNow(never, "chat.com", 3, at("12:00")) == null, "open at noon");
-        check("chat.com is closed now, until 06:00.".equals(SiteSchedule.closedNow(never, "chat.com", 2, at("23:00"))), "the 'never' message says until when");
+        check("chat.com opens again at 06:00.".equals(SiteSchedule.closedNow(never, "chat.com", 2, at("23:00"))), "the 'never' message says until when");
 
         JSONArray nested = new JSONArray("[{\"host\":\"google.com\",\"mode\":\"never\",\"days\":[1],\"from\":\"08:00\",\"to\":\"15:00\"},"
                 + "{\"host\":\"maps.google.com\",\"mode\":\"only\",\"days\":[1],\"from\":\"07:00\",\"to\":\"16:00\"}]");

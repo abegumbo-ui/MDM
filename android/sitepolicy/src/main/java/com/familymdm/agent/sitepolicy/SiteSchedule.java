@@ -75,7 +75,7 @@ public final class SiteSchedule {
             if (e == null || !best.equals(clean(e.optString("host", null)))) continue;
             boolean in = inside(e, dow, mins);
             if ("never".equals(e.optString("mode"))) {
-                if (in) return best + " is closed now, until " + e.optString("to") + ".";
+                if (in) return best + " opens again at " + e.optString("to") + ".";
             } else {
                 anyOnly = true;
                 if (firstOnly == null) firstOnly = e;
