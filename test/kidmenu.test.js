@@ -82,6 +82,21 @@ test("requests from the phone's menu arrive once, can be dismissed, and Play Sto
   await sync({ results: [{ id: held[0].id, type: "installHeld", ok: true, msg: "Cool Game: install started" }, { id: "r2", type: "install-result", ok: true, msg: "com.coolgame: done" }] });
   assert.deepEqual(((await device()).config.apps || {})["com.coolgame"], { mode: "allow", label: "com.coolgame" }, "installed by the parent: allowed");
 
+  // A page opened before a change only sends what it changed itself: it can never undo the newer change (2026-12-04: an older
+  // page set an allowed app back to "no rule" and dropped "May update itself").
+  const put = (body) => req(`/api/devices/${d.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify(body) });
+  const cfgNow = async () => (await device()).config;
+  const oldPage = await cfgNow(); // the page as it was loaded
+  assert.equal((await put({ __mergePatch: { apps: { "com.newer": { mode: "allow", label: "Newer" } }, selfUpdateApps: ["com.newer"] } })).status, 200); // somebody else
+  assert.equal((await put({ __mergePatch: { apps: { "com.other": { mode: "block", label: "Other" } } } })).status, 200); // the old page changes another app
+  let after = await cfgNow();
+  assert.equal(after.apps["com.newer"].mode, "allow", "the newer change is kept");
+  assert.deepEqual(after.selfUpdateApps, ["com.newer"]);
+  assert.equal(after.apps["com.other"].mode, "block");
+  assert.equal((await put({ __mergePatch: { apps: { "com.other": null } } })).status, 200);
+  assert.equal((await cfgNow()).apps["com.other"], undefined, "null removes a rule");
+  assert.ok(oldPage && !oldPage.apps?.["com.newer"], "(the old page never knew about it)");
+
   // Opening the Play Store from the dashboard: a queued command with a sane number of minutes.
   const open = await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "openStore", args: { minutes: 999999 } }) });
   assert.equal(open.status, 200);
