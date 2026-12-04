@@ -441,7 +441,7 @@ public class YoutubeAddonActivity extends Activity {
             try {
                 String url = request.getUrl().toString();
                 JSONObject p = policy();
-                if (p.optBoolean("blockAds", false) && YoutubeScripts.isAdRequest(url)) return empty(204);
+                if (Protection.youtubeAdsOff(p) && YoutubeScripts.isAdRequest(url)) return empty(204);
                 String guard = p.optString("pictureGuard", "off");
                 // Search results shown with skin covered: YouTube's video pictures get the skin covering.
                 if ("off".equals(guard) && "skin".equals(p.optString("youtubeSearchPictures", "hide")) && "channels".equals(mode())
@@ -459,7 +459,7 @@ public class YoutubeAddonActivity extends Activity {
         if (url == null || !url.startsWith("http")) return;
         JSONObject p = policy();
         StringBuilder js = new StringBuilder("window.__mdmTrusted=" + trusted + ";");
-        if (p.optBoolean("blockAds", false)) { String a = YoutubeScripts.adBlock(); if (a != null) js.append(a); }
+        if (Protection.youtubeAdsOff(p)) { String a = YoutubeScripts.adBlock(); if (a != null) js.append(a); }
         String m = mode();
         if ("restricted".equals(m) || "channels".equals(m)) {
             if (!music()) js.append(YoutubeRestricted.HIDE_SCRIPT);

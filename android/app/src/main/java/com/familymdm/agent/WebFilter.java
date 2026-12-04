@@ -183,6 +183,25 @@ final class WebFilter {
         return blocksIn(c, host, true);
     }
 
+    /** Is this host closed only because it is an ad server (no other kind of site)? Such hosts open for apps that may show ads. */
+    static boolean blockedOnlyAsAd(Context c, String host) {
+        List<BlockList> l;
+        List<String> names;
+        synchronized (LOCK) {
+            ensureLoaded(c);
+            l = loaded;
+            names = loadedCats;
+        }
+        if (l == null || host == null) return false;
+        boolean ad = false;
+        for (int i = 0; i < l.size() && i < names.size(); i++) {
+            if (!l.get(i).blocks(host)) continue;
+            if ("ads".equals(names.get(i))) ad = true;
+            else return false;
+        }
+        return ad;
+    }
+
     private static boolean blocksIn(Context c, String host, boolean browserOnly) {
         List<BlockList> l;
         List<String> names;

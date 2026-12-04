@@ -46,7 +46,10 @@ final class Protection {
                 .putBoolean("waStatus", policy.optBoolean("blockWaStatus", false))
                 .putBoolean("waChannels", policy.optBoolean("blockWaChannels", false))
                 .putLong("internetOffUntil", policy.optLong("internetOffUntil", 0))
+                .putString("adsAllowedApps", join(policy.optJSONArray("adsAllowedApps")))
+                .putString("appInternet", policy.optJSONObject("appInternet") == null ? "{}" : policy.optJSONObject("appInternet").toString())
                 .apply();
+        appInternetCache = null;
         if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
     }
 
@@ -160,14 +163,115 @@ final class Protection {
     }
 
     static boolean needsUid(Context c) {
-        return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty();
+        return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty()
+                || hasAppInternetRules(c) || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty();
     }
 
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
+        if (!appInternetAllows(c, pkg)) return false;
         boolean on = Agent.prefs(c).getBoolean("internetOnlyApps", false);
         if (!on) return true;
         return ProtectionRules.internetAllowed(pkg, true, apps(c));
+    }
+
+    // ---------- internet per app: only on Wi-Fi, or only at set hours (the app itself always opens and works offline) ----------
+
+    private static volatile JSONObject appInternetCache;
+    private static volatile long wifiCheckedAt;
+    private static volatile boolean onWifi;
+
+    private static JSONObject appInternet(Context c) {
+        JSONObject j = appInternetCache;
+        if (j != null) return j;
+        try {
+            j = new JSONObject(Agent.prefs(c).getString("appInternet", "{}"));
+        } catch (Exception e) {
+            j = new JSONObject();
+        }
+        appInternetCache = j;
+        return j;
+    }
+
+    static boolean hasAppInternetRules(Context c) {
+        return appInternet(c).length() > 0;
+    }
+
+    /** False while this app's own rule keeps it offline: on mobile data when it is "Wi-Fi only", or outside its hours. */
+    static boolean appInternetAllows(Context c, String pkg) {
+        if (pkg == null || paused(c)) return true;
+        JSONObject r = appInternet(c).optJSONObject(pkg);
+        if (r == null) return true;
+        String mode = r.optString("mode");
+        if ("wifi".equals(mode)) return onWifi(c);
+        if ("hours".equals(mode)) return insideHours(r);
+        return true;
+    }
+
+    /** Is it now within {days, from, to} on the phone's own clock? A window past midnight (20:00 to 07:00) belongs to the day it starts on. */
+    static boolean insideHours(JSONObject r) {
+        JSONArray days = r.optJSONArray("days");
+        java.util.Calendar now = java.util.Calendar.getInstance();
+        int day = now.get(java.util.Calendar.DAY_OF_WEEK) - 1, min = now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE);
+        int from = minutes(r.optString("from")), to = minutes(r.optString("to"));
+        if (from < 0 || to < 0 || days == null) return false;
+        return from < to ? hasDay(days, day) && min >= from && min < to
+                : (hasDay(days, day) && min >= from) || (hasDay(days, (day + 6) % 7) && min < to);
+    }
+
+    private static boolean hasDay(JSONArray days, int d) {
+        for (int i = 0; i < days.length(); i++) if (days.optInt(i, -1) == d) return true;
+        return false;
+    }
+
+    private static int minutes(String hhmm) {
+        try {
+            String[] p = hhmm.split(":");
+            return Integer.parseInt(p[0]) * 60 + Integer.parseInt(p[1]);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
+    /** Is the phone's way out a Wi-Fi network right now (not mobile data)? Looked up at most every 5 seconds. */
+    static boolean onWifi(Context c) {
+        long now = System.currentTimeMillis();
+        if (now - wifiCheckedAt < 5000) return onWifi;
+        boolean wifi = false;
+        try {
+            android.net.ConnectivityManager cm = c.getSystemService(android.net.ConnectivityManager.class);
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities nc = cm.getNetworkCapabilities(n);
+                if (nc == null || nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_VPN)) continue;
+                if (nc.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) && nc.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET)) {
+                    wifi = true;
+                    break;
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        onWifi = wifi;
+        wifiCheckedAt = now;
+        return wifi;
+    }
+
+    // ---------- ads: one part at a time ----------
+
+    /** Is ad blocking on right now (switched on, and not paused until later by "turn it off for a while")? */
+    static boolean adsOn(JSONObject policy) {
+        return policy != null && policy.optBoolean("blockAds", false) && System.currentTimeMillis() >= policy.optLong("adsOffUntil", 0);
+    }
+
+    /** YouTube's own ads removed (in YouTube pages and our YouTube icon)? */
+    static boolean youtubeAdsOff(JSONObject policy) {
+        return adsOn(policy) && !policy.optBoolean("adsYoutubeOff", false);
+    }
+
+    /** An app that breaks with ads blocked, chosen on the dashboard: its ad servers are let through. */
+    static boolean adsAllowedFor(Context c, String pkg) {
+        if (pkg == null) return false;
+        for (String p : Agent.prefs(c).getString("adsAllowedApps", "").split(",")) if (p.equals(pkg)) return true;
+        return false;
     }
 
     private static Set<String> apps(Context c) {

@@ -57,7 +57,7 @@ final class Master {
 
     /** True if the code is the master code. Doesn't count as a failed try (the caller does its own limiting). */
     static boolean matches(Context c, String code) {
-        if (Agent.fallbackCode(c).equals(code)) return true;
+        if (code != null && Agent.fallbackCode(c).equals(code.replace(" ", "").replace("-", ""))) /* "12345 67890" typed with its space works too */ return true;
         if (!isSet(c)) return false;
         SharedPreferences p = Agent.prefs(c);
         try {
@@ -70,7 +70,7 @@ final class Master {
 
     /** Returns null if the code is right, otherwise a message to show. */
     static String check(Context c, String code) {
-        if (Agent.fallbackCode(c).equals(code)) {
+        if (code != null && Agent.fallbackCode(c).equals(code.replace(" ", "").replace("-", ""))) /* "12345 67890" typed with its space works too */ {
             // Also clears any lockout, so the real master code isn't still locked out afterward.
             Agent.prefs(c).edit().putInt("masterFails", 0).putLong("masterLockUntil", 0).apply();
             return null;

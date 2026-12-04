@@ -333,6 +333,39 @@ export function normalizeSchedule(s) {
   return { days, from: s.from, to: s.to };
 }
 
+const PKG_NAME = /^[A-Za-z0-9_.]{1,200}$/;
+const pkgList = (v, max) => [...new Set((Array.isArray(v) ? v : []).filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, max);
+
+/**
+ * Internet per app beyond Filtered / Not filtered / No internet (those live in filterSkipApps and networkBlocklist):
+ * {pkg: {mode: "wifi"}} = only on Wi-Fi, never mobile data; {pkg: {mode: "hours", days, from, to}} = only in those hours.
+ * Either way the app itself always opens and works offline; only its connection is cut, by the phone's own clock.
+ */
+export function normalizeAppInternet(v) {
+  const out = {};
+  for (const [pkg, r] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})) {
+    if (!PKG_NAME.test(pkg) || !r || typeof r !== "object") continue;
+    if (r.mode === "wifi") out[pkg] = { mode: "wifi" };
+    else if (r.mode === "hours") {
+      const s = normalizeSchedule(r);
+      if (s) out[pkg] = { mode: "hours", ...s };
+    }
+    if (Object.keys(out).length >= 300) break;
+  }
+  return out;
+}
+
+/** Black-and-white screen: "always", or "hours" (a schedule, for example at night so the phone is less tempting). */
+export function normalizeGrayscale(v) {
+  if (!v || typeof v !== "object") return { mode: "off" };
+  if (v.mode === "always") return { mode: "always" };
+  if (v.mode === "hours") {
+    const s = normalizeSchedule(v);
+    return s ? { mode: "hours", ...s } : { mode: "off" };
+  }
+  return { mode: "off" };
+}
+
 /** Google account IDs (21-digit numbers) allowed to set the phone up again after a reset from recovery mode. */
 export function normalizeFrpAccounts(list) {
   const ids = (Array.isArray(list) ? list : []).map((x) => String(x).replace(/^people\//, "").trim()).filter((x) => /^\d{15,25}$/.test(x));
@@ -695,6 +728,19 @@ export function normalizeConfig(input) {
     internetOnlyApps: c.internetOnlyApps === true,
     // Faster internet: the phone's filter looks at site names only (no slow-down for apps).
     filterFast: c.filterFast === true,
+    // Internet per app: only on Wi-Fi, or only at set hours (normalizeAppInternet).
+    appInternet: normalizeAppInternet(c.appInternet),
+    // "Block ads", one part at a time: YouTube's ads stay unless this is on; apps that break with ads blocked get theirs;
+    // and all ad blocking can stand down for a while when something is not working (at most a week).
+    adsYoutubeOff: c.adsYoutubeOff === true,
+    adsAllowedApps: pkgList(c.adsAllowedApps, 200),
+    adsOffUntil: Number.isFinite(Number(c.adsOffUntil)) && Number(c.adsOffUntil) > 0 ? Math.min(Math.floor(Number(c.adsOffUntil)), Date.now() + 7 * 86400 * 1000) : 0,
+    // Screen and sound: black and white, the loudest the media may go (percent, 0 = no limit), a ringer that cannot be
+    // silenced (so the phone can always be reached), and a message on the lock screen ("If found, call ...").
+    grayscale: normalizeGrayscale(c.grayscale),
+    maxVolume: Number.isInteger(c.maxVolume) && c.maxVolume >= 10 && c.maxVolume < 100 ? c.maxVolume : 0,
+    neverSilent: c.neverSilent === true,
+    lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
     // Automatic screenshots: about every N minutes at random moments (0 = off). Raspberry Pi only.
     autoShotEvery: [15, 30, 60, 120].includes(c.autoShotEvery) ? c.autoShotEvery : 0,
     internetApps: [...new Set((Array.isArray(c.internetApps) ? c.internetApps : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 300),
@@ -994,6 +1040,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockedComponents = cfg.blockedComponents;
   out.adsCoveredSites = cfg.adsCoveredSites;
   out.adsAutoCover = !cfg.adsAutoCoverOff;
+  out.adsYoutubeOff = cfg.adsYoutubeOff;
+  out.adsAllowedApps = cfg.adsAllowedApps;
+  out.adsOffUntil = cfg.adsOffUntil; // the phone's own clock decides when ad blocking is back
+  out.appInternet = cfg.appInternet;
+  out.grayscale = cfg.grayscale;
+  out.maxVolume = cfg.maxVolume;
+  out.neverSilent = cfg.neverSilent;
+  out.lockScreenMessage = cfg.lockScreenMessage;
   out.youtubeOffMessage = cfg.youtubeOffMessage;
   out.pauseUntil = cfg.pauseUntil;
   out.internetOffUntil = cfg.internetOffUntil;
@@ -1086,6 +1140,14 @@ export function summarizeConfigChange(before, after) {
     if (a !== b) lines.push('Phone menu "' + label + '": ' + (a ? "shown" : "hidden"));
   }
   if (!!before.blockAds !== !!after.blockAds) lines.push("Ads: " + (after.blockAds ? "blocked" : "allowed"));
+  if (!!before.adsYoutubeOff !== !!after.adsYoutubeOff) lines.push("YouTube ads: " + (after.adsYoutubeOff ? "allowed" : "removed"));
+  if ((before.adsOffUntil || 0) !== (after.adsOffUntil || 0)) lines.push(after.adsOffUntil > Date.now() ? "Ad blocking paused until " + new Date(after.adsOffUntil).toISOString().slice(0, 16).replace("T", " ") + " UTC" : "Ad blocking back on");
+  if (!sameStringSet(before.adsAllowedApps || [], after.adsAllowedApps || [])) lines.push("Apps that may show ads: " + ((after.adsAllowedApps || []).length || "none"));
+  if (JSON.stringify(before.appInternet || {}) !== JSON.stringify(after.appInternet || {})) lines.push("Internet per app: " + Object.keys(after.appInternet || {}).length + " app(s) on Wi-Fi only or set hours");
+  if (JSON.stringify(before.grayscale || {}) !== JSON.stringify(after.grayscale || {})) lines.push("Black and white screen: " + ({ always: "always", hours: "at set hours" }[(after.grayscale || {}).mode] || "off"));
+  if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
+  if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
+  if ((before.lockScreenMessage || "") !== (after.lockScreenMessage || "")) lines.push("Lock screen message: " + (after.lockScreenMessage ? '"' + after.lockScreenMessage + '"' : "removed"));
   if (!!before.blockImageSearch !== !!after.blockImageSearch) lines.push("Image search: " + (after.blockImageSearch ? "blocked" : "allowed"));
   if ((before.internetOffUntil || 0) !== (after.internetOffUntil || 0)) lines.push(after.internetOffUntil ? "Internet off for a while" : "Internet back on");
   if ((before.restrictionsOffUntil || 0) !== (after.restrictionsOffUntil || 0)) lines.push(after.restrictionsOffUntil ? "ALL restrictions turned off for a while" : "Restrictions back on");

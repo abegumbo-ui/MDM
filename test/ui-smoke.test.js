@@ -576,7 +576,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen["win/filter"], /What.s on for this computer/);
   assert.match(seen["win/computer"], /Protect LockGuard from administrators/);
   assert.match(seen["browser/history"], /Keep a list of the sites/);
-  assert.match(seen["internet/appnet"], /Filtering per app/);
+  assert.match(seen["internet/appnet"], /Internet per app/);
   assert.match(seen.settings, /Weekly report/);
   assert.match(seen.settings, /arrived at or left a place/);
   assert.match(seen["device/device"], /Save as template/);
