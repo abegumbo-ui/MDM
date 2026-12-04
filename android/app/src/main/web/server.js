@@ -107,10 +107,12 @@ export const ready = (async () => {
   // A phone that has a dashboard and is offline: the settings the dashboard last sent come in, unless changes made
   // here are still waiting to go up (then those stay, and go to the dashboard when it is back).
   const fresh = B.serverConfig();
-  if (fresh) {
+  const name = typeof B.serverName === "function" ? B.serverName() : "";
+  if (fresh || name) {
     const d = await STATE.get(`device:${s.deviceId}`, "json");
     if (d) {
-      d.config = JSON.parse(fresh);
+      if (fresh) d.config = JSON.parse(fresh);
+      if (name) d.name = name; // the same name as on the dashboard
       await STATE.put(`device:${s.deviceId}`, JSON.stringify(d));
     }
   }

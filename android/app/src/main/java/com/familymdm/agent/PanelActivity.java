@@ -157,6 +157,9 @@ public class PanelActivity extends Activity {
         });
         setContentView(web);
         web.loadUrl(WebAssets.ORIGIN + "/web/panel.html");
+        // The phone reports to the built-in copy right away (battery, Wi-Fi, apps), so the screen is up to date.
+        if (Agent.standalone(this)) AgentService.requestSync();
+        else AgentService.requestLocalApply();
     }
 
     /** The phone's own built-in Administrator screen (works with no internet; also has what only the phone can do). */

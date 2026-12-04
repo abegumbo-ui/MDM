@@ -148,6 +148,8 @@ final class PhoneRules {
         android.content.SharedPreferences.Editor e = p.edit();
         JSONObject cfg = reply.optJSONObject("config");
         if (cfg != null) e.putString("dashConfig", cfg.toString());
+        String name = reply.optString("deviceName", "");
+        if (!name.isEmpty()) e.putString("dashName", name); // shown by the Administrator screen when it opens offline
         long ack = reply.optLong("configPatchRev", 0);
         long mine = p.getLong("configPatchRev", 0);
         if (ack > 0) {

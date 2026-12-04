@@ -222,6 +222,13 @@ section.cols>.card{margin:0}
   .sw input:checked+i::after{left:22px}
   .setting{padding:14px 0}
   .search-results>div{padding:12px 14px;font-size:15px}
+  /* The search results drop down under the whole top bar, the full width of the screen (they ran off its right edge). */
+  .bar .top{position:relative}
+  #tools .search{position:static}
+  #tools .search-results{left:12px;right:12px;min-width:0;top:100%}
+  /* A switch stays on the right of its setting, as in phone settings, instead of on a line of its own. */
+  .setting:has(>.sw){flex-wrap:nowrap}
+  .setting:has(>.sw)>.grow{flex:1 1 0}
 }
 /* Inside the phone app: Close is always there; no account pages to reach. */
 .in-app .bar .who{display:block}
