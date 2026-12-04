@@ -701,6 +701,12 @@ public class AgentService extends Service {
                         msg = Installer.installFromUrl(this, args.optString("url"));
                     }
                     break;
+                case "installHeld": // the parent approved an app file another app tried to install (HeldInstalls)
+                    msg = HeldInstalls.install(this, args.optString("id"));
+                    break;
+                case "dropHeld": // the parent said no: the held file is deleted
+                    msg = HeldInstalls.drop(this, args.optString("id"));
+                    break;
                 case "resetAppCode":
                     msg = "no longer used";
                     break;

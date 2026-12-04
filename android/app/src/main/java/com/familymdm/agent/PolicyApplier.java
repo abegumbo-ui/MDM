@@ -479,7 +479,9 @@ final class PolicyApplier {
         }
         Agent.putSet(c, "hidden", hiddenByUs);
         Kiosk.apply(c, policy, allowedSet);
-        Kiosk.syncPreferredActivities(c, Kiosk.active(c), policy.optBoolean("restrictBrowsing", false));
+        // While "unknown sources" is blocked, an app file another app tries to install comes to LockGuard and waits for approval.
+        boolean catchInstalls = strings(policy.optJSONArray("restrictions")).contains("no_install_unknown_sources");
+        Kiosk.syncPreferredActivities(c, Kiosk.active(c), policy.optBoolean("restrictBrowsing", false), catchInstalls);
         Kiosk.announceChange(c);
         pushBrowserConfig(c, dpm, admin, policy);
         pushChromeConfig(c, dpm, admin, policy);
