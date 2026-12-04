@@ -38,6 +38,24 @@ final class BrowserSites {
     private static final Handler main = new Handler(Looper.getMainLooper());
     private static Runnable tick;
 
+    /** The site the browser in front shows, read from its address bar now (for remote control), or null. */
+    static String hostNow(AccessibilityService s) {
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root == null || root.getPackageName() == null) return null;
+            String pkg = root.getPackageName().toString();
+            if (!isBrowser(pkg)) return null;
+            for (String id : BARS.get(pkg)) {
+                List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+                if (found == null || found.isEmpty()) continue;
+                CharSequence t = found.get(0).getText();
+                return hostOf(t == null ? null : t.toString());
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     static boolean isBrowser(String pkg) {
         return pkg != null && BARS.containsKey(pkg);
     }

@@ -202,6 +202,7 @@ export function cleanControlAction(a) {
   switch (a.t) {
     case "tap":
     case "long":
+    case "pick": // "Pick a part to block": the phone says what is at that spot (nothing is tapped)
       return x === null || y === null ? null : { t: a.t, x, y };
     case "swipe": {
       const x2 = frac(a.x2), y2 = frac(a.y2);
@@ -1438,7 +1439,7 @@ async function adminApiInner(request, env, url, session) {
       const f = c.frame;
       const phoneHere = Date.now() - c.phoneAt < 10_000;
       if (!f || f.at <= after) return json({ waiting: true, phoneHere });
-      return json({ at: f.at, app: f.app, appLabel: f.appLabel || "", screen: f.screen || "", w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
+      return json({ at: f.at, app: f.app, appLabel: f.appLabel || "", screen: f.screen || "", host: f.host || "", w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(c.pick && c.pick.at > after ? { pick: c.pick } : {}), ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
     }
     if (method === "POST") {
       if (body.stop === true) {
@@ -1810,7 +1811,15 @@ async function agentApi(request, env, url, ctx) {
       // screen: the fingerprint of the screen shown (package + the words at its top, as the phone's own picker makes it), so
       // the dashboard can offer "Block this screen" while controlling. Checked the same way as the saved list.
       const screen = typeof body.screen === "string" ? normalizeBlockedScreens([body.screen])[0] || "" : "";
-      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
+      // pick: what is under the spot the parent pointed at ("Pick a part to block"), smallest first; host: the site a browser shows.
+      const s200 = (x) => (typeof x === "string" ? x.slice(0, 200) : "");
+      const frac = (x) => (Number.isFinite(Number(x)) ? Math.min(1, Math.max(0, Number(x))) : 0);
+      const pick = Array.isArray(body.pick)
+        ? { pkg: s200(body.pickPkg), parts: body.pick.slice(0, 8).filter((p) => p && typeof p === "object").map((p) => ({ viewId: s200(p.viewId), desc: s200(p.desc), text: s200(p.text), cls: s200(p.cls), l: frac(p.l), t: frac(p.t), r: frac(p.r), b: frac(p.b) })) }
+        : null;
+      const host = typeof body.host === "string" && /^[a-z0-9.-]{3,100}$/.test(body.host) ? body.host : "";
+      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, host, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
+      if (pick) c.pick = { ...pick, at: c.frame.at };
       wakeAll(c.frameWaiters);
       if (!c.actions.length) await waitOn(c.actionWaiters, 700);
       if (Date.now() - c.seen > CONTROL_IDLE_MS) return json({ stop: true });
