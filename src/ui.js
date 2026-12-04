@@ -3970,26 +3970,59 @@ function renderRemote(m,dv){
     if(!confirm('Block '+(curLabel||curApp)+' on the phone? It disappears from the phone until you allow it again.'))return;
     dv.config.apps=dv.config.apps||{};dv.config.apps[curApp]={mode:'block',label:curLabel||curApp};
     try{await saveConfigFor(dv,(curLabel||curApp)+' blocked. It goes when you stop controlling.')}catch(e){snack(e.message,1)}}));
-  area.append(status,keys,opens,blockRow,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Click = tap. Hold the mouse down for a moment = long press. Drag = swipe. Mouse wheel = scroll. In a password box the text replaces what is there.'));
+  // More from here: pick one part (a button, a tab), the app's time or "looks broken", the website a browser shows.
+  let pickMode=false,curHost='',pickData=null,pickAt=0;
+  const pickBtn=btn('Pick a part to block','outline',function(){pickMode=!pickMode;pickBtn.textContent=pickMode?'Cancel picking':'Pick a part to block';pickBox.textContent='';if(pickMode)pickBox.append(h('div',{class:'mute small'},'Now tap (or click) the button, tab or feed on the picture. It is not tapped on the phone: the phone says what is there.'))});
+  const appOf=function(){if(!curApp||curApp===SELF_PACKAGE||/launcher|systemui/i.test(curApp)){snack('Open the app on the phone first (the home screen cannot be changed).',1);return null}return curApp};
+  const limSel=h('select');limSel.append(new Option('Time limit for this app…',''));for(const o of [[15,'15 min a day'],[30,'30 min a day'],[60,'1 hour a day'],[120,'2 hours a day'],[0,'No limit']])limSel.append(new Option(o[1],String(o[0])));
+  limSel.onchange=async function(){const p=appOf();const v=limSel.value;limSel.value='';if(!p||v==='')return;const st=dv.config.screenTime=dv.config.screenTime||{};st.appLimits=st.appLimits||{};
+   if(v==='0')delete st.appLimits[p];else st.appLimits[p]=parseInt(v,10);try{await saveConfigFor(dv,(curLabel||p)+(v==='0'?': no time limit.':': '+fmtMin(parseInt(v,10))+' a day.'))}catch(e){snack(e.message,1)}};
+  const brokenBtn=btn('Make it look broken','outline',async function(){const p=appOf();if(!p)return;if(!confirm((curLabel||p)+' will look broken: every time it opens it shows "keeps stopping" and closes. It starts when you stop controlling.'))return;
+   dv.config.apps=dv.config.apps||{};dv.config.apps[p]={mode:'broken',label:curLabel||p};try{await saveConfigFor(dv,(curLabel||p)+' looks broken now.')}catch(e){snack(e.message,1)}});
+  const siteRow=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;display:none'});
+  const siteText=h('span',{class:'mute small',style:'flex:1;min-width:140px'});
+  siteRow.append(siteText,btn('Block this website','danger',async function(){if(!curHost)return;if(!confirm('Block '+curHost+' on the whole phone (every browser and app)?'))return;
+    const l=(dv.config.dnsBlocklist||[]).slice();if(l.indexOf(curHost)<0)l.push(curHost);dv.config.dnsBlocklist=l;try{await saveConfigFor(dv,curHost+' is blocked on the phone.')}catch(e){snack(e.message,1)}}),
+   btn('Only in this browser','outline',async function(){if(!curHost||!curApp)return;const m2=Object.assign({},dv.config.appSiteBlocks||{});const l=(m2[curApp]||[]).slice();if(l.indexOf(curHost)<0)l.push(curHost);m2[curApp]=l;dv.config.appSiteBlocks=m2;
+    try{await saveConfigFor(dv,curHost+' is blocked in '+(curLabel||curApp)+'.')}catch(e){snack(e.message,1)}}));
+  const moreRow=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px'},pickBtn,brokenBtn,limSel);
+  const pickBox=h('div',{style:'margin-bottom:8px'});
+  const outline=h('div',{style:'position:absolute;border:3px solid #ff3b30;background:rgba(255,59,48,.18);border-radius:6px;pointer-events:none;display:none'});
+  wrap.append(outline);
+  const showPick=function(){pickBox.textContent='';outline.style.display='none';if(!pickData)return;
+   const parts=pickData.parts||[];if(!parts.length){pickBox.append(h('div',{class:'mute small'},'Nothing there can be told apart. Try a nearby spot, or block the whole screen or app.'));return}
+   const p=parts[pickAt],r=img.getBoundingClientRect();
+   outline.style.left=(p.l*r.width)+'px';outline.style.top=(p.t*r.height)+'px';outline.style.width=Math.max(4,(p.r-p.l)*r.width)+'px';outline.style.height=Math.max(4,(p.b-p.t)*r.height)+'px';outline.style.display='block';
+   const what=p.desc||p.text||(p.viewId?p.viewId.split('/').pop():'')||'this part';
+   const save=async function(mode){const list=(dv.config.blockedParts||[]).slice();list.push({pkg:pickData.pkg,viewId:p.viewId,desc:p.desc,text:p.text,cls:p.cls,mode:mode,label:what,at:Date.now()});dv.config.blockedParts=list;
+    pickData=null;showPick();try{await saveConfigFor(dv,'"'+what+'" in '+(curLabel||pickData&&pickData.pkg||'the app')+(mode==='close'?' closes the app when it shows.':' is covered.')+' It starts when you stop controlling.')}catch(e){snack(e.message,1)}};
+   pickBox.append(h('div',{style:'font-weight:500'},'Block this part? "'+what+'"'),h('div',{class:'mute small'},'The red box on the picture. Smaller or Bigger picks the part inside or around it.'),
+    h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-top:6px'},btn('Smaller','outline',function(){if(pickAt>0){pickAt--;showPick()}}),btn('Bigger','outline',function(){if(pickAt<parts.length-1){pickAt++;showPick()}}),
+     btn('Cover it','danger',function(){save('cover')}),btn('Close the app when it shows','outline',function(){save('close')}),btn('Cancel','outline',function(){pickData=null;showPick()})))};
+  img.style.webkitTouchCallout='none';wrap.oncontextmenu=function(e){e.preventDefault()};
+  area.append(status,keys,opens,blockRow,moreRow,siteRow,pickBox,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Tap or click = tap. Hold a moment = long press. Drag your finger or the mouse = swipe (scroll). Mouse wheel = scroll. In a password box the text replaces what is there.'));
   const pos=function(e){const r=img.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),px:e.clientX-r.left,py:e.clientY-r.top}};
   const flash=function(p){dot.style.left=p.px+'px';dot.style.top=p.py+'px';dot.style.display='block';setTimeout(function(){dot.style.display='none'},350)};
   let down=null;
   wrap.onpointerdown=function(e){e.preventDefault();try{wrap.setPointerCapture(e.pointerId)}catch(x){}down={p:pos(e),at:Date.now()}};
   wrap.onpointerup=function(e){if(!down)return;const a=down.p,b=pos(e),ms=Date.now()-down.at;down=null;const r=img.getBoundingClientRect();
    const moved=Math.hypot(b.px-a.px,b.py-a.py)>Math.max(8,r.width*0.02);flash(b);
+   if(pickMode&&!moved){pickMode=false;pickBtn.textContent='Pick a part to block';pickBox.textContent='';pickBox.append(h('div',{class:'mute small'},'Asking the phone what is there…'));send([{t:'pick',x:a.x,y:a.y}]);return}
    if(!moved)send([{t:ms>=500?'long':'tap',x:a.x,y:a.y}]);else send([{t:'swipe',x:a.x,y:a.y,x2:b.x,y2:b.y,ms:Math.min(3000,Math.max(120,ms))}])};
   wrap.onpointercancel=function(){down=null};
   let wheelAt=0;
   wrap.onwheel=function(e){e.preventDefault();const now=Date.now();if(now-wheelAt<350)return;wheelAt=now;const p=pos(e);const dy=e.deltaY>0?-0.3:0.3;
    send([{t:'swipe',x:p.x,y:Math.min(0.9,Math.max(0.1,p.y)),x2:p.x,y2:Math.min(0.95,Math.max(0.05,p.y+dy)),ms:250}])};
   let lastAt=0,missing=0;
-  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove();blockRow.remove()}
+  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove();blockRow.remove();moreRow.remove();siteRow.remove();pickBox.remove()}
   while(running&&document.body.contains(img)){
    try{const r=await call('GET','/api/devices/'+dv.id+'/control?after='+lastAt);
     if(r.at){lastAt=r.at;missing=0;
      if(r.jpeg){img.src='data:image/jpeg;base64,'+r.jpeg}
      status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
-      curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
+      curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';
+      curHost=r.host||'';siteRow.style.display=curHost?'':'none';siteText.textContent=curHost?'Website: '+curHost:'';
+      if(r.pick){pickData=r.pick;pickAt=0;showPick()}scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
     else{missing++;if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep or on the Cloudflare backup. Press Take control to try again.');break}}
    }catch(e){status.textContent=e.message;await new Promise(function(res){setTimeout(res,1500)})}}
   if(running){running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){})}

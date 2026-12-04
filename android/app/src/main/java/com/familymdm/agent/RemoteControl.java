@@ -69,6 +69,8 @@ final class RemoteControl {
         return "Remote control started";
     }
 
+    private static volatile JSONObject picked;
+
     private static void run(Context c) {
         String server = Agent.prefs(c).getString("server", "");
         String token = Agent.prefs(c).getString("token", "");
@@ -103,6 +105,15 @@ final class RemoteControl {
                     if (sc != null) body.put("screen", sc[0]).put("appLabel", sc[1]);
                 } catch (Exception ignored) {
                 }
+                // "Pick a part to block": what is under the spot the parent pointed at, sent once.
+                JSONObject pk = picked;
+                if (pk != null) {
+                    picked = null;
+                    body.put("pick", pk.optJSONArray("parts")).put("pickPkg", pk.optString("pkg"));
+                }
+                // The site a browser shows, for "Block this website".
+                String host = BrowserSites.hostNow(svc);
+                if (host != null) body.put("host", host);
                 JSONObject r;
                 try {
                     r = Api.post(server + "/agent/control", body, token);
@@ -168,6 +179,9 @@ final class RemoteControl {
             }
             case "open":
                 open(c, a.optString("p"));
+                break;
+            case "pick": // not a tap: the phone says what is there (the dashboard offers to block it)
+                picked = PartBlocker.describeAt(svc, Math.round(x), Math.round(y));
                 break;
             default:
                 break;

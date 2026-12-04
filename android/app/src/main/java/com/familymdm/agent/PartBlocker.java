@@ -714,6 +714,50 @@ final class PartBlocker {
         showChoice(s);
     }
 
+    /**
+     * For remote control ("Pick a part to block" on the dashboard): what is under this spot, smallest first, each with what
+     * identifies it (as a blocked part is saved) and where it is (0..1 of the screen). Nothing is shown on the phone.
+     */
+    static org.json.JSONObject describeAt(AccessibilityService s, int x, int y) {
+        org.json.JSONObject out = new org.json.JSONObject();
+        org.json.JSONArray parts = new org.json.JSONArray();
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            List<AccessibilityNodeInfo> found = new ArrayList<>();
+            AccessibilityNodeInfo n = root;
+            while (n != null) {
+                if (recognisable(n)) found.add(0, n);
+                AccessibilityNodeInfo next = null;
+                Rect b = new Rect();
+                for (int i = n.getChildCount() - 1; i >= 0; i--) {
+                    AccessibilityNodeInfo ch = n.getChild(i);
+                    if (ch == null || !ch.isVisibleToUser()) continue;
+                    ch.getBoundsInScreen(b);
+                    if (b.contains(x, y)) { next = ch; break; }
+                }
+                n = next;
+            }
+            android.util.DisplayMetrics m = s.getResources().getDisplayMetrics();
+            float w = Math.max(1, m.widthPixels), h = Math.max(1, m.heightPixels);
+            for (int i = 0; i < found.size() && i < 8; i++) {
+                AccessibilityNodeInfo p = found.get(i);
+                Rect b = new Rect();
+                p.getBoundsInScreen(b);
+                org.json.JSONObject o = new org.json.JSONObject();
+                o.put("viewId", p.getViewIdResourceName() == null ? "" : p.getViewIdResourceName());
+                o.put("desc", p.getContentDescription() == null ? "" : p.getContentDescription().toString());
+                o.put("text", p.getText() == null || p.getText().length() > 60 ? "" : p.getText().toString());
+                o.put("cls", p.getClassName() == null ? "" : p.getClassName().toString());
+                o.put("l", b.left / w).put("t", b.top / h).put("r", b.right / w).put("b", b.bottom / h);
+                parts.put(o);
+            }
+            out.put("pkg", root != null && root.getPackageName() != null ? root.getPackageName().toString() : "");
+            out.put("parts", parts);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     private static boolean recognisable(AccessibilityNodeInfo n) {
         return n.getViewIdResourceName() != null || (n.getContentDescription() != null && n.getContentDescription().length() > 0)
                 || (n.getText() != null && n.getText().length() > 0 && n.getText().length() <= 60);

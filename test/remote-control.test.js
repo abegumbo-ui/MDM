@@ -21,6 +21,7 @@ test("remote control actions are checked", () => {
   assert.deepEqual(cleanControlAction({ t: "open", p: "appinfo:com.example.app" }), { t: "open", p: "appinfo:com.example.app" });
   assert.equal(cleanControlAction({ t: "open", p: "intent://evil" }), null);
   assert.equal(cleanControlAction({ t: "shell", s: "rm" }), null);
+  assert.deepEqual(cleanControlAction({ t: "pick", x: 0.5, y: 0.9 }), { t: "pick", x: 0.5, y: 0.9 }, "pick a part: a spot, nothing else");
 });
 
 test("remote control on the Pi: start, pictures in, taps out at once, stop", async (t) => {
@@ -62,6 +63,18 @@ test("remote control on the Pi: start, pictures in, taps out at once, stop", asy
   const got = await waiting;
   assert.ok(Date.now() - t1 < 650, "woken by the tap, not by the 0.7 s timer");
   assert.deepEqual(got.actions, [{ t: "tap", x: 0.5, y: 0.5 }], "odd actions are dropped");
+
+  // "Pick a part to block": the phone's answer (what is at that spot) and the website a browser shows reach the dashboard once.
+  const sent = fetch(base + "/agent/control", { method: "POST", headers: phone, body: JSON.stringify({ jpeg: JPEG, app: "com.android.chrome", host: "news.example",
+    pickPkg: "com.instagram.android", pick: [{ viewId: "com.instagram.android:id/reels_tab", desc: "Reels", text: "", cls: "android.widget.FrameLayout", l: 0.4, t: 0.9, r: 0.6, b: 2 }, "junk"] }) }).then((r) => r.json());
+  await new Promise((r) => setTimeout(r, 100));
+  assert.equal((await admin("/control", { method: "POST", body: JSON.stringify({ actions: [{ t: "pick", x: 0.5, y: 0.95 }] }) })).status, 200);
+  await sent;
+  const withPick = await (await admin("/control?after=0")).json();
+  assert.equal(withPick.host, "news.example");
+  assert.equal(withPick.pick.pkg, "com.instagram.android");
+  assert.deepEqual(withPick.pick.parts, [{ viewId: "com.instagram.android:id/reels_tab", desc: "Reels", text: "", cls: "android.widget.FrameLayout", l: 0.4, t: 0.9, r: 0.6, b: 1 }], "cleaned, kept inside the screen");
+  assert.equal((await (await admin("/control?after=" + withPick.at)).json()).pick, undefined, "not repeated with later pictures");
 
   // Stop: the phone is told so on its next picture.
   assert.equal((await admin("/control", { method: "POST", body: JSON.stringify({ stop: true }) })).status, 200);
