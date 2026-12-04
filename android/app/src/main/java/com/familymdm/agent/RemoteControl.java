@@ -96,6 +96,13 @@ final class RemoteControl {
                     body.put("problem", String.valueOf(e.getMessage())); // a black or refused picture: the taps still work
                 }
                 body.put("app", Monitor.topApp(svc));
+                // The screen shown, as the phone's own "block a screen" picker would save it: the dashboard offers
+                // "Block this screen" with it.
+                try {
+                    String[] sc = PartBlocker.currentScreen(svc);
+                    if (sc != null) body.put("screen", sc[0]).put("appLabel", sc[1]);
+                } catch (Exception ignored) {
+                }
                 JSONObject r;
                 try {
                     r = Api.post(server + "/agent/control", body, token);

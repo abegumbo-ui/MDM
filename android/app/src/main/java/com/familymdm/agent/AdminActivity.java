@@ -1595,7 +1595,7 @@ public class AdminActivity extends Activity {
 
         LinearLayout notif = Ui.card(this, root);
         notif.addView(Ui.titleText(this, "Notification text"));
-        String notifTitle = Agent.prefs(this).getString("dnsFilterNotifTitle", "MDM filter");
+        String notifTitle = Agent.prefs(this).getString("dnsFilterNotifTitle", "LockGuard filter");
         String notifText = Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe");
         notif.addView(Ui.body(this, "The DNS filter's notification (required by Android for any running "
                 + "foreground service -- it can't be hidden entirely) currently reads \"" + notifTitle + " / "
@@ -1605,7 +1605,7 @@ public class AdminActivity extends Activity {
 
     private void askNotificationText() {
         final EditText title = Ui.field(this, "Title");
-        title.setText(Agent.prefs(this).getString("dnsFilterNotifTitle", "MDM filter"));
+        title.setText(Agent.prefs(this).getString("dnsFilterNotifTitle", "LockGuard filter"));
         final EditText text = Ui.field(this, "Text");
         text.setText(Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe"));
         Ui.alertDialog(this)

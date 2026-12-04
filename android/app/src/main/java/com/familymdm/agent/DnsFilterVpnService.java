@@ -211,7 +211,7 @@ public class DnsFilterVpnService extends VpnService {
         NotificationManager nm = getSystemService(NotificationManager.class);
         NoBadge.install(nm, "dnsfilter3", "DNS filter", NotificationManager.IMPORTANCE_MIN, "dnsfilter2");
         return new Notification.Builder(this, "dnsfilter3")
-                .setContentTitle(Agent.prefs(this).getString("dnsFilterNotifTitle", "MDM filter"))
+                .setContentTitle(Agent.prefs(this).getString("dnsFilterNotifTitle", "LockGuard filter"))
                 .setContentText(Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe"))
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
                 .build();

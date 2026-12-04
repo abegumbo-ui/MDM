@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -76,7 +77,7 @@ public class MainActivity extends Activity {
         int pad = Ui.dp(this, 16);
         root.setPadding(pad, pad, pad, pad);
 
-        Ui.add(root, Ui.banner(this, "MDM"), 0);
+        Ui.add(root, Ui.banner(this, "LockGuard"), 0);
         logoHolder = new LinearLayout(this);
         logoHolder.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, logoHolder, 12);
@@ -155,7 +156,7 @@ public class MainActivity extends Activity {
         Ui.addTile(grid, Ui.tile(this, "Administrator", R.drawable.ic_shield, 96,
                 v -> startActivity(new Intent(this, AdminCodeActivity.class))));
         Ui.addTile(grid, Ui.tile(this, "Message the\nAdministrator", R.drawable.ic_message_tile, 96, v -> promptMessage()));
-        Ui.addTile(grid, Ui.tile(this, "Remove This\nAgent", R.drawable.ic_remove_tile, 96, v -> promptCode("uninstall")));
+        Ui.addTile(grid, Ui.tile(this, "Remove\nLockGuard", R.drawable.ic_remove_tile, 96, v -> promptCode("uninstall")));
         Ui.add(actionsBox, grid, 16);
 
         switchBox = Ui.card(this, actionsBox);
@@ -267,24 +268,146 @@ public class MainActivity extends Activity {
     // lost while that's open.
     private String pendingMessageText;
 
+    // A photo picked for the message being written (kept while the picker is open).
+    private String pendingMessagePhoto;
+
+    /**
+     * "Message the administrator": a sheet from the bottom with quick picks, a real text box, an optional photo, and the
+     * last messages sent. The message goes to the dashboard with the next check-in (it is also kept on the phone).
+     */
     private void promptMessage() {
-        final EditText input = Ui.field(this, "Message");
-        Ui.alertDialog(this)
-                .setTitle("Message the Administrator")
-                .setMessage("Saved on this phone for the administrator to read -- not sent anywhere online.")
-                .setView(input)
-                .setNegativeButton("Cancel", null)
-                .setNeutralButton("Attach a photo", (d, w) -> {
-                    pendingMessageText = input.getText().toString().trim();
-                    pickMessagePhoto();
-                })
-                .setPositiveButton("Send", (d, w) -> {
-                    String text = input.getText().toString().trim();
-                    if (text.isEmpty()) return;
-                    AdminMessages.add(this, text, null);
-                    toast("Saved for the administrator.");
-                })
-                .show();
+        final android.app.Dialog sheet = new android.app.Dialog(this);
+        sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = Ui.dp(this, 22);
+        box.setPadding(pad, Ui.dp(this, 12), pad, pad);
+        scroll.addView(box);
+        // The little handle at the top of a sheet.
+        View handle = new View(this);
+        android.graphics.drawable.GradientDrawable hg = new android.graphics.drawable.GradientDrawable();
+        hg.setColor(Ui.color(this, R.color.m3_outline));
+        hg.setCornerRadius(Ui.dp(this, 3));
+        handle.setBackground(hg);
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 5));
+        hlp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
+        hlp.bottomMargin = Ui.dp(this, 14);
+        box.addView(handle, hlp);
+
+        TextView title = Ui.titleText(this, "Message the administrator");
+        title.setTextSize(21);
+        box.addView(title);
+        Ui.add(box, Ui.body(this, "It shows on their dashboard the next time this phone checks in, usually within a minute.", true), 6);
+
+        final EditText input = Ui.field(this, "Write your message…");
+        input.setSingleLine(false);
+        input.setMinLines(4);
+        input.setMaxLines(8);
+        input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
+        if (pendingMessageText != null) input.setText(pendingMessageText);
+
+        // Quick picks: one tap writes the message.
+        Ui.add(box, Ui.body(this, "Quick messages", false), 16);
+        android.widget.HorizontalScrollView picksScroll = new android.widget.HorizontalScrollView(this);
+        picksScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout picks = new LinearLayout(this);
+        picks.setOrientation(LinearLayout.HORIZONTAL);
+        for (String q : new String[]{"Can I have more time?", "Please allow an app", "Please allow a website", "Please call me", "I'm OK"}) {
+            TextView chip = Ui.chip(this, q);
+            chip.setTextSize(14);
+            chip.setTextColor(Ui.color(this, R.color.m3_on_surface));
+            chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 14), Ui.dp(this, 9));
+            chip.setOnClickListener(v -> {
+                input.setText(q);
+                input.setSelection(q.length());
+            });
+            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            clp.rightMargin = Ui.dp(this, 8);
+            picks.addView(chip, clp);
+        }
+        picksScroll.addView(picks);
+        Ui.add(box, picksScroll, 8);
+        Ui.add(box, input, 14);
+
+        // The photo: attach, or show that one is attached.
+        final TextView photoNote = Ui.body(this, pendingMessagePhoto == null ? "" : "✓ A photo is attached.", false);
+        photoNote.setVisibility(pendingMessagePhoto == null ? View.GONE : View.VISIBLE);
+        Ui.add(box, photoNote, 10);
+        android.widget.Button photo = Ui.button(this, pendingMessagePhoto == null ? "Attach a photo" : "Remove the photo", Ui.OUTLINED, v -> {
+            if (pendingMessagePhoto != null) {
+                pendingMessagePhoto = null;
+                photoNote.setVisibility(View.GONE);
+                ((android.widget.Button) v).setText("Attach a photo");
+                return;
+            }
+            pendingMessageText = input.getText().toString();
+            sheet.dismiss();
+            pickMessagePhoto();
+        });
+        Ui.add(box, photo, 10);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        android.widget.Button cancel = Ui.button(this, "Cancel", Ui.TONAL, v -> {
+            pendingMessageText = null;
+            pendingMessagePhoto = null;
+            sheet.dismiss();
+        });
+        android.widget.Button send = Ui.button(this, "Send", Ui.FILLED, v -> {
+            String text = input.getText().toString().trim();
+            if (text.isEmpty() && pendingMessagePhoto == null) {
+                toast("Write a message first.");
+                return;
+            }
+            AdminMessages.add(this, text, pendingMessagePhoto);
+            pendingMessageText = null;
+            pendingMessagePhoto = null;
+            sheet.dismiss();
+            AgentService.requestSync(); // on its way now, not at the next regular check-in
+            toast("Sent to the administrator.");
+        });
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(cancel, half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half2.leftMargin = Ui.dp(this, 10);
+        row.addView(send, half2);
+        Ui.add(box, row, 18);
+
+        // The last few messages, so they can see theirs went.
+        org.json.JSONArray sent = AdminMessages.list(this);
+        if (sent.length() > 0) {
+            Ui.add(box, Ui.body(this, "Sent before", false), 22);
+            for (int i = sent.length() - 1, shown = 0; i >= 0 && shown < 3; i--, shown++) {
+                org.json.JSONObject m = sent.optJSONObject(i);
+                if (m == null) continue;
+                String when = android.text.format.DateUtils.getRelativeTimeSpanString(m.optLong("at"), System.currentTimeMillis(),
+                        android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
+                String t = m.optString("text", "");
+                if (t.isEmpty()) t = "(a photo)";
+                else if (!m.isNull("photo")) t += "  · with a photo";
+                LinearLayout card = Ui.card(this, box);
+                card.addView(Ui.body(this, t, false));
+                Ui.add(card, Ui.body(this, when, true), 4);
+            }
+        }
+
+        sheet.setContentView(scroll);
+        android.view.Window w = sheet.getWindow();
+        if (w != null) {
+            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
+            bg.setColor(Ui.color(this, R.color.m3_surface_container));
+            float r = Ui.dp(this, 26);
+            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
+            w.setBackgroundDrawable(bg);
+            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            w.setGravity(android.view.Gravity.BOTTOM);
+            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
+        }
+        sheet.show();
     }
 
     private void pickMessagePhoto() {
@@ -341,24 +464,15 @@ public class MainActivity extends Activity {
             }
             return;
         }
-        if (requestCode != PICK_MESSAGE_PHOTO || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        final String text = pendingMessageText == null ? "" : pendingMessageText;
-        pendingMessageText = null;
+        if (requestCode != PICK_MESSAGE_PHOTO) return;
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) { promptMessage(); return; } // picker closed: back to the message
         try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
             if (in == null) throw new Exception("could not open the photo");
-            final String path = AdminMessages.savePhoto(this, in);
-            Ui.alertDialog(this)
-                    .setTitle("Send with photo?")
-                    .setMessage((text.isEmpty() ? "(no text)" : text) + "\n\nA photo is attached. Saved on this phone for the administrator to read -- not sent anywhere online.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Send", (d, w) -> {
-                        AdminMessages.add(this, text, path);
-                        toast("Saved for the administrator.");
-                    })
-                    .show();
+            pendingMessagePhoto = AdminMessages.savePhoto(this, in);
         } catch (Exception e) {
             toast("Could not attach the photo: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
         }
+        promptMessage(); // back to the message, with the text kept and the photo attached
     }
 
     // ---------- app lock: fingerprint, face, or the phone's own PIN/pattern/password ----------

@@ -1,6 +1,7 @@
 package com.familymdm.agent;
 
 import android.accessibilityservice.AccessibilityService;
+import android.content.Context;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.accessibility.AccessibilityEvent;
@@ -32,6 +33,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         super.onServiceConnected();
         instance = this;
         BrowserSites.start(this);
+        liftBriefSuspensions(this); // a brief 'Looks broken' suspension left over from before a restart
     }
 
     @Override
@@ -87,6 +89,9 @@ public class BlockAccessibilityService extends AccessibilityService {
      */
     private void closeApp(final String pkg, final boolean musicBefore) {
         final android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        // Its screens close at once: Android finishes every screen of a suspended app (checked on the A16), so nothing in
+        // it can be tapped. Lifted again 1.5 s later so the icon works (and "keeps stopping" shows) the next time.
+        suspendBriefly(this, pkg);
         for (long delay : new long[]{350, 1200, 3000}) {
             main.postDelayed(() -> {
                 try {
@@ -102,6 +107,32 @@ public class BlockAccessibilityService extends AccessibilityService {
                 } catch (Exception ignored) {
                 }
             }, delay);
+        }
+    }
+
+    /** Suspends an app for 1.5 s (closes all its screens), remembered so a restart in between lifts it too. */
+    static void suspendBriefly(Context c, String pkg) {
+        final Context app = c.getApplicationContext();
+        try {
+            android.app.admin.DevicePolicyManager dpm = Agent.dpm(app);
+            if (!dpm.isDeviceOwnerApp(app.getPackageName())) return;
+            java.util.Set<String> held = Agent.getSet(app, "briefSuspend");
+            held.add(pkg);
+            Agent.putSet(app, "briefSuspend", held);
+            dpm.setPackagesSuspended(Agent.admin(app), new String[]{pkg}, true);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> liftBriefSuspensions(app), 1500);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Lifts every brief suspension (also called when the agent starts, in case it stopped in between). */
+    static void liftBriefSuspensions(Context c) {
+        try {
+            java.util.Set<String> held = Agent.getSet(c, "briefSuspend");
+            if (held.isEmpty()) return;
+            Agent.dpm(c).setPackagesSuspended(Agent.admin(c), held.toArray(new String[0]), false);
+            Agent.putSet(c, "briefSuspend", new java.util.HashSet<>());
+        } catch (Exception ignored) {
         }
     }
 

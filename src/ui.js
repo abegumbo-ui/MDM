@@ -309,11 +309,11 @@ button.dcard:hover{background:var(--surface-2)}
 `;
 
 export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>MDM Login</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>Sign in · LockGuard</title>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <style>${STYLE}</style></head>
-<body><div class="login"><div class="card"><h2 style="font-size:20px;margin-bottom:16px">Sign in to MDM</h2>
+<body><div class="login"><div class="card"><h2 style="font-size:20px;margin-bottom:16px">Sign in to LockGuard</h2>
 <form method="post" action="/login">
 <input type="text" name="loginName" placeholder="Client login name (leave empty if you're the administrator)" style="width:100%;margin-bottom:8px" autocapitalize="off" autocorrect="off">
 <input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code (only if two-step login is on)" style="width:100%;margin-bottom:8px">
@@ -321,14 +321,14 @@ export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><
 <button class="btn">Sign in</button></div>${error ? `<p class="mute" style="color:var(--error)">${error}</p>` : ""}</form></div></div></body></html>`;
 
 export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>MDM Dashboard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>LockGuard</title>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>${STYLE}</style></head>
 <body>
-<header class="bar"><div class="top"><a class="brand" href="#devices"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg></span>MDM</a><div class="crumbs" id="crumbs"></div><span id="tools"></span><span id="srv"></span><span id="mode"></span><span class="who" id="who"></span><a class="out" href="/logout">Sign out</a></div></header>
+<header class="bar"><div class="top"><a class="brand" href="#devices"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg></span>LockGuard</a><div class="crumbs" id="crumbs"></div><span id="tools"></span><span id="srv"></span><span id="mode"></span><span class="who" id="who"></span><a class="out" href="/logout">Sign out</a></div></header>
 <main id="main">Loading…</main>
 <div id="snack"></div>
 <script>
@@ -356,10 +356,10 @@ function saveSubs(){try{sessionStorage.setItem('subs',JSON.stringify(subs))}catc
 const GROUPS=[
  {key:'overview',label:'Overview',icon:'home',subs:[['status','Status'],['messages','Messages'],['log','Activity log']]},
  {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
- {key:'apps',label:'Apps',icon:'apps',subs:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store']]},
- {key:'youtube',label:'YouTube',icon:'apps',subs:[['yt','YouTube'],['music','YouTube Music']]},
- {key:'time',label:'Screen time',icon:'clock',subs:[['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']]},
- {key:'browser',label:'Browser',icon:'globe',subs:[['summary','At a glance'],['access','Filter level'],['youtube','YouTube'],['history','Sites visited'],['sites','Allowed sites'],['apps','Browser apps'],['inspect','Inspection (advanced)']]},
+ {key:'apps',label:'Apps',icon:'apps',subs:[['main','Main'],['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store']]},
+ {key:'youtube',label:'YouTube',icon:'apps',subs:[['main','Main'],['yt','YouTube'],['music','YouTube Music']]},
+ {key:'time',label:'Screen time',icon:'clock',subs:[['main','Main'],['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']]},
+ {key:'browser',label:'Browser',icon:'globe',subs:[['main','Main'],['summary','At a glance'],['access','Filter level'],['youtube','YouTube'],['history','Sites visited'],['sites','Allowed sites'],['apps','Browser apps'],['inspect','Inspection (advanced)']]},
  {key:'calls',label:'Calls & texts',icon:'phone',subs:[['rules','Who can call'],['contacts','Contacts'],['calllog','Call log'],['texts','Texts']]},
 {key:'internet',label:'Internet',icon:'wifi',subs:[['network','Wi-Fi'],['dns','Website filter'],['appnet','Internet for apps'],['traffic','Traffic log']]},
  {key:'security',label:'Security',icon:'shield',subs:[['screen','Screen lock'],['applock','App lock'],['admincode','Admin code'],['restrictions','Restrictions']]},
@@ -369,6 +369,7 @@ const NEW_SUBS={
  apps:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['store','Play Store']],
  browser:[['summary','At a glance'],['access','Schedule and words'],['history','Sites visited'],['sites','Allowed sites'],['advanced','Advanced']],
  youtube:[['yt','YouTube']],
+ time:[['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']],
  internet:[['network','Wi-Fi'],['dns','Blocked and allowed addresses'],['appnet','Internet for apps'],['traffic','Traffic log']]};
 // A link to a tab that the New look folded away goes to the tab that now holds it.
 const NEW_SUB_MAP={browser:{apps:'advanced',inspect:'advanced',youtube:{g:'youtube',s:'yt'}},apps:{system:'blocking'},youtube:{music:{g:'music',s:'music'}}};
@@ -657,7 +658,7 @@ function renderDevices(m){
   const row=trow('device',d.name,sub,st,bat?bat.pct+'%'+(bat.charging?' · charging':''):'—',ago(d.lastSeen),'device/'+d.id,d.id);
   rows.push({el:row,text:(d.name+' '+sub).toLowerCase(),phone:d});t.append(row)}
  for(const b of browsers){
-  const row=trow('globe','Browser',b.name+' · no MDM on this phone',h('div',null,h('span',{class:'chip'},'Browser')),'—',b.lastSeen?ago(b.lastSeen):'—','browser/'+b.id);
+  const row=trow('globe','Browser',b.name+' · no LockGuard app on this phone',h('div',null,h('span',{class:'chip'},'Browser')),'—',b.lastSeen?ago(b.lastSeen):'—','browser/'+b.id);
   rows.push({el:row,text:('browser '+b.name).toLowerCase(),phone:null});t.append(row)}
  for(const w of windevices){
   const row=trow('device',w.name,(w.info.hostname||'LockGuard')+' · Windows',h('div',null,h('span',{class:'chip '+(w.filterOn||w.enabled?'ok':'')},w.filterOn?'Filter on':w.enabled?'Locked down':'No filter')),'—',w.lastSeen?ago(w.lastSeen):'—','win/'+w.id);
@@ -1059,7 +1060,7 @@ function renderDeviceDetail(m,d){
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Make an app crash: Looks broken (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Looks broken, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Make an app crash: Looks broken (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -1123,7 +1124,8 @@ function renderDeviceDetail(m,d){
   b.onclick=function(){subs[sec]=sub[0];saveSubs();render()};pills.append(b)}
  content.append(pills);
  if(GROUP_HELP[sec])content.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},GROUP_HELP[sec]));
- content.append(typeof body[sec].nodeType==='number'?body[sec]:body[sec][cur]);
+ if(cur==='main'){const mainBox=h('section');({apps:essApps,time:essTime,browser:function(b,x){essBrowser(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'Pictures and videos'));essPictures(b,x)},youtube:function(b,x){essYoutube(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'YouTube Music'));essMusic(b,x)}})[sec](mainBox,d);content.append(mainBox)}
+ else content.append(typeof body[sec].nodeType==='number'?body[sec]:body[sec][cur]);
  m.append(h('div',{class:'shell'},side,content));
 }
 
@@ -3696,7 +3698,22 @@ function renderRemote(m,dv){
    btn('Send','outline',function(){sendText(false)}),btn('Send + Enter','outline',function(){sendText(true)}),btn('⌫','outline',function(){send([{t:'backspace'}])}),btn('Enter','outline',function(){send([{t:'enter'}])}));
   function sendText(enter){const v=txt.value;if(!v&&!enter)return;const l=[];if(v)l.push({t:'text',s:v});if(enter)l.push({t:'enter'});txt.value='';send(l)}
   txt.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();sendText(true)}};
-  area.append(status,keys,opens,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Click = tap. Hold the mouse down for a moment = long press. Drag = swipe. Mouse wheel = scroll. In a password box the text replaces what is there.'));
+  // Block the screen being shown, or its whole app, right from here (the phone's own blocks step aside while you are in control, so it takes effect when you stop).
+  let curScreen='',curApp='',curLabel='';
+  const scrText=h('span',{class:'mute small',style:'flex:1;min-width:160px'},'');
+  const blockRow=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center'},scrText,
+   btn('Block this screen','danger',async function(){
+    if(!curScreen){snack('There is no screen to block here: open the screen first (one with words at its top).',1);return}
+    const words=curScreen.split('\u001f').slice(1).join(' › ');
+    if(!confirm('Block this screen on the phone?\n\n'+(curLabel||curApp)+': '+words+'\n\nEvery time it opens it closes at once; the rest of the app keeps working. It starts when you stop controlling. Remove it any time under Apps → Blocked screens.'))return;
+    const list=(dv.config.blockedScreens||[]).slice();if(list.indexOf(curScreen)<0)list.push(curScreen);dv.config.blockedScreens=list;
+    try{await saveConfigFor(dv,'Screen blocked: '+words+'. It closes on the phone once you stop controlling.')}catch(e){snack(e.message,1)}}),
+   btn('Block the whole app','outline',async function(){
+    if(!curApp||curApp===SELF_PACKAGE){snack('No app to block here.',1);return}
+    if(!confirm('Block '+(curLabel||curApp)+' on the phone? It disappears from the phone until you allow it again.'))return;
+    dv.config.apps=dv.config.apps||{};dv.config.apps[curApp]={mode:'block',label:curLabel||curApp};
+    try{await saveConfigFor(dv,(curLabel||curApp)+' blocked. It goes when you stop controlling.')}catch(e){snack(e.message,1)}}));
+  area.append(status,keys,opens,blockRow,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Click = tap. Hold the mouse down for a moment = long press. Drag = swipe. Mouse wheel = scroll. In a password box the text replaces what is there.'));
   const pos=function(e){const r=img.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),px:e.clientX-r.left,py:e.clientY-r.top}};
   const flash=function(p){dot.style.left=p.px+'px';dot.style.top=p.py+'px';dot.style.display='block';setTimeout(function(){dot.style.display='none'},350)};
   let down=null;
@@ -3709,12 +3726,13 @@ function renderRemote(m,dv){
   wrap.onwheel=function(e){e.preventDefault();const now=Date.now();if(now-wheelAt<350)return;wheelAt=now;const p=pos(e);const dy=e.deltaY>0?-0.3:0.3;
    send([{t:'swipe',x:p.x,y:Math.min(0.9,Math.max(0.1,p.y)),x2:p.x,y2:Math.min(0.95,Math.max(0.05,p.y+dy)),ms:250}])};
   let lastAt=0,missing=0;
-  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove()}
+  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove();blockRow.remove()}
   while(running&&document.body.contains(img)){
    try{const r=await call('GET','/api/devices/'+dv.id+'/control?after='+lastAt);
     if(r.at){lastAt=r.at;missing=0;
      if(r.jpeg){img.src='data:image/jpeg;base64,'+r.jpeg}
-     status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString()}
+     status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
+      curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
     else{missing++;if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep or on the Cloudflare backup. Press Take control to try again.');break}}
    }catch(e){status.textContent=e.message;await new Promise(function(res){setTimeout(res,1500)})}}
   if(running){running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){})}
@@ -4166,6 +4184,7 @@ function renderRightNow(col,d){
   if(!v)return;c.internetOffUntil=Date.now()+Number(v.minutes)*60000;await save('Internet off until '+hl(c.internetOffUntil)+'.')}));
  card.append(row);
  for(const t of say)card.append(h('div',{class:'mute small',style:'margin-top:8px;font-weight:500'},t));
+ if(can('internet'))card.append(simpleSwitch('Faster internet (lighter filter)','Only site names go through the phone\'s filter; the rest goes straight out, so apps are not slowed down. Blocked sites stay blocked.',!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}));
  col.append(card)}
 
 /** One line saying what Pictures is set to (home tile, Websites page). */
@@ -4376,7 +4395,7 @@ function essSafeBrowsing(box,dv,simple){
  sf.append(simpleSwitch('Block image search','The Images tab of Google, Bing and DuckDuckGo is refused.',!!c.blockImageSearch,function(on){c.blockImageSearch=on;save(on?'Image search will be blocked.':'Image search is allowed again.')}));
  sf.append(simpleSwitch('Block ads','No ads on web pages or in YouTube.',!!c.blockAds,function(on){c.blockAds=on;save(on?'Ads blocked from the next check-in.':'Ads allowed again.')}));
  sf.append(simpleSwitch('No incognito tabs','Chrome cannot open a private tab, so everything stays in its history.',!!(c.chromePolicy&&c.chromePolicy.noIncognito),function(on){c.chromePolicy=Object.assign({},c.chromePolicy||{},{noIncognito:on});save(on?'Incognito is off in Chrome.':'Incognito is allowed in Chrome.')}));
- if(simple){const pl=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'Pictures and videos'),h('span',{class:'mute'},picturesLine(c))),h('span',{class:'mute'},'›'));pl.onclick=function(){goTo('pictures');window.scrollTo(0,0)};sf.append(pl)}else{
+ if(simple){const pl=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'Pictures and videos'),h('span',{class:'mute'},picturesLine(c))),h('span',{class:'mute'},'›'));pl.onclick=function(){if(uiMode==='new'){goTo('pictures');window.scrollTo(0,0)}else goTo('browser','main')};sf.append(pl)}else{
  const picVal=c.blockImages?'none':(c.pictureGuard||'off');
  const pic=h('select');for(const o of [['off','Show all pictures'],['nudity','Hide pictures that may show nudity'],['skin','Hide those, and cover skin'],['none','No pictures at all']])pic.append(new Option(o[1],o[0]));
  pic.value=picVal;
@@ -4795,7 +4814,7 @@ function renderDevicesNew(m){
    viaChip(d)],[
    today!=null?'Screen time today: '+fmtMin(today)+(st.dailyLimit?' of '+fmtMin(st.dailyLimit):''):null,
    'Last seen '+ago(d.lastSeen)]))}
- for(const b of browsers)grid.append(deviceCardNew('globe','Browser',b.name+' · no MDM on this phone','browser/'+b.id,[h('span',{class:'chip'},'Browser')],[b.lastSeen?'Last seen '+ago(b.lastSeen):null]));
+ for(const b of browsers)grid.append(deviceCardNew('globe','Browser',b.name+' · no LockGuard app on this phone','browser/'+b.id,[h('span',{class:'chip'},'Browser')],[b.lastSeen?'Last seen '+ago(b.lastSeen):null]));
  for(const w of windevices)grid.append(deviceCardNew('device',w.name,(w.info.hostname||'LockGuard')+' · Windows','win/'+w.id,[h('span',{class:'chip '+(w.filterOn||w.enabled?'ok':'')},w.filterOn?'Filter on':w.enabled?'Locked down':'No filter')],[w.lastSeen?'Last seen '+ago(w.lastSeen):null]));
  // Search: by name, owner or model; hides cards in place so typing never loses its place.
  const dq=h('input',{type:'text',placeholder:'Search devices by name, owner or model…',value:devSearch,style:'flex:1;min-width:200px'});

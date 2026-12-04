@@ -394,6 +394,22 @@ final class PartBlocker {
         return out;
     }
 
+    /**
+     * The screen shown now, fingerprinted like the ✓ picker does (the app, then up to 3 words from the top of the screen
+     * that are not the app's own name or common buttons): {signature, app name}, or null when nothing readable is there.
+     */
+    static String[] currentScreen(android.accessibilityservice.AccessibilityService s) {
+        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        if (root == null || root.getPackageName() == null) return null;
+        String pkg = root.getPackageName().toString();
+        if (pkg.equals(s.getPackageName())) return null;
+        List<String> top = new ArrayList<>();
+        for (String t : topTexts(root, 8)) if (!isGenericText(s, pkg, t) && top.size() < 3 && t.length() <= 80) top.add(t);
+        if (top.isEmpty()) for (String t : topTexts(root, 14, 100)) if (!isGenericText(s, pkg, t) && top.size() < 2 && t.length() <= 80) top.add(t);
+        if (top.isEmpty()) return null;
+        return new String[]{signatureOf(pkg, top), appLabel(s, pkg)};
+    }
+
     static String signatureOf(String pkg, List<String> texts) {
         return pkg + SEP + String.join(SEP, texts);
     }

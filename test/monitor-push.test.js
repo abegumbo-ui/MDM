@@ -101,7 +101,7 @@ test("notifications on the parent's phone: sign up, alerts poke the push service
   assert.equal(jwt.sub, "https://x.test", "the contact is the dashboard's own address");
 
   const latest = await (await req("/push/latest", { method: "POST", headers: J, body: JSON.stringify({ endpoint }) })).json();
-  assert.equal(latest.title, "MDM test alert");
+  assert.equal(latest.title, "LockGuard test alert");
   assert.deepEqual(await (await req("/push/latest", { method: "POST", headers: J, body: JSON.stringify({ endpoint: "https://fcm.googleapis.com/fcm/send/other" }) })).json(), {}, "not for an address that is not signed up");
   assert.match(await (await req("/sw.js")).text(), /showNotification/);
   await req("/api/push/unsubscribe", { method: "POST", headers: { cookie: admin, ...J }, body: JSON.stringify({ endpoint }) });
