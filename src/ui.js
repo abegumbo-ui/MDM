@@ -206,6 +206,22 @@ section.cols>.card{margin:0}
   .side button.nav.on{background:var(--primary);color:var(--on-primary)}
   header.bar{position:static}
   .search-results{left:-4px;right:-4px}
+  /* Sized for a finger, not a mouse: bigger text, buttons and switches at least about 44 px tall, fields at 16 px
+     (smaller makes phones zoom in while typing). */
+  body{font-size:15px}
+  h2{font-size:16px}
+  .mute{font-size:14px}.small{font-size:13px}.act{font-size:14px}
+  .chip{font-size:13px;padding:3px 10px}
+  button.btn,a.btn{font-size:15px;min-height:44px;padding:11px 16px}
+  .seg button,.pills button{font-size:14px;min-height:42px}
+  .side button.nav{font-size:15px;min-height:42px}
+  input[type=text],input[type=time],input[type=password],input[type=number],input[type=email],input[type=search],select,textarea{font-size:16px;min-height:44px}
+  .sw{width:50px;height:30px}
+  .sw i{border-radius:15px}
+  .sw i::after{width:26px;height:26px}
+  .sw input:checked+i::after{left:22px}
+  .setting{padding:14px 0}
+  .search-results>div{padding:12px 14px;font-size:15px}
 }
 /* Inside the phone app: Close is always there; no account pages to reach. */
 .in-app .bar .who{display:block}
@@ -3743,8 +3759,10 @@ function renderBar(){
   if(s){const pi=s.runtime==='pi';
    // The badge says what is RUNNING: the Raspberry Pi, even when this page is the Cloudflare copy of the dashboard.
    const piRuns=pi||(s.primary&&s.primaryUp);
+   // The copy built into the phone app: the settings live on the phone itself (no dashboard, or no internet right now).
+   if(s.runtime==='phone'){srv.append(h('span',{class:'srv ok',title:'These settings are kept and applied on this phone itself. A phone that has a dashboard sends changes made here to it when the internet is back.'},h('span',{class:'dot'}),'On this phone'))}
    const label=pi?'Raspberry Pi':s.primary?(s.primaryUp?'Raspberry Pi is running':'Raspberry Pi is off · using Cloudflare'):'Cloudflare';
-   srv.append(h('a',{class:'srv '+(piRuns?'ok':s.outage||s.primary?'warn':''),href:'#server',title:pi?'This page comes from your Raspberry Pi. Tap for details.':s.primary?(s.primaryUp?'The Raspberry Pi is running. This page is the Cloudflare copy of the dashboard. Tap for details.':'The Raspberry Pi does not answer, so phones use Cloudflare. Tap for details.'):'Cloudflare is the only server. Tap for details.'},h('span',{class:'dot'}),label))}}
+   if(s.runtime!=='phone')srv.append(h('a',{class:'srv '+(piRuns?'ok':s.outage||s.primary?'warn':''),href:'#server',title:pi?'This page comes from your Raspberry Pi. Tap for details.':s.primary?(s.primaryUp?'The Raspberry Pi is running. This page is the Cloudflare copy of the dashboard. Tap for details.':'The Raspberry Pi does not answer, so phones use Cloudflare. Tap for details.'):'Cloudflare is the only server. Tap for details.'},h('span',{class:'dot'}),label))}}
  const md=document.getElementById('mode');
  if(md){md.textContent='';
   const seg=h('div',{class:'modeseg',title:'New look, or the old look'});

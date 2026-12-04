@@ -45,6 +45,21 @@ final class LocalConfig {
      * it talks to Android a lot). The policy is also stored so the rest of the agent sees it.
      */
     static synchronized JSONObject refresh(Context c) throws Exception {
+        // Once the built-in server works on this phone (AgentService LOCAL), it alone decides the rules: what was changed
+        // in these settings goes to it as a change (only settings that differ from what it last had; nothing is removed).
+        if (Agent.standalone(c) && Agent.prefs(c).getBoolean("localServerOk", false)) {
+            JSONObject mine = load(c);
+            JSONObject had = LocalPolicy.normalize(new JSONObject(Agent.prefs(c).getString("localServerConfig", "{}")));
+            JSONObject patch = new JSONObject();
+            for (java.util.Iterator<String> it = mine.keys(); it.hasNext(); ) {
+                String k = it.next();
+                if ("known".equals(k)) continue;
+                if (!had.has(k) || !String.valueOf(had.get(k)).equals(String.valueOf(mine.get(k)))) patch.put(k, mine.get(k));
+            }
+            if (patch.length() > 0) PhoneRules.queueFullPatch(c, patch);
+            AgentService.requestSync();
+            return new JSONObject(Agent.prefs(c).getString("policy", "{}"));
+        }
         JSONArray names = reportedNames(c);
         JSONObject cfg = load(c);
 

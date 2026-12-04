@@ -100,6 +100,13 @@ android {
         }
     }
 
+    // The dashboard and its server code (../../src, the same files Cloudflare and the Raspberry Pi run), plus the small
+    // pages in src/main/web that start them, go into the app: the Administrator screen and the phone's own rules run
+    // them on the phone when there is no dashboard, or no internet (LocalServer, PanelActivity).
+    sourceSets {
+        main.assets.srcDirs += "$buildDir/generated/webassets"
+    }
+
     lint {
         // lintVitalRelease (a mandatory, fatal-by-default check that only runs for the release
         // build type, never for debug) enforces Play Store submission requirements -- e.g. a
@@ -107,6 +114,13 @@ android {
         checkReleaseBuilds false
     }
 }
+
+tasks.register('copyWebAssets', Sync) {
+    from("$rootDir/../src") { include '*.js'; into 'web/src' }
+    from("src/main/web") { into 'web' }
+    into "$buildDir/generated/webassets"
+}
+preBuild.dependsOn copyWebAssets
 
 dependencies {
     implementation project(':sitepolicy')

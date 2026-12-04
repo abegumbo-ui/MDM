@@ -291,7 +291,12 @@ async function panelKeyHash(request) {
   return [...new Uint8Array(d)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 async function getSession(request, env) {
-  const m = /(?:^|;\s*)sess=(\d+)\.([^.;]+)\.([0-9a-f]+)/.exec(request.headers.get("cookie") || "");
+  // The built-in copy inside the phone app (android/app/src/main/web): it only ever serves that phone's own screen.
+  if (env.LOCAL_DEVICE) {
+    const d = await getJSON(env, `device:${env.LOCAL_DEVICE}`, null);
+    return d ? { role: "client", id: `phone:${d.id}`, phoneDevice: d.id, name: d.name, perms: PERM_GROUPS.map((g) => g.key) } : null;
+  }
+  const m =/(?:^|;\s*)sess=(\d+)\.([^.;]+)\.([0-9a-f]+)/.exec(request.headers.get("cookie") || "");
   if (!m) return null;
   const exp = Number(m[1]);
   if (!exp || exp < Date.now() / 1000) return null;
@@ -1897,7 +1902,10 @@ async function agentApi(request, env, url, ctx) {
       dirty = true;
       if (!config.phoneAdminLocked) {
         const patch = {};
-        for (const k of PHONE_EDITABLE) if (Object.prototype.hasOwnProperty.call(cp.values, k)) patch[k] = cp.values[k];
+        // "full": changes made on the phone's Administrator screen (the dashboard page itself, behind the master code)
+        // while it was offline -- any setting. Otherwise only the settings the old Rules screen has.
+        const keys = cp.full === true ? Object.keys(cp.values).filter((k) => k !== "phoneAdminLocked") : PHONE_EDITABLE;
+        for (const k of keys) if (Object.prototype.hasOwnProperty.call(cp.values, k)) patch[k] = cp.values[k] === null ? undefined : cp.values[k];
     // SafeSearch is on unless switched off: the phone's switch maps onto that.
     if (Object.prototype.hasOwnProperty.call(patch, "safeSearch")) patch.safeSearchOff = patch.safeSearch !== true;
         const next = normalizeConfig({ ...config, ...patch });

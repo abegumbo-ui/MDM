@@ -18,6 +18,8 @@ function jsFiles(dir, out = []) {
   for (const e of entries) {
     if (["build", "node_modules", ".gradle", ".kotlin", "intermediates"].includes(e.name)) continue;
     const p = join(dir, e.name);
+    // src/main/web holds the built-in dashboard's modules (not scripts put into pages); test/local-server.test.js runs them.
+    if (e.isDirectory() && p.replace(/\\/g, "/").endsWith("/src/main/web")) continue;
     if (e.isDirectory()) jsFiles(p, out);
     else if (e.name.endsWith(".js") && p.replace(/\\/g, "/").includes("/src/main/")) out.push(p);
   }

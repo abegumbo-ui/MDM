@@ -1,0 +1,18 @@
+<!doctype html>
+<meta charset="utf-8">
+<!-- The built-in server for the phone's background check-in (LocalServer.java): no screen, just the server code. -->
+<script type="module">
+import { agentSync, currentConfig, ready } from "./server.js";
+const B = window.LockGuardLocal;
+window.lgSync = (id, body) => {
+  agentSync(body)
+    .then((r) => B.reply(id, r))
+    .catch((e) => B.reply(id, JSON.stringify({ error: String(e && e.message ? e.message : e) })));
+};
+window.lgConfig = (id) => {
+  currentConfig()
+    .then((r) => B.reply(id, r))
+    .catch((e) => B.reply(id, ""));
+};
+ready.then(() => B.ready()).catch((e) => B.failed(String(e && e.stack ? e.stack : e)));
+</script>
