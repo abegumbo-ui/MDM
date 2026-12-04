@@ -3971,7 +3971,7 @@ function renderRemote(m,dv){
     dv.config.apps=dv.config.apps||{};dv.config.apps[curApp]={mode:'block',label:curLabel||curApp};
     try{await saveConfigFor(dv,(curLabel||curApp)+' blocked. It goes when you stop controlling.')}catch(e){snack(e.message,1)}}));
   // More from here: pick one part (a button, a tab), the app's time or "looks broken", the website a browser shows.
-  let pickMode=false,curHost='',pickData=null,pickAt=0;
+  let pickMode=false,curHost='',pickData=null,pickAt=0,pickAsked=0;
   const pickBtn=btn('Pick a part to block','outline',function(){pickMode=!pickMode;pickBtn.textContent=pickMode?'Cancel picking':'Pick a part to block';pickBox.textContent='';if(pickMode)pickBox.append(h('div',{class:'mute small'},'Now tap (or click) the button, tab or feed on the picture. It is not tapped on the phone: the phone says what is there.'))});
   const appOf=function(){if(!curApp||curApp===SELF_PACKAGE||/launcher|systemui/i.test(curApp)){snack('Open the app on the phone first (the home screen cannot be changed).',1);return null}return curApp};
   const limSel=h('select');limSel.append(new Option('Time limit for this app…',''));for(const o of [[15,'15 min a day'],[30,'30 min a day'],[60,'1 hour a day'],[120,'2 hours a day'],[0,'No limit']])limSel.append(new Option(o[1],String(o[0])));
@@ -4007,7 +4007,7 @@ function renderRemote(m,dv){
   wrap.onpointerdown=function(e){e.preventDefault();try{wrap.setPointerCapture(e.pointerId)}catch(x){}down={p:pos(e),at:Date.now()}};
   wrap.onpointerup=function(e){if(!down)return;const a=down.p,b=pos(e),ms=Date.now()-down.at;down=null;const r=img.getBoundingClientRect();
    const moved=Math.hypot(b.px-a.px,b.py-a.py)>Math.max(8,r.width*0.02);flash(b);
-   if(pickMode&&!moved){pickMode=false;pickBtn.textContent='Pick a part to block';pickBox.textContent='';pickBox.append(h('div',{class:'mute small'},'Asking the phone what is there…'));send([{t:'pick',x:a.x,y:a.y}]);return}
+   if(pickMode&&!moved){pickMode=false;pickBtn.textContent='Pick a part to block';pickBox.textContent='';pickBox.append(h('div',{class:'mute small'},'Asking the phone what is there…'));pickAsked=1;send([{t:'pick',x:a.x,y:a.y}]);return}
    if(!moved)send([{t:ms>=500?'long':'tap',x:a.x,y:a.y}]);else send([{t:'swipe',x:a.x,y:a.y,x2:b.x,y2:b.y,ms:Math.min(3000,Math.max(120,ms))}])};
   wrap.onpointercancel=function(){down=null};
   let wheelAt=0;
@@ -4022,7 +4022,7 @@ function renderRemote(m,dv){
      status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
       curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';
       curHost=r.host||'';siteRow.style.display=curHost?'':'none';siteText.textContent=curHost?'Website: '+curHost:'';
-      if(r.pick){pickData=r.pick;pickAt=0;showPick()}scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
+      if(r.pick&&pickAsked){pickAsked=0;pickData=r.pick;pickAt=0;showPick()} // only the answer to the pick asked nowscrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
     else{missing++;if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep or on the Cloudflare backup. Press Take control to try again.');break}}
    }catch(e){status.textContent=e.message;await new Promise(function(res){setTimeout(res,1500)})}}
   if(running){running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){})}

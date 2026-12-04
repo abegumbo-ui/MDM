@@ -72,11 +72,19 @@ final class PartBlocker {
         if (!viewId.isEmpty()) {
             if (!viewId.equals(n.getViewIdResourceName())) return false;
             // A view id shared by many items (rows of a list): the description or text narrows it down.
-            if (!desc.isEmpty() && n.getContentDescription() != null && !desc.contentEquals(n.getContentDescription())) return false;
+            if (!desc.isEmpty() && n.getContentDescription() != null && !sameWords(desc, n.getContentDescription())) return false;
             return true;
         }
-        if (!desc.isEmpty()) return n.getContentDescription() != null && desc.contentEquals(n.getContentDescription());
-        return !text.isEmpty() && n.getText() != null && text.contentEquals(n.getText());
+        if (!desc.isEmpty()) return n.getContentDescription() != null && sameWords(desc, n.getContentDescription());
+        return !text.isEmpty() && n.getText() != null && sameWords(text, n.getText());
+    }
+
+    /**
+     * The same words, with any number counting as any number: a button that says "See 17 tabs" is still that button when it
+     * says "See 18 tabs" (seen on the A16: a part saved from Chrome's tab button stopped matching after one more tab).
+     */
+    static boolean sameWords(String saved, CharSequence now) {
+        return saved.replaceAll("\\d+", "#").equals(now.toString().replaceAll("\\d+", "#"));
     }
 
     /* ------------------------------------------------------------------ blocking ------------------------------------------------------------------ */
