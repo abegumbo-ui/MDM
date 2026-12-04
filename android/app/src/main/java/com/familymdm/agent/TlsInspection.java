@@ -76,6 +76,7 @@ final class TlsInspection {
         }
         public boolean refuses(String host) {
             Context c = appContext;
+            if (c != null && hostRuleRefusal(c, host, null) != null) return true; // hours, the block list, blocked words
             // With an approved page or site on this phone a closed host is not refused here, before anything is seen: it is inspected and every
             // request to it is decided in onRequest (an approved page opens, its own files load, everything else is still refused).
             return c != null && BrowserCategoryFilter.blocksViaProxy(c, host) && !BrowserCategoryFilter.anyApprovedSite(c);
@@ -85,6 +86,13 @@ final class TlsInspection {
             if (com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbe(r.host, r.path)) return null;
             if (ASK_HOST.equals(r.host)) return askAnswer(r);
             Context c = appContext;
+            String hostRule = c == null ? null : hostRuleRefusal(c, r.host, askingApp(r));
+            if (hostRule != null) {
+                String d0 = r.headers.get("Sec-Fetch-Dest"), a0 = r.headers.get("Accept");
+                boolean page0 = d0 != null ? d0.equals("document") : a0 != null && a0.startsWith("text/html");
+                if (page0) return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), hostRule, null));
+                return new InspectProxy.Response(403, "text/plain", "Closed on this phone.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
+            }
             String why = c == null ? null : BrowserCategoryFilter.refusalViaProxy(c, r.host);
             String dest = r.headers.get("Sec-Fetch-Dest");
             String accept = r.headers.get("Accept");
@@ -104,6 +112,34 @@ final class TlsInspection {
         public boolean wantsIdentity(InspectProxy.Request r) { return rules.wantsIdentity(r); }
         public byte[] rewrite(InspectProxy.Request r, byte[] body) { return rules.rewrite(r, body); }
     };
+
+    /**
+     * The site rules the phone's VPN filter checks by name, checked here too: browsers that go through Inspection connect via this proxy, which
+     * runs inside LockGuard (left out of its own VPN), so the VPN never sees their sites. Found on the A16: Chrome opened a site closed by
+     * website hours and by a per-app block. Website hours, the block list (unless always allowed), blocked words in the site's name, and
+     * sites blocked in this browser (told apart by the name it sends). Null when none of them closes it.
+     */
+    /**
+     * Which app a request through the proxy came from: a page inside an app (its built-in browser) usually says so in X-Requested-With; a
+     * browser is told apart by the name it gives itself. Null when it cannot be told.
+     */
+    static String askingApp(InspectProxy.Request r) {
+        String xrw = r.headers == null ? null : r.headers.get("X-Requested-With");
+        if (xrw != null && xrw.matches("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$") && !"XMLHttpRequest".equals(xrw)) return xrw;
+        return PictureLevel.packageForUserAgent(r.headers == null ? null : r.headers.get("User-Agent"));
+    }
+
+    static String hostRuleRefusal(Context c, String host, String askingPkg) {
+        if (host == null || Protection.paused(c) || DashboardHost.isDashboardHost(c, host)) return null;
+        String h = host.toLowerCase(Locale.ROOT);
+        if (com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeHost(h)) return null;
+        String closed = SiteSchedules.closedNow(c, h);
+        if (closed != null) return "Closed right now. " + closed;
+        if (askingPkg != null && AppSiteBlocks.blocks(c, askingPkg, h)) return "This site is closed in this app.";
+        if (DnsBlocklist.blocks(c, h) && !DnsAllowlist.allows(c, h)) return "This site is blocked on this phone.";
+        if (BlockedWords.blocksHost(c, h)) return "This site is closed on this phone.";
+        return null;
+    }
 
     /** A made-up web address the blocked page's buttons point at (https): the filter answers it itself, nothing leaves the phone. */
     private static final String ASK_HOST = "ask.mdm.invalid";
