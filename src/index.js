@@ -2241,6 +2241,15 @@ async function agentApi(request, env, url, ctx) {
       const added = [];
       for (const r of body.appRequests.slice(0, 20)) {
         const kind = r && (r.kind === "store" || r.kind === "time") ? r.kind : r && r.kind === "app" && PKG_RE.test(r.pkg || "") ? "app" : null;
+        // "I did a chore": only a chore on the administrator's own list counts, and its minutes come from that list, never from the phone.
+        const chore = r && r.kind === "chore" ? ((d.config && d.config.chores) || []).find((ch) => ch.id === r.pkg) : null;
+        if (chore) {
+          const reqKey = "chore:" + chore.id;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          added.push({ key: reqKey, kind: "chore", pkg: chore.id, label: chore.name, minutes: chore.minutes, at: now });
+          continue;
+        }
         if (!kind) continue;
         const reqKey = kind === "app" ? "app:" + r.pkg : kind;
         if (keys.has(reqKey)) continue;
@@ -2249,7 +2258,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : `Asked for the app ${r.label}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : `Asked for the app ${r.label}` });
         dirty = true;
       }
     }
@@ -2659,6 +2668,7 @@ export default {
         await checkDevices(env, devices);
         await maybeSendWeekly(env, devices);
         await maybeSendDaily(env, devices);
+        await followMusicArtists(env, devices);
       } catch {
         // A failed check just means no alert this round; the next one tries again.
       }
@@ -2666,3 +2676,40 @@ export default {
     ctx.waitUntil(work);
   },
 };
+
+/**
+ * YouTube Music, "also allow their new songs": about once a day each followed artist's songs are read again and the new
+ * ones are allowed, filed under the artist like the ones allowed by hand. Only the main server does it (the Pi, or
+ * Cloudflare when there is no Pi), so the two never both add the same songs. Exported for the tests.
+ */
+export async function followMusicArtists(env, devices, now = Date.now(), lookUp = youtubeChannelVideos) {
+  if (env.ROLE === "backup" || env.RUNTIME === "phone") return 0;
+  let total = 0;
+  for (const listed of devices) {
+    if (!((listed.config && listed.config.musicArtists) || []).length || now - (listed.musicFollowAt || 0) < 20 * 3600 * 1000) continue;
+    const key = `device:${listed.id}`;
+    const d = await getJSON(env, key, null); // the newest copy, so nothing changed meanwhile is lost
+    if (!d || !d.config) continue;
+    const sites = { ...(d.config.sites || {}) };
+    const have = new Set(Object.values(sites).map((s) => youtubeVideoId((s && s.url) || "")).filter(Boolean));
+    const added = [];
+    for (const a of d.config.musicArtists || []) {
+      const found = await lookUp(a.id).catch(() => null);
+      for (const v of (found && found.videos) || []) {
+        if (!v || !v.id || have.has(v.id)) continue;
+        have.add(v.id);
+        sites[`exact:music.youtube.com:${now}-${added.length}`] = { type: "exact", url: "https://music.youtube.com/watch?v=" + v.id, label: v.title || "YouTube Music song", blockImages: false, installable: true, thumb: v.thumb, group: a.title };
+        added.push(`${a.title}: ${v.title || v.id}`);
+      }
+    }
+    d.musicFollowAt = now;
+    if (added.length) {
+      d.config = normalizeConfig({ ...d.config, sites });
+      d.pushLog = [...(d.pushLog || []), { at: now, changes: [`New songs allowed by themselves (artists you follow): ${added.slice(0, 5).join(", ")}${added.length > 5 ? ` and ${added.length - 5} more` : ""}`] }].slice(-30);
+      total += added.length;
+    }
+    await putJSON(env, key, d);
+    invalidateListCache(key);
+  }
+  return total;
+}

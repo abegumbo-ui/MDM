@@ -1886,6 +1886,15 @@ function renderFocusTimes(m,dv){
   box.append(h('div',{style:'margin-top:8px'},days),h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
    btn('Save','tonal',function(){const d=days.get();if(!d.length){snack('Pick at least one day.',1);return}if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
     const n=list.slice();n[i]=Object.assign({},ft,{name:name.value.trim()||'Focus time',days:d,from:from.value,to:to.value});save(n,(name.value.trim()||'Focus time')+' saved: '+hoursText({days:d,from:from.value,to:to.value})+'.')})));
+  // Where: anywhere, or only while the phone is at one of the saved places (Device → Location).
+  const places=c.places||[],where=h('select',{style:'flex:1;min-width:160px'});
+  where.append(new Option('Anywhere',''));for(const p of places)where.append(new Option('Only at '+p.name,p.name));
+  if(ft.place&&!places.some(function(p){return p.name===ft.place}))where.append(new Option('Only at '+ft.place+' (place not saved any more)',ft.place));
+  where.value=ft.place||'';
+  where.onchange=function(){const n=list.slice();const v=Object.assign({},ft);if(where.value)v.place=where.value;else delete v.place;n[i]=v;
+   save(n,where.value?ft.name+' counts only while the phone is at '+where.value+'. The phone checks where it is every 5 minutes.':ft.name+' counts anywhere.')};
+  box.append(h('div',{class:'row',style:'margin-top:8px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'Where'),where,
+   places.length?null:btn('Save a place…','outline',function(){goMore('device','location')})));
   const allowed=ft.allowApps||[];
   const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
   for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it during this time',onclick:function(){const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.filter(function(x){return x!==p})});save(n,labelOf(p)+' closes during '+ft.name+' again.')}},'×')));
@@ -2011,6 +2020,66 @@ function renderSiteSchedules(m,dv){
      if(!from.value||!to.value||from.value===to.value){snack('Pick two different times.',1);return}
      const e={host:hv,mode:mode.value,days:d,from:from.value,to:to.value};
      save(list.concat([e]),hv+(e.mode==='never'?' is closed ':' opens only ')+hoursText(e)+'. The phone follows it '+pickup()+'.')})))}
+ m.append(card)}
+
+/** Time → earn screen time: chores the child can say they did on the phone; you approve and they get the minutes. */
+function renderChores(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.chores||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.chores=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const mins=[[10,'10 min'],[15,'15 min'],[20,'20 min'],[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours']];
+ const minSel=function(v,on){const s=h('select');for(const o of mins)s.append(new Option(o[1],String(o[0])));if(v&&!mins.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v),String(v)));s.value=String(v||30);if(on)s.onchange=function(){on(parseInt(s.value,10))};return s};
+ const newId=function(){return 'c'+Date.now().toString(36).slice(-8)};
+ const card=h('div',{class:'card'},h('h2',null,'Earn extra time ('+list.length+')'),h('div',{class:'mute'},'Chores worth some minutes. On the phone they tap "I did a chore" (also on the "time is up" screen); it comes here as a request, and one tap gives the time. Extra time lifts the daily limit, app limits and bedtime while it lasts.'));
+ list.forEach(function(ch,i){
+  const name=h('input',{type:'text',value:ch.name,maxlength:'40',style:'flex:1;min-width:140px'});
+  name.onchange=function(){const n=list.slice();n[i]=Object.assign({},ch,{name:name.value.trim()||ch.name});save(n,'Saved.')};
+  card.append(h('div',{class:'row',style:'margin-top:10px;align-items:center;flex-wrap:wrap'},name,minSel(ch.minutes,function(v){const n=list.slice();n[i]=Object.assign({},ch,{minutes:v});save(n,ch.name+': '+fmtMin(v)+'.')}),
+   btn('Delete','outline',function(){save(list.filter(function(x,j){return j!==i}),ch.name+' deleted.')})))});
+ if(list.length<30){
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const p of [['Cleaned my room',30],['Homework done',30],['Read a book',30],['Helped with the dishes',15]])
+   if(!list.some(function(x){return x.name===p[0]}))add.append(btn('+ '+p[0],'outline',function(){save(list.concat([{id:newId(),name:p[0],minutes:p[1]}]),p[0]+' added: '+fmtMin(p[1])+'.')}));
+  const own=h('input',{type:'text',maxlength:'40',placeholder:'Your own, for example Walked the dog',style:'flex:1;min-width:160px'}),om=minSel(30);
+  card.append(add,h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},own,om,btn('Add','tonal',function(){if(!own.value.trim()){snack('Type the chore first.',1);return}
+   save(list.concat([{id:newId(),name:own.value.trim(),minutes:parseInt(om.value,10)}]),own.value.trim()+' added.')})))}
+ m.append(card)}
+
+/** The sites blocked inside one app: chips with ×, and a box to add one. Used on the app's page and on the Websites page (one list, appSiteBlocks). */
+function appSitesEditor(dv,pkg,name,save){
+ const c=dv.config,box=h('div');
+ const list=((c.appSiteBlocks||{})[pkg]||[]).slice();
+ const put=function(next,msg){const m=Object.assign({},c.appSiteBlocks||{});if(next.length)m[pkg]=next;else delete m[pkg];c.appSiteBlocks=m;save(msg)};
+ const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
+ for(const s of list)chips.append(h('span',{class:'chip bad'},s,h('button',{type:'button',class:'x',title:'Open it in '+name+' again',onclick:function(){put(list.filter(function(x){return x!==s}),s+' opens in '+name+' again.')}},'×')));
+ if(!list.length)chips.append(h('span',{class:'mute small'},'None.'));
+ const inp=h('input',{type:'text',placeholder:'youtube.com',style:'flex:1;min-width:150px'});
+ const add=function(){const v=(hostOfUrl(inp.value.trim())||'').toLowerCase();
+  if(!v||v.indexOf('.')<0||v.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+  if(list.includes(v)){snack(v+' is already blocked in '+name+'.',1);return}
+  put(list.concat([v]),v+' is blocked in '+name+'. The phone follows it '+pickup()+'.')};
+ inp.onkeydown=function(e){if(e.key==='Enter')add()};
+ box.append(chips,h('div',{class:'row',style:'margin-top:6px'},inp,btn('Block in this app','tonal',add)));
+ return box}
+
+/** Websites → every site blocked inside a single app, in one place (the same lists as on each app's page). */
+function renderAppSiteBlocks(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const map=c.appSiteBlocks||{},pkgs=Object.keys(map);
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'A site closed inside one app only, also in that app\'s built-in browser: for example youtube.com inside Instagram, while YouTube itself still works. The same lists are on each app\'s page under Apps.'));
+ for(const p of pkgs){
+  const open=btn('App settings','outline',function(){appSel=p;goTo('apps');window.scrollTo(0,0)});
+  card.append(h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:12px;padding-top:10px'},h('div',{class:'row',style:'align-items:center'},h('div',{class:'grow',style:'font-weight:500'},labelOf(p)),open),appSitesEditor(dv,p,labelOf(p),save)))}
+ const pick=h('select',{style:'flex:1;min-width:160px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!map[x.p]&&!x.prot}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ const site=h('input',{type:'text',placeholder:'youtube.com',style:'flex:1;min-width:140px'});
+ card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Block a site in one app'),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},pick,site,btn('Block','',function(){
+  const v=(hostOfUrl(site.value.trim())||'').toLowerCase();
+  if(!pick.value){snack('Choose the app first.',1);return}
+  if(!v||v.indexOf('.')<0||v.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+  const m2=Object.assign({},map);m2[pick.value]=(m2[pick.value]||[]).concat([v]);c.appSiteBlocks=m2;save(v+' is blocked in '+labelOf(pick.value)+'.')})));
  m.append(card)}
 
 /** Pictures → how strict the check is, for the whole phone and for single browsers. */
@@ -2517,6 +2586,7 @@ function renderTimeLimits(m,dv){
  renderSiteLimits(m,dv,st,function(msg){return save(msg).then(render)});
  renderSharedTime(m,dv);
  renderDayLimits(m,dv);
+ renderChores(m,dv);
  m.append(h('div',{class:'card'},h('h2',null,'Good to know'),h('div',{class:'mute'},'Time is counted on the phone itself, so limits keep working with no internet. The count needs Android\'s "usage access" for the Agent: it asks for it by itself, and the Usage tab tells you if a phone refused. A lock you send yourself from Security always wins over these.')))}
 
 /** "YouTube for 2 hours EVERY day": a daily time allowance per site. It starts again each morning; it is not 2 hours from when it was approved. */
@@ -2612,6 +2682,8 @@ function renderAppRequests(m,dv){
   if(r.kind==='time'){
    const more=function(minutes){return btn('Give '+minutes+' minutes','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('He gets '+minutes+' more minutes from the phone\'s next check-in.');await dismiss()})};
    row.append(more(15),more(30),more(60));
+  }else if(r.kind==='chore'){
+   row.append(btn('Approve: give '+fmtMin(r.minutes||0),'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:r.minutes||0}});snack('Approved. '+fmtMin(r.minutes||0)+' extra from the phone\'s next check-in.');await dismiss()}));
   }else if(r.kind==='store'){
    const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss()})};
    row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),open('Open until I close it',0));
@@ -2619,7 +2691,7 @@ function renderAppRequests(m,dv){
    row.append(btn('Allow this app','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg};await saveConfigFor(dv,'Allowed. It appears on the phone '+pickup()+'.');await dismiss()}));
   }
   row.append(btn('Dismiss','outline',dismiss));
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)),
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)),
    h('div',{class:'mute small'},(r.kind==='app'?r.pkg+' · ':'')+ago(r.at)),row)))}
  m.append(rc)}
 
@@ -2874,8 +2946,9 @@ async function musicSearch(q,mode){
 /** From a request: open this phone's YouTube Music page and search for what the child asked for. */
 async function findOnMusic(dv,text){goTo('youtube','music');await musicSearch(text,'songs')}
 async function openMusicList(query,title,kind){
- musicPanel={title:title,kind:kind,loading:true,videos:[],albums:[]};render();
- try{const r=await call('GET','/api/youtube/videos?'+query);musicPanel={title:r.title||title,kind:kind,videos:r.videos||[],albums:r.albums||[]}}catch(e){musicPanel={title:title,kind:kind,videos:[],albums:[],failed:true}}
+ const channel=kind==='artist'&&query.indexOf('channel=')===0?decodeURIComponent(query.slice(8)):null;
+ musicPanel={title:title,kind:kind,channel:channel,loading:true,videos:[],albums:[]};render();
+ try{const r=await call('GET','/api/youtube/videos?'+query);musicPanel={title:r.title||title,kind:kind,channel:channel,videos:r.videos||[],albums:r.albums||[]}}catch(e){musicPanel={title:title,kind:kind,channel:channel,videos:[],albums:[],failed:true}}
  render()}
 function musicIds(dv){return new Set(Object.values(dv.config.sites||{}).filter(function(s){return isMusicUrl(s.url||'')}).map(function(s){return ytVideoIdOf(s.url||'')}))}
 /** Allows many songs at once (one save). They are filed under the artist or album, so the list stays tidy and one tap removes them all. */
@@ -2972,6 +3045,16 @@ function renderYoutubeMusic(m,dv){
    if(p.videos.length)row.append(fresh.length?btn('Allow all '+fresh.length+' songs','',function(){if(confirm('Allow '+fresh.length+' songs from "'+p.title+'"? They appear in the Music icon and can be downloaded.'))allowSongs(dv,p.videos,p.title)}):h('span',{class:'chip ok'},'All of them are allowed'));
    row.append(btn('Close','outline',function(){musicPanel=null;render()}));
    pc.append(row);
+   // Follow the artist: their new songs are allowed by themselves (checked about once a day by the server).
+   if(p.kind==='artist'&&p.channel){
+    const fol=(c.musicArtists||[]).some(function(a){return a.id===p.channel});
+    pc.append(fol?h('div',{class:'row',style:'margin:4px 0;align-items:center'},h('span',{class:'chip ok'},'New songs are allowed by themselves'),btn('Stop','outline',function(){c.musicArtists=(c.musicArtists||[]).filter(function(a){return a.id!==p.channel});save('New songs by '+p.title+' are no longer allowed by themselves. The songs already allowed stay.')}))
+     :h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Also allow their new songs'),h('div',{class:'mute small'},'Every song they put out later is allowed by itself (checked about once a day), and the songs above are allowed now.')),
+      btn('Follow '+p.title,'tonal',function(){
+       c.sites=c.sites||{};const stamp=Date.now();let n=0;
+       for(const v of p.videos){if(!v||!v.id||have.has(v.id))continue;have.add(v.id);c.sites['exact:music.youtube.com:'+stamp+'-'+(n++)]={type:'exact',url:musicUrlFor(v.id),label:v.title,blockImages:false,installable:true,thumb:v.thumb,group:p.title}}
+       c.musicArtists=(c.musicArtists||[]).concat([{id:p.channel,title:p.title}]);
+       save('Following '+p.title+': '+(n?n+' songs allowed now, and ':'')+'new songs are allowed by themselves.')})))}
    if(p.failed)pc.append(h('div',{class:'mute'},'YouTube did not answer. Try again in a moment.'));
    else if(!p.videos.length&&!(p.albums&&p.albums.length))pc.append(h('div',{class:'mute'},'No songs are listed here. Try the Albums tab, or search the song names.'));
    if(p.albums&&p.albums.length){
@@ -2988,6 +3071,11 @@ function renderYoutubeMusic(m,dv){
  const groups={},loose=[];
  for(const k of keys){const g=sites[k].group;if(g)(groups[g]=groups[g]||[]).push(k);else loose.push(k)}
  const lc=h('div',{class:'card'},h('h2',null,'Allowed music ('+keys.length+' song'+(keys.length===1?'':'s')+')'));
+ const followed=c.musicArtists||[];
+ if(followed.length){
+  lc.append(h('div',{style:'font-weight:500;margin-top:4px'},'Artists you follow ('+followed.length+')'),h('div',{class:'mute small'},'Their new songs are allowed by themselves, about once a day.'));
+  for(const a of followed)lc.append(h('div',{class:'row',style:'margin:6px 0;align-items:center'},h('span',{class:'grow'},a.title),
+   btn('Stop','outline',function(){c.musicArtists=followed.filter(function(x){return x.id!==a.id});save('No longer following '+a.title+'. The songs already allowed stay.')})))}
  lc.append(h('div',{class:'mute'},'Paste a link from YouTube Music or YouTube (a song page) to add one by hand.'));
  const link=h('input',{type:'text',placeholder:'music.youtube.com/watch?v=… or a YouTube link',class:'grow'});
  const addLink=async function(){const v=link.value.trim();if(!v)return;const id=ytVideoIdOf(v);
@@ -3653,7 +3741,7 @@ function healthProblems(d){
  if(i.accessibility===false&&needA11y)add('bad','LockGuard\'s accessibility is not on yet, so message alerts, screenshots, WhatsApp and in-app web page controls cannot work.','LockGuard switches it on by itself and keeps it on. Tap Fix now to make it try right away.','fix');
  if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
- if(i.usageAccess===false)add((stc.dailyLimit||Object.keys(stc.appLimits||{}).length)?'bad':'warn','Usage access is off on the phone, so the daily limit and app limits cannot count minutes.','LockGuard gives itself usage access by itself (and takes it back if someone switches it off). Tap Fix now to make it try right away.','fix');
+ if(i.usageAccess===false)add('warn','Usage access is off on the phone. Time limits still count, from what LockGuard\'s accessibility sees on screen.','LockGuard gives itself usage access by itself (and takes it back if someone switches it off). Tap Fix now to make it try right away.','fix');
  if(i.batteryUnrestricted===false)add('warn','The phone\'s battery saver may put LockGuard to sleep, so it checks in late.','LockGuard sets its own battery to Unrestricted by itself. Tap Fix now to make it try right away.','fix');
  if(needsUpdate(d))add('warn','A newer LockGuard is available.',(c.autoUpdate===true?'It will also update by itself. Tap Update now to do it right away.':'Tap Update now. It installs by itself. (Automatic updates are off for this phone: Device → Updates.)'),'update');
  if(i.battery&&i.battery.pct<=15&&!i.battery.charging)add('warn','The battery is at '+i.battery.pct+'%.','Charge the phone.');
@@ -4614,6 +4702,7 @@ function essBrowser(box,dv){
    btn('Remove','outline',async function(){if(!confirm('Remove '+(s.label||s.url)+'?'))return;delete c.sites[k];await save('Removed.')})))}
  box.append(ap);
  renderSiteSchedules(box,dv);
+ renderAppSiteBlocks(box,dv);
  // 5. Our own browser, and the other parts.
  const ob=h('div',{class:'card'},h('h2',null,'Our browser on the phone'));
  ob.append(simpleSwitch('Browser icon in the LockGuard app','A light browser that opens only the sites on your list.',!!c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'The Browser icon is on the phone now.':'The Browser icon is off.')}));
@@ -4726,7 +4815,10 @@ function appDetailCard(dv,a,save){
     save(o[0]==='nonet'?'Internet off for '+name+' (it still works offline).':o[0]==='wifi'?name+': internet on Wi-Fi only.':'Internet on for '+name+'.')};
    ns.append(b)}
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Filtered: the web filter applies to it. Not filtered: it skips the filter. Wi-Fi only: no mobile data. Off: it cannot go online but still works offline. Set hours: Internet → Internet for apps.')),ns))}
- // 5. Uninstall.
+ // 5. Websites blocked inside this app (the same list as Websites → Sites blocked in single apps).
+ if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Websites blocked in this app'),
+  h('div',{class:'mute'},'Sites '+name+' may not open, also inside its own built-in browser (for example youtube.com). Every other app keeps them. The same list is on the Websites page.'),appSitesEditor(dv,a.p,name,save)));
+ // 6. Uninstall.
  if(!a.s&&!a.prot&&dv.packages.some(function(x){return x.p===a.p}))card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Uninstall','danger',async function(){
   if(!confirm('Uninstall '+name+' from '+dv.name+'? This removes the app and its data from the phone.'))return;
   await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:a.p}});
@@ -4845,6 +4937,7 @@ function essTime(box,dv){
  renderSiteLimits(box,dv,st,save);
  renderSharedTime(box,dv);
  renderDayLimits(box,dv);
+ renderChores(box,dv);
  const ml=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'More limits'),h('span',{class:'mute'},'A different limit on some days, school time, apps that do not count')),h('span',{class:'mute'},'›'));
  ml.onclick=function(){goMore('time','limits')};
  box.append(h('div',{class:'card'},ml));

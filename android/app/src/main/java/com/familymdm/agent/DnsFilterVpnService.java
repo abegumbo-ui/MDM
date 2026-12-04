@@ -324,7 +324,7 @@ public class DnsFilterVpnService extends VpnService {
             blocked = !PerAppDnsAllowlist.allows(this, pkg, qname);
         } else {
             // Website hours close a site even when it is on the always-allowed list: the hours are the rule for that site.
-            blocked = !Protection.paused(this) && !Protection.skips(this, pkg) && (((DnsBlocklist.blocks(this, qname) || BrowserCategoryFilter.blocks(this, pkg, qname) || BlockedWords.blocksHost(this, qname)) && !DnsAllowlist.allows(this, qname)) || SiteSchedules.closed(this, qname));
+            blocked = !Protection.paused(this) && !Protection.skips(this, pkg) && (((DnsBlocklist.blocks(this, qname) || BrowserCategoryFilter.blocks(this, pkg, qname) || BlockedWords.blocksHost(this, qname)) && !DnsAllowlist.allows(this, qname)) || SiteSchedules.closed(this, qname) || AppSiteBlocks.blocks(this, pkg, qname));
         }
         if (qname != null) TrafficLog.add(this, TrafficLog.KIND_DNS, qname, uid, uidResolver.labelFor(uid), blocked);
 

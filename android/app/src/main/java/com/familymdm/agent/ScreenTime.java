@@ -182,7 +182,16 @@ final class ScreenTime {
         long nextMidnight = cal.getTimeInMillis();
 
         boolean canCount = Agent.usageAccessOn(c);
-        Map<String, Long> used = canCount ? keepCounted(c, day, usage(c, dayStart, now)) : new HashMap<String, Long>();
+        Map<String, Long> used;
+        if (canCount) {
+            used = keepCounted(c, day, usage(c, dayStart, now));
+        } else {
+            // No usage access: what the accessibility service saw come to the front today (FgLog), so the limits still count.
+            PowerManager pmFg = (PowerManager) c.getSystemService(Context.POWER_SERVICE);
+            Map<String, Long> fg = FgLog.tally(c, day, now, pmFg == null || pmFg.isInteractive());
+            canCount = fg != null;
+            used = fg != null ? fg : new HashMap<String, Long>();
+        }
 
         Set<String> excluded = new HashSet<>(PolicyApplier.neverHide(c)); // the home screen, system UI, the Agent itself
         if (cfg != null) {

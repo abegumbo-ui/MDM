@@ -24,15 +24,16 @@ const G = (group, keys) => Object.fromEntries(keys.split(/\s+/).filter(Boolean).
 // A setting that two groups both own (allowed channels and songs live in "sites"; Restricted Mode is YouTube's and the web's) may be changed by either.
 export const KEY_GROUPS = {
   ...G("apps", "apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
-  ...G("time", "quietMode focusTimes screenTime restrictionsOffUntil restrictionsOffSince"),
+  ...G("time", "chores quietMode focusTimes screenTime restrictionsOffUntil restrictionsOffSince"),
   ...G("browser", "blockPageColor blockPageMessage adsAllowedApps adsAutoCoverOff adsCoveredSites adsOffUntil adsYoutubeOff adultListOff blockAds blockImageSearch blockImages blockVideos blockedWords browserAddonEnabled browserFilter browserLook chromePolicy filterExtras filterKinds filterSchedule imagesAllow inAppBrowsers inAppExceptions inspectBypass inspectSkipGoogle noPictureSites openWeb pictureGuard pictureLevel pictureLevelApps siteSchedules restrictBrowsing safeSearch safeSearchOff searchOff skinWho tlsInspection tlsInspectionOff"),
-  ...G("youtube", "youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
+  ...G("youtube", "musicArtists youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
   ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
   ...G("internet", "appInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
   ...G("security", "blockAccessibility disableBiometricUnlock frpAccounts hideAppIcon phoneAdminLocked protectScreens restrictions"),
   ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu dnsFilterNotifText dnsFilterNotifTitle"),
   sites: ["browser", "youtube"],
+  appSiteBlocks: ["apps", "browser"],
   youtubeDns: ["youtube", "browser"],
 };
 

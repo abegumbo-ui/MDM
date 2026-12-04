@@ -89,10 +89,24 @@ final class BrowserCategoryFilter {
         return WebFilter.active(c) && (WebFilter.tier(c).startsWith("strict") || WebFilter.hasBrowserOnly(c));
     }
 
-    /** QUIC (UDP 443) hides the site name from the filter, so it is dropped while category filtering is on. */
+    /**
+     * QUIC (UDP 443) hides the site name from the filter, so it is dropped whenever a rule goes by site name: category
+     * filtering, approved sites only, the block list, blocked words, website hours, sites blocked in single apps. Browsers
+     * then use the ordinary secure connection, whose site name the filter checks. Without this a browser that still knew
+     * a site's address (Chrome keeps its own) opened a blocked site over QUIC: seen on the A16 with website hours.
+     */
     static boolean blockQuic(Context c) {
-        return on(c);
+        long now = System.currentTimeMillis();
+        if (now - quicAt < 2000) return quicVal; // asked for every QUIC packet: worked out at most every 2 seconds
+        boolean v = on(c) || approvedOnly(c) || !DnsBlocklist.list(c).isEmpty() || !BlockedWords.list(c).isEmpty()
+                || SiteSchedules.any(c) || AppSiteBlocks.any(c);
+        quicVal = v;
+        quicAt = now;
+        return v;
     }
+
+    private static volatile long quicAt;
+    private static volatile boolean quicVal;
 
     // ---- "Approved sites only" in every browser ----
 
