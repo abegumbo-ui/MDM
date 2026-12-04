@@ -4498,11 +4498,11 @@ function appDetailCard(dv,a,save){
   if(v==='')delete c.apps[a.p];
   else if(v==='allow')c.apps[a.p]={mode:'allow',label:name,schedule:sched||undefined};
   else c.apps[a.p]={mode:v,label:name};
-  save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': looks broken now (opening it shows "'+name+' keeps stopping" and goes home).':': soft blocked.'))};
+  save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': looks broken now (opening it shows "'+name+' keeps stopping", closes it and goes home).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
  const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Looks broken','']);modes.push(['block','Blocked','block']);
  for(const o of modes){const b=h('button',{type:'button',class:(mode===o[0]?'on ':'')+o[2]},o[1]);b.onclick=function(){if(mode!==o[0])setMode(o[0])};seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken: it stays on the phone but every time it opens it shows "keeps stopping" and goes back to the home screen (good for an app the phone needs, like Google). Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken: it stays installed, but every time it opens it shows "keeps stopping", closes for real (anything it started stops) and the phone goes back to the home screen. Default: whatever your general rules say.')),seg));
  if(mode!=='block'&&mode!=='broken'){
   // 2. Time per day, with a custom amount.
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up the app closes until tomorrow. Pick a time or choose Custom.')),

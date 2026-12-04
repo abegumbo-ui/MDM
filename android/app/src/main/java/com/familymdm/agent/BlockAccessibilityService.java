@@ -59,12 +59,49 @@ public class BlockAccessibilityService extends AccessibilityService {
                         android.graphics.PixelFormat.OPAQUE);
                 android.view.View v = new android.view.View(this);
                 v.setBackgroundColor(0xFF000000);
+                v.setClickable(true); // every tap lands on the black sheet, never on the app under it
+                v.setOnTouchListener((view, e) -> true);
                 ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, lp);
                 cover = v;
             }
             main.removeCallbacks(uncover);
-            main.postDelayed(uncover, 900);
+            main.postDelayed(uncover, 1500);
         } catch (Exception ignored) {
+        }
+    }
+
+    private boolean musicPlaying() {
+        try {
+            android.media.AudioManager am = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+            return am != null && am.isMusicActive();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * "Looks broken" really closes the app, like a real crash: whatever it started in the moment it was open (a song
+     * tapped quickly) is paused, and its process is ended once it is behind the home screen. Tried three times, since
+     * a playing app only becomes killable after its music stops. Music that was already playing before (another app)
+     * is left alone.
+     */
+    private void closeApp(final String pkg, final boolean musicBefore) {
+        final android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+        for (long delay : new long[]{350, 1200, 3000}) {
+            main.postDelayed(() -> {
+                try {
+                    if (!musicBefore && musicPlaying()) {
+                        android.media.AudioManager audio = (android.media.AudioManager) getSystemService(AUDIO_SERVICE);
+                        long t = android.os.SystemClock.uptimeMillis();
+                        for (int code : new int[]{android.view.KeyEvent.KEYCODE_MEDIA_PAUSE, android.view.KeyEvent.KEYCODE_MEDIA_STOP}) {
+                            audio.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_DOWN, code, 0));
+                            audio.dispatchMediaKeyEvent(new android.view.KeyEvent(t, t, android.view.KeyEvent.ACTION_UP, code, 0));
+                        }
+                    }
+                    if (am != null) am.killBackgroundProcesses(pkg);
+                } catch (Exception ignored) {
+                }
+            }, delay);
         }
     }
 
@@ -105,14 +142,16 @@ public class BlockAccessibilityService extends AccessibilityService {
         int type = event.getEventType();
         // "Looks broken" apps (and Settings, when kept closed): handled FIRST, before any other work, so as little of the
         // app as possible is seen. The screen is blacked out at once, the phone goes home behind the black, then the
-        // "keeps stopping" box shows. The app keeps running in the background (Android Auto still has Google).
+        // "keeps stopping" box shows. Taps never reach the app, and the app is then closed for real (closeApp).
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg) && !EmergencyUnlock.isActive(this)
                 && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
+            boolean musicBefore = musicPlaying();
             coverNow();
             if (now - lastHomeAt > 400) {
                 lastHomeAt = now;
                 performGlobalAction(GLOBAL_ACTION_HOME);
+                closeApp(pkg, musicBefore);
             }
             showStopped(pkg, now);
             return;
