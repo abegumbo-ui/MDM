@@ -44,6 +44,9 @@ final class PhotoWatch {
 
     private static void grant(Context c) {
         String perm = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        // Already granted: nothing to do. Granting again on every check-in made Android write its policy file and
+        // announce a policy change each time (every ~3 s while a dashboard is open).
+        if (c.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
         try {
             Agent.dpm(c).setPermissionGrantState(Agent.admin(c), c.getPackageName(), perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
         } catch (Exception ignored) {
