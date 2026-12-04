@@ -53,12 +53,34 @@ final class SelfSetup {
         }
         BatteryAllow.ask(c); // "unrestricted battery": asked, and the accessibility service presses Allow
         healDeadProxy(c, dpm, admin);
-        // Every runtime permission the agent asks for (call log, contacts, location...), granted and locked, checked every 6 hours.
+        // Everything the agent asks for, given to itself: runtime permissions (call log, contacts, location...) granted and
+        // locked, and the special access Android has no call for (usage access, unrestricted battery) switched on by its own
+        // accessibility service. Checked every hour; only what is missing is touched.
         long now = System.currentTimeMillis();
-        if (now - Agent.prefs(c).getLong("selfGrantAt", 0) > 6 * 3600 * 1000L) {
+        if (now - Agent.prefs(c).getLong("selfGrantAt", 0) > 3600 * 1000L) {
             Agent.prefs(c).edit().putLong("selfGrantAt", now).apply();
             final Context app = c.getApplicationContext();
-            new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), false), "self-grant").start();
+            new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), true, false), "self-grant").start();
+        }
+        watchUsageAccess(c);
+    }
+
+    private static android.app.AppOpsManager.OnOpChangedListener usageWatcher;
+
+    /** Usage access switched off in Settings is switched straight back on (it cannot be taken away). */
+    private static synchronized void watchUsageAccess(Context c) {
+        if (usageWatcher != null) return;
+        final Context app = c.getApplicationContext();
+        try {
+            android.app.AppOpsManager ops = app.getSystemService(android.app.AppOpsManager.class);
+            usageWatcher = (op, pkg) -> {
+                if (!app.getPackageName().equals(pkg) || Agent.usageAccessOn(app) || EmergencyUnlock.isActive(app)) return;
+                Agent.addEvent(app, "restriction", "Someone switched LockGuard's usage access off: it is switched back on");
+                new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), true), "usage-back").start();
+            };
+            ops.startWatchingMode(android.app.AppOpsManager.OPSTR_GET_USAGE_STATS, app.getPackageName(), usageWatcher);
+        } catch (Exception e) {
+            usageWatcher = null;
         }
     }
 

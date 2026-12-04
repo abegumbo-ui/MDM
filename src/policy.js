@@ -46,8 +46,8 @@ export const RESTRICTIONS = {
   appsControlDisabled: { key: "no_control_apps", label: "Block changing apps in Settings", on: true },
   modifyAccountsDisabled: { key: "no_modify_accounts", label: "Block adding accounts", on: true },
   addUserDisabled: { key: "no_add_user", label: "Block adding users", on: true },
-  installUnknownSourcesDisabled: { key: "no_install_unknown_sources", label: "Block installing from unknown sources", on: true },
-  installAppsDisabled: { key: "no_install_apps", label: "Block ALL app installs (including Play Store)", on: false },
+  installUnknownSourcesDisabled: { key: "no_install_unknown_sources", label: "Block installing from unknown sources (apps you send from the dashboard still install)", on: true },
+  installAppsDisabled: { key: "no_install_apps", label: "Block ALL app installs, Play Store too (apps you send from the dashboard still install)", on: false },
   configCredentialsDisabled: { key: "no_config_credentials", label: "Only the administrator can set the screen lock (the person can't set their own PIN or pattern)", on: false },
   // Also hides Developer options. USB debugging (adb) stops working while this is on;
   // use "Release device" in the dashboard (or recovery mode) to get back in.

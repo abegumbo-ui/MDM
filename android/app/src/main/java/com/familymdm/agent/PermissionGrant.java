@@ -67,6 +67,11 @@ final class PermissionGrant {
 
     /** Does everything it can for pkg; returns one line for the dashboard. withSpecial = also the switches in Settings. */
     static String grantAll(Context c, String pkg, boolean withSpecial) {
+        return grantAll(c, pkg, withSpecial, true);
+    }
+
+    /** explicit = asked for from the dashboard; the agent's own hourly check (false) leaves a switch it failed on alone for a day. */
+    static String grantAll(Context c, String pkg, boolean withSpecial, boolean explicit) {
         PackageManager pm = c.getPackageManager();
         DevicePolicyManager dpm = Agent.dpm(c);
         ComponentName admin = Agent.admin(c);
@@ -128,6 +133,7 @@ final class PermissionGrant {
         if (withSpecial) {
             for (String[] s : SPECIAL) {
                 if (!askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
+                if (!explicit && System.currentTimeMillis() - Agent.prefs(c).getLong("specialFail:" + pkg + ":" + s[0], 0) < 86400_000L) continue;
                 if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && blockedByPolicy(c)) {
                     out.append("; \"install apps\" stays off (your Block installing apps setting)");
                     continue;
@@ -300,6 +306,7 @@ final class PermissionGrant {
         current = null;
         if (j != null) {
             Agent.addEvent(c, "app", label(c, j[0]) + ": " + j[3] + (ok ? " switched on" : " still off (" + why + "); Remote control can do it by hand"));
+            if (!ok) Agent.prefs(c).edit().putLong("specialFail:" + j[0] + ":" + j[1], System.currentTimeMillis()).apply();
             BlockAccessibilityService s = BlockAccessibilityService.instance;
             if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         }

@@ -64,6 +64,7 @@ final class Fuzzy {
             {"admin", "administrator", "master", "recovery", "manager"},
             {"computer", "pc", "windows", "laptop", "desktop"},
             {"device", "phone", "tablet", "mobile"},
+            {"crash", "broken", "stopping", "stopped", "freeze", "fake", "glitch", "fail"},
     };
 
     private static final Set<String> STOP = new HashSet<>(Arrays.asList("the", "a", "an", "to", "of", "on", "in", "for", "and", "or", "my", "i", "how", "do", "can", "is", "it", "me", "with", "from", "at", "by", "be", "this", "that", "where", "what", "want"));

@@ -28,7 +28,13 @@ final class Installer {
      * for two minutes (or until the result arrives), then put back by the next policy pass.
      */
     static void openWindow(Context c) {
-        Agent.prefs(c).edit().putLong("installWindowUntil", System.currentTimeMillis() + 2 * 60 * 1000).apply();
+        openWindow(c, "install");
+    }
+
+    /** kind: "install" lifts only "block all installs"; "uninstall" the uninstall ones (PolicyApplier.liftedForWindow). */
+    static void openWindow(Context c, String kind) {
+        Agent.prefs(c).edit().putLong("installWindowUntil", System.currentTimeMillis() + 2 * 60 * 1000)
+                .putString("installWindowKind", kind).apply();
         PolicyApplier.applyStored(c);
     }
 
@@ -172,7 +178,7 @@ final class Installer {
             hidden.remove(packageName);
             Agent.putSet(c, "hidden", hidden);
         }
-        openWindow(c);
+        openWindow(c, "uninstall");
         try {
             pm.getPackageInstaller().uninstall(packageName, resultIntent(c, packageName.hashCode(), "uninstall"));
         } catch (RuntimeException e) {

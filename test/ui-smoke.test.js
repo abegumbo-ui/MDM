@@ -340,7 +340,8 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen.home, /Quick actions/);
   assert.match(seen.home, /Lock screen/);
   assert.match(seen.home, /Screen time today/);
-  assert.match(seen.home, /Browser and web/);
+  assert.match(seen.home, /Websites/);
+  assert.match(seen.home, /Pictures/);
   assert.match(seen.home, /Moderate filter · 1 site approved · SafeSearch on/);
   assert.match(seen.home, /3 h a day|3 h/);
   assert.doesNotMatch(seen.home, /Ready-made setups/, "the long overview page is not on the home");
