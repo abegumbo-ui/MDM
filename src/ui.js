@@ -1,7 +1,7 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
 import { SETTINGS_INDEX } from "./search-index.js";
-import { BLOCK_PAGE_COLORS, APP_GROUPS } from "./policy.js";
+import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
 
 const STYLE = String.raw`
 /* Neutral, professional console look (light by default, dark when the device is set to dark).
@@ -337,6 +337,12 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 ${FUZZY_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
+const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
+/** A new app (or one installed with a code) held back by "new apps wait for you". */
+function appWaiting(dv,p){return ((dv.applied&&dv.applied.pending)||[]).indexOf(p)>=0}
+function isBrowserPkg(p){return BROWSER_PKGS.has(p)||/browser/i.test(p)}
+/** Is this app's internet filtered? Apps are not, unless set to Filtered (browsers are, unless set to Not filtered). */
+function appFiltered(c,p){if((c.filterSkipApps||[]).indexOf(p)>=0)return false;if(c.appsFilterDefault==='filter')return true;return (c.filterOnlyApps||[]).indexOf(p)>=0||isBrowserPkg(p)}
 const GROUP_PRESETS=${JSON.stringify({ games: APP_GROUPS.games.packages, social: APP_GROUPS.social.packages, video: APP_GROUPS.video.packages })};
 const DAYS=['S','M','T','W','T','F','S'];
 // Which pager page a device's detail view is on, kept across re-renders (e.g. typing in a search
@@ -2184,11 +2190,14 @@ function renderAppFilterModes(m,dv){
  const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Choose for each app. Whatever you choose, the app itself still opens and works offline: only its connection changes. "Not filtered" helps when the filter breaks an app you trust.'));
  const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{},ai=c.appInternet||{};
  const OPTS=[['normal','Filtered'],['skip','Not filtered'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
- const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:skip.has(p)?'skip':'normal'};
- const setMode=function(p,mode,hours){const ns=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
-  ns.delete(p);delete nb[p];delete na[p];
-  if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
-  c.filterSkipApps=[...ns];c.networkBlocklist=nb;c.appInternet=na};
+ const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:!appFiltered(c,p)?'skip':'normal'};
+ const setMode=function(p,mode,hours){const ns=new Set(c.filterSkipApps||[]),fo=new Set(c.filterOnlyApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
+  ns.delete(p);fo.delete(p);delete nb[p];delete na[p];
+  if(mode==='normal')fo.add(p);else if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
+  c.filterSkipApps=[...ns];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na};
+ // The default for apps with no choice of their own.
+ card.append(simpleSwitch('Apps are not filtered unless you choose','Every app goes online without the site filter, except web browsers and the apps you set to Filtered below. Off: every app is filtered unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
+  function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Apps are not filtered unless you set them to Filtered (browsers still are).':'Every app is filtered unless you set it to Not filtered.')}));
  const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
  const row=function(a){
   const cur=modeOf(a.p),s=h('select',{style:'max-width:220px'});for(const o of OPTS)s.append(new Option(o[1],o[0]));s.value=cur;
@@ -4761,10 +4770,12 @@ function appIconEl(a,size){
 /** A few words about what is set for this app: [[text, 'bad'|'ok'|'']]. */
 function appFacts(dv,a){
  const c=dv.config,st=c.screenTime||{},mode=cur(dv,a.p),out=[];
+ // What the phone itself reports first: an app hidden there is never shown as just "allowed".
+ if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
- if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
+ if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if(!appFiltered(c,a.p))out.push(['Not filtered','']);
  return out}
 /** The quick buttons on an app's tile or row. kind: 'allow' | 'block' | 'schedule'. Schedule = allowed only at set hours (08:00 to 17:00 on weekdays to start with), and its settings open so the days and hours can be changed. */
 function appQuick(dv,a,kind,save){
@@ -4787,6 +4798,7 @@ function appQuickButtons(dv,a,save){
 /** Which group an app is in on the Apps page: block / time (a daily limit or set hours) / allow / soft / default (no rule of its own). */
 function appCategory(dv,a){
  const c=dv.config,st=c.screenTime||{},m=cur(dv,a.p);
+ if(!m.mode&&appWaiting(dv,a.p))return 'waiting';
  if(m.mode==='block')return 'block';
  if(m.mode==='broken')return 'broken';
  if((st.appLimits||{})[a.p]||m.schedule)return 'time';
@@ -4794,7 +4806,7 @@ function appCategory(dv,a){
  if(m.mode==='soft')return 'soft';
  return 'default'}
 /** The groups, in the order they are shown. */
-const APP_GROUPS_SHOWN=[['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Looks broken','Opening them shows "keeps stopping" and goes back to the home screen.'],['default','No rule of their own','The general rules decide.']];
+const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Looks broken','Opening them shows "keeps stopping" and goes back to the home screen.'],['default','No rule of their own','The general rules decide.']];
 let appsShow='all';try{appsShow=localStorage.getItem('appsShow')||'all'}catch(e){}
 function setAppsShow(v){appsShow=v;try{localStorage.setItem('appsShow',v)}catch(e){}render()}
 const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours']];
@@ -4838,7 +4850,7 @@ function appDetailCard(dv,a,save){
    card.append(days,h('div',{class:'row',style:'margin:6px 0 10px'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to))}}
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
-  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=(c.filterSkipApps||[]).indexOf(a.p)>=0,curNet=nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
+  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p),curNet=nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
   const ns=h('div',{class:'seg'});
   for(const o of [['normal','On, filtered',''],['skip','On, not filtered',''],['wifi','Wi-Fi only','']].concat(curNet==='hours'?[['hours','Set hours','']]:[]).concat([['nonet','Off','block']])){
    const b=h('button',{type:'button',class:(curNet===o[0]?'on ':'')+o[2]},o[1]);
@@ -4846,11 +4858,15 @@ function appDetailCard(dv,a,save){
     if(curNet===o[0])return;
     if(o[0]==='hours'){goMore('internet','appnet');return}
     const s2=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
+    const fo=new Set(c.filterOnlyApps||[]);fo.delete(a.p);if(o[0]==='normal')fo.add(a.p);
     s2.delete(a.p);delete nb[a.p];delete na[a.p];if(o[0]==='skip')s2.add(a.p);if(o[0]==='nonet')nb[a.p]={paused:false};if(o[0]==='wifi')na[a.p]={mode:'wifi'};
-    c.filterSkipApps=[...s2];c.networkBlocklist=nb;c.appInternet=na;
+    c.filterSkipApps=[...s2];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na;
     save(o[0]==='nonet'?'Internet off for '+name+' (it still works offline).':o[0]==='wifi'?name+': internet on Wi-Fi only.':'Internet on for '+name+'.')};
    ns.append(b)}
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Filtered: the web filter applies to it. Not filtered: it skips the filter. Wi-Fi only: no mobile data. Off: it cannot go online but still works offline. Set hours: Internet → Internet for apps.')),ns))}
+ // 4b. Its own Update button: the new version it hands to LockGuard goes in at once (otherwise it waits for you).
+ if(!a.s&&!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(simpleSwitch('May update itself','When '+name+'\'s own Update button downloads a new version, it installs at once. Off: the new version waits for you (you get a request here, or they enter a one-time code). Only a real update of this same app is let through.',
+  (c.selfUpdateApps||[]).indexOf(a.p)>=0,function(on){const s=new Set(c.selfUpdateApps||[]);if(on)s.add(a.p);else s.delete(a.p);c.selfUpdateApps=[...s];save(name+(on?' may update itself.':': updates wait for you.'))}));
  // 5. Websites blocked inside this app (the same list as Websites → Sites blocked in single apps).
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Websites blocked in this app'),
   h('div',{class:'mute'},'Sites '+name+' may not open, also inside its own built-in browser (for example youtube.com). Every other app keeps them. The same list is on the Websites page.'),appSitesEditor(dv,a.p,name,save)));

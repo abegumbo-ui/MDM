@@ -386,7 +386,10 @@ test("extra categories (news, shopping...) reach the phone only with a level on,
 });
 test("YouTube and YouTube Music: regular, regular filtered, or ours (real app off, our icon on) reach the phone as instructions", () => {
   const MUSIC = "com.google.android.apps.youtube.music", YT = "com.google.android.youtube";
-  const policy = (cfg) => buildAgentPolicy(normalizeConfig(cfg), [MUSIC, YT, "a.b"]);
+  const policy = (cfg) => buildAgentPolicy(normalizeConfig({ appsFilterDefault: "filter", ...cfg }), [MUSIC, YT, "a.b"]);
+  // With apps "not filtered" by default (the default), YouTube's own apps are still left to the YouTube page.
+  const byDefault = buildAgentPolicy(normalizeConfig({ youtubeDns: "strict" }), [MUSIC, YT, "a.b", "com.android.chrome"]);
+  assert.deepEqual(byDefault.filterSkipApps, ["a.b"], "other apps skip the filter; YouTube, Music and browsers do not");
   // Ours (Music): the real app is hidden, our icon is on, YouTube is left alone.
   const ours = policy({ apps: { [MUSIC]: { mode: "block" } }, youtubeMusicAddon: true });
   assert.ok(ours.hide.includes(MUSIC) && !ours.hide.includes(YT), "the real Music app is hidden, the real YouTube is not");

@@ -167,6 +167,17 @@ test("followed YouTube Music artists: their new songs are added once a day, only
   assert.equal(await followMusicArtists(env, [saved], 1e12 + 3600e3, lookUp), 0, "not again within the day");
 });
 
+test("apps are not filtered unless set to Filtered; browsers are; apps may update themselves", () => {
+  const installed = ["com.game", "com.chat", "com.android.chrome", "com.some.browser", "com.familymdm.agent"];
+  const c = normalizeConfig({ filterOnlyApps: ["com.chat"], selfUpdateApps: ["com.game", "bad app"] });
+  assert.equal(c.appsFilterDefault, "skip", "not filtered is the default");
+  const p = buildAgentPolicy(c, installed);
+  assert.deepEqual(p.filterSkipApps, ["com.game"], "Filtered apps, browsers and LockGuard itself stay filtered");
+  assert.deepEqual(p.selfUpdateApps, ["com.game"]);
+  const old = buildAgentPolicy(normalizeConfig({ appsFilterDefault: "filter", filterSkipApps: ["com.chat"] }), installed);
+  assert.deepEqual(old.filterSkipApps, ["com.chat"], "the old way: only the apps set to Not filtered");
+});
+
 test("picture levels: strict / normal / light, and a level for single browsers", () => {
   assert.equal(normalizeConfig({}).pictureLevel, "normal");
   const c = normalizeConfig({ pictureLevel: "strict", pictureLevelApps: { "com.android.chrome": "light", "com.familymdm.browser": "strict", "com.bad": "extreme", "bad app": "light" } });

@@ -93,7 +93,7 @@ final class HeldInstalls {
         }
         boolean update = false;
         try {
-            pm.getPackageInfo(pi.packageName, 0);
+            pm.getPackageInfo(pi.packageName, PackageManager.MATCH_UNINSTALLED_PACKAGES); // a hidden app is installed too
             update = true;
         } catch (Exception ignored) {
         }
@@ -110,6 +110,21 @@ final class HeldInstalls {
         keep.put(o);
         save(c, keep);
         return o;
+    }
+
+    /**
+     * "May update itself" on the dashboard (selfUpdateApps): a new version of such an app, already on the phone, is installed
+     * at once without asking. Android itself only accepts it when it is signed like the installed app, so no other app can
+     * come in this way.
+     */
+    static boolean selfUpdateAllowed(Context c, JSONObject held) {
+        if (held == null || !held.optBoolean("update")) return false;
+        try {
+            JSONArray a = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONArray("selfUpdateApps");
+            for (int i = 0; a != null && i < a.length(); i++) if (held.optString("pkg").equals(a.optString(i))) return true;
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     /** What the dashboard is told: "Foo 2.1 (update) · from Bar". */
