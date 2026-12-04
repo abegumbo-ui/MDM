@@ -118,7 +118,10 @@ final class Whereabouts {
         new Thread(() -> {
             try {
                 JSONObject fix = new JSONObject(Actions.locate(c));
-                Agent.prefs(c).edit().putString("lastFix", new JSONObject(fix.toString()).put("at", System.currentTimeMillis()).toString()).apply();
+                // Kept with the position's own time: an old "last known" position must not count as where the phone is now.
+                JSONObject keep = new JSONObject(fix.toString());
+                if (!keep.has("at")) keep.put("at", System.currentTimeMillis());
+                Agent.prefs(c).edit().putString("lastFix", keep.toString()).apply();
                 if ("place".equals(why)) {
                     QuietMode.recheck(); // a Focus time at a place may start or end now
                     return; // only for the rules on the phone: not added to the history
