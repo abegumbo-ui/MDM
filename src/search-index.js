@@ -21,7 +21,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Reset protection","overview","status","The phone did not report it."],
 ["Owner","overview","status","Which client account (if any) this phone belongs to -- they see only their own devices and can manage this one from their own login. Admin always sees every device regardless."],
 ["Location","overview","status","Finds the phone once, right now. For a history of where it has been, and alerts for places like home or school, see Device → Location."],
-["Activity","overview","status",""],
+["Activity","overview","status","No activity yet."],
 ["Messages from the phone","overview","messages","just now"],
 ["Dashboard log","overview","log","What was sent from here."],
 ["Phone log","overview","log","What the phone itself did and noticed."],

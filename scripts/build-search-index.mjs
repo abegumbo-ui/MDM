@@ -58,6 +58,18 @@ function collect(el, g, s, out, cardTitle) {
 const timeless = (d) => clean(d.replace(/[^.]*\bwithin about \d+ (seconds?|minutes?)[^.]*\.?/g, "").replace(/\s*\([^)]*\b(within|seconds|minutes)\b[^)]*\)/g, ""));
 
 export async function buildSearchIndex() {
+  // No internet while drawing: the server code otherwise looks up the newest phone build on GitHub, and what it finds
+  // ("A newer LockGuard is available") would make the list differ from one computer, or one day, to the next.
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async () => new Response("offline", { status: 503 });
+  try {
+    return await buildIndexOffline();
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+}
+
+async function buildIndexOffline() {
   const { call, cookie } = await setUp();
   const reg = new Map();
   const mk = (tag) => new El(tag, reg);
