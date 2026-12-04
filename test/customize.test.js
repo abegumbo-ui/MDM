@@ -61,3 +61,22 @@ test("Shabbos mode, data limits and the block page are kept tidy and reach the p
   const p = buildAgentPolicy(c, []);
   for (const k of ["quietMode", "dataLimits", "blockPageMessage", "blockPageColor"]) assert.deepEqual(p[k], c[k], k + " reaches the phone");
 });
+
+test("Focus times: kept tidy, at most 10, past midnight allowed, and they reach the phone", () => {
+  const c = normalizeConfig({ focusTimes: [
+    { name: "School time", days: [1, 2, 3, 4, 5, 5, 9], from: "08:00", to: "15:00", allowApps: ["com.calc", "bad app"], noInternet: false },
+    { name: "  Late\u0007 night ", days: [5], from: "22:00", to: "07:00", noInternet: true, on: false },
+    { name: "No days", days: [], from: "08:00", to: "09:00" },
+    { name: "Same time", days: [1], from: "08:00", to: "08:00" },
+    { name: "Bad time", days: [1], from: "8am", to: "09:00" },
+    "nonsense",
+  ] });
+  assert.equal(c.focusTimes.length, 2, "only the usable ones");
+  assert.deepEqual(c.focusTimes[0], { name: "School time", on: true, days: [1, 2, 3, 4, 5], from: "08:00", to: "15:00", allowApps: ["com.calc"], noInternet: false });
+  assert.equal(c.focusTimes[1].name, "Late night", "control characters and spaces trimmed");
+  assert.equal(c.focusTimes[1].on, false);
+  assert.equal(c.focusTimes[1].to, "07:00", "a time past midnight is fine");
+  assert.equal(normalizeConfig({ focusTimes: Array.from({ length: 14 }, () => ({ days: [1], from: "08:00", to: "09:00" })) }).focusTimes.length, 10);
+  assert.deepEqual(buildAgentPolicy(c, []).focusTimes, c.focusTimes, "the phone gets them");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Focus times: School time/.test(l)), "the change log names them");
+});
