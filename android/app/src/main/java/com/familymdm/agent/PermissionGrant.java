@@ -149,6 +149,8 @@ final class PermissionGrant {
             if (!queued.isEmpty()) {
                 out.append("; the phone switches on by itself: ").append(String.join(", ", queued));
                 kick(c);
+            } else {
+                kick(c); // already queued (or being worked): make sure it is moving
             }
         }
         boolean self = pkg.equals(c.getPackageName());
@@ -260,10 +262,12 @@ final class PermissionGrant {
                 return;
             }
         }
-        if (BlockAccessibilityService.instance == null) return;
+        if (BlockAccessibilityService.instance == null) { android.util.Log.i("PermissionGrant", "waiting: accessibility not running"); return; }
         try {
-            if (!c.getSystemService(PowerManager.class).isInteractive()) return;
-            if (c.getSystemService(KeyguardManager.class).isKeyguardLocked()) return;
+            if (!c.getSystemService(PowerManager.class).isInteractive() || c.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
+                android.util.Log.i("PermissionGrant", "waiting: screen off or locked");
+                return;
+            }
         } catch (Exception e) {
             return;
         }
@@ -308,6 +312,7 @@ final class PermissionGrant {
 
     private static void done(Context c, boolean ok, String why) {
         String[] j = current;
+        android.util.Log.i("PermissionGrant", "done " + (j == null ? "-" : j[0] + " " + j[3]) + ": " + (ok ? "on" : why));
         current = null;
         if (j != null) {
             Agent.addEvent(c, "app", label(c, j[0]) + ": " + j[3] + (ok ? " switched on" : " still off (" + why + "); Remote control can do it by hand"));
@@ -384,9 +389,26 @@ final class PermissionGrant {
         List<AccessibilityNodeInfo> hits = root.findAccessibilityNodeInfosByText(appLabel);
         for (AccessibilityNodeInfo h : hits == null ? new ArrayList<AccessibilityNodeInfo>() : hits) {
             CharSequence t = h.getText();
-            if (t != null && t.toString().trim().equalsIgnoreCase(appLabel) && h.isVisibleToUser() && clickUp(h)) return true;
+            if (t == null || !t.toString().trim().equalsIgnoreCase(appLabel) || !h.isVisibleToUser()) continue;
+            // Samsung's lists have a switch in every row: flip the one in this app's row (walk up to the row, find its switch).
+            AccessibilityNodeInfo row = h;
+            for (int up = 0; up < 4 && row != null; up++) {
+                List<AccessibilityNodeInfo> sw = new ArrayList<>();
+                collectSwitches(row, sw, 0);
+                if (sw.size() == 1) {
+                    AccessibilityNodeInfo s = sw.get(0);
+                    android.util.Log.i("PermissionGrant", "list row switch for " + appLabel + ": checked=" + s.isChecked() + " enabled=" + s.isEnabled());
+                    if (s.isChecked() || !s.isEnabled()) return false;
+                    return clickUp(s);
+                }
+                if (sw.size() > 1) break; // reached the whole list
+                row = row.getParent();
+            }
+            android.util.Log.i("PermissionGrant", "opening the row of " + appLabel);
+            if (clickUp(h)) return true;
         }
         AccessibilityNodeInfo sc = findScrollable(root, 0);
+        android.util.Log.i("PermissionGrant", appLabel + " not on screen; scrolling " + (sc != null));
         return sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
     }
 
