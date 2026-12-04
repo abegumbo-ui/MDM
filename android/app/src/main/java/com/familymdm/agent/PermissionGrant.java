@@ -437,7 +437,20 @@ final class PermissionGrant {
         }
         AccessibilityNodeInfo sc = findScrollable(root, 0);
         android.util.Log.i("PermissionGrant", appLabel + " not on screen; scrolling " + (sc != null));
-        return sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+        if (sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD)) return true;
+        // Samsung's lists do not take the scroll command: swipe the list up with a finger instead.
+        BlockAccessibilityService svc = BlockAccessibilityService.instance;
+        if (svc == null) return false;
+        android.util.DisplayMetrics dm = svc.getResources().getDisplayMetrics();
+        android.graphics.Path p = new android.graphics.Path();
+        p.moveTo(dm.widthPixels / 2f, dm.heightPixels * 0.78f);
+        p.lineTo(dm.widthPixels / 2f, dm.heightPixels * 0.38f);
+        try {
+            return svc.dispatchGesture(new android.accessibilityservice.GestureDescription.Builder()
+                    .addStroke(new android.accessibilityservice.GestureDescription.StrokeDescription(p, 0, 350)).build(), null, null);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static AccessibilityNodeInfo findScrollable(AccessibilityNodeInfo n, int depth) {
