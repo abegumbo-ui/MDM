@@ -84,6 +84,22 @@
             android:name=".CodeEntryActivity"
             android:exported="false" />
 
+        <!-- "Install this app file" from any app or a download comes here (made the phone's handler while unknown
+             sources is blocked, see Kiosk.syncPreferredActivities): the file is held until the parent approves it. -->
+        <activity
+            android:name=".InstallCatcherActivity"
+            android:exported="true"
+            android:excludeFromRecents="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <action android:name="android.intent.action.INSTALL_PACKAGE" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:scheme="content" />
+                <data android:scheme="file" />
+                <data android:mimeType="application/vnd.android.package-archive" />
+            </intent-filter>
+        </activity>
+
         <activity
             android:name=".UserActivity"
             android:exported="false" />

@@ -64,6 +64,19 @@ test("requests from the phone's menu arrive once, can be dismissed, and Play Sto
   assert.equal(del.status, 200);
   assert.deepEqual((await device()).appRequests.map((r) => r.key), ["store"]);
 
+  // An app file another app tried to install: held on the phone, asked for here, approved or refused by its id.
+  await sync({ appRequests: [{ kind: "install", pkg: "mhx3k9a2", label: "Cool Game 2.1 (update) · from Cool Game" }, { kind: "install", pkg: "BAD ID!" }] });
+  d = await device();
+  const inst = d.appRequests.find((r) => r.kind === "install");
+  assert.equal(inst.key, "install:mhx3k9a2");
+  assert.equal(inst.label, "Cool Game 2.1 (update) · from Cool Game");
+  assert.equal(d.appRequests.filter((r) => r.kind === "install").length, 1, "a bad id is dropped");
+  assert.equal((await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "installHeld", args: { id: "../../x" } }) })).status, 400, "only a held file's id");
+  assert.equal((await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "installHeld", args: { id: "mhx3k9a2" } }) })).status, 200);
+  const held = (await sync({})).commands;
+  assert.deepEqual(held.map((c) => [c.type, c.args.id]), [["installHeld", "mhx3k9a2"]]);
+  await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("install:mhx3k9a2")}`, { method: "DELETE", headers: { cookie } });
+
   // Opening the Play Store from the dashboard: a queued command with a sane number of minutes.
   const open = await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "openStore", args: { minutes: 999999 } }) });
   assert.equal(open.status, 200);

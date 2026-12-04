@@ -1,0 +1,146 @@
+package com.familymdm.agent;
+
+import android.content.Context;
+import android.content.pm.ApplicationInfo;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.net.Uri;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.io.OutputStream;
+
+/**
+ * App files another app tried to install (an app updating itself, an APK downloaded in a browser): LockGuard is the
+ * phone's handler for "install this file" (a device-owner rule, see PolicyApplier), so the file comes here instead of
+ * Android's installer. It is kept in LockGuard's own storage until the parent approves it from the dashboard, or the
+ * child enters a one-time install code; then LockGuard installs it itself (allowed for the device owner even with
+ * "unknown sources" blocked). Nothing is installed without one of the two.
+ */
+final class HeldInstalls {
+    private HeldInstalls() {}
+
+    private static final String PREF = "heldInstalls";
+    private static final long MAX_BYTES = 2_000_000_000L;
+
+    private static File dir(Context c) {
+        File d = new File(c.getFilesDir(), "held");
+        if (!d.exists()) d.mkdirs();
+        return d;
+    }
+
+    static JSONArray list(Context c) {
+        try {
+            return new JSONArray(Agent.prefs(c).getString(PREF, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    static JSONObject find(Context c, String id) {
+        JSONArray l = list(c);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject o = l.optJSONObject(i);
+            if (o != null && id.equals(o.optString("id"))) return o;
+        }
+        return null;
+    }
+
+    private static void save(Context c, JSONArray l) {
+        Agent.prefs(c).edit().putString(PREF, l.toString()).apply();
+    }
+
+    /** Copies the file in and notes what it is. Returns the held entry ({id, pkg, label, version, from}). */
+    static JSONObject hold(Context c, Uri uri, String fromPkg) throws Exception {
+        String id = Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
+        File f = new File(dir(c), id + ".apk");
+        long total = 0;
+        try (InputStream in = c.getContentResolver().openInputStream(uri); OutputStream out = new FileOutputStream(f)) {
+            if (in == null) throw new Exception("the file could not be read");
+            byte[] buf = new byte[65536];
+            for (int n; (n = in.read(buf)) > 0; ) {
+                total += n;
+                if (total > MAX_BYTES) throw new Exception("the file is too big");
+                out.write(buf, 0, n);
+            }
+        } catch (Exception e) {
+            f.delete();
+            throw e;
+        }
+        PackageManager pm = c.getPackageManager();
+        PackageInfo pi = pm.getPackageArchiveInfo(f.getAbsolutePath(), 0);
+        if (pi == null) {
+            f.delete();
+            throw new Exception("this is not an app file");
+        }
+        String label = pi.packageName;
+        try {
+            ApplicationInfo ai = pi.applicationInfo;
+            ai.sourceDir = f.getAbsolutePath();
+            ai.publicSourceDir = f.getAbsolutePath();
+            label = String.valueOf(ai.loadLabel(pm));
+        } catch (Exception ignored) {
+        }
+        String fromLabel = fromPkg;
+        try {
+            if (fromPkg != null) fromLabel = String.valueOf(pm.getApplicationLabel(pm.getApplicationInfo(fromPkg, 0)));
+        } catch (Exception ignored) {
+        }
+        boolean update = false;
+        try {
+            pm.getPackageInfo(pi.packageName, 0);
+            update = true;
+        } catch (Exception ignored) {
+        }
+        JSONObject o = new JSONObject().put("id", id).put("pkg", pi.packageName).put("label", label)
+                .put("version", pi.versionName == null ? "" : pi.versionName).put("update", update)
+                .put("from", fromLabel == null ? "" : fromLabel).put("size", total).put("at", System.currentTimeMillis());
+        JSONArray l = list(c), keep = new JSONArray();
+        // One waiting file per app: a newer try replaces the older one.
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x != null && pi.packageName.equals(x.optString("pkg"))) new File(dir(c), x.optString("id") + ".apk").delete();
+            else if (x != null) keep.put(x);
+        }
+        keep.put(o);
+        save(c, keep);
+        return o;
+    }
+
+    /** What the dashboard is told: "Foo 2.1 (update) · from Bar". */
+    static String describe(JSONObject o) {
+        String v = o.optString("version");
+        String from = o.optString("from");
+        return o.optString("label") + (v.isEmpty() ? "" : " " + v) + (o.optBoolean("update") ? " (update)" : "") + (from.isEmpty() ? "" : " · from " + from);
+    }
+
+    /** Installs a held file (approved from the dashboard, or with a one-time code). */
+    static String install(Context c, String id) throws Exception {
+        JSONObject o = find(c, id);
+        File f = new File(dir(c), id + ".apk");
+        if (o == null || !f.exists()) return "that app file is no longer on the phone";
+        String msg;
+        try (InputStream in = new FileInputStream(f)) {
+            msg = Installer.installFromStream(c, in);
+        }
+        drop(c, id);
+        Agent.addEvent(c, "install", "Installing " + describe(o) + " (approved)");
+        return o.optString("label") + ": " + msg;
+    }
+
+    static String drop(Context c, String id) {
+        new File(dir(c), id + ".apk").delete();
+        JSONArray l = list(c), keep = new JSONArray();
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x != null && !id.equals(x.optString("id"))) keep.put(x);
+        }
+        save(c, keep);
+        return "removed";
+    }
+}

@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl"]);
+const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1560,6 +1560,11 @@ async function adminApiInner(request, env, url, session) {
         c.actions = [];
         c.frame = null;
       }
+      // A held app file: only its id goes to the phone.
+      if (body.type === "installHeld" || body.type === "dropHeld") {
+        if (!/^[a-z0-9]{6,20}$/.test(String(given.id || ""))) return json({ error: "Unknown app file" }, 400);
+        args.id = given.id;
+      }
       // Extra screen time: lifts bedtime and the limits for this many minutes from when the phone gets it.
       if (body.type === "addTime") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 5), 240) : 15;
       // Opens the Play Store on the phone for a while (0 = until it is closed again from here).
@@ -2252,6 +2257,14 @@ async function agentApi(request, env, url, ctx) {
         const kind = r && (r.kind === "store" || r.kind === "time") ? r.kind : r && r.kind === "app" && PKG_RE.test(r.pkg || "") ? "app" : null;
         // "I did a chore": only a chore on the administrator's own list counts, and its minutes come from that list, never from the phone.
         const chore = r && r.kind === "chore" ? ((d.config && d.config.chores) || []).find((ch) => ch.id === r.pkg) : null;
+        // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
+        if (r && r.kind === "install" && /^[a-z0-9]{6,20}$/.test(r.pkg || "")) {
+          const reqKey = "install:" + r.pkg;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          added.push({ key: reqKey, kind: "install", pkg: r.pkg, label: String(r.label || "An app").slice(0, 160), at: now });
+          continue;
+        }
         if (chore) {
           const reqKey = "chore:" + chore.id;
           if (keys.has(reqKey)) continue;
@@ -2267,7 +2280,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : `Asked for the app ${r.label}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : `Asked for the app ${r.label}` });
         dirty = true;
       }
     }

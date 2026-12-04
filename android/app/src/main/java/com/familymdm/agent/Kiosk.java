@@ -134,16 +134,36 @@ final class Kiosk {
      * kept in sync together, not registered/cleared independently.
      */
     static void syncPreferredActivities(Context c, boolean wantHome, boolean wantBrowser) {
+        syncPreferredActivities(c, wantHome, wantBrowser, false);
+    }
+
+    /**
+     * wantInstalls: LockGuard is the app that opens every "install this app file" request (InstallCatcherActivity), so a file
+     * another app tries to install is held for the parent's approval instead of going to Android's installer.
+     */
+    static void syncPreferredActivities(Context c, boolean wantHome, boolean wantBrowser, boolean wantInstalls) {
         boolean hadHome = Agent.prefs(c).getBoolean("prefHome", false);
         boolean hadBrowser = Agent.prefs(c).getBoolean("prefBrowser", false);
-        if (hadHome == wantHome && hadBrowser == wantBrowser) return;
+        boolean hadInstalls = Agent.prefs(c).getBoolean("prefInstalls", false);
+        if (hadHome == wantHome && hadBrowser == wantBrowser && hadInstalls == wantInstalls) return;
         DevicePolicyManager dpm = Agent.dpm(c);
         ComponentName admin = Agent.admin(c);
         try {
-            if ((hadHome && !wantHome) || (hadBrowser && !wantBrowser)) {
+            if ((hadHome && !wantHome) || (hadBrowser && !wantBrowser) || (hadInstalls && !wantInstalls)) {
                 dpm.clearPackagePersistentPreferredActivities(admin, c.getPackageName());
                 hadHome = false;
                 hadBrowser = false;
+                hadInstalls = false;
+            }
+            if (wantInstalls && !hadInstalls) {
+                for (String action : new String[]{Intent.ACTION_VIEW, Intent.ACTION_INSTALL_PACKAGE}) {
+                    IntentFilter f = new IntentFilter(action);
+                    f.addCategory(Intent.CATEGORY_DEFAULT);
+                    f.addDataScheme("content");
+                    f.addDataScheme("file");
+                    f.addDataType("application/vnd.android.package-archive");
+                    dpm.addPersistentPreferredActivity(admin, f, new ComponentName(c, InstallCatcherActivity.class));
+                }
             }
             if (wantHome && !hadHome) {
                 IntentFilter home = new IntentFilter(Intent.ACTION_MAIN);
@@ -161,7 +181,7 @@ final class Kiosk {
                 Agent.addEvent(c, "restriction", "The Browser is now the only browser for web links");
             }
             if (hadBrowser && !wantBrowser) Agent.addEvent(c, "restriction", "Other browsers can be used again");
-            Agent.prefs(c).edit().putBoolean("prefHome", wantHome).putBoolean("prefBrowser", wantBrowser).apply();
+            Agent.prefs(c).edit().putBoolean("prefHome", wantHome).putBoolean("prefBrowser", wantBrowser).putBoolean("prefInstalls", wantInstalls).apply();
         } catch (Exception e) {
             Log.w(TAG, "preferred activity sync failed: " + e);
         }
