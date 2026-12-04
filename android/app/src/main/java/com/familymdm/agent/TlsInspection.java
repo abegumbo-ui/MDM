@@ -391,7 +391,7 @@ final class TlsInspection {
         String stored = Agent.prefs(c).getString("inspectCaDer", null);
         byte[] der;
         if (stored == null) {
-            der = CertAuthority.newCaCertificate(signer, pub, "MDM Inspection CA (" + Build.MODEL + ")", System.currentTimeMillis());
+            der = CertAuthority.newCaCertificate(signer, pub, "LockGuard Inspection CA (" + Build.MODEL + ")", System.currentTimeMillis());
             Agent.prefs(c).edit().putString("inspectCaDer", Base64.encodeToString(der, Base64.NO_WRAP)).apply();
         } else {
             der = Base64.decode(stored, Base64.NO_WRAP);

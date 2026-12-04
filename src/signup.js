@@ -27,7 +27,7 @@ export async function getSignupSettings(env) {
 
 export function signupPage(message, values = {}, done = false) {
   const v = (k) => esc(values[k] || "");
-  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign up</title>
+  return `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Sign up · LockGuard</title>
 <style>:root{--bg:#F6F7F9;--card:#fff;--ink:#1B1F27;--mute:#5A6270;--line:#D8DCE3;--primary:#4F46E5;--err:#B3261E}
 @media(prefers-color-scheme:dark){:root{--bg:#0F1115;--card:#171A21;--ink:#E7E9EE;--mute:#A0A7B4;--line:#2B303B;--primary:#8B85FF;--err:#FF8A80}}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 Inter,system-ui,sans-serif;display:flex;justify-content:center;padding:24px 16px}

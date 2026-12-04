@@ -1,4 +1,4 @@
-import { cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -595,7 +595,7 @@ async function latestLockguard(env) {
 function startPageHtml(sites) {
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
   const buttons = sites.map((h) => `<a class="b" href="https://${esc(h)}/">${esc(EMAIL_NAMES[h] || h)}<span>${esc(h)}</span></a>`).join("");
-  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Start</title>
+  return `<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Start · LockGuard</title>
 <style>body{margin:0;font-family:system-ui,Segoe UI,sans-serif;background:#0b0d12;color:#f2f4f7;display:flex;min-height:100vh;align-items:center;justify-content:center}
 main{width:min(720px,92vw);text-align:center}h1{font-weight:600;font-size:28px;margin:0 0 6px}p{color:#98a2b3;margin:0 0 28px}
 .g{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:14px}.b{display:block;padding:26px 16px;border-radius:16px;background:#12151c;border:1px solid #232833;color:#f2f4f7;text-decoration:none;font-size:20px;font-weight:600}
@@ -961,7 +961,7 @@ async function adminApiInner(request, env, url, session) {
       if (await getJSON(env, "admin:totp", null)) return json({ error: "Two-step login is already on. Turn it off first to set it up again." }, 409);
       const secret = newTotpSecret();
       await putJSON(env, "admin:totp:pending", { secret, at: Date.now() }, { expirationTtl: 15 * 60 });
-      return json({ secret, uri: totpUri(secret, "Administrator", "MDM Dashboard") });
+      return json({ secret, uri: totpUri(secret, "Administrator", "LockGuard") });
     }
     if (path === "/api/2fa/enable" && method === "POST") {
       const b = await request.json().catch(() => ({}));
@@ -995,7 +995,7 @@ async function adminApiInner(request, env, url, session) {
       return json(publicAlerts(next));
     }
     if (path === "/api/alerts/test" && method === "POST") {
-      const r = await sendAlert(env, "MDM test alert", "If you can read this, alerts are working.");
+      const r = await sendAlert(env, "LockGuard test alert", "If you can read this, alerts are working.");
       return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
     }
     return json({ error: "Not found" }, 404);
@@ -1438,7 +1438,7 @@ async function adminApiInner(request, env, url, session) {
       const f = c.frame;
       const phoneHere = Date.now() - c.phoneAt < 10_000;
       if (!f || f.at <= after) return json({ waiting: true, phoneHere });
-      return json({ at: f.at, app: f.app, w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
+      return json({ at: f.at, app: f.app, appLabel: f.appLabel || "", screen: f.screen || "", w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
     }
     if (method === "POST") {
       if (body.stop === true) {
@@ -1807,7 +1807,10 @@ async function agentApi(request, env, url, ctx) {
       }
       const jpeg = typeof body.jpeg === "string" && body.jpeg.length >= 100 && body.jpeg.length <= 3_000_000 && B64_RE.test(body.jpeg) ? body.jpeg : "";
       const num = (v) => (Number.isInteger(v) && v > 0 && v < 20000 ? v : 0);
-      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
+      // screen: the fingerprint of the screen shown (package + the words at its top, as the phone's own picker makes it), so
+      // the dashboard can offer "Block this screen" while controlling. Checked the same way as the saved list.
+      const screen = typeof body.screen === "string" ? normalizeBlockedScreens([body.screen])[0] || "" : "";
+      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
       wakeAll(c.frameWaiters);
       if (!c.actions.length) await waitOn(c.actionWaiters, 700);
       if (Date.now() - c.seen > CONTROL_IDLE_MS) return json({ stop: true });
@@ -2529,8 +2532,8 @@ export default {
       if (url.pathname === "/manifest.webmanifest") {
         return new Response(
           JSON.stringify({
-            name: "MDM Dashboard",
-            short_name: "MDM",
+            name: "LockGuard",
+            short_name: "LockGuard",
             start_url: "/",
             scope: "/",
             display: "standalone",

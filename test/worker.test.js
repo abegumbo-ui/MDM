@@ -50,7 +50,7 @@ test("wrong password fails, forged cookie fails, right password works", async ()
   const forged = await req("/", { headers: { cookie: "sess=9999999999.deadbeef" } });
   assert.match(await forged.text(), /Sign in/);
   const cookie = await login();
-  assert.match(await (await req("/", { headers: { cookie } })).text(), /MDM Dashboard/);
+  assert.match(await (await req("/", { headers: { cookie } })).text(), /<title>LockGuard<\/title>/);
 });
 
 test("enroll, sync, apply policy, queue a command", async () => {

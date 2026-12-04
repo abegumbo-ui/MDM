@@ -220,10 +220,41 @@ final class PolicyApplier {
         return o;
     }
 
+    private static String lastAppliedSig = null;
+    private static long lastAppliedAt = 0;
+
+    /**
+     * For the passes that come with every check-in (every few seconds while a dashboard is open): the full apply runs only
+     * when the rules changed, or once a minute for anything time-based. Every full apply made Android announce "device
+     * policy changed", which redrew the status bar (the VPN key icon blinked every 3-4 seconds) and cost battery.
+     * Changes made on the phone itself (overrides, installs, store time, limits) still call apply/applyStored directly.
+     */
+    static void applyIfDue(Context c, JSONObject policy) {
+        String sig = policy.toString();
+        synchronized (PolicyApplier.class) {
+            if (sig.equals(lastAppliedSig) && System.currentTimeMillis() - lastAppliedAt < 60_000L) return;
+        }
+        apply(c, policy);
+    }
+
+    static void applyStoredIfDue(Context c) {
+        String stored = Agent.prefs(c).getString("policy", null);
+        if (stored == null) return;
+        try {
+            applyIfDue(c, new JSONObject(stored));
+        } catch (JSONException e) {
+            Log.w(TAG, "stored policy unreadable: " + e);
+        }
+    }
+
     static void apply(Context c, JSONObject policy) {
         DevicePolicyManager dpm = Agent.dpm(c);
         ComponentName admin = Agent.admin(c);
         if (!dpm.isDeviceOwnerApp(c.getPackageName())) return;
+        synchronized (PolicyApplier.class) {
+            lastAppliedSig = policy.toString();
+            lastAppliedAt = System.currentTimeMillis();
+        }
 
         protectSelf(c, dpm, admin);
         if (EmergencyUnlock.isActive(c)) {
@@ -477,9 +508,15 @@ final class PolicyApplier {
         }
         Set<String> applied = Agent.getSet(c, "restrictions");
         Set<String> nowOn = new HashSet<>();
+        android.os.Bundle already = null;
+        try {
+            already = dpm.getUserRestrictions(admin);
+        } catch (Exception ignored) {
+        }
         for (String r : wanted) {
             try {
-                dpm.addUserRestriction(admin, r);
+                // Already on: not set again (each set made Android announce a policy change and redraw the status bar).
+                if (already == null || !already.getBoolean(r)) dpm.addUserRestriction(admin, r);
                 nowOn.add(r);
                 if (!applied.contains(r) && !tempCleared.remove(r)) Agent.addEvent(c, "restriction", "Restriction on: " + r);
                 errorCleared(c, "r:" + r);
@@ -857,9 +894,9 @@ final class PolicyApplier {
      * running) so an already-visible notification updates immediately, not just on its next start. */
     private static void applyDnsFilterNotifText(Context c, String title, String text) {
         SharedPreferences prefs = Agent.prefs(c);
-        String curTitle = prefs.getString("dnsFilterNotifTitle", "MDM filter");
+        String curTitle = prefs.getString("dnsFilterNotifTitle", "LockGuard filter");
         String curText = prefs.getString("dnsFilterNotifText", "Keeping you safe");
-        String newTitle = (title == null || title.trim().isEmpty()) ? "MDM filter" : title.trim();
+        String newTitle = (title == null || title.trim().isEmpty()) ? "LockGuard filter" : title.trim();
         String newText = (text == null || text.trim().isEmpty()) ? "Keeping you safe" : text.trim();
         if (newTitle.equals(curTitle) && newText.equals(curText)) return;
         prefs.edit().putString("dnsFilterNotifTitle", newTitle).putString("dnsFilterNotifText", newText).apply();

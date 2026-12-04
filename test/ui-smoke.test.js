@@ -499,8 +499,8 @@ test("every dashboard page, group and tab opens without an error", async () => {
   tryRender("back to the new look", "devices[0].config.restrictionsOffUntil=0;uiMode='new'");
   assert.match(legacy, /Turn off all restrictions for a while/, "the timed all-off card asks how long");
   assert.match(legacy, /What's on for this phone/, "Legacy keeps its long status card");
-  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='browser'}).subs.length", ctx), 7, "Legacy Browser keeps its 7 tabs");
-  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='apps'}).subs.length", ctx), 6, "Legacy Apps keeps its 6 tabs");
+  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='browser'}).subs.length", ctx), 8, "Legacy Browser keeps its 7 tabs, plus Main (the New look's page)");
+  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='apps'}).subs.length", ctx), 7, "Legacy Apps keeps its 6 tabs, plus Main (the New look's page)");
   assert.match(seen["L:browser/youtube"], /Only what I allow|YouTube/, "Legacy still has Browser > YouTube");
   assert.match(seen["L:apps/system"], /Scan for hidden system apps/, "Legacy still has the System apps tab");
   assert.match(seen["L:internet/dns"], /Website filter/, "Legacy keeps the old tab name");

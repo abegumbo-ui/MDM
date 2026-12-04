@@ -81,7 +81,7 @@ export async function sendAlert(env, title, message, alerts) {
             method: "POST",
             headers: { "content-type": "application/json" },
             // "content" is what Discord reads, "text" is what Slack and Teams read.
-            body: JSON.stringify({ content: `**${title}**\n${message}`, text: `${title}\n${message}`, username: "MDM" }),
+            body: JSON.stringify({ content: `**${title}**\n${message}`, text: `${title}\n${message}`, username: "LockGuard" }),
           }
     );
     return r.ok || pushed ? { ok: true } : { ok: false, error: `the address answered ${r.status}` };
@@ -368,7 +368,7 @@ export const SERVICE_WORKER = `self.addEventListener('install', () => self.skipW
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let t = 'MDM Dashboard', body = 'Something needs your attention. Tap to open the dashboard.', tag = 'mdm';
+    let t = 'LockGuard', body = 'Something needs your attention. Tap to open the dashboard.', tag = 'mdm';
     try {
       const sub = await self.registration.pushManager.getSubscription();
       const r = await fetch('/push/latest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: sub && sub.endpoint }) });

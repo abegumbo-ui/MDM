@@ -158,7 +158,7 @@ test("offline and low-battery alerts fire once, and again only after recovering"
 test("the install-to-home-screen files are public and valid", async () => {
   const m = await req("/manifest.webmanifest");
   assert.equal(m.status, 200);
-  assert.equal((await m.json()).name, "MDM Dashboard");
+  assert.equal((await m.json()).name, "LockGuard");
   const icon = await req("/icon-192.png");
   assert.equal(icon.headers.get("content-type"), "image/png");
   assert.deepEqual([...new Uint8Array(await icon.arrayBuffer()).slice(0, 4)], [0x89, 0x50, 0x4e, 0x47]);

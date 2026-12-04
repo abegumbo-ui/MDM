@@ -227,7 +227,7 @@ public class AgentService extends Service {
                 Log.w(TAG, "sync failed: " + e);
             }
             try {
-                PolicyApplier.applyStored(this);
+                PolicyApplier.applyStoredIfDue(this);
             } catch (Exception e) {
                 Log.w(TAG, "stored policy failed: " + e);
             }
@@ -509,7 +509,7 @@ public class AgentService extends Service {
             JSONObject policy = reply.optJSONObject("policy");
             if (policy != null) {
                 Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
-                PolicyApplier.apply(this, policy);
+                PolicyApplier.applyIfDue(this, policy);
                 if (mode == LOCAL) Updater.maybeAutoUpdate(this, policy);
             }
             JSONArray commands = reply.optJSONArray("commands");
@@ -563,7 +563,7 @@ public class AgentService extends Service {
         if (policy != null) {
             // Set before applying: while everything is off, the rest of the policy is not applied, and the deadline must still be read.
             Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
-            PolicyApplier.apply(this, policy);
+            PolicyApplier.applyIfDue(this, policy);
             syncCustomIcons(server, token, policy.optJSONObject("customIcons"));
             Updater.maybeAutoUpdate(this, policy);
         }

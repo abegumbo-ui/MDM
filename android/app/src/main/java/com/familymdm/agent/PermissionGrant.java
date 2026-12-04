@@ -345,7 +345,12 @@ final class PermissionGrant {
             // the wrong app's switch).
             List<AccessibilityNodeInfo> switches = new ArrayList<>();
             collectSwitches(root, switches, 0);
-            if (switches.size() != 1) return;
+            if (switches.size() != 1) {
+                // A list of apps (Samsung opens the whole list instead of this app's own page): tap this app's row by
+                // its name, which opens its own page with one switch; scroll down when it is not on the screen yet.
+                if (openOwnRow(root, label(c, j[0]))) lastTapAt = now;
+                return;
+            }
             AccessibilityNodeInfo sw = switches.get(0);
             if (sw.isChecked() || !sw.isEnabled()) return;
             if (clickUp(sw)) {
@@ -354,6 +359,35 @@ final class PermissionGrant {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    private static int listTries;
+    private static String[] listJob;
+
+    /** In a list of apps: taps the row whose text is exactly this app's name, or scrolls on (at most 12 steps per job). */
+    private static boolean openOwnRow(AccessibilityNodeInfo root, String appLabel) {
+        if (listJob != current) {
+            listJob = current;
+            listTries = 0;
+        }
+        if (appLabel == null || appLabel.isEmpty() || ++listTries > 12) return false;
+        List<AccessibilityNodeInfo> hits = root.findAccessibilityNodeInfosByText(appLabel);
+        for (AccessibilityNodeInfo h : hits == null ? new ArrayList<AccessibilityNodeInfo>() : hits) {
+            CharSequence t = h.getText();
+            if (t != null && t.toString().trim().equalsIgnoreCase(appLabel) && h.isVisibleToUser() && clickUp(h)) return true;
+        }
+        AccessibilityNodeInfo sc = findScrollable(root, 0);
+        return sc != null && sc.performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+    }
+
+    private static AccessibilityNodeInfo findScrollable(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return null;
+        if (n.isScrollable() && n.isVisibleToUser()) return n;
+        for (int i = 0; i < n.getChildCount(); i++) {
+            AccessibilityNodeInfo f = findScrollable(n.getChild(i), depth + 1);
+            if (f != null) return f;
+        }
+        return null;
     }
 
     private static void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
