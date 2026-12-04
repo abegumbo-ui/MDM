@@ -284,7 +284,9 @@ final class PermissionGrant {
         current = j;
         currentSince = System.currentTimeMillis();
         try {
-            Intent i = new Intent(j[2], Uri.parse("package:" + j[0])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
+            // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
+            // ("remove permissions if unused") is the wrong one.
+            Intent i = (Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2]) ? new Intent(j[2]) : new Intent(j[2], Uri.parse("package:" + j[0]))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
             c.startActivity(i);
         } catch (Exception e) {
             done(c, false, "this phone has no screen for it");
