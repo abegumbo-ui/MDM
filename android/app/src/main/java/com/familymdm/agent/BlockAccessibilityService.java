@@ -104,6 +104,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                         }
                     }
                     if (am != null) am.killBackgroundProcesses(pkg);
+                    if (delay == 1200) forceStop(getApplicationContext(), pkg); // the real force-stop: hidden for a moment, shown again
                 } catch (Exception ignored) {
                 }
             }, delay);
@@ -129,9 +130,42 @@ public class BlockAccessibilityService extends AccessibilityService {
     static void liftBriefSuspensions(Context c) {
         try {
             java.util.Set<String> held = Agent.getSet(c, "briefSuspend");
+            if (!held.isEmpty()) {
+                Agent.dpm(c).setPackagesSuspended(Agent.admin(c), held.toArray(new String[0]), false);
+                Agent.putSet(c, "briefSuspend", new java.util.HashSet<>());
+            }
+        } catch (Exception ignored) {
+        }
+        unhideBrief(c);
+    }
+
+    /**
+     * A real force-stop, the only way a device owner has: Android ends every process of an app the moment it is hidden
+     * (on Android 14 an app may no longer end another app's processes any other way). Shown again at once, so it stays
+     * on the phone. Never touches an app that is hidden on purpose (blocked).
+     */
+    static void forceStop(Context c, String pkg) {
+        try {
+            if (Agent.getSet(c, "hidden").contains(pkg)) return;
+            android.app.admin.DevicePolicyManager dpm = Agent.dpm(c);
+            if (!dpm.isDeviceOwnerApp(c.getPackageName()) || dpm.isApplicationHidden(Agent.admin(c), pkg)) return;
+            java.util.Set<String> held = Agent.getSet(c, "briefHidden");
+            held.add(pkg);
+            Agent.putSet(c, "briefHidden", held);
+            dpm.setApplicationHidden(Agent.admin(c), pkg, true);
+        } catch (Exception ignored) {
+        }
+        unhideBrief(c);
+    }
+
+    /** Shows again every app hidden only for a force-stop (also when the agent starts, in case it stopped in between). */
+    static void unhideBrief(Context c) {
+        try {
+            java.util.Set<String> held = Agent.getSet(c, "briefHidden");
             if (held.isEmpty()) return;
-            Agent.dpm(c).setPackagesSuspended(Agent.admin(c), held.toArray(new String[0]), false);
-            Agent.putSet(c, "briefSuspend", new java.util.HashSet<>());
+            java.util.Set<String> blocked = Agent.getSet(c, "hidden");
+            for (String p : held) if (!blocked.contains(p)) Agent.dpm(c).setApplicationHidden(Agent.admin(c), p, false);
+            Agent.putSet(c, "briefHidden", new java.util.HashSet<>());
         } catch (Exception ignored) {
         }
     }

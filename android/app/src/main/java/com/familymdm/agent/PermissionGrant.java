@@ -284,7 +284,7 @@ final class PermissionGrant {
         current = j;
         currentSince = System.currentTimeMillis();
         try {
-            Intent i = new Intent(j[2], Uri.parse("package:" + j[0])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY);
+            Intent i = new Intent(j[2], Uri.parse("package:" + j[0])).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
             c.startActivity(i);
         } catch (Exception e) {
             done(c, false, "this phone has no screen for it");
@@ -371,6 +371,11 @@ final class PermissionGrant {
             listTries = 0;
         }
         if (appLabel == null || appLabel.isEmpty() || ++listTries > 12) return false;
+        // Something typed in the list's search box hides the app: clear it first.
+        List<AccessibilityNodeInfo> clear = root.findAccessibilityNodeInfosByText("Clear search");
+        for (AccessibilityNodeInfo x : clear == null ? new ArrayList<AccessibilityNodeInfo>() : clear) {
+            if (x.isVisibleToUser() && clickUp(x)) return true;
+        }
         List<AccessibilityNodeInfo> hits = root.findAccessibilityNodeInfosByText(appLabel);
         for (AccessibilityNodeInfo h : hits == null ? new ArrayList<AccessibilityNodeInfo>() : hits) {
             CharSequence t = h.getText();
