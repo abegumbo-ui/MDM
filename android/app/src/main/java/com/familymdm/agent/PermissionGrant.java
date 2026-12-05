@@ -324,9 +324,12 @@ final class PermissionGrant {
         // switch them off): for its own repair that is lifted for these few seconds, and put back in done().
         final boolean own = j[0].equals(c.getPackageName());
         if (own) setOwnControlLocked(c, false);
+        // "Install unknown apps" for an app allowed to update itself (SelfUpdates): the switch is greyed out ("Disabled by
+        // admin") while unknown sources is blocked, so the block is lifted now, as the page opens, for one minute.
+        final boolean unknownLift = j[1].endsWith("REQUEST_INSTALL_PACKAGES") && SelfUpdates.allowed(c).contains(j[0]);
         final String[] mine = j;
         // Its own: Settings is opened a moment after the lock is lifted, or it may still draw the switch greyed out.
-        main.postDelayed(() -> {
+        Runnable open = () -> {
             if (current != mine) return;
             try {
                 // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
@@ -340,7 +343,17 @@ final class PermissionGrant {
             main.postDelayed(() -> {
                 if (current == mine) done(c, false, "the switch was not found");
             }, 9000);
-        }, own ? 900 : 0);
+        };
+        if (unknownLift) {
+            currentSince = System.currentTimeMillis() + 5000; // the policy pass below takes a moment: still "busy"
+            new Thread(() -> {
+                Agent.prefs(c).edit().putLong("selfUpdateWindowUntil", System.currentTimeMillis() + 60_000L).apply();
+                PolicyApplier.applyStored(c);
+                main.postDelayed(open, 600);
+            }, "unknown-lift").start();
+        } else {
+            main.postDelayed(open, own ? 900 : 0);
+        }
     }
 
     private static String[] find(String perm) {
@@ -367,6 +380,11 @@ final class PermissionGrant {
         if (j != null) {
             Agent.addEvent(c, "app", label(c, j[0]) + ": " + j[3] + (ok ? " switched on" : " still off (" + why + "); Remote control can do it by hand"));
             if (!ok) Agent.prefs(c).edit().putLong("specialFail:" + j[0] + ":" + j[1], System.currentTimeMillis()).apply();
+            // "Unknown sources" lifted for this switch (see next()): blocked again at once.
+            if (j[1].endsWith("REQUEST_INSTALL_PACKAGES") && System.currentTimeMillis() < Agent.prefs(c).getLong("selfUpdateWindowUntil", 0)) {
+                Agent.prefs(c).edit().putLong("selfUpdateWindowUntil", 0).apply();
+                new Thread(() -> PolicyApplier.applyStored(c), "unknown-back").start();
+            }
             BlockAccessibilityService s = BlockAccessibilityService.instance;
             if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         }

@@ -110,24 +110,16 @@ final class SelfUpdates {
 
     /**
      * Once per app with "May update itself": its "Install unknown apps" switch is turned on (with unknown sources lifted for that
-     * minute, or Settings shows it greyed out). Tried again at most once a day if it did not work.
+     * minute, or Settings shows it greyed out). Tried again every 30 minutes until it is on.
      */
     static void prepare(Context c) {
         for (String pkg : allowed(c)) {
             if (pkg.isEmpty() || PermissionGrant.hasInstallSwitch(c, pkg)) continue;
             String key = "selfUpdatePrep:" + pkg;
-            if (System.currentTimeMillis() - Agent.prefs(c).getLong(key, 0) < 86400_000L) continue;
+            if (System.currentTimeMillis() - Agent.prefs(c).getLong(key, 0) < 30 * 60_000L) continue;
             Agent.prefs(c).edit().putLong(key, System.currentTimeMillis()).apply();
-            final Context app = c.getApplicationContext();
-            new Thread(() -> {
-                try {
-                    Agent.prefs(app).edit().putLong("selfUpdateWindowUntil", System.currentTimeMillis() + 90_000L).apply();
-                    PolicyApplier.applyStored(app);
-                    PermissionGrant.grantInstallSwitch(app, pkg);
-                    Agent.addEvent(app, "install", "Switching on \"Install unknown apps\" for " + pkg + " (May update itself)");
-                } catch (Exception ignored) {
-                }
-            }, "self-update-prep").start();
+            // Queued; the block is lifted only when the page is actually opened (the phone may be locked until then).
+            PermissionGrant.grantInstallSwitch(c, pkg);
             return; // one at a time
         }
     }
