@@ -158,6 +158,28 @@ final class PermissionGrant {
         return out.toString();
     }
 
+    /** Does this app have "Install unknown apps" switched on? */
+    static boolean hasInstallSwitch(Context c, String pkg) {
+        for (String[] s : SPECIAL) if (s[0].endsWith("REQUEST_INSTALL_PACKAGES")) return hasSpecial(c, pkg, s);
+        return false;
+    }
+
+    /**
+     * Only the "Install unknown apps" switch of one app (for an app allowed to update itself, see SelfUpdates); no other
+     * permission is touched. The caller lifts "unknown sources" first, or Settings shows that switch greyed out.
+     */
+    static void grantInstallSwitch(Context c, String pkg) {
+        for (String[] s : SPECIAL) {
+            if (!s[0].endsWith("REQUEST_INSTALL_PACKAGES") || hasSpecial(c, pkg, s)) continue;
+            synchronized (todo) {
+                boolean dup = current != null && pkg.equals(current[0]) && s[0].equals(current[1]);
+                for (String[] q : todo) if (pkg.equals(q[0]) && s[0].equals(q[1])) dup = true;
+                if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3]});
+            }
+            kick(c);
+        }
+    }
+
     private static String label(Context c, String pkg) {
         try {
             PackageManager pm = c.getPackageManager();

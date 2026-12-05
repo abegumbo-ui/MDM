@@ -2700,6 +2700,9 @@ function renderAppRequests(m,dv){
   if(r.kind==='time'){
    const more=function(minutes){return btn('Give '+minutes+' minutes','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('He gets '+minutes+' more minutes from the phone\'s next check-in.');await dismiss()})};
    row.append(more(15),more(30),more(60));
+  }else if(r.kind==='selfinstall'){
+   row.append(btn('Let it update itself','',async function(){const s=new Set(dv.config.selfUpdateApps||[]);s.add(r.pkg);dv.config.selfUpdateApps=[...s];
+    await saveConfigFor(dv,r.label+' may update itself. Ask them to press its Update button again in a minute (Android asks them to confirm).');await dismiss()}));
   }else if(r.kind==='install'){
    row.append(btn('Approve: install it','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'installHeld',args:{id:r.pkg}});snack('Approved. The phone installs it '+pickupNext()+'.');await dismiss()}),
     btn('Say no','outline',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'dropHeld',args:{id:r.pkg}});snack('Refused. The file is deleted from the phone.');await dismiss()}));
@@ -2712,7 +2715,7 @@ function renderAppRequests(m,dv){
    row.append(btn('Allow this app','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg};await saveConfigFor(dv,'Allowed. It appears on the phone '+pickup()+'.');await dismiss()}));
   }
   row.append(btn('Dismiss','outline',dismiss));
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)),
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)),
    h('div',{class:'mute small'},(r.kind==='app'?r.pkg+' · ':'')+ago(r.at)),row)))}
  m.append(rc)}
 
@@ -3949,18 +3952,23 @@ function renderRemote(m,dv){
  if(s.runtime!=='pi'&&s.primary){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Remote control works on the Raspberry Pi dashboard (Cloudflare cannot carry a live screen).'),h('div',{class:'row',style:'margin-top:8px'},h('a',{class:'btn tonal',href:s.primary,style:'text-decoration:none'},'Open the Raspberry Pi dashboard')));return}
  if((dv.info||{}).canScreenshot===false){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'This phone\'s Android is too old for this (it needs Android 11 or later).'));return}
  const area=h('div',{style:'margin-top:10px'});
- card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Take control','',function(){start()})),area);
+ // The child's screen black while you control it (Android 14 and newer): they see nothing and their touches do nothing.
+ let blackWanted=false;try{blackWanted=localStorage.getItem('rcBlackout')==='1'}catch(e){}
+ const blackSw=simpleSwitch('Black out the phone\'s screen while I control it','The phone shows only black and does not react to their touches; you still see and use everything here. It comes back when you stop. Needs Android 14 or newer.',blackWanted,function(on){blackWanted=on;try{localStorage.setItem('rcBlackout',on?'1':'0')}catch(e){}});
+ card.append(blackSw,h('div',{class:'row',style:'margin-top:10px'},btn('Take control','',function(){start()})),area);
  const last=(dv.results||[]).slice().reverse().find(function(r){return r.type==='control'});
  if(last&&!last.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--error)'},'Last try did not work: '+last.msg));
  let running=false;
  async function send(list){try{await call('POST','/api/devices/'+dv.id+'/control',{actions:list})}catch(e){snack(e.message,1)}}
  async function start(){
   if(running)return;
-  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{}})}catch(e){snack(e.message,1);return}
+  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{blackout:blackWanted}})}catch(e){snack(e.message,1);return}
   running=true;remoteOn=true;area.textContent='';
   const status=h('div',{class:'mute small'},'Waiting for the phone… (it gets the request within seconds when it is on the Pi)');
   const keyBtn=function(label,k){return btn(label,'outline',function(){send([{t:'key',k:k}])})};
-  const keys=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin:8px 0'},keyBtn('◀ Back','back'),keyBtn('● Home','home'),keyBtn('▢ Recents','recents'),keyBtn('Notifications','notifications'),keyBtn('Quick settings','quicksettings'),keyBtn('Wake screen','wake'),keyBtn('Lock','lock'),keyBtn('Power menu','power'),
+  let blackNow=blackWanted;
+  const blackBtn=btn(blackNow?'Show their screen again':'Black out their screen','outline',function(){blackNow=!blackNow;blackBtn.textContent=blackNow?'Show their screen again':'Black out their screen';send([{t:'blackout',on:blackNow}])});
+  const keys=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin:8px 0'},blackBtn,keyBtn('◀ Back','back'),keyBtn('● Home','home'),keyBtn('▢ Recents','recents'),keyBtn('Notifications','notifications'),keyBtn('Quick settings','quicksettings'),keyBtn('Wake screen','wake'),keyBtn('Lock','lock'),keyBtn('Power menu','power'),
    btn('Stop','',function(){stop('Remote control stopped.')}));
   const openBtn=function(label,p){return btn(label,'outline',function(){send([{t:'open',p:p}])})};
   const pkg=h('input',{placeholder:'or an app\'s package name, e.g. com.android.chrome',style:'flex:1;min-width:180px'});
@@ -4040,7 +4048,7 @@ function renderRemote(m,dv){
    try{const r=await call('GET','/api/devices/'+dv.id+'/control?after='+lastAt);
     if(r.at){lastAt=r.at;missing=0;
      if(r.jpeg){img.src='data:image/jpeg;base64,'+r.jpeg}
-     status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
+     status.textContent=(r.blackout?'Their screen is black · ':'')+(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
       curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';
       curHost=r.host||'';siteRow.style.display=curHost?'':'none';siteText.textContent=curHost?'Website: '+curHost:'';
       if(r.pick&&pickAsked){pickAsked=0;pickData=r.pick;pickAt=0;showPick()}scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}

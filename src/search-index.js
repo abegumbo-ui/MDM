@@ -36,6 +36,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Watch the screen live","safety","screenshots","A new picture about every 2 seconds, for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved."],
 ["Pictures","safety","screenshots","None yet."],
 ["Remote control","safety","remote","See the phone's screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control th"],
+["Black out the phone's screen while I control it","safety","remote","Remote control. The phone shows only black and does not react to their touches; you still see and use everything here. It comes back when you stop. Needs Android 14 or newer."],
 ["Apps on this phone","apps","main","Tap an app to see and change everything for it. The round buttons under an app allow or block it, or allow it only at set hours, without opening it."],
 ["Time controlled","apps","main","Apps with a daily limit or set hours."],
 ["Blocked","apps","main","Apps that are switched off on the phone."],

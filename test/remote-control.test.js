@@ -22,6 +22,8 @@ test("remote control actions are checked", () => {
   assert.equal(cleanControlAction({ t: "open", p: "intent://evil" }), null);
   assert.equal(cleanControlAction({ t: "shell", s: "rm" }), null);
   assert.deepEqual(cleanControlAction({ t: "pick", x: 0.5, y: 0.9 }), { t: "pick", x: 0.5, y: 0.9 }, "pick a part: a spot, nothing else");
+  assert.deepEqual(cleanControlAction({ t: "blackout", on: true, extra: 1 }), { t: "blackout", on: true }, "black out the child's screen");
+  assert.deepEqual(cleanControlAction({ t: "blackout", on: "yes" }), { t: "blackout", on: false });
 });
 
 test("remote control on the Pi: start, pictures in, taps out at once, stop", async (t) => {

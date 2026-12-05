@@ -204,6 +204,8 @@ export function cleanControlAction(a) {
     case "long":
     case "pick": // "Pick a part to block": the phone says what is at that spot (nothing is tapped)
       return x === null || y === null ? null : { t: a.t, x, y };
+    case "blackout": // the child's screen black (and their touches blocked) or back to normal
+      return { t: "blackout", on: a.on === true };
     case "swipe": {
       const x2 = frac(a.x2), y2 = frac(a.y2);
       if ([x, y, x2, y2].includes(null)) return null;
@@ -1441,7 +1443,7 @@ async function adminApiInner(request, env, url, session) {
       const f = c.frame;
       const phoneHere = Date.now() - c.phoneAt < 10_000;
       if (!f || f.at <= after) return json({ waiting: true, phoneHere });
-      return json({ at: f.at, app: f.app, appLabel: f.appLabel || "", screen: f.screen || "", host: f.host || "", w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(c.pick && c.pick.at > after ? { pick: c.pick } : {}), ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
+      return json({ at: f.at, app: f.app, appLabel: f.appLabel || "", screen: f.screen || "", host: f.host || "", blackout: !!f.blackout, w: f.w, h: f.h, held: f.held, problem: f.problem, phoneHere, ...(c.pick && c.pick.at > after ? { pick: c.pick } : {}), ...(f.jpeg ? { jpeg: f.jpeg } : {}) });
     }
     if (method === "POST") {
       if (body.stop === true) {
@@ -1561,6 +1563,7 @@ async function adminApiInner(request, env, url, session) {
         c.seen = Date.now();
         c.actions = [];
         c.frame = null;
+        args.blackout = given.blackout === true; // the child's screen is black while the parent controls it
       }
       // A held app file: only its id goes to the phone.
       if (body.type === "installHeld" || body.type === "dropHeld") {
@@ -1825,7 +1828,7 @@ async function agentApi(request, env, url, ctx) {
         ? { pkg: s200(body.pickPkg), parts: body.pick.slice(0, 8).filter((p) => p && typeof p === "object").map((p) => ({ viewId: s200(p.viewId), desc: s200(p.desc), text: s200(p.text), cls: s200(p.cls), l: frac(p.l), t: frac(p.t), r: frac(p.r), b: frac(p.b) })) }
         : null;
       const host = typeof body.host === "string" && /^[a-z0-9.-]{3,100}$/.test(body.host) ? body.host : "";
-      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, host, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
+      c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, host, blackout: body.blackout === true, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
       if (pick) c.pick = { ...pick, at: c.frame.at };
       wakeAll(c.frameWaiters);
       if (!c.actions.length) await waitOn(c.actionWaiters, 700);
@@ -2280,6 +2283,14 @@ async function agentApi(request, env, url, ctx) {
         const kind = r && (r.kind === "store" || r.kind === "time") ? r.kind : r && r.kind === "app" && PKG_RE.test(r.pkg || "") ? "app" : null;
         // "I did a chore": only a chore on the administrator's own list counts, and its minutes come from that list, never from the phone.
         const chore = r && r.kind === "chore" ? ((d.config && d.config.chores) || []).find((ch) => ch.id === r.pkg) : null;
+        // An app that tried to install by itself through Android's installer directly (refused): pkg = that app.
+        if (r && r.kind === "selfinstall" && PKG_RE.test(r.pkg || "")) {
+          const reqKey = "selfinstall:" + r.pkg;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          added.push({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          continue;
+        }
         // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
         if (r && r.kind === "install" && /^[a-z0-9]{6,20}$/.test(r.pkg || "")) {
           const reqKey = "install:" + r.pkg;
@@ -2303,7 +2314,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : `Asked for the app ${r.label}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}` });
         dirty = true;
       }
     }
