@@ -751,7 +751,7 @@ public class AgentService extends Service {
                     ok = msg.startsWith("Live view started");
                     break;
                 case "control":
-                    msg = RemoteControl.start(this);
+                    msg = RemoteControl.start(this, args != null && args.optBoolean("blackout", false));
                     ok = msg.startsWith("Remote control started");
                     break;
                 case "grantAll":

@@ -335,6 +335,8 @@ final class PolicyApplier {
         SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
         PictureLevel.apply(c, policy); // how strict the picture check is, per app
         AppSiteBlocks.apply(c, policy); // websites blocked inside single apps
+        SelfUpdates.start(c); // apps installing by themselves: allowed ones get through, others are reported
+        SelfUpdates.prepare(c); // "Install unknown apps" switched on once for apps that may update themselves
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
@@ -1215,6 +1217,9 @@ final class PolicyApplier {
             out.add("no_control_apps");
         }
         if (timed && Agent.prefs(c).getBoolean("installLiftAll", false)) out.addAll(INSTALL_RELATED);
+        // An app allowed to update itself has just started its own install (SelfUpdates): "unknown sources" is lifted for a
+        // few minutes so Android lets it through.
+        if (System.currentTimeMillis() < Agent.prefs(c).getLong("selfUpdateWindowUntil", 0)) out.add("no_install_unknown_sources");
         return out;
     }
 

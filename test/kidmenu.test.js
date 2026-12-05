@@ -76,6 +76,11 @@ test("requests from the phone's menu arrive once, can be dismissed, and Play Sto
   const held = (await sync({})).commands;
   assert.deepEqual(held.map((c) => [c.type, c.args.id]), [["installHeld", "mhx3k9a2"]]);
   await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("install:mhx3k9a2")}`, { method: "DELETE", headers: { cookie } });
+  // An app that tried to install by itself (Android's installer directly) is reported once, by the app's package.
+  await sync({ appRequests: [{ kind: "selfinstall", pkg: "com.parsharec", label: "Parsha Recorder" }, { kind: "selfinstall", pkg: "bad pkg!" }] });
+  const self = (await device()).appRequests.filter((r) => r.kind === "selfinstall");
+  assert.deepEqual(self.map((r) => [r.key, r.label]), [["selfinstall:com.parsharec", "Parsha Recorder"]]);
+  await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("selfinstall:com.parsharec")}`, { method: "DELETE", headers: { cookie } });
   // An app installed with a code (no dashboard command) still waits; one the parent installed from the dashboard is allowed.
   await sync({ results: [{ id: "r1", type: "install-result", ok: true, msg: "com.codeapp: done" }] });
   assert.equal(((await device()).config.apps || {})["com.codeapp"], undefined, "installed with a code: no rule, so it waits");

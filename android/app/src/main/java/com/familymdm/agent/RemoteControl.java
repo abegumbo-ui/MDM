@@ -53,6 +53,17 @@ final class RemoteControl {
         return loop != null && System.currentTimeMillis() < until;
     }
 
+    /** blackout: the child's screen is black and takes no touches while the parent controls it (Blackout). */
+    static String start(Context c, boolean blackout) {
+        String msg = start(c);
+        BlockAccessibilityService svc = BlockAccessibilityService.instance;
+        if (blackout && svc != null && msg.startsWith("Remote control started")) {
+            String why = Blackout.show(svc);
+            if (why != null) msg += " (" + why + ")";
+        }
+        return msg;
+    }
+
     static String start(Context c) {
         if (Build.VERSION.SDK_INT < 30) return "This phone's Android is too old for remote control (needs Android 11 or later).";
         if (BlockAccessibilityService.instance == null) return "The phone's LockGuard accessibility switch is off (Safety -> Health check).";
@@ -82,7 +93,9 @@ final class RemoteControl {
                 keepScreenOn(c);
                 JSONObject body = new JSONObject();
                 try {
-                    Bitmap b = Monitor.grab(svc, c);
+                    // With the child's screen black: the picture of what is under the black layer.
+                    Bitmap b = Blackout.on() ? Blackout.grabUnder(svc) : Monitor.grab(svc, c);
+                    body.put("blackout", Blackout.on());
                     int w = b.getWidth(), h = b.getHeight();
                     float scale = Math.min(1f, 600f / Math.max(1, Math.min(w, h)));
                     Bitmap small = scale < 1f ? Bitmap.createScaledBitmap(b, Math.round(w * scale), Math.round(h * scale), true) : b;
@@ -138,6 +151,8 @@ final class RemoteControl {
         } catch (InterruptedException ignored) {
         } catch (Exception ignored) {
         } finally {
+            BlockAccessibilityService bs = BlockAccessibilityService.instance;
+            if (bs != null) Blackout.hide(bs); // the child's screen always comes back when control ends
             until = 0;
             loop = null;
             releaseScreen();
@@ -180,6 +195,10 @@ final class RemoteControl {
             case "open":
                 open(c, a.optString("p"));
                 break;
+            case "blackout": // the switch on the dashboard, during the session
+                if (a.optBoolean("on")) Blackout.show(svc);
+                else Blackout.hide(svc);
+                break;
             case "pick": // not a tap: the phone says what is there (the dashboard offers to block it)
                 picked = PartBlocker.describeAt(svc, Math.round(x), Math.round(y));
                 break;
@@ -199,6 +218,18 @@ final class RemoteControl {
     private static void gesture(AccessibilityService svc, Path p, long ms) throws InterruptedException {
         final CountDownLatch done = new CountDownLatch(1);
         GestureDescription g = new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build();
+        // The black layer lets this one movement through, and takes the child's touches again right after.
+        boolean black = Blackout.on();
+        if (black) Blackout.passTouches(svc, true);
+        try {
+            gestureNow(svc, g, ms);
+        } finally {
+            if (black) Blackout.passTouches(svc, false);
+        }
+    }
+
+    private static void gestureNow(AccessibilityService svc, GestureDescription g, long ms) throws InterruptedException {
+        final CountDownLatch done = new CountDownLatch(1);
         boolean sent = svc.dispatchGesture(g, new AccessibilityService.GestureResultCallback() {
             @Override
             public void onCompleted(GestureDescription d) {
