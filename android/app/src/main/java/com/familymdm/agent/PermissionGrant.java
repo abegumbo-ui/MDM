@@ -340,9 +340,18 @@ final class PermissionGrant {
                 done(c, false, "this phone has no screen for it");
                 return;
             }
+            // Look again every second: Settings may draw the page (or un-grey the switch) without telling the service.
+            for (int k = 1; k <= 8; k++) {
+                main.postDelayed(() -> {
+                    BlockAccessibilityService s = BlockAccessibilityService.instance;
+                    if (current != mine || s == null) return;
+                    AccessibilityNodeInfo r = s.getRootInActiveWindow();
+                    if (r != null && r.getPackageName() != null) onScreen(s, r.getPackageName().toString());
+                }, k * 1000L);
+            }
             main.postDelayed(() -> {
                 if (current == mine) done(c, false, "the switch was not found");
-            }, 9000);
+            }, 9500);
         };
         if (unknownLift) {
             currentSince = System.currentTimeMillis() + 5000; // the policy pass below takes a moment: still "busy"
