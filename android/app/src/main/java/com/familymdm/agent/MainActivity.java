@@ -673,7 +673,7 @@ public class MainActivity extends Activity {
             try {
                 msg = Updater.update(this, false);
             } catch (Exception e) {
-                msg = "Update check failed: " + (e.getMessage() == null ? e.toString() : e.getMessage());
+                msg = Updater.tryLater("couldn't check for an update", e);
             }
             final String text = msg;
             runOnUiThread(() -> {

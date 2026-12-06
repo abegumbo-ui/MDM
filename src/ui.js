@@ -3965,6 +3965,9 @@ function renderRemote(m,dv){
   remoteOn=true; // before asking: a page refresh landing meanwhile would redraw this card away and end the session
   try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{blackout:blackWanted}})}catch(e){remoteOn=false;snack(e.message,1);return}
   running=true;area.textContent='';
+  // A clear state line at the top: Starting / Running / Stopped.
+  const badge=h('div',{style:'font-weight:600;font-size:1.05em;margin-bottom:4px'},'◌ Starting…');
+  const setBadge=function(text,color){badge.textContent=text;badge.style.color=color||''};
   const status=h('div',{class:'mute small'},'Waiting for the phone… (it gets the request within seconds when it is on the Pi)');
   const keyBtn=function(label,k){return btn(label,'outline',function(){send([{t:'key',k:k}])})};
   let blackNow=blackWanted;
@@ -4030,7 +4033,7 @@ function renderRemote(m,dv){
     h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-top:6px'},btn('Smaller','outline',function(){if(pickAt>0){pickAt--;showPick()}}),btn('Bigger','outline',function(){if(pickAt<parts.length-1){pickAt++;showPick()}}),
      btn('Cover it','danger',function(){save('cover')}),btn('Close the app when it shows','outline',function(){save('close')}),btn('Cancel','outline',function(){pickData=null;showPick()})))};
   img.style.webkitTouchCallout='none';wrap.oncontextmenu=function(e){e.preventDefault()};
-  area.append(status,keys,opens,blockRow,moreRow,siteRow,pickBox,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Tap or click = tap. Hold a moment = long press. Drag your finger or the mouse = swipe (scroll). Mouse wheel = scroll. In a password box the text replaces what is there.'));
+  area.append(badge,status,keys,opens,blockRow,moreRow,siteRow,pickBox,wrap,typing,h('div',{class:'mute small',style:'margin-top:6px'},'Tap or click = tap. Hold a moment = long press. Drag your finger or the mouse = swipe (scroll). Mouse wheel = scroll. In a password box the text replaces what is there.'));
   const pos=function(e){const r=img.getBoundingClientRect();return{x:Math.min(1,Math.max(0,(e.clientX-r.left)/r.width)),y:Math.min(1,Math.max(0,(e.clientY-r.top)/r.height)),px:e.clientX-r.left,py:e.clientY-r.top}};
   const flash=function(p){dot.style.left=p.px+'px';dot.style.top=p.py+'px';dot.style.display='block';setTimeout(function(){dot.style.display='none'},350)};
   let down=null;
@@ -4043,17 +4046,20 @@ function renderRemote(m,dv){
   let wheelAt=0;
   wrap.onwheel=function(e){e.preventDefault();const now=Date.now();if(now-wheelAt<350)return;wheelAt=now;const p=pos(e);const dy=e.deltaY>0?-0.3:0.3;
    send([{t:'swipe',x:p.x,y:Math.min(0.9,Math.max(0.1,p.y)),x2:p.x,y2:Math.min(0.95,Math.max(0.05,p.y+dy)),ms:250}])};
-  let lastAt=0,missing=0;
-  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;keys.remove();opens.remove();typing.remove();blockRow.remove();moreRow.remove();siteRow.remove();pickBox.remove()}
+  let lastAt=0,missing=0,resumedAt=0;
+  function stop(msg){if(!running)return;running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){});status.textContent=msg;setBadge('■ Stopped','var(--error)');keys.remove();opens.remove();typing.remove();blockRow.remove();moreRow.remove();siteRow.remove();pickBox.remove()}
   while(running&&document.body.contains(img)){
    try{const r=await call('GET','/api/devices/'+dv.id+'/control?after='+lastAt);
-    if(r.at){lastAt=r.at;missing=0;
+    if(r.at){lastAt=r.at;missing=0;setBadge(r.blackout?'● Running · their screen is black':'● Running','var(--good, #1e8e3e)');
      if(r.jpeg){img.src='data:image/jpeg;base64,'+r.jpeg}
-     status.textContent=(r.blackout?'Their screen is black · ':'')+(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'In control · ')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
+     status.textContent=(r.held?'The picture was held back (the screen may show nudity); taps still work. ':r.problem?'No picture ('+r.problem+'); taps still work. ':'')+(r.app?r.app+' · ':'')+new Date(r.at).toLocaleTimeString();
       curApp=r.app||'';curScreen=r.screen||'';curLabel=r.appLabel||'';
       curHost=r.host||'';siteRow.style.display=curHost?'':'none';siteText.textContent=curHost?'Website: '+curHost:'';
       if(r.pick&&pickAsked){pickAsked=0;pickData=r.pick;pickAt=0;showPick()}scrText.textContent=curScreen?'This screen: '+(curLabel||curApp)+' › '+curScreen.split('\u001f').slice(1).join(' › '):(curApp?'App: '+(curLabel||curApp):'')}
-    else{missing++;if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep or on the Cloudflare backup. Press Take control to try again.');break}}
+    else{missing++;
+     // The phone dropped out mid-session (the Pi restarted, or the phone lost its connection a moment): ask it to carry on.
+     if(lastAt&&missing>=4&&!r.phoneHere&&Date.now()-resumedAt>20000){resumedAt=Date.now();setBadge('◌ Reconnecting…','var(--warn)');call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{blackout:blackNow}}).catch(function(){})}
+     if(missing>30&&!r.phoneHere){stop('The phone stopped answering. It may be asleep or on the Cloudflare backup. Press Take control to try again.');break}}
    }catch(e){status.textContent=e.message;await new Promise(function(res){setTimeout(res,1500)})}}
   if(running){running=false;remoteOn=false;call('POST','/api/devices/'+dv.id+'/control',{stop:true}).catch(function(){})}
  }
