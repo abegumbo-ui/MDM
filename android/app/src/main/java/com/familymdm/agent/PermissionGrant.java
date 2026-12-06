@@ -432,6 +432,9 @@ final class PermissionGrant {
             // the wrong app's switch).
             List<AccessibilityNodeInfo> switches = new ArrayList<>();
             collectSwitches(root, switches, 0);
+            // No switch yet on a page opened for this one app: it is still drawing. Wait (next() looks again every second)
+            // instead of tapping the app's name, which is the page's title here and opens App info.
+            if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) return;
             if (switches.size() != 1) {
                 // A list of apps (Samsung opens the whole list instead of this app's own page): tap this app's row by
                 // its name, which opens its own page with one switch; scroll down when it is not on the screen yet.
