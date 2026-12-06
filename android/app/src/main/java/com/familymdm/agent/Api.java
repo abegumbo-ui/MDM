@@ -30,6 +30,7 @@ final class Api {
     // does not answer; the next call tries the Pi again, so the phone is back on it as soon as it is.
     private static volatile String primary, backup;
     static volatile boolean onBackup; // the last answer came from the backup
+    static volatile long backupSince; // when the phone moved to the backup
     private static volatile String primaryProblem; // why the Raspberry Pi did not take the last check-in (for the dashboard's activity log)
 
     /** Why the Raspberry Pi failed the last check-in (and the backup was used), once; null when it did not. */
@@ -132,6 +133,7 @@ final class Api {
         // Cloudflare only acts on this once it has accepted the phone's own token, so a revoked phone changes nothing.
         if ((down || unknownToPi) && path.endsWith("/agent/sync")) copy.put("viaBackup", true);
         JSONObject r = postOnce(b + path, copy, bearer);
+        if (!onBackup) backupSince = System.currentTimeMillis();
         onBackup = true;
         return r;
     }

@@ -214,6 +214,12 @@ public class AgentService extends Service {
                 }
                 sleepSeconds = Agent.syncPaused(this) ? 1800 : Agent.standalone(this) ? standaloneOnce() : syncOnce(REMOTE);
                 if (ranCommands) sleepSeconds = 3; // report what a command did right away
+                // On the backup only because the Pi was away a moment (a restart): Cloudflare says "every 5 minutes", but the phone
+                // tries the Pi again within a minute, so remote control, live view and quick changes are back soon.
+                // Only the first 15 minutes: a Pi that is off for longer would otherwise eat Cloudflare's free daily limit.
+                if (Api.onBackup && Api.primaryOrigin() != null && System.currentTimeMillis() - Api.backupSince < 15 * 60_000L) {
+                    sleepSeconds = Math.min(sleepSeconds, 60);
+                }
                 refreshNotification();
             } catch (Api.HttpException e) {
                 Log.w(TAG, "sync failed: " + e.getMessage());
