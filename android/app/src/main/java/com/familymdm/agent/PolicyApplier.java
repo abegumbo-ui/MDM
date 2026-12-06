@@ -508,7 +508,8 @@ final class PolicyApplier {
         }
         // While the agent itself is installing or uninstalling something (an update, an uploaded APK, the
         // Uninstall button), those restrictions are paused for a couple of minutes, then restored.
-        boolean window = System.currentTimeMillis() < Agent.prefs(c).getLong("installWindowUntil", 0) || StoreAccess.open(c);
+        boolean window = System.currentTimeMillis() < Agent.prefs(c).getLong("installWindowUntil", 0) || StoreAccess.open(c)
+                || System.currentTimeMillis() < Agent.prefs(c).getLong("selfUpdateWindowUntil", 0); // an allowed app updating itself (SelfUpdates)
         Set<String> tempCleared = Agent.getSet(c, "tempCleared");
         if (window) {
             for (String r : liftedForWindow(c)) if (wanted.remove(r)) tempCleared.add(r);
