@@ -33,7 +33,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Photo alerts (nudity)","safety","msgalerts","Every new photo saved on the phone (camera, WhatsApp and other chats, downloads, screenshots) is checked on the phone itself. If one may show nudity you get an alert saying when an"],
 ["See the phone's screen","safety","screenshots","Takes one picture of whatever is on the phone's screen right now and shows it here. The phone shows \"A screenshot was sent to your parent\". Pictures are kept for 7 days (the last 3"],
 ["Automatic screenshots","safety","screenshots","A picture of the screen at a random moment, about as often as you choose, only while the screen is on. The phone tells the child each time. Works while the phone is on the Raspberr"],
-["Watch the screen live","safety","screenshots","A new picture about every 2 seconds, for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved."],
+["Watch the screen live","safety","screenshots","As many pictures a second as the phone can take (Android allows a few a second at most), for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved."],
 ["Pictures","safety","screenshots","None yet."],
 ["Remote control","safety","remote","See the phone's screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control th"],
 ["Black out the phone's screen while I control it","safety","remote","Remote control. The phone shows only black and does not react to their touches; you still see and use everything here. It comes back when you stop. Needs Android 14 or newer."],

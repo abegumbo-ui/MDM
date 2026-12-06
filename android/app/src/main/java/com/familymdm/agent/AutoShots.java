@@ -48,12 +48,14 @@ final class AutoShots {
             try {
                 long now = System.currentTimeMillis();
                 if (now < liveUntil) {
+                    // As fast as Android lets an app take pictures (Monitor.grab waits out its limit): no pause of our own.
                     try {
                         Monitor.screenshotTo(c, "/agent/live", null);
                     } catch (Exception e) {
                         liveUntil = 0; // the server said no (not the Raspberry Pi) or the phone is offline: stop
                     }
-                    Thread.sleep(1500);
+                    long spent = System.currentTimeMillis() - now;
+                    if (spent < 300) Thread.sleep(300 - spent);
                     continue;
                 }
                 int every = Agent.prefs(c).getInt("autoShotEvery", 0);
