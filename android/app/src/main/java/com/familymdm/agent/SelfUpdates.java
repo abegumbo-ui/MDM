@@ -84,7 +84,9 @@ final class SelfUpdates {
             String label = labelOf(c, installer);
             if (allowed(c).contains(installer)) {
                 Agent.prefs(c).edit().putLong("selfUpdateWindowUntil", System.currentTimeMillis() + WINDOW_MS).apply();
-                PolicyApplier.applyStored(c);
+                new Thread(() -> PolicyApplier.applyStored(c), "self-update-open").start();
+                // Blocked again the moment the window ends, not at the next routine pass.
+                new Handler(Looper.getMainLooper()).postDelayed(() -> new Thread(() -> PolicyApplier.applyStored(c), "self-update-close").start(), WINDOW_MS + 1500);
                 Agent.addEvent(c, "install", label + " is updating itself (allowed): unknown sources lifted for 3 minutes");
                 return;
             }
