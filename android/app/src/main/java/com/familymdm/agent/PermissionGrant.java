@@ -572,10 +572,27 @@ final class PermissionGrant {
         }
     }
 
+    private static boolean treeLogged;
+
+    private static void logTree(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 30) return;
+        android.util.Log.i("PermissionGrant", "d" + depth + " " + n.getClassName() + " id=" + n.getViewIdResourceName() + " text=" + n.getText()
+                + " checkable=" + n.isCheckable() + " visible=" + n.isVisibleToUser() + " kids=" + n.getChildCount());
+        for (int i = 0; i < n.getChildCount(); i++) logTree(n.getChild(i), depth + 1);
+    }
+
     private static void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
         if (n == null || depth > 40 || out.size() > 3) return;
-        if (n.isCheckable() && n.isVisibleToUser()) out.add(n);
+        // Samsung's Settings switch may not report itself as checkable or visible to the service: its kind and name count too.
+        CharSequence cls = n.getClassName();
+        boolean looksLikeSwitch = "android:id/switch_widget".equals(n.getViewIdResourceName())
+                || (cls != null && (cls.toString().endsWith(".Switch") || cls.toString().endsWith("SwitchCompat") || cls.toString().endsWith("SeslSwitch")));
+        if ((n.isCheckable() && n.isVisibleToUser()) || looksLikeSwitch) out.add(n);
         for (int i = 0; i < n.getChildCount(); i++) collectSwitches(n.getChild(i), out, depth + 1);
+        if (depth == 0 && out.isEmpty() && !treeLogged && settingsPkg(n.getPackageName())) {
+            treeLogged = true; // once: what the service sees on a Settings page without a switch
+            logTree(n, 0);
+        }
     }
 
     private static boolean clickUp(AccessibilityNodeInfo n) {
