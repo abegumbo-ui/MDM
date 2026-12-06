@@ -3959,7 +3959,9 @@ function renderRemote(m,dv){
  const area=h('div',{style:'margin-top:10px'});
  // The child's screen black while you control it (Android 14 and newer): they see nothing and their touches do nothing.
  let blackWanted=false;try{blackWanted=localStorage.getItem('rcBlackout')==='1'}catch(e){}
- const blackSw=simpleSwitch('Black out the phone\'s screen while I control it','The phone shows only black and does not react to their touches; you still see and use everything here. It comes back when you stop. Needs Android 14 or newer.',blackWanted,function(on){blackWanted=on;try{localStorage.setItem('rcBlackout',on?'1':'0')}catch(e){}});
+ const blackSw=simpleSwitch('Black out the phone\'s screen while I control it','The phone shows only black and does not react to their touches; you still see and use everything here. Flip it any time, also while you are in control; their screen always comes back when you stop. Needs Android 14 or newer.',blackWanted,function(on){blackWanted=on;try{localStorage.setItem('rcBlackout',on?'1':'0')}catch(e){}if(running&&setBlackLive)setBlackLive(on)});
+ // During a session the switch works at once too (and stays in step with the button below the picture).
+ let setBlackLive=null;
  card.append(blackSw,h('div',{class:'row',style:'margin-top:10px'},btn('Take control','',function(){start()})),area);
  const last=(dv.results||[]).slice().reverse().find(function(r){return r.type==='control'});
  if(last&&!last.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--error)'},'Last try did not work: '+last.msg));
@@ -3976,7 +3978,10 @@ function renderRemote(m,dv){
   const status=h('div',{class:'mute small'},'Waiting for the phone… (it gets the request within seconds when it is on the Pi)');
   const keyBtn=function(label,k){return btn(label,'outline',function(){send([{t:'key',k:k}])})};
   let blackNow=blackWanted;
-  const blackBtn=btn(blackNow?'Show their screen again':'Black out their screen','outline',function(){blackNow=!blackNow;blackBtn.textContent=blackNow?'Show their screen again':'Black out their screen';send([{t:'blackout',on:blackNow}])});
+  const blackBtn=btn(blackNow?'Show their screen again':'Black out their screen','outline',function(){setBlackLive(!blackNow)});
+  const swInput=blackSw.querySelector('input');
+  setBlackLive=function(on){blackNow=on;blackBtn.textContent=on?'Show their screen again':'Black out their screen';if(swInput)swInput.checked=on;
+   setBadge(on?'◌ Blacking out their screen…':'◌ Showing their screen again…','var(--warn)');send([{t:'blackout',on:on}])};
   const keys=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin:8px 0'},blackBtn,keyBtn('◀ Back','back'),keyBtn('● Home','home'),keyBtn('▢ Recents','recents'),keyBtn('Notifications','notifications'),keyBtn('Quick settings','quicksettings'),keyBtn('Wake screen','wake'),keyBtn('Lock','lock'),keyBtn('Power menu','power'),
    btn('Stop','',function(){stop('Remote control stopped.')}));
   const openBtn=function(label,p){return btn(label,'outline',function(){send([{t:'open',p:p}])})};
