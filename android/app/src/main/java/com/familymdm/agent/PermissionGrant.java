@@ -434,6 +434,8 @@ final class PermissionGrant {
             collectSwitches(root, switches, 0);
             // No switch yet on a page opened for this one app: it is still drawing. Wait (next() looks again every second)
             // instead of tapping the app's name, which is the page's title here and opens App info.
+            android.util.Log.i("PermissionGrant", "on " + pkg + " (" + root.getClassName() + "): " + switches.size() + " switch(es)"
+                    + (switches.size() == 1 ? ", checked=" + switches.get(0).isChecked() + " enabled=" + switches.get(0).isEnabled() : ""));
             if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) return;
             if (switches.size() != 1) {
                 // A list of apps (Samsung opens the whole list instead of this app's own page): tap this app's row by
