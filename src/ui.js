@@ -3962,8 +3962,9 @@ function renderRemote(m,dv){
  async function send(list){try{await call('POST','/api/devices/'+dv.id+'/control',{actions:list})}catch(e){snack(e.message,1)}}
  async function start(){
   if(running)return;
-  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{blackout:blackWanted}})}catch(e){snack(e.message,1);return}
-  running=true;remoteOn=true;area.textContent='';
+  remoteOn=true; // before asking: a page refresh landing meanwhile would redraw this card away and end the session
+  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'control',args:{blackout:blackWanted}})}catch(e){remoteOn=false;snack(e.message,1);return}
+  running=true;area.textContent='';
   const status=h('div',{class:'mute small'},'Waiting for the phone… (it gets the request within seconds when it is on the Pi)');
   const keyBtn=function(label,k){return btn(label,'outline',function(){send([{t:'key',k:k}])})};
   let blackNow=blackWanted;
@@ -5322,6 +5323,7 @@ async function liveRefresh(){
   const same=JSON.stringify(d)===JSON.stringify(devices);
   if(same)return;
   const ae2=document.activeElement;if(ae2&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae2.tagName||''))return;
+  if(remoteOn)return; // remote control may have started while this was on its way: redrawing now would end it at once
   devices=stampBase(d);if(tab==='devices')render()}catch(e){}}
 
 load().catch(function(e){snack(e.message,1);document.getElementById('main').textContent='Could not load: '+e.message});
@@ -5329,10 +5331,11 @@ load().catch(function(e){snack(e.message,1);document.getElementById('main').text
 // (one get() per device), and a dashboard tab left open all day was the main thing actually burning
 // through the free tier's ~100,000 reads/day cap. Any action you take still reloads immediately on
 // its own, so this interval is only about catching changes from elsewhere (another tab, a phone).
-setInterval(function(){if(document.hidden)return;
- call('GET','/api/devices').then(function(d){devices=stampBase(d);if(tab==='devices')render()}).catch(function(){});
- call('GET','/api/browsers').then(function(b){for(const x of b)x.isBrowser=true;browsers=stampBase(b);if(tab==='devices')render()}).catch(function(){});
- call('GET','/api/windevices').then(function(w){windevices=w;if(tab==='devices')render()}).catch(function(){});
+// Never while remote control runs: redrawing the page would end the session.
+setInterval(function(){if(document.hidden||remoteOn)return;
+ call('GET','/api/devices').then(function(d){if(remoteOn)return;devices=stampBase(d);if(tab==='devices')render()}).catch(function(){});
+ call('GET','/api/browsers').then(function(b){if(remoteOn)return;for(const x of b)x.isBrowser=true;browsers=stampBase(b);if(tab==='devices')render()}).catch(function(){});
+ call('GET','/api/windevices').then(function(w){if(remoteOn)return;windevices=w;if(tab==='devices')render()}).catch(function(){});
 },300000);
 // The Raspberry Pi has no limits, so there the dashboard keeps itself fresh every few seconds (see liveRefresh).
 setInterval(liveRefresh,5000);

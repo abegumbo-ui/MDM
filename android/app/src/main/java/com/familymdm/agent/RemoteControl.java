@@ -18,6 +18,7 @@ import android.os.PowerManager;
 import android.provider.Settings;
 import android.util.Base64;
 import android.util.DisplayMetrics;
+import android.util.Log;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
@@ -44,6 +45,7 @@ final class RemoteControl {
     private RemoteControl() {}
 
     private static final int NOTE_ID = 47;
+    private static final String TAG = "LGRemote";
     private static volatile Thread loop;
     private static volatile long until;
     private static PowerManager.WakeLock wake;
@@ -55,14 +57,16 @@ final class RemoteControl {
 
     /** blackout: the child's screen is black and takes no touches while the parent controls it (Blackout). */
     static String start(Context c, boolean blackout) {
-        String msg = start(c);
-        BlockAccessibilityService svc = BlockAccessibilityService.instance;
-        if (blackout && svc != null && msg.startsWith("Remote control started")) {
-            String why = Blackout.show(svc);
-            if (why != null) msg += " (" + why + ")";
+        if (blackout && Build.VERSION.SDK_INT < 34) {
+            return start(c) + " (This phone's Android is too old to black out the screen (needs Android 14).)";
         }
-        return msg;
+        // Blacked out only once the Pi answers that the parent is really watching (see run): a request that arrives late,
+        // after the parent gave up, must not flash the child's screen black.
+        blackoutWanted = blackout;
+        return start(c);
     }
+
+    private static volatile boolean blackoutWanted;
 
     static String start(Context c) {
         if (Build.VERSION.SDK_INT < 30) return "This phone's Android is too old for remote control (needs Android 11 or later).";
@@ -132,11 +136,19 @@ final class RemoteControl {
                     r = Api.post(server + "/agent/control", body, token);
                     failures = 0;
                 } catch (Exception e) {
+                    Log.w(TAG, "control request failed: " + e);
                     if (++failures >= 3) break; // the Pi is gone (or this is the Cloudflare backup, which has no remote control)
                     Thread.sleep(1500);
                     continue;
                 }
-                if (r.optBoolean("stop")) break;
+                if (r.optBoolean("stop")) {
+                    Log.i(TAG, "the Pi says stop (no dashboard is watching)");
+                    break;
+                }
+                if (blackoutWanted) {
+                    blackoutWanted = false;
+                    Blackout.show(svc);
+                }
                 JSONArray acts = r.optJSONArray("actions");
                 if (acts != null && acts.length() > 0) {
                     for (int i = 0; i < acts.length(); i++) {
@@ -149,8 +161,10 @@ final class RemoteControl {
                 }
             }
         } catch (InterruptedException ignored) {
-        } catch (Exception ignored) {
+        } catch (Throwable t) {
+            Log.w(TAG, "remote control stopped by an error", t);
         } finally {
+            blackoutWanted = false;
             BlockAccessibilityService bs = BlockAccessibilityService.instance;
             if (bs != null) Blackout.hide(bs); // the child's screen always comes back when control ends
             until = 0;
