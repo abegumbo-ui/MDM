@@ -391,14 +391,15 @@ final class Monitor {
             return e.getMessage();
         }
         int w = b.getWidth(), h = b.getHeight();
-        float scale = Math.min(1f, 720f / Math.max(1, Math.min(w, h)));
+        boolean live = path.endsWith("/live"); // smaller and lighter for the live view, so more pictures go a second
+        float scale = Math.min(1f, (live ? 540f : 720f) / Math.max(1, Math.min(w, h)));
         Bitmap small = scale < 1f ? Bitmap.createScaledBitmap(b, Math.round(w * scale), Math.round(h * scale), true) : b;
         // Never send a picture of the screen that may show nudity (it could be of a child).
         float nude = NudityCheck.score(c, small);
         if (nude >= com.familymdm.agent.sitepolicy.NudityPrep.THRESHOLD)
             return "Not sent: the screen may show nudity, so the picture stayed on the phone.";
         ByteArrayOutputStream out = new ByteArrayOutputStream();
-        small.compress(Bitmap.CompressFormat.JPEG, 70, out);
+        small.compress(Bitmap.CompressFormat.JPEG, live ? 55 : 70, out);
         String server = Agent.prefs(c).getString("server", "");
         String token = Agent.prefs(c).getString("token", "");
         JSONObject body = new JSONObject();
@@ -418,8 +419,9 @@ final class Monitor {
             try {
                 return grabOnce(svc, c);
             } catch (TooSoon e) {
-                if (attempt >= 3) throw new Exception("The phone was busy taking another picture. Try again in a moment.");
-                Thread.sleep(1100);
+                // Newer Android allows a picture every third of a second, older ones one a second.
+                if (attempt >= 8) throw new Exception("The phone was busy taking another picture. Try again in a moment.");
+                Thread.sleep(attempt < 3 ? 200 : 400);
             }
         }
     }

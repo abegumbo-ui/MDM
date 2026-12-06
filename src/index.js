@@ -172,6 +172,12 @@ const MAX_STORE_MINUTES = 24 * 60;
 const MAX_FREEBROWSE_MINUTES = 240;
 /** Live view: the newest picture of each phone's screen (Raspberry Pi only, never saved). */
 const liveFrames = new Map();
+const liveWaiters = new Map(); // dashboard pages waiting for the next live picture, per phone
+const liveWaitersOf = (id) => {
+  let s = liveWaiters.get(id);
+  if (!s) liveWaiters.set(id, (s = new Set()));
+  return s;
+};
 /**
  * Remote control (Raspberry Pi only, in memory, never saved): per phone, what the parent did on the picture and has not been
  * done yet, the newest picture, and when a dashboard page last asked for one. The phone keeps sending pictures (/agent/control)
@@ -1436,8 +1442,12 @@ async function adminApiInner(request, env, url, session) {
   if (liveMatch && method === "GET") {
     const d = await getJSON(env, `device:${liveMatch[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
+    // ?after= the picture the page already has: waits up to 2 s for a newer one, so each arrives on the page the moment it comes.
+    const after = Number(url.searchParams.get("after")) || 0;
+    const cur = liveFrames.get(d.id);
+    if (after && (!cur || cur.at <= after)) await waitOn(liveWaitersOf(d.id), 2000);
     const f = liveFrames.get(d.id);
-    if (!f || Date.now() - f.at > 60_000) return json({ waiting: true });
+    if (!f || Date.now() - f.at > 60_000 || f.at <= after) return json({ waiting: true });
     return json({ at: f.at, app: f.app, jpeg: f.jpeg });
   }
   // Remote control: GET = the newest picture (waits up to 2 s for one newer than ?after=), POST = what the parent did, or stop.
@@ -1819,6 +1829,7 @@ async function agentApi(request, env, url, ctx) {
       const jpeg = typeof body.jpeg === "string" ? body.jpeg : "";
       if (jpeg.length < 100 || jpeg.length > 3_000_000 || !B64_RE.test(jpeg)) return json({ error: "No picture" }, 400);
       liveFrames.set(d.id, { jpeg, at: Date.now(), app: String(body.app || "").slice(0, 100) });
+      wakeAll(liveWaitersOf(d.id));
       return json({ ok: true });
     }
     if (url.pathname === "/agent/control") {
@@ -1845,7 +1856,8 @@ async function agentApi(request, env, url, ctx) {
       c.frame = { at: Date.now(), jpeg, w: num(body.w), h: num(body.h), app: String(body.app || "").slice(0, 100), appLabel: String(body.appLabel || "").slice(0, 80), screen, host, blackout: body.blackout === true, held: body.held === true, problem: String(body.problem || "").slice(0, 200) };
       if (pick) c.pick = { ...pick, at: c.frame.at };
       wakeAll(c.frameWaiters);
-      if (!c.actions.length) await waitOn(c.actionWaiters, 700);
+      // A short wait only: taps wake it at once anyway, and a long one would slow the pictures down.
+      if (!c.actions.length) await waitOn(c.actionWaiters, 150);
       if (Date.now() - c.seen > CONTROL_IDLE_MS) return json({ stop: true });
       const actions = c.actions;
       c.actions = [];

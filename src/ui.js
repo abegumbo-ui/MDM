@@ -3912,15 +3912,20 @@ function renderAutoShots(m,dv){
  sel.value=String(c.autoShotEvery||0);
  sel.onchange=async function(){c.autoShotEvery=Number(sel.value);try{await saveConfigFor(dv,c.autoShotEvery?'Automatic screenshots are on.':'Automatic screenshots are off.')}catch(e){snack(e.message,1)}render()};
  card.append(sel);m.append(card);
- const lc=h('div',{class:'card'},h('h2',null,'Watch the screen live'),h('div',{class:'mute'},'A new picture about every 2 seconds, for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved.'));
+ const lc=h('div',{class:'card'},h('h2',null,'Watch the screen live'),h('div',{class:'mute'},'As many pictures a second as the phone can take (Android allows a few a second at most), for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved.'));
  const view=h('div',{style:'margin-top:10px'});
  lc.append(h('div',{style:'margin-top:10px'},btn('Watch live for 1 minute','',async function(){
   try{await call('POST','/api/devices/'+dv.id+'/command',{type:'live',args:{seconds:60}})}catch(e){snack(e.message,1);return}
   view.textContent='';const img=h('img',{alt:'Live screen',style:'max-width:360px;width:100%;border-radius:12px;border:1px solid var(--outline);display:none'});const note=h('div',{class:'mute small'},'Waiting for the phone…');view.append(note,img);
-  const end=Date.now()+75000;let seen=0;
+  const end=Date.now()+75000;let seen=0,frames=0,since=Date.now();
+  remoteOn=true; // the page's own refresh must not redraw this away
+  try{
   while(Date.now()<end&&document.body.contains(img)){
-   try{const r=await call('GET','/api/devices/'+dv.id+'/live');if(r.jpeg&&r.at!==seen){seen=r.at;img.src='data:image/jpeg;base64,'+r.jpeg;img.style.display='block';note.textContent='Live · '+new Date(r.at).toLocaleTimeString()+(r.app?' · '+r.app:'')}}catch(e){note.textContent=e.message;break}
-   await new Promise(function(res){setTimeout(res,1500)})}
+   // Asks for the next picture right away; the Pi answers the moment the phone sends one.
+   try{const r=await call('GET','/api/devices/'+dv.id+'/live?after='+seen);if(r.jpeg&&r.at!==seen){seen=r.at;frames++;img.src='data:image/jpeg;base64,'+r.jpeg;img.style.display='block';
+     const fps=frames/Math.max(1,(Date.now()-since)/1000);note.textContent='● Live · '+(fps>=1?fps.toFixed(1)+' pictures a second':'about one picture every '+(1/fps).toFixed(1)+' s')+(r.app?' · '+r.app:'')}
+    else await new Promise(function(res){setTimeout(res,200)})}catch(e){note.textContent=e.message;break}}
+  }finally{remoteOn=false}
   note.textContent=seen?'Live view ended. Press the button again for another minute.':'No picture came. The phone may be on the Cloudflare backup or asleep.'})),view);
  m.append(lc)}
 

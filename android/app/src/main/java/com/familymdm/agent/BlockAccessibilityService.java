@@ -171,6 +171,27 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /** Is this app the one on the screen? (A content change can come from an app that is not in front.) */
+    private final java.util.Map<String, java.util.ArrayDeque<Long>> brokenHits = new java.util.HashMap<>();
+    private final java.util.Map<String, Long> quietUntil = new java.util.HashMap<>();
+
+    /** True when a "looks broken" app came back 4 times within 20 s: for the next 5 minutes it gets no black cover or box. */
+    private boolean reopensByItself(String pkg, long now) {
+        Long until = quietUntil.get(pkg);
+        if (until != null && now < until) return true;
+        java.util.ArrayDeque<Long> hits = brokenHits.get(pkg);
+        if (hits == null) brokenHits.put(pkg, hits = new java.util.ArrayDeque<>());
+        // Several events of one opening come within a moment: count openings at least 1 s apart.
+        if (!hits.isEmpty() && now - hits.peekLast() < 1000) return false;
+        hits.addLast(now);
+        while (!hits.isEmpty() && now - hits.peekFirst() > 20_000) hits.removeFirst();
+        if (hits.size() < 4) return false;
+        hits.clear();
+        quietUntil.put(pkg, now + 5 * 60_000L);
+        main.post(uncover);
+        Agent.addEvent(this, "restriction", pkg + " keeps reopening by itself: for 5 minutes it is only sent home when it is on the screen (no black cover)");
+        return true;
+    }
+
     private boolean inFront(String pkg) {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -214,6 +235,15 @@ public class BlockAccessibilityService extends AccessibilityService {
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg) && !EmergencyUnlock.isActive(this)
                 && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
+            // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
+            // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
+            if (reopensByItself(pkg, now)) {
+                if (inFront(pkg) && now - lastHomeAt > 1500) {
+                    lastHomeAt = now;
+                    performGlobalAction(GLOBAL_ACTION_HOME);
+                }
+                return;
+            }
             boolean musicBefore = musicPlaying();
             coverNow();
             if (now - lastHomeAt > 400) {

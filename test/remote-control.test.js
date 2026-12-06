@@ -50,7 +50,7 @@ test("remote control on the Pi: start, pictures in, taps out at once, stop", asy
   const t0 = Date.now();
   const first = await (await fetch(base + "/agent/control", { method: "POST", headers: phone, body: JSON.stringify({ jpeg: JPEG, w: 1080, h: 2340, app: "com.android.settings" }) })).json();
   assert.deepEqual(first, { actions: [] });
-  assert.ok(Date.now() - t0 >= 500, "waited for taps");
+  assert.ok(Date.now() - t0 >= 100, "waited a moment for taps (short, so pictures keep coming fast)");
 
   const frame = await (await admin("/control?after=0")).json();
   assert.equal(frame.jpeg, JPEG);
@@ -59,11 +59,13 @@ test("remote control on the Pi: start, pictures in, taps out at once, stop", asy
 
   // A tap while the phone is waiting reaches it at once.
   const waiting = fetch(base + "/agent/control", { method: "POST", headers: phone, body: JSON.stringify({ jpeg: JPEG }) }).then((r) => r.json());
-  await new Promise((r) => setTimeout(r, 100));
+  await new Promise((r) => setTimeout(r, 30));
   const t1 = Date.now();
   assert.equal((await admin("/control", { method: "POST", body: JSON.stringify({ actions: [{ t: "tap", x: 0.5, y: 0.5 }, { t: "bogus" }] }) })).status, 200);
-  const got = await waiting;
-  assert.ok(Date.now() - t1 < 650, "woken by the tap, not by the 0.7 s timer");
+  let got = await waiting;
+  // The phone waits only a moment (pictures keep coming fast): the tap is in that answer or the very next one.
+  if (!got.actions.length) got = await (await fetch(base + "/agent/control", { method: "POST", headers: phone, body: JSON.stringify({ jpeg: JPEG }) })).json();
+  assert.ok(Date.now() - t1 < 650, "reaches the phone at once");
   assert.deepEqual(got.actions, [{ t: "tap", x: 0.5, y: 0.5 }], "odd actions are dropped");
 
   // "Pick a part to block": the phone's answer (what is at that spot) and the website a browser shows reach the dashboard once.

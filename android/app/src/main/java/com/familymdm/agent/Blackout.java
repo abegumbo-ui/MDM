@@ -126,11 +126,21 @@ final class Blackout {
         Bitmap out = Bitmap.createBitmap(m.widthPixels, m.heightPixels, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(out);
         canvas.drawColor(0xFF000000);
-        List<AccessibilityWindowInfo> wins = new ArrayList<>(s.getWindows());
-        wins.sort((a, b) -> Integer.compare(a.getLayer(), b.getLayer()));
+        // Only what matters, as Android allows just a few pictures a second: the app on top and the keyboard (the bars stay black).
+        List<AccessibilityWindowInfo> all = new ArrayList<>(s.getWindows());
+        all.sort((a, b) -> Integer.compare(a.getLayer(), b.getLayer()));
+        AccessibilityWindowInfo topApp = null;
+        for (AccessibilityWindowInfo w : all) if (w.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) topApp = w;
+        List<AccessibilityWindowInfo> wins = new ArrayList<>();
+        for (AccessibilityWindowInfo w : all) {
+            Rect b = new Rect();
+            w.getBoundsInScreen(b);
+            boolean pulledDown = w.getType() == AccessibilityWindowInfo.TYPE_SYSTEM && b.height() > m.heightPixels / 2; // notifications, quick settings
+            if (w == topApp || w.getType() == AccessibilityWindowInfo.TYPE_INPUT_METHOD || pulledDown) wins.add(w);
+        }
+        if (wins.isEmpty()) android.util.Log.w("LGRemote", "blackout picture: no windows seen (" + all.size() + " in all)");
         int drawn = 0;
         for (AccessibilityWindowInfo w : wins) {
-            if (w.getType() == AccessibilityWindowInfo.TYPE_ACCESSIBILITY_OVERLAY) continue;
             Bitmap b = shotOf(s, w.getId());
             if (b == null) continue;
             Rect r = new Rect();
@@ -143,7 +153,27 @@ final class Blackout {
         return out;
     }
 
+    /** One window's picture; Android refuses pictures taken too close together, so that is waited out (a few tries). */
     private static Bitmap shotOf(AccessibilityService s, int windowId) {
+        for (int attempt = 0; attempt < 6; attempt++) {
+            java.util.concurrent.atomic.AtomicInteger code = new java.util.concurrent.atomic.AtomicInteger(-1);
+            Bitmap b = shotOnce(s, windowId, code);
+            if (b != null) return b;
+            if (code.get() != AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) {
+                android.util.Log.w("LGRemote", "window " + windowId + " picture refused, code " + code.get());
+                return null;
+            }
+            try {
+                Thread.sleep(attempt < 2 ? 200 : 400);
+            } catch (InterruptedException e) {
+                return null;
+            }
+        }
+        android.util.Log.w("LGRemote", "window " + windowId + ": too many pictures too fast");
+        return null;
+    }
+
+    private static Bitmap shotOnce(AccessibilityService s, int windowId, java.util.concurrent.atomic.AtomicInteger failCode) {
         CountDownLatch done = new CountDownLatch(1);
         AtomicReference<Bitmap> shot = new AtomicReference<>();
         try {
@@ -161,6 +191,7 @@ final class Blackout {
 
                 @Override
                 public void onFailure(int code) {
+                    failCode.set(code);
                     done.countDown();
                 }
             });
