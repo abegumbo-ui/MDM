@@ -55,6 +55,17 @@ final class TlsInspection {
             "bankofamerica.com", "chase.com", "wellsfargo.com", "citi.com", "capitalone.com", "usbank.com",
             "paypal.com", "venmo.com", "zellepay.com", "americanexpress.com", "discover.com", "irs.gov", "ssa.gov"};
 
+    /**
+     * An app's own downloader (Android's built-in "Dalvik" client, OkHttp), not a browser: such apps do not trust LockGuard's
+     * certificate, so looking inside only breaks them (an app's update download failed with "Trust anchor not found"). Their
+     * connections go straight through; the website rules still reach them through the name filter (DnsFilterVpnService).
+     */
+    static boolean appDownloader(String ua) {
+        if (ua == null) return false;
+        String u = ua.trim().toLowerCase(java.util.Locale.ROOT);
+        return u.startsWith("dalvik/") || u.startsWith("okhttp/") || u.startsWith("java/");
+    }
+
     private static InspectProxy proxy;
     private static int runningPort = -1;
     private static volatile YoutubeInspector rules = new YoutubeInspector(false, new HashSet<String>());
@@ -68,7 +79,8 @@ final class TlsInspection {
             // never looked inside and never refused, whatever the filter level.
             Context ctx = appContext;
             if (ctx != null && DashboardHost.isDashboardHost(ctx, host)) return true;
-            boolean pass =com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, connect == null ? null : connect.get("User-Agent"));
+            String ua = connect == null ? null : connect.get("User-Agent");
+            boolean pass = com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, ua) || appDownloader(ua);
             // What the tunnel request looked like, for the two hosts the internet check uses (so a Wi-Fi "!" can be explained from the log).
             if ("www.google.com".equalsIgnoreCase(host) || "play.googleapis.com".equalsIgnoreCase(host))
                 android.util.Log.i("MdmInspect", "tunnel to " + host + ":" + port + (pass ? " passed through" : " inspected") + " [" + (connect == null ? "" : connect.describe()) + "]");
