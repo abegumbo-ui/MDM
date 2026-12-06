@@ -234,7 +234,10 @@ final class RemoteControl {
         GestureDescription g = new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(p, 0, ms)).build();
         // The black layer lets this one movement through, and takes the child's touches again right after.
         boolean black = Blackout.on();
-        if (black) Blackout.passTouches(svc, true);
+        if (black) {
+            Blackout.passTouches(svc, true);
+            Thread.sleep(150); // the window manager applies "let touches through" a moment later; a finger sent before still hits the black
+        }
         try {
             gestureNow(svc, g, ms);
         } finally {
@@ -252,9 +255,11 @@ final class RemoteControl {
 
             @Override
             public void onCancelled(GestureDescription d) {
+                Log.w(TAG, "gesture cancelled by Android");
                 done.countDown();
             }
         }, new Handler(Looper.getMainLooper()));
+        if (!sent) Log.w(TAG, "Android refused the gesture");
         if (sent) done.await(ms + 2000, TimeUnit.MILLISECONDS);
     }
 
