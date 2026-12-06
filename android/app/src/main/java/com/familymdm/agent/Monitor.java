@@ -412,7 +412,24 @@ final class Monitor {
     /** One picture of the whole screen at full size (Android 11+, accessibility service on). Throws with a reason to show. */
     @android.annotation.TargetApi(30)
     static Bitmap grab(BlockAccessibilityService svc, Context c) throws Exception {
+        // Android takes at most about one picture a second for an app: when the live view, an automatic screenshot or remote
+        // control just took one, the next is refused (code 3). Waiting a moment and trying again gets it.
+        for (int attempt = 0; ; attempt++) {
+            try {
+                return grabOnce(svc, c);
+            } catch (TooSoon e) {
+                if (attempt >= 3) throw new Exception("The phone was busy taking another picture. Try again in a moment.");
+                Thread.sleep(1100);
+            }
+        }
+    }
+
+    private static final class TooSoon extends Exception {
+    }
+
+    private static Bitmap grabOnce(BlockAccessibilityService svc, Context c) throws Exception {
         if (Build.VERSION.SDK_INT < 30) throw new Exception("This phone's Android is too old for screenshots (needs Android 11 or later).");
+        final java.util.concurrent.atomic.AtomicInteger failCode = new java.util.concurrent.atomic.AtomicInteger(-1);
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<Bitmap> shot = new AtomicReference<>();
         final AtomicReference<String> err = new AtomicReference<>();
@@ -432,11 +449,15 @@ final class Monitor {
 
                     @Override
                     public void onFailure(int code) {
-                        err.set("Android refused the screenshot (code " + code + ")");
+                        failCode.set(code);
+                        err.set(code == android.accessibilityservice.AccessibilityService.ERROR_TAKE_SCREENSHOT_SECURE_WINDOW
+                                ? "The app on the screen does not allow pictures of it."
+                                : "The phone could not take the picture just now. Try again in a moment.");
                         done.countDown();
                     }
                 });
         if (!done.await(15, TimeUnit.SECONDS)) throw new Exception("The screenshot took too long.");
+        if (failCode.get() == android.accessibilityservice.AccessibilityService.ERROR_TAKE_SCREENSHOT_INTERVAL_TIME_SHORT) throw new TooSoon();
         Bitmap b = shot.get();
         if (b == null) throw new Exception(err.get() != null ? err.get() : "No picture came back.");
         return b;

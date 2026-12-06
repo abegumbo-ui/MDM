@@ -13,6 +13,12 @@ final class Updater {
 
     private Updater() {}
 
+    /** What the person sees when checking or updating fails: never the technical reason (that goes to the log). */
+    static String tryLater(String what, Object raw) {
+        Log.w(TAG, what + ": " + raw);
+        return "Something went wrong, " + what + ". Please try again in a few minutes.";
+    }
+
     static int currentBuild(Context c) {
         try {
             return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;

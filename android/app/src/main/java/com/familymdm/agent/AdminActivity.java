@@ -606,7 +606,7 @@ public class AdminActivity extends Activity {
             }
             PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
                 updatesChecking = false;
-                updatesError = error;
+                updatesError = error == null ? null : Updater.tryLater("couldn't check for updates", error);
                 updatesList = result;
                 build();
             }));
@@ -623,7 +623,7 @@ public class AdminActivity extends Activity {
                             toast("Updating " + label + "...");
                             PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
                                 if (error != null) {
-                                    toast("Could not update " + label + ": " + error);
+                                    toast(Updater.tryLater("couldn't update " + label, error));
                                     return;
                                 }
                                 Agent.addEvent(this, "local", "Master code on phone: " + msg);

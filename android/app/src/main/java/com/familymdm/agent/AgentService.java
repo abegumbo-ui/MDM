@@ -711,7 +711,11 @@ public class AgentService extends Service {
                     msg = "no longer used";
                     break;
                 case "updateAgent":
-                    msg = Updater.update(this, false);
+                    try {
+                        msg = Updater.update(this, false);
+                    } catch (Exception e) {
+                        throw new Exception(Updater.tryLater("couldn't check for an update", e));
+                    }
                     break;
                 case "uninstall":
                     msg = Installer.uninstall(this, args.getString("packageName"));
@@ -817,8 +821,8 @@ public class AgentService extends Service {
             }
             latch.countDown();
         });
-        if (!latch.await(30, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception("timed out checking for updates");
-        if (errorHolder[0] != null) throw new Exception(errorHolder[0]);
+        if (!latch.await(30, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception(Updater.tryLater("couldn't check for updates", "timed out"));
+        if (errorHolder[0] != null) throw new Exception(Updater.tryLater("couldn't check for updates", errorHolder[0]));
         return resultHolder[0].toString();
     }
 
@@ -831,8 +835,8 @@ public class AgentService extends Service {
             else msgHolder[0] = msg;
             latch.countDown();
         });
-        if (!latch.await(60, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception("timed out updating " + pkg);
-        if (errorHolder[0] != null) throw new Exception(errorHolder[0]);
+        if (!latch.await(60, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception(Updater.tryLater("couldn't update " + pkg, "timed out"));
+        if (errorHolder[0] != null) throw new Exception(Updater.tryLater("couldn't update " + pkg, errorHolder[0]));
         return msgHolder[0];
     }
 

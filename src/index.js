@@ -179,6 +179,12 @@ const liveFrames = new Map();
  */
 const controls = new Map();
 const CONTROL_IDLE_MS = 25_000;
+// Shown in place of a screenshot whose picture is gone (expired, or kept on the other server).
+const MISSING_SHOT_SVG =
+  '<svg xmlns="http://www.w3.org/2000/svg" width="360" height="640" viewBox="0 0 360 640"><rect width="360" height="640" rx="24" fill="#2b2d31"/>' +
+  '<text x="180" y="300" fill="#e3e3e3" font-family="sans-serif" font-size="22" text-anchor="middle">Picture not available</text>' +
+  '<text x="180" y="336" fill="#a8abb3" font-family="sans-serif" font-size="15" text-anchor="middle">It expired, or was taken while</text>' +
+  '<text x="180" y="358" fill="#a8abb3" font-family="sans-serif" font-size="15" text-anchor="middle">the phone used the backup server.</text></svg>';
 function controlOf(id) {
   let c = controls.get(id);
   if (!c) controls.set(id, (c = { actions: [], seen: 0, frame: null, phoneAt: 0, actionWaiters: new Set(), frameWaiters: new Set() }));
@@ -1415,7 +1421,15 @@ async function adminApiInner(request, env, url, session) {
     const sd = await getJSON(env, `device:${shotM[1]}`, null);
     if (!sd || !canSee(session, sd.ownerId, sd.id)) return json({ error: "Unknown device" }, 404);
     const b64 = await env.STATE.get(`shot:${shotM[1]}:${shotM[2]}`);
-    if (!b64) return json({ error: "That screenshot has expired" }, 404);
+    if (!b64) {
+      // Gone (expired, or taken while the phone used the other server: pictures are not copied between them). It leaves the
+      // list, and a plain picture saying so shows instead of raw error text.
+      if ((sd.shots || []).some((s) => s.id === shotM[2])) {
+        sd.shots = sd.shots.filter((s) => s.id !== shotM[2]);
+        await putJSON(env, `device:${sd.id}`, sd);
+      }
+      return new Response(MISSING_SHOT_SVG, { status: 404, headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } });
+    }
     return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
   }
   const liveMatch = /^\/api\/devices\/([0-9a-f]+)\/live$/.exec(path);
@@ -1633,7 +1647,7 @@ async function adminApiInner(request, env, url, session) {
   if (wshot && method === "GET") {
     if (!isAdmin(session)) return json({ error: "Unknown device" }, 404);
     const b64 = await env.STATE.get(`winshot:${wshot[1]}:${wshot[2]}`);
-    if (!b64) return json({ error: "That screenshot has expired" }, 404);
+    if (!b64) return new Response(MISSING_SHOT_SVG, { status: 404, headers: { "content-type": "image/svg+xml", "cache-control": "no-store" } });
     return new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=86400" } });
   }
   const wdev = /^\/api\/windevices\/([0-9a-f]+)(?:\/(config|command|removal-code|site-requests))?$/.exec(path);
