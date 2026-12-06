@@ -436,7 +436,13 @@ final class PermissionGrant {
             // instead of tapping the app's name, which is the page's title here and opens App info.
             android.util.Log.i("PermissionGrant", "on " + pkg + " (" + root.getClassName() + "): " + switches.size() + " switch(es)"
                     + (switches.size() == 1 ? ", checked=" + switches.get(0).isChecked() + " enabled=" + switches.get(0).isEnabled() : ""));
-            if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) return;
+            if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) {
+                if (!dumped) {
+                    dumped = true;
+                    dumpTree(root, 0);
+                }
+                return;
+            }
             if (switches.size() != 1) {
                 // A list of apps (Samsung opens the whole list instead of this app's own page): tap this app's row by
                 // its name, which opens its own page with one switch; scroll down when it is not on the screen yet.
@@ -515,6 +521,16 @@ final class PermissionGrant {
             if (f != null) return f;
         }
         return null;
+    }
+
+    private static boolean dumped;
+
+    /** What the service sees on a page where it found no switch (once per run, for the log). */
+    private static void dumpTree(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 40) return;
+        android.util.Log.i("PermissionGrant", "d" + depth + " " + n.getClassName() + " id=" + n.getViewIdResourceName()
+                + " text=" + n.getText() + " checkable=" + n.isCheckable() + " visible=" + n.isVisibleToUser() + " click=" + n.isClickable());
+        for (int i = 0; i < n.getChildCount(); i++) dumpTree(n.getChild(i), depth + 1);
     }
 
     private static void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
