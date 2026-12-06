@@ -345,7 +345,7 @@ final class PermissionGrant {
                 main.postDelayed(() -> {
                     BlockAccessibilityService s = BlockAccessibilityService.instance;
                     if (current != mine || s == null) return;
-                    AccessibilityNodeInfo r = s.getRootInActiveWindow();
+                    AccessibilityNodeInfo r = settingsRoot(s);
                     if (r != null && r.getPackageName() != null) onScreen(s, r.getPackageName().toString());
                 }, k * 1000L);
             }
@@ -383,6 +383,7 @@ final class PermissionGrant {
 
     private static void done(Context c, boolean ok, String why) {
         String[] j = current;
+        stopSeeingAllWindows();
         if (j != null && j[0].equals(c.getPackageName())) setOwnControlLocked(c, true);
         android.util.Log.i("PermissionGrant", "done " + (j == null ? "-" : j[0] + " " + j[3]) + ": " + (ok ? "on" : why));
         current = null;
@@ -412,7 +413,7 @@ final class PermissionGrant {
             done(c, true, "");
             return;
         }
-        AccessibilityNodeInfo root = s.getRootInActiveWindow();
+        AccessibilityNodeInfo root = settingsRoot(s);
         if (root == null) return;
         try {
             if (j[1].endsWith("REQUEST_IGNORE_BATTERY_OPTIMIZATIONS")) {
@@ -436,13 +437,7 @@ final class PermissionGrant {
             // instead of tapping the app's name, which is the page's title here and opens App info.
             android.util.Log.i("PermissionGrant", "on " + pkg + " (" + root.getClassName() + "): " + switches.size() + " switch(es)"
                     + (switches.size() == 1 ? ", checked=" + switches.get(0).isChecked() + " enabled=" + switches.get(0).isEnabled() : ""));
-            if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) {
-                if (!dumped) {
-                    dumped = true;
-                    dumpTree(root, 0);
-                }
-                return;
-            }
+            if (switches.isEmpty() && !Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(j[2])) return;
             if (switches.size() != 1) {
                 // A list of apps (Samsung opens the whole list instead of this app's own page): tap this app's row by
                 // its name, which opens its own page with one switch; scroll down when it is not on the screen yet.
@@ -523,14 +518,56 @@ final class PermissionGrant {
         return null;
     }
 
-    private static boolean dumped;
+    private static boolean settingsPkg(CharSequence p) {
+        if (p == null) return false;
+        String s = p.toString();
+        return s.contains("settings") || s.contains("permissioncontroller") || s.contains("packageinstaller") || s.equals("android");
+    }
 
-    /** What the service sees on a page where it found no switch (once per run, for the log). */
-    private static void dumpTree(AccessibilityNodeInfo n, int depth) {
-        if (n == null || depth > 40) return;
-        android.util.Log.i("PermissionGrant", "d" + depth + " " + n.getClassName() + " id=" + n.getViewIdResourceName()
-                + " text=" + n.getText() + " checkable=" + n.isCheckable() + " visible=" + n.isVisibleToUser() + " click=" + n.isClickable());
-        for (int i = 0; i < n.getChildCount(); i++) dumpTree(n.getChild(i), depth + 1);
+    /**
+     * The Settings page being worked. Android sometimes still calls the home screen the "active" window after LockGuard opened
+     * Settings itself (seen on the Galaxy A16): then every window on the screen is looked at and the top Settings one is used.
+     */
+    private static AccessibilityNodeInfo settingsRoot(AccessibilityService s) {
+        AccessibilityNodeInfo r = s.getRootInActiveWindow();
+        if (r != null && settingsPkg(r.getPackageName())) return r;
+        try {
+            if (!seeAllWindows) {
+                android.accessibilityservice.AccessibilityServiceInfo info = s.getServiceInfo();
+                info.flags |= android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+                s.setServiceInfo(info);
+                seeAllWindows = true;
+            }
+            AccessibilityNodeInfo best = null;
+            int bestLayer = Integer.MIN_VALUE;
+            for (android.view.accessibility.AccessibilityWindowInfo w : s.getWindows()) {
+                if (w.getType() != android.view.accessibility.AccessibilityWindowInfo.TYPE_APPLICATION) continue;
+                AccessibilityNodeInfo wr = w.getRoot();
+                if (wr != null && settingsPkg(wr.getPackageName()) && w.getLayer() > bestLayer) {
+                    best = wr;
+                    bestLayer = w.getLayer();
+                }
+            }
+            if (best != null) return best;
+        } catch (Exception ignored) {
+        }
+        return r;
+    }
+
+    private static boolean seeAllWindows;
+
+    /** Back to the service's normal view once the switch is done (the black screen of remote control keeps its own). */
+    private static void stopSeeingAllWindows() {
+        if (!seeAllWindows || Blackout.on()) return;
+        seeAllWindows = false;
+        BlockAccessibilityService s = BlockAccessibilityService.instance;
+        if (s == null) return;
+        try {
+            android.accessibilityservice.AccessibilityServiceInfo info = s.getServiceInfo();
+            info.flags &= ~android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            s.setServiceInfo(info);
+        } catch (Exception ignored) {
+        }
     }
 
     private static void collectSwitches(AccessibilityNodeInfo n, List<AccessibilityNodeInfo> out, int depth) {
