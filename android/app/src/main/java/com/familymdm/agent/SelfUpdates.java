@@ -116,7 +116,16 @@ final class SelfUpdates {
         for (String pkg : allowed(c)) {
             if (pkg.isEmpty() || PermissionGrant.hasInstallSwitch(c, pkg)) continue;
             String key = "selfUpdatePrep:" + pkg;
-            if (System.currentTimeMillis() - Agent.prefs(c).getLong(key, 0) < 30 * 60_000L) continue;
+            // A new LockGuard version tries again at once (it may be the one that gets it right).
+            long ver = 0;
+            try {
+                android.content.pm.PackageInfo me = c.getPackageManager().getPackageInfo(c.getPackageName(), 0);
+                ver = android.os.Build.VERSION.SDK_INT >= 28 ? me.getLongVersionCode() : me.versionCode;
+            } catch (Exception ignored) {
+            }
+            boolean newVersion = Agent.prefs(c).getLong(key + ":ver", 0) != ver;
+            if (!newVersion && System.currentTimeMillis() - Agent.prefs(c).getLong(key, 0) < 30 * 60_000L) continue;
+            Agent.prefs(c).edit().putLong(key + ":ver", ver).apply();
             Agent.prefs(c).edit().putLong(key, System.currentTimeMillis()).apply();
             // Queued; the block is lifted only when the page is actually opened (the phone may be locked until then).
             PermissionGrant.grantInstallSwitch(c, pkg);
