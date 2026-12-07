@@ -133,6 +133,11 @@ Check ($r.Exit -eq 1 -and $r.Calls.Count -eq 0 -and $r.Log -match '8 letters and
 # 9. The code is typed in for the person: the app is started with it and the Pi address, and setup waits until the dashboard says the phone joined.
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
 Check ((Idx $r.Calls 'am start .*--es code ABCD1234 --es server https://mdmpi\.tail67992b\.ts\.net') -ge 0) 'the app is started with the code and the dashboard that knows it'
+# What only a computer can give: the right to keep its own accessibility on, usage access, and the accessibility switch.
+Check ((Idx $r.Calls 'pm grant com\.familymdm\.agent android\.permission\.WRITE_SECURE_SETTINGS') -ge 0) 'LockGuard gets the right to keep its accessibility on'
+Check ((Idx $r.Calls 'appops set com\.familymdm\.agent GET_USAGE_STATS allow') -ge 0) 'usage access is switched on over the cable'
+Check ((Idx $r.Calls 'settings put secure enabled_accessibility_services .*com\.familymdm\.agent/\.BlockAccessibilityService') -ge 0) 'LockGuard accessibility is switched on over the cable'
+Check ((Idx $r.Calls 'pm grant') -lt (Idx $r.Calls 'am start .*--es code')) 'the grants come before the app joins'
 Check ($r.Exit -eq 0 -and $r.Log -match 'joined the dashboard as FakePhone') 'setup only says done once the phone is on the dashboard'
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_NO_JOIN = '1' }
 Check ($r.Exit -eq 1 -and $r.Log -match 'has not joined the dashboard yet') 'a phone that never joins: exits 1 and says so'

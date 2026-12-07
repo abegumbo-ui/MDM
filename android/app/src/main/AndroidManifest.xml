@@ -231,6 +231,19 @@
             android:excludeFromRecents="true"
             android:launchMode="singleTask" />
 
+        <activity
+            android:name=".TimeUpActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask"
+            android:taskAffinity=".timeup" />
+
+        <activity
+            android:name=".AccessGateActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTask" />
+
         <receiver
             android:name=".AdminReceiver"
             android:exported="true"

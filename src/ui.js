@@ -2614,10 +2614,18 @@ function renderSiteLimits(m,dv,st,save){
  const today=Object.keys(dv.usage||{}).sort().pop();
  for(const s of ((dv.usage||{})[today]||{}).sites||[])used[s.h]=s.m;
  const card=h('div',{class:'card'},h('h2',null,'Time on a site, every day'),
-  h('div',{class:'mute'},'Give a site an allowance that starts again every morning: for example YouTube for 2 hours every day (not 2 hours from when you approved it). When it is used up the site shows "Time is up for today" until midnight, with a button to ask you for more. Counted on the phone while the site is on screen in the YouTube and YouTube Music icons and in our Browser. In other browsers the time cannot be counted, so a site with an allowance should be closed there.'));
+  h('div',{class:'mute'},'Give a site an allowance that starts again every morning: for example YouTube for 2 hours every day (not 2 hours from when you approved it). When it is used up a full screen says "Your time is up", with a button to ask you for more, until midnight. Counted on the phone while the site is on screen in our YouTube icon, our Browser, Chrome, Samsung Internet, Firefox, Edge, Brave and Opera.'));
  const times=[[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours']];
  const words=function(mins){const t=times.find(function(x){return x[0]===mins});return t?t[1]:mins+' minutes'};
- const hosts=Object.keys(st.siteLimits).sort();
+ // YouTube, everywhere: one allowance shared by the YouTube app, Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser above.
+ const yt=h('select');yt.append(new Option('No limit','0'));for(const t of times)yt.append(new Option(t[1]+' a day',String(t[0])));
+ if(st.siteLimits['youtube.com']&&!times.some(function(t){return t[0]===st.siteLimits['youtube.com']}))yt.append(new Option(words(st.siteLimits['youtube.com'])+' a day',String(st.siteLimits['youtube.com'])));
+ yt.value=String(st.siteLimits['youtube.com']||0);
+ yt.onchange=function(){const v=parseInt(yt.value,10);if(v)st.siteLimits['youtube.com']=v;else delete st.siteLimits['youtube.com'];save(v?'Saved. YouTube has '+words(v)+' a day, everywhere on the phone.':'Removed. YouTube has no daily limit now.')};
+ const ytUsed=used['youtube.com'];
+ card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube, everywhere'),
+  h('div',{class:'mute small'},'One shared allowance for the YouTube app, Morphe YouTube, our YouTube icon, our Browser and every browser on youtube.com.'+(ytUsed!=null&&st.siteLimits['youtube.com']?' Used today: '+words(ytUsed)+(ytUsed>=st.siteLimits['youtube.com']?' · time is up':''):''))),yt));
+ const hosts=Object.keys(st.siteLimits).filter(function(x){return x!=='youtube.com'}).sort();
  if(!hosts.length)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No site has an allowance yet.'));
  for(const host of hosts){
   const sel=h('select');for(const t of times)sel.append(new Option(t[1]+' a day',String(t[0])));
@@ -3762,10 +3770,13 @@ function healthProblems(d){
  const needFilter=(c.browserFilter&&c.browserFilter!=='off')||c.safeSearch||(c.youtubeDns&&c.youtubeDns!=='off')||c.internetOnlyApps;
  if(needFilter&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Device → Updates).');
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);
- if(i.accessibility===false&&needA11y)add('bad','LockGuard\'s accessibility is not on yet, so message alerts, screenshots, WhatsApp and in-app web page controls cannot work.','LockGuard switches it on by itself and keeps it on. Tap Fix now to make it try right away.','fix');
+ // Accessibility is what blocks apps, counts screen time and switches usage access on: always worth a red line when it is off.
+ if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself when the phone-setup program gave it the right to (it does on every new setup). Otherwise the phone shows a full screen asking for it and cannot be used until it is on. Quickest fix: plug the phone into the computer and run the phone-setup program again.','fix');
  if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
- if(i.usageAccess===false)add('warn','Usage access is off on the phone. Time limits still count, from what LockGuard\'s accessibility sees on screen.','LockGuard gives itself usage access by itself (and takes it back if someone switches it off). Tap Fix now to make it try right away.','fix');
+ // Android has no way for an app to switch usage access on: LockGuard's accessibility presses that switch. With accessibility off, Fix now cannot work, so say why instead of offering it.
+ if(i.usageAccess===false&&i.accessibility===false)add('warn','Usage access is off on the phone, and LockGuard cannot switch it on while its accessibility is off (it uses accessibility to press that switch).','Fix accessibility first (the red line above); usage access then switches on by itself.');
+ else if(i.usageAccess===false)add('warn','Usage access is off on the phone.','LockGuard switches it on by itself (its accessibility presses the switch while the phone is unlocked). Tap Fix now to make it try right away.','fix');
  if(i.batteryUnrestricted===false)add('warn','The phone\'s battery saver may put LockGuard to sleep, so it checks in late.','LockGuard sets its own battery to Unrestricted by itself. Tap Fix now to make it try right away.','fix');
  if(needsUpdate(d))add('warn','A newer LockGuard is available.',(c.autoUpdate===true?'It will also update by itself. Tap Update now to do it right away.':'Tap Update now. It installs by itself. (Automatic updates are off for this phone: Device → Updates.)'),'update');
  if(i.battery&&i.battery.pct<=15&&!i.battery.charging)add('warn','The battery is at '+i.battery.pct+'%.','Charge the phone.');
@@ -4304,9 +4315,9 @@ function renderDeviceCard(m,dv){
   h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
  m.append(frp);
  m.append(h('div',{class:'card'},h('h2',null,'Accessibility'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block accessibility services'),
-  h('div',{class:'mute'},'A sideloaded app can ask for an accessibility service and use it to read the screen and tap things on the person\'s behalf -- a known way around app controls. Turning this on switches off every accessibility service on the phone, including ones used for real accessibility needs, so leave it off if anyone here relies on one.')),
+  h('div',{class:'mute'},'A sideloaded app can ask for an accessibility service and use it to read the screen and tap things on the person\'s behalf -- a known way around app controls. Turning this on locks the phone\'s Accessibility settings: LockGuard\'s own switch is grayed out (it cannot be turned off), and every other app\'s accessibility service is switched off, including ones used for real accessibility needs (apps you gave every permission to keep theirs).')),
   sw(dv.config.blockAccessibility,async function(on){
-   if(on&&!confirm('Turn off every accessibility service on this phone? Do this only if nobody here needs one for real accessibility use.'))return;
+   if(on&&!confirm('Lock Accessibility on this phone? LockGuard\'s switch is grayed out and other apps\' accessibility services are switched off.'))return;
    dv.config.blockAccessibility=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'Fingerprint / face unlock'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Disable fingerprint/face at the lock screen'),
   h('div',{class:'mute'},'The "Block enrolling fingerprint or face unlock" restriction (App rules) only stops a new one from being set up -- it does nothing to a fingerprint or face already enrolled, which keeps right on working. This is the actual off switch: forces PIN/pattern/password at the lock screen, whatever is already enrolled.')),

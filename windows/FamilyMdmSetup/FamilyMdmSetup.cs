@@ -758,6 +758,7 @@ namespace FamilyMdmSetup
                 // Keep the app out of battery optimisation: the one thing Android otherwise asks the person on the phone about. Over the cable it can be done without asking.
                 Adb(serial, "shell dumpsys deviceidle whitelist +" + Package, 20000);
                 Adb(serial, "shell cmd appops set " + Package + " RUN_ANY_IN_BACKGROUND allow", 20000);
+                GrantAccess(serial);
 
                 // The code goes in by itself: the app is started with it and with the dashboard that knows it, and joins on its own.
                 Mark(StepJoin, Working, "Joining the dashboard with the code...");
@@ -909,6 +910,33 @@ namespace FamilyMdmSetup
             Log("PROBLEM: the phone would not make Family MDM its manager. Nothing else was changed, and the account services are being put back. If the message above mentions accounts, remove them in Settings > Accounts and run this again; if it mentions 'already provisioned' or 'users', follow what it says.");
             if (usersAdvice.Length > 0) Log("PROBLEM: the extra users are probably the reason. " + usersAdvice + " Then run this again.");
             return false;
+        }
+
+        /// <summary>
+        /// What only a computer can give LockGuard, done over the cable while it is here: the right to change secure settings
+        /// (with it LockGuard switches its own accessibility on and keeps it on for good; Android lets no app grant itself
+        /// this), usage access and drawing over other apps (no app can switch these on by itself), and the accessibility
+        /// switch itself. Found on the S25: none of this was done, accessibility stayed off and usage access could never be fixed.
+        /// </summary>
+        void GrantAccess(string serial)
+        {
+            string r = Adb(serial, "shell pm grant " + Package + " android.permission.WRITE_SECURE_SETTINGS", 20000);
+            Log(r.Trim().Length == 0 ? "OK  LockGuard may keep its own settings switched on." : "Note: could not give LockGuard the right to change settings: " + r.Trim());
+            Adb(serial, "shell cmd appops set " + Package + " GET_USAGE_STATS allow", 20000);
+            Adb(serial, "shell cmd appops set " + Package + " SYSTEM_ALERT_WINDOW allow", 20000);
+            string me = Package + "/.BlockAccessibilityService";
+            string cur = Adb(serial, "shell settings get secure enabled_accessibility_services", 20000).Trim();
+            if (cur.IndexOf(me, StringComparison.Ordinal) < 0)
+            {
+                string next = (cur.Length == 0 || cur == "null") ? me : cur + ":" + me;
+                if (Regex.IsMatch(next, @"^[A-Za-z0-9._/:$]+$"))
+                {
+                    Adb(serial, "shell settings put secure enabled_accessibility_services " + next, 20000);
+                    Adb(serial, "shell settings put secure accessibility_enabled 1", 20000);
+                }
+            }
+            string now = Adb(serial, "shell settings get secure enabled_accessibility_services", 20000);
+            Log(now.IndexOf(me, StringComparison.Ordinal) >= 0 ? "OK  LockGuard's accessibility is on (it keeps itself on from now on)." : "Note: LockGuard's accessibility did not switch on yet; LockGuard will ask for it on the phone.");
         }
 
         void StartApp(string serial, Options o, string server)

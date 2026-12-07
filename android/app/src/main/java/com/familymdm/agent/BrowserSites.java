@@ -60,8 +60,25 @@ final class BrowserSites {
         return pkg != null && BARS.containsKey(pkg);
     }
 
+    /**
+     * The YouTube apps: their time counts as time on youtube.com, so one allowance ("YouTube 2 hours a day") covers the app,
+     * Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser. YouTube Music and YouTube Kids are not in it.
+     */
+    static final java.util.Set<String> YOUTUBE_APPS = new java.util.HashSet<>(java.util.Arrays.asList(
+            "com.google.android.youtube", "app.morphe.android.youtube", "app.revanced.android.youtube", "com.vanced.android.youtube"));
+
+    private static boolean counted(String pkg) {
+        return isBrowser(pkg) || (pkg != null && YOUTUBE_APPS.contains(pkg));
+    }
+
     /** Called with the service's screen events: remembers which site the browser on screen shows. */
     static void look(AccessibilityService s, String pkg, boolean newScreen) {
+        if (pkg != null && YOUTUBE_APPS.contains(pkg)) {
+            curPkg = pkg;
+            curHost = "youtube.com";
+            if (newScreen && SiteTime.limits(s).length() > 0) check(s, curHost);
+            return;
+        }
         if (!isBrowser(pkg)) {
             if (newScreen && pkg != null && !pkg.equals(s.getPackageName()) && !pkg.startsWith("com.android.systemui")) {
                 curPkg = pkg;
@@ -117,7 +134,7 @@ final class BrowserSites {
             public void run() {
                 try {
                     String host = curHost;
-                    if (host != null && isBrowser(curPkg) && screenOn(s)) {
+                    if (host != null && counted(curPkg) && screenOn(s)) {
                         if (SiteTime.limits(s).length() > 0) SiteTime.add(s, host, 5000);
                         if (SiteTime.limits(s).length() > 0 || SiteSchedules.any(s)) check(s, host);
                     }
@@ -142,8 +159,12 @@ final class BrowserSites {
         long now = System.currentTimeMillis();
         if (now - lastNote > 4000) {
             lastNote = now;
-            final String text = closed != null ? "Closed right now. " + closed : "Time is up for today. " + SiteTime.message(s, host);
-            main.post(() -> Toast.makeText(s.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+            if (closed != null) {
+                final String text = "Closed right now. " + closed;
+                main.post(() -> Toast.makeText(s.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+            } else {
+                TimeUpActivity.show(s, host); // full screen: "Your time is up. Please ask a parent to give more."
+            }
         }
         curHost = null;
     }
