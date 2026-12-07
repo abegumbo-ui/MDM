@@ -61,9 +61,16 @@ final class TlsInspection {
      * connections go straight through; the website rules still reach them through the name filter (DnsFilterVpnService).
      */
     static boolean appDownloader(String ua) {
-        if (ua == null) return false;
-        String u = ua.trim().toLowerCase(java.util.Locale.ROOT);
-        return u.startsWith("dalvik/") || u.startsWith("okhttp/") || u.startsWith("java/");
+        return com.familymdm.agent.sitepolicy.ProxyRoute.appDownloader(ua);
+    }
+
+    private static volatile UidResolver owners;
+
+    /** Which app opened a connection to the proxy (Android tells the phone's VPN app; -1 / null when it cannot be told). */
+    private static UidResolver owners(Context c) {
+        UidResolver r = owners;
+        if (r == null) owners = r = new UidResolver(c);
+        return r;
     }
 
     private static InspectProxy proxy;
@@ -74,18 +81,25 @@ final class TlsInspection {
     /** Forwards to whichever rules are current, so a policy change never needs a restart. */
     private static final InspectProxy.Inspector LIVE = new InspectProxy.Inspector() {
         public boolean bypass(String host, int port) { return rules.bypass(host, port); }
-        public boolean bypassTunnel(String host, int port, InspectProxy.Headers connect) {
-            // The phone's own dashboard (the Administrator screen shows it, see PanelActivity) always goes straight through,
-            // never looked inside and never refused, whatever the filter level.
+        public int tunnel(String host, int port, InspectProxy.Headers connect, java.net.InetSocketAddress client, java.net.InetSocketAddress proxyEnd) {
             Context ctx = appContext;
-            if (ctx != null && DashboardHost.isDashboardHost(ctx, host)) return true;
             String ua = connect == null ? null : connect.get("User-Agent");
-            boolean pass = com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, ua) || appDownloader(ua);
-            // What the tunnel request looked like, for the two hosts the internet check uses (so a Wi-Fi "!" can be explained from the log).
-            if ("www.google.com".equalsIgnoreCase(host) || "play.googleapis.com".equalsIgnoreCase(host))
-                android.util.Log.i("MdmInspect", "tunnel to " + host + ":" + port + (pass ? " passed through" : " inspected") + " [" + (connect == null ? "" : connect.describe()) + "]");
-            return pass;
+            if (ctx == null) return appDownloader(ua) ? InspectProxy.TUNNEL_PASS : InspectProxy.TUNNEL_INSPECT;
+            // The phone's own dashboard and Android's internet check always go straight through, never looked inside and never refused.
+            if (DashboardHost.isDashboardHost(ctx, host) || com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, ua)) return InspectProxy.TUNNEL_PASS;
+            int uid = owners(ctx).uidFor(NetUtil.IPPROTO_TCP, client, proxyEnd);
+            String pkg = owners(ctx).packageFor(uid);
+            int route = com.familymdm.agent.sitepolicy.ProxyRoute.decide(pkg, BrowserCategoryFilter.isBrowser(ctx, pkg),
+                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua);
+            android.util.Log.d("MdmInspect", host + " from " + pkg + ": " + (route == 0 ? "inspected" : route == 1 ? "name only" : "not filtered"));
+            if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) return InspectProxy.TUNNEL_INSPECT;
+            // Every other app: never opened up. Its site is checked by name with the same rule as the name filter
+            // ("Not filtered" apps only by their own per-app rules, such as No internet).
+            boolean refused = DnsFilterVpnService.blockedForApp(ctx, pkg, host);
+            if (refused) TrafficLog.add(ctx, TrafficLog.KIND_TLS, host, uid, owners(ctx).labelFor(uid), true);
+            return refused ? InspectProxy.TUNNEL_REFUSE : InspectProxy.TUNNEL_PASS;
         }
+
         public boolean refuses(String host) {
             Context c = appContext;
             if (c != null && hostRuleRefusal(c, host, null) != null) return true; // hours, the block list, blocked words

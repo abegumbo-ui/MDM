@@ -62,6 +62,26 @@ final class NetUtil {
         return p;
     }
 
+    /**
+     * An ICMP "port unreachable" answer to an IPv4 packet the filter will not carry, as if from the place it was sent to. The
+     * phone's own network code hands it to the app's socket as "connection refused", so the app gives up on that way at once.
+     * Carries the refused packet's IP header and first 8 bytes, as the standard asks. Null for a packet too short to answer.
+     */
+    static byte[] buildIcmpPortUnreachable(byte[] orig, int ihl, int len) {
+        if (orig == null || ihl < 20 || len < ihl + 8) return null;
+        int quoted = ihl + 8;
+        byte[] src = {orig[16], orig[17], orig[18], orig[19]}; // answer comes "from" where it was going
+        byte[] dst = {orig[12], orig[13], orig[14], orig[15]};
+        byte[] p = ipv4Header(src, dst, 1, 8 + quoted);
+        p[20] = 3; // destination unreachable
+        p[21] = 3; // port unreachable
+        System.arraycopy(orig, 0, p, 28, quoted);
+        int ck = checksum(p, 20, 8 + quoted);
+        p[22] = (byte) (ck >> 8);
+        p[23] = (byte) ck;
+        return p;
+    }
+
     static byte[] buildUdpPacket(byte[] srcIp, byte[] dstIp, int srcPort, int dstPort, byte[] payload) {
         int udpLen = 8 + payload.length;
         byte[] p = ipv4Header(srcIp, dstIp, IPPROTO_UDP, udpLen);
