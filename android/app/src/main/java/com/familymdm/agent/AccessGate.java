@@ -39,7 +39,17 @@ final class AccessGate {
         if (Agent.prefs(c).getString("token", null) == null && !Agent.standalone(c)) return false; // not set up yet
         if (Agent.prefs(c).getLong("accessGateOffUntil", 0) > System.currentTimeMillis()) return false; // master code
         if (Kiosk.active(c) || Actions.timedLockActive(c)) return false; // those hold the phone already
+        if (!policyWants(c)) return false; // turned off from the dashboard
         return !Agent.accessibilityServiceOn(c);
+    }
+
+    /** The dashboard's "Ask for Accessibility full screen" switch (policy accessGate, on unless turned off). */
+    private static boolean policyWants(Context c) {
+        try {
+            return new org.json.JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("accessGate", true);
+        } catch (Exception e) {
+            return true;
+        }
     }
 
     /** Called every 30 s (FilterGuard's timer): tries to switch the service on, then shows the gate if still needed. */
