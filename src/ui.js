@@ -4318,7 +4318,10 @@ function renderDeviceCard(m,dv){
   h('div',{class:'mute'},'A sideloaded app can ask for an accessibility service and use it to read the screen and tap things on the person\'s behalf -- a known way around app controls. Turning this on locks the phone\'s Accessibility settings: LockGuard\'s own switch is grayed out (it cannot be turned off), and every other app\'s accessibility service is switched off, including ones used for real accessibility needs (apps you gave every permission to keep theirs).')),
   sw(dv.config.blockAccessibility,async function(on){
    if(on&&!confirm('Lock Accessibility on this phone? LockGuard\'s switch is grayed out and other apps\' accessibility services are switched off.'))return;
-   dv.config.blockAccessibility=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
+   dv.config.blockAccessibility=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ask for Accessibility full screen'),
+   h('div',{class:'mute'},'When LockGuard\'s accessibility is off and it cannot switch it back on by itself, the phone shows a full screen asking for it and cannot be used (except calls) until it is on. Turn this off to stop that screen on this phone.')),
+   sw(dv.config.accessGate!==false,async function(on){dv.config.accessGate=on;try{await saveConfigFor(dv,on?'Saved. The phone asks for Accessibility when it is off.':'Saved. The phone no longer shows that screen.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'Fingerprint / face unlock'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Disable fingerprint/face at the lock screen'),
   h('div',{class:'mute'},'The "Block enrolling fingerprint or face unlock" restriction (App rules) only stops a new one from being set up -- it does nothing to a fingerprint or face already enrolled, which keeps right on working. This is the actual off switch: forces PIN/pattern/password at the lock screen, whatever is already enrolled.')),
   sw(dv.config.disableBiometricUnlock,async function(on){

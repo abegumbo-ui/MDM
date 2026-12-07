@@ -60,7 +60,13 @@ final class Agent {
     static boolean accessibilityServiceOn(Context c) {
         String enabled = android.provider.Settings.Secure.getString(
                 c.getContentResolver(), android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
-        return enabled != null && enabled.contains(c.getPackageName() + "/.BlockAccessibilityService");
+        // Switched on by hand in Settings, Android writes the full name (pkg/pkg.BlockAccessibilityService); by LockGuard or adb, the
+        // short one (pkg/.BlockAccessibilityService). Both mean on. (Only the short one was recognised: with the switch on by hand,
+        // the "needs Accessibility" screen kept coming back.) A running service counts as on too.
+        if (BlockAccessibilityService.instance != null) return true;
+        if (enabled == null) return false;
+        String p = c.getPackageName();
+        return enabled.contains(p + "/.BlockAccessibilityService") || enabled.contains(p + "/" + BlockAccessibilityService.class.getName());
     }
 
     /** Whether "Usage access" (PACKAGE_USAGE_STATS) is actually granted right now -- it's a special

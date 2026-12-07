@@ -30,7 +30,7 @@ export const KEY_GROUPS = {
   ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
   ...G("internet", "appsFilterDefault filterOnlyApps appInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
-  ...G("security", "blockAccessibility disableBiometricUnlock frpAccounts hideAppIcon phoneAdminLocked protectScreens restrictions"),
+  ...G("security", "blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneAdminLocked protectScreens restrictions"),
   ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu dnsFilterNotifText dnsFilterNotifTitle"),
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
