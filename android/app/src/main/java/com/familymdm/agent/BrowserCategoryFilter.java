@@ -170,7 +170,7 @@ final class BrowserCategoryFilter {
     }
 
     /** Browsers are the apps that handle ordinary web links for every address. Re-checked every few minutes. */
-    private static synchronized boolean isBrowser(Context c, String pkg) {
+    static synchronized boolean isBrowser(Context c, String pkg) {
         if (pkg == null) return false;
         long now = System.currentTimeMillis();
         if (browsers == null || now - browsersAt > BROWSER_LIST_TTL_MS) {

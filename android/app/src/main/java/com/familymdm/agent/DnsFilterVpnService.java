@@ -3,6 +3,7 @@ package com.familymdm.agent;
 import android.app.Notification;
 import android.app.NotificationChannel;
 import android.app.NotificationManager;
+import android.content.Context;
 import android.content.Intent;
 import android.net.VpnService;
 import android.os.ParcelFileDescriptor;
@@ -289,7 +290,13 @@ public class DnsFilterVpnService extends VpnService {
             // Not a DNS query -- plain NAT relay (QUIC on :443 is the common case).
             // QUIC hides the site's name, so while category filtering is on it is dropped: browsers then
             // fall back to the ordinary connection the filter can see.
-            if (dstPort == 443 && BrowserCategoryFilter.blockQuic(this)) return;
+            // Answered at once with "not available here" (instead of silently dropped), so the app switches to its ordinary
+            // connection straight away rather than waiting for an answer that never comes.
+            if (dstPort == 443 && BrowserCategoryFilter.blockQuic(this)) {
+                byte[] refusal = NetUtil.buildIcmpPortUnreachable(buf, ihl, len);
+                if (refusal != null) writePacket(refusal);
+                return;
+            }
             int payloadLen = Math.min(udpLength, len - udpOffset) - 8;
             if (payloadLen <= 0) return;
             byte[] payload = new byte[payloadLen];
@@ -312,21 +319,7 @@ public class DnsFilterVpnService extends VpnService {
             pkg = uidResolver.packageFor(uid);
         } catch (Exception ignored) {
         }
-        boolean blocked;
-        if (qname == null) {
-            blocked = false;
-        } else if (DashboardHost.isDashboardHost(this, qname)) {
-            // The dashboard itself: never blocked by any rule on this list, whatever else is on or off (see DashboardHost/DashboardMatch).
-            blocked = false;
-        } else if (NetworkBlocklist.isBlocked(this, pkg) || !Protection.internetAllowed(this, pkg)) {
-            // A network-blocked app only ever gets what's on its own allow list -- the
-            // device-wide DnsAllowlist does NOT apply here, on purpose (see PerAppDnsAllowlist).
-            blocked = !PerAppDnsAllowlist.allows(this, pkg, qname);
-        } else {
-            // Website hours close a site even when it is on the always-allowed list: the hours are the rule for that site.
-            // Sites blocked in this very app count even when the app is "not filtered" (that only turns the general filter off for it).
-            blocked = !Protection.paused(this) && ((!Protection.skips(this, pkg) && (((DnsBlocklist.blocks(this, qname) || BrowserCategoryFilter.blocks(this, pkg, qname) || BlockedWords.blocksHost(this, qname)) && !DnsAllowlist.allows(this, qname)) || SiteSchedules.closed(this, qname))) || AppSiteBlocks.blocks(this, pkg, qname));
-        }
+        boolean blocked = qname != null && blockedForApp(this, pkg, qname);
         if (qname != null) TrafficLog.add(this, TrafficLog.KIND_DNS, qname, uid, uidResolver.labelFor(uid), blocked);
 
         if (blocked) {
@@ -356,6 +349,25 @@ public class DnsFilterVpnService extends VpnService {
             }
         }
         new Thread(() -> forward(origSrcIp, origDstIp, srcPort, dstPort, query), "mdm-dns-relay").start();
+    }
+
+    /**
+     * Is this site closed for this app? The one rule for every app's site names: used for the app's name lookups here, and by
+     * the inspection proxy for apps that connect through it (the proxy looks the site up itself, so this filter never sees
+     * those lookups). pkg may be null when the app could not be told.
+     */
+    static boolean blockedForApp(Context c, String pkg, String qname) {
+        if (qname == null) return false;
+        // The dashboard itself: never blocked by any rule on this list, whatever else is on or off (see DashboardHost/DashboardMatch).
+        if (DashboardHost.isDashboardHost(c, qname)) return false;
+        if (NetworkBlocklist.isBlocked(c, pkg) || !Protection.internetAllowed(c, pkg)) {
+            // A network-blocked app only ever gets what's on its own allow list -- the
+            // device-wide DnsAllowlist does NOT apply here, on purpose (see PerAppDnsAllowlist).
+            return !PerAppDnsAllowlist.allows(c, pkg, qname);
+        }
+        // Website hours close a site even when it is on the always-allowed list: the hours are the rule for that site.
+        // Sites blocked in this very app count even when the app is "not filtered" (that only turns the general filter off for it).
+        return !Protection.paused(c) && ((!Protection.skips(c, pkg) && (((DnsBlocklist.blocks(c, qname) || BrowserCategoryFilter.blocks(c, pkg, qname) || BlockedWords.blocksHost(c, qname)) && !DnsAllowlist.allows(c, qname)) || SiteSchedules.closed(c, qname))) || AppSiteBlocks.blocks(c, pkg, qname));
     }
 
     private void forward(byte[] origSrcIp, byte[] origDstIp, int origSrcPort, int origDstPort, byte[] query) {

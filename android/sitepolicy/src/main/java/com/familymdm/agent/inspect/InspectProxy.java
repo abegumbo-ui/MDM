@@ -39,6 +39,8 @@ import javax.net.ssl.SSLSocketFactory;
  */
 public final class InspectProxy implements Closeable {
     /** Decides what to do with each request. All methods may be called from several threads at once. */
+    public static final int TUNNEL_INSPECT = 0, TUNNEL_PASS = 1, TUNNEL_REFUSE = 2;
+
     public interface Inspector {
         /** True to tunnel this host untouched (banks, apps that insist on their own certificates). */
         boolean bypass(String host, int port);
@@ -49,6 +51,15 @@ public final class InspectProxy implements Closeable {
          */
         default boolean bypassTunnel(String host, int port, Headers connectRequest) {
             return false;
+        }
+
+        /**
+         * The whole decision for one tunnel: {@link #TUNNEL_INSPECT} to look inside, {@link #TUNNEL_PASS} to pass it untouched,
+         * {@link #TUNNEL_REFUSE} to turn it away. `client` is the connecting socket's own address (the app's end), `proxy` this
+         * proxy's, so the app that opened it can be told. The default keeps the older two questions above.
+         */
+        default int tunnel(String host, int port, Headers connectRequest, java.net.InetSocketAddress client, java.net.InetSocketAddress proxy) {
+            return bypassTunnel(host, port, connectRequest) ? TUNNEL_PASS : TUNNEL_INSPECT;
         }
 
         /** True when this host may not be reached at all (a kind of site that is closed on the phone). Checked before anything is tunnelled. */
@@ -281,12 +292,16 @@ public final class InspectProxy implements Closeable {
             int port = colon > 0 ? Integer.parseInt(target.substring(colon + 1)) : 443;
             if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
             OutputStream out = client.getOutputStream();
-            boolean checkTunnel = inspector.bypassTunnel(host, port, headers);
-            if (!tlsPorts.contains(port) || inspector.bypass(host, port) || checkTunnel) {
-                if (!checkTunnel && inspector.refuses(host)) {
-                    out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
-                    return;
-                }
+            int route = inspector.tunnel(host, port, headers,
+                    new java.net.InetSocketAddress(client.getInetAddress(), client.getPort()),
+                    new java.net.InetSocketAddress(client.getLocalAddress(), client.getLocalPort()));
+            if (route == TUNNEL_INSPECT && (!tlsPorts.contains(port) || inspector.bypass(host, port)))
+                route = inspector.refuses(host) ? TUNNEL_REFUSE : TUNNEL_PASS;
+            if (route == TUNNEL_REFUSE) {
+                out.write("HTTP/1.1 403 Forbidden\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".getBytes(StandardCharsets.US_ASCII));
+                return;
+            }
+            if (route == TUNNEL_PASS) {
                 Socket up;
                 try {
                     up = upstream.open(host, port, false);
