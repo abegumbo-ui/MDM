@@ -24,8 +24,12 @@ public final class ProxyRoute {
      * @param notFiltered  pkg is set to "Not filtered" on the dashboard
      * @param isSelf       pkg is LockGuard itself (its own Browser goes through here)
      * @param userAgent    the User-Agent the connection request carried, may be null
+     * @param tunnelUp     the phone's filter tunnel is running. Android only names the app behind a connection for apps that go
+     *                     through that tunnel, and every browser does; so while it runs, an app that cannot be named is one
+     *                     set to "Not filtered" (left out of the tunnel). Found on the S25: Gboard's voice typing, Not filtered,
+     *                     came back unnamed, called itself a browser and was opened up, which Google refuses.
      */
-    public static int decide(String pkg, boolean isBrowser, boolean notFiltered, boolean isSelf, String userAgent) {
+    public static int decide(String pkg, boolean isBrowser, boolean notFiltered, boolean isSelf, String userAgent, boolean tunnelUp) {
         boolean downloader = appDownloader(userAgent);
         if (pkg != null) {
             if (notFiltered) return FREE;
@@ -33,7 +37,8 @@ public final class ProxyRoute {
             if (isBrowser && !downloader) return INSPECT;
             return NAME_ONLY;
         }
-        // The app could not be told (filter tunnel not running): only something that calls itself a web browser is opened.
+        if (tunnelUp) return FREE;
+        // The app could not be told and the tunnel is off: only something that calls itself a web browser is opened.
         return browserEngine(userAgent) && !downloader ? INSPECT : NAME_ONLY;
     }
 
