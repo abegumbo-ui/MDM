@@ -346,13 +346,14 @@ final class PolicyApplier {
         boolean safeSearch = policy.optBoolean("safeSearch", false);
         String youtubeDns = policy.optString("youtubeDns", "off");
         Agent.prefs(c).edit().putBoolean("safeSearch", safeSearch).putString("youtubeDns", youtubeDns).apply();
-        applyDnsFilter(c, dpm, admin, policy.optJSONArray("dnsBlocklist"),
+        // "Turn the web filter off completely": no VPN at all, whatever else is set (app controls keep working).
+        applyDnsFilter(c, dpm, admin, policy.optJSONArray("dnsBlocklist"), !policy.optBoolean("networkFilterOff", false) && (
                 (!"off".equals(filterTier) && !filterBase.isEmpty()) || "off".equals(filterTier) || safeSearch || !"off".equals(youtubeDns)
                         || (policy.optJSONArray("blockedWords") != null && policy.optJSONArray("blockedWords").length() > 0)
                 || policy.optBoolean("internetOnlyApps", false)
                 || policy.optLong("internetOffUntil", 0) > System.currentTimeMillis()
                 || policy.optBoolean("recordSites", false)
-                || Protection.adsOn(policy));
+                || Protection.adsOn(policy)));
         applyDnsAllowlist(c, policy.optJSONArray("dnsAllowlist"));
         if (NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
             NetworkBlocklist.seed(c);
@@ -908,6 +909,8 @@ final class PolicyApplier {
         String newText = (text == null || text.trim().isEmpty()) ? "Keeping you safe" : text.trim();
         if (newTitle.equals(curTitle) && newText.equals(curText)) return;
         prefs.edit().putString("dnsFilterNotifTitle", newTitle).putString("dnsFilterNotifText", newText).apply();
+        // Only refreshes a running filter: starting the service here would switch the VPN on when it is meant to be off.
+        if (!DnsFilterVpnService.filterRunning) return;
         try {
             c.startForegroundService(new Intent(c, DnsFilterVpnService.class));
         } catch (Exception ignored) {

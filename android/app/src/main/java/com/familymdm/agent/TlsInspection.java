@@ -244,7 +244,7 @@ final class TlsInspection {
     /** Brings the phone in line with the policy. Never throws: a problem here must not stop other policy applying. */
     static synchronized void apply(Context c, DevicePolicyManager dpm, ComponentName admin, JSONObject policy) {
         try {
-            boolean want = policy.optBoolean("tlsInspection", false);
+            boolean want = policy.optBoolean("tlsInspection", false) && !policy.optBoolean("networkFilterOff", false);
             boolean applied = Agent.prefs(c).getBoolean("tlsInspectionApplied", false);
             if (want) {
                 updateRules(c, policy);

@@ -199,6 +199,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Chrome and other browsers Filtered","browser","summary","What this phone can open. Filtered by site name through the Agent's site filter, with the same categories as above."],
 ["Inspection (certificate) On","browser","summary","What this phone can open. On: the Agent can look inside pages in Chrome and other browsers, so Restricted YouTube applies there too."],
 ["What the phone reported","browser","summary","The latest browser and filter lines from the phone's own log. Nothing here until a phone has checked in with these features."],
+["Turn the web filter off completely","browser","access","For a phone with no browser and only apps you approved: switches off the VPN and website checking, so apps are faster. App blocking, approvals and time limits keep working. Website"],
 ["What can they open on the web?","browser","access","The whole web is open in every browser, YouTube included. Only the kinds of site you tick below are closed (adult sites are ticked to begin with). Nothing else is filtered."],
 ["Also close these in every browser","browser","access","Tick what you want closed on top of Medium. These lists are kept up to date by themselves too."],
 ["Social media","browser","access","Also close these in every browser. Facebook, Instagram, TikTok, X"],

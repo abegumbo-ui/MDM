@@ -2646,6 +2646,18 @@ function renderSiteLimits(m,dv,st,save){
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'YouTube Music is its own site: a limit on youtube.com does not count it, so give music.youtube.com its own. Extra time you give from the dashboard (or "turn off all restrictions") lifts the limit while it lasts.'));
  m.append(card)}
 
+/** "Turn the web filter off completely": no VPN and no page checking on this phone, only the app controls. For a phone with no
+ * browser and a few approved apps, where the filter only costs speed and battery. */
+function renderNetworkFilterOff(m,dv){
+ const off=dv.config.networkFilterOff===true;
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Turn the web filter off completely'),
+  h('div',{class:'mute'},off
+   ?'The web filter is off on this phone: no VPN, nothing checks websites. Apps you block or hide, approvals, time limits and every other control still work. Use this only when the phone has no browser and only apps you approved.'
+   :'For a phone with no browser and only apps you approved: switches off the VPN and website checking, so apps are faster. App blocking, approvals and time limits keep working. Website filtering, Safe Search, ad blocking, "internet off" and internet-per-app stop working while it is on.')),
+  sw(off,async function(on){
+   if(on&&!confirm('Turn the web filter off completely on this phone? No website will be filtered until you turn it back on.'))return;
+   dv.config.networkFilterOff=on;try{await saveConfigFor(dv,on?'Saved. The VPN goes off '+pickup()+'.':'Saved. The web filter comes back '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))))}
+
 /* ---------- Browser group: everything about what this phone can open on the web, in one place ---------- */
 function buildBrowserGroup(m,dv){
  const sub=getSub('browser');
@@ -2653,7 +2665,7 @@ function buildBrowserGroup(m,dv){
  else if(sub==='youtube')renderYoutube(m,dv);
  else if(sub==='access'){
   if(dv.isBrowser||dv.isWindows){renderSafeSearch(m,dv);renderWebAccess(m,dv);renderFilterSchedule(m,dv);renderSearchPictures(m,dv);renderNoPictureSites(m,dv);renderBlockAds(m,dv);renderAdsCovered(m,dv);renderImageSearch(m,dv);renderBlockedWords(m,dv)}
-  else renderWebProtection(m,dv)}
+  else{renderNetworkFilterOff(m,dv);if(!dv.config.networkFilterOff)renderWebProtection(m,dv)}}
  else if(sub==='history')renderSitesVisited(m,dv);
  else if(sub==='sites')renderSites(m,dv,'sites');
  else if(sub==='apps'){renderInAppBrowsers(m,dv);renderSites(m,dv,'apps')}
@@ -3768,7 +3780,7 @@ function healthProblems(d){
  else if(!isOnline(d))add(d.lastSeen&&Date.now()-d.lastSeen<6*3600000?'warn':'bad','The phone has not checked in for '+ago(d.lastSeen).replace(' ago','')+'.','Make sure the phone is on and has Wi-Fi or mobile data. Everything you set keeps working on the phone meanwhile.');
  if(i.deviceOwner===false)add('bad','LockGuard is not in full control of the phone, so most settings cannot work.','Set the phone up again with the QR code (Add device → step by step).');
  const needFilter=(c.browserFilter&&c.browserFilter!=='off')||c.safeSearch||(c.youtubeDns&&c.youtubeDns!=='off')||c.internetOnlyApps;
- if(needFilter&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Device → Updates).');
+ if(needFilter&&!c.networkFilterOff&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Device → Updates).');
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);
  // Accessibility is what blocks apps, counts screen time and switches usage access on: always worth a red line when it is off.
  if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself when the phone-setup program gave it the right to (it does on every new setup). Otherwise the phone shows a full screen asking for it and cannot be used until it is on. Quickest fix: plug the phone into the computer and run the phone-setup program again.','fix');
