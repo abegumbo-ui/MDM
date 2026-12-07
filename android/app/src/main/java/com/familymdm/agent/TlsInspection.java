@@ -75,6 +75,11 @@ final class TlsInspection {
 
     private static InspectProxy proxy;
     private static int runningPort = -1;
+
+    /** For the dashboard's Network card: is the page-checking proxy running now? */
+    static boolean running() {
+        return runningPort != -1;
+    }
     private static volatile YoutubeInspector rules = new YoutubeInspector(false, new HashSet<String>());
     private static volatile Context appContext; // for the category rule (BrowserCategoryFilter.blocksViaProxy)
 
@@ -244,7 +249,7 @@ final class TlsInspection {
     /** Brings the phone in line with the policy. Never throws: a problem here must not stop other policy applying. */
     static synchronized void apply(Context c, DevicePolicyManager dpm, ComponentName admin, JSONObject policy) {
         try {
-            boolean want = policy.optBoolean("tlsInspection", false) && !policy.optBoolean("networkFilterOff", false);
+            boolean want = policy.optBoolean("tlsInspection", false); // its own switch on the Network card (separate from the VPN)
             boolean applied = Agent.prefs(c).getBoolean("tlsInspectionApplied", false);
             if (want) {
                 updateRules(c, policy);

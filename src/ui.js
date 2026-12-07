@@ -2649,14 +2649,22 @@ function renderSiteLimits(m,dv,st,save){
 /** "Turn the web filter off completely": no VPN and no page checking on this phone, only the app controls. For a phone with no
  * browser and a few approved apps, where the filter only costs speed and battery. */
 function renderNetworkFilterOff(m,dv){
- const off=dv.config.networkFilterOff===true;
- m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Turn the web filter off completely'),
-  h('div',{class:'mute'},off
-   ?'The web filter is off on this phone: no VPN, nothing checks websites. Apps you block or hide, approvals, time limits and every other control still work. Use this only when the phone has no browser and only apps you approved.'
-   :'For a phone with no browser and only apps you approved: switches off the VPN and website checking, so apps are faster. App blocking, approvals and time limits keep working. Website filtering, Safe Search, ad blocking, "internet off" and internet-per-app stop working while it is on.')),
-  sw(off,async function(on){
-   if(on&&!confirm('Turn the web filter off completely on this phone? No website will be filtered until you turn it back on.'))return;
-   dv.config.networkFilterOff=on;try{await saveConfigFor(dv,on?'Saved. The VPN goes off '+pickup()+'.':'Saved. The web filter comes back '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))))}
+ // Network, all in one place: the VPN, the proxy, and what runs on them, each its own switch with what the phone says is running.
+ const c=dv.config,i=dv.info||{},vpnOn=c.networkFilterOff!==true,proxyOn=c.tlsInspectionOff!==true;
+ const state=function(want,running){return running===undefined?'':want?(running?' · running now':' · not running yet'):(running?' · still running (goes off at the next check-in)':' · off now')};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const row=function(title,text,on,fn,disabled){const s=sw(on,fn);if(disabled){const inp=s.querySelector&&s.querySelector('input');if(inp)inp.disabled=true;s.style.opacity='.5'}
+  return h('div',{class:'setting',style:disabled?'opacity:.6':''},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},text)),s)};
+ const card=h('div',{class:'card'},h('h2',null,'Network'),
+  h('div',{class:'mute'},'Everything that sits between this phone and the internet, in one place. A phone with no browser and only apps you approved does not need any of it: turn the VPN and the proxy off and apps run at full speed. App blocking, approvals, time limits and every other control keep working either way.'));
+ card.append(row('VPN (website filter)','Blocks bad sites by name for every app, and runs Safe Search, ad blocking, "internet off" and internet per app.'+state(vpnOn,i.filterRunning),vpnOn,function(on){
+  if(!on&&!confirm('Turn the VPN off on this phone? No website will be blocked by name, and Safe Search, ad blocking, "internet off" and internet per app stop working until you turn it back on.')){render();return}
+  c.networkFilterOff=!on;save(on?'Saved. The VPN comes back '+pickup()+'.':'Saved. The VPN goes off '+pickup()+'.')}));
+ card.append(row('Proxy (page checking)','Looks inside pages in browsers (Restricted YouTube, pictures, words), with a certificate made on this phone. Only browsers go through it. Off removes the certificate.'+state(proxyOn,i.proxyRunning),proxyOn,function(on){
+  c.tlsInspection=on;c.tlsInspectionOff=!on;save(on?'Saved. The proxy turns on '+pickup()+'.':'Saved. The proxy goes off and its certificate is removed '+pickup()+'.')}));
+ card.append(row('Safe Search','Forces Safe Search on Google, Bing and YouTube.'+(vpnOn?'':' Needs the VPN.'),!!c.safeSearch,function(on){c.safeSearch=on;save('Saved.')},!vpnOn));
+ card.append(row('Block ads','Blocks ad sites for every app.'+(vpnOn?'':' Needs the VPN.'),!!c.blockAds,function(on){c.blockAds=on;save('Saved.')},!vpnOn));
+ m.append(card)}
 
 /* ---------- Browser group: everything about what this phone can open on the web, in one place ---------- */
 function buildBrowserGroup(m,dv){
@@ -2665,7 +2673,7 @@ function buildBrowserGroup(m,dv){
  else if(sub==='youtube')renderYoutube(m,dv);
  else if(sub==='access'){
   if(dv.isBrowser||dv.isWindows){renderSafeSearch(m,dv);renderWebAccess(m,dv);renderFilterSchedule(m,dv);renderSearchPictures(m,dv);renderNoPictureSites(m,dv);renderBlockAds(m,dv);renderAdsCovered(m,dv);renderImageSearch(m,dv);renderBlockedWords(m,dv)}
-  else{renderNetworkFilterOff(m,dv);if(!dv.config.networkFilterOff)renderWebProtection(m,dv)}}
+  else{renderNetworkFilterOff(m,dv);renderWebProtection(m,dv)}}
  else if(sub==='history')renderSitesVisited(m,dv);
  else if(sub==='sites')renderSites(m,dv,'sites');
  else if(sub==='apps'){renderInAppBrowsers(m,dv);renderSites(m,dv,'apps')}
