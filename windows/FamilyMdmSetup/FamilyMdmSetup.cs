@@ -104,7 +104,7 @@ namespace FamilyMdmSetup
             if (names.Count == 0) return "";
             return "These are not people. On a Samsung phone they are the hidden spaces Samsung adds (Secure Folder, Dual Messenger, Private Space) or a work profile, and Android counts each one as a user. Found: "
                 + string.Join(", ", names.ToArray()) + ". To remove them: " + string.Join("; ", how.ToArray())
-                + ". Removing one deletes what is inside it, so back it up first. This program never removes them itself.";
+                + ". Removing one deletes what is inside it, so back it up first. This program removes one only when you press its Remove button and confirm.";
         }
 
         /// <summary>"package:com.x" lines to package names.</summary>
@@ -114,6 +114,53 @@ namespace FamilyMdmSetup
             if (pmList == null) return list;
             foreach (Match m in Regex.Matches(pmList, @"^\s*package:([A-Za-z0-9_.]+)", RegexOptions.Multiline)) list.Add(m.Groups[1].Value);
             return list;
+        }
+
+        /// <summary>A readable name for the apps people usually clone; anything else shows its package name.</summary>
+        public static string AppName(string pkg)
+        {
+            switch (pkg)
+            {
+                case "com.whatsapp": return "WhatsApp";
+                case "com.whatsapp.w4b": return "WhatsApp Business";
+                case "com.facebook.katana": return "Facebook";
+                case "com.facebook.orca": return "Messenger";
+                case "com.instagram.android": return "Instagram";
+                case "org.telegram.messenger": return "Telegram";
+                case "com.snapchat.android": return "Snapchat";
+                case "com.zhiliaoapp.musically": return "TikTok";
+                case "com.google.android.youtube": return "YouTube";
+                case "com.android.chrome": return "Chrome";
+                case "com.fridayapp.employee": return "Friday";
+                case "com.familymdm.agent": return "LockGuard (a copy left by an earlier setup try)";
+                default: return pkg;
+            }
+        }
+
+        /// <summary>True for a code the dashboards make: 8 of 0-9 / A-F.</summary>
+        public static bool LooksLikeCode(string code) { return code != null && Regex.IsMatch(code, "^[0-9A-Fa-f]{8}$"); }
+
+        /// <summary>A dashboard's answer to /agent/enroll-check.</summary>
+        public static CodeResult CodeAnswer(int status, string body, string server)
+        {
+            var r = new CodeResult();
+            r.Server = server;
+            body = body ?? "";
+            if (status == 200 && Regex.IsMatch(body, "\"used\"\\s*:\\s*true"))
+            {
+                r.Kind = CodeResult.Used;
+                Match n = Regex.Match(body, "\"name\"\\s*:\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
+                if (n.Success) r.Name = Regex.Unescape(n.Groups[1].Value);
+            }
+            else if (status == 200 && Regex.IsMatch(body, "\"ok\"\\s*:\\s*true"))
+            {
+                r.Kind = CodeResult.Good;
+                Match s = Regex.Match(body, "\"expiresInSeconds\"\\s*:\\s*(\\d+)");
+                r.SecondsLeft = s.Success ? int.Parse(s.Groups[1].Value) : 3600;
+            }
+            else if (status == 404 || status == 403) r.Kind = CodeResult.Unknown;
+            else r.Kind = CodeResult.Offline;
+            return r;
         }
 
         /// <summary>The (serial, state) pairs of "adb devices".</summary>
@@ -144,9 +191,59 @@ namespace FamilyMdmSetup
         }
     }
 
+    /// <summary>What a dashboard said about an enrollment code.</summary>
+    public class CodeResult
+    {
+        public const int Good = 0, Used = 1, Unknown = 2, Offline = 3, Malformed = 4;
+        public int Kind = Unknown;
+        public string Server = "";     // the dashboard that knows the code
+        public int SecondsLeft;        // Good: how long the code still works
+        public string Name = "";       // Used: the phone that joined with it
+        public string Text()
+        {
+            switch (Kind)
+            {
+                case Good: return "The code is good" + (Server.Contains("mdmpi") ? " (your Raspberry Pi dashboard)" : " (your Cloudflare dashboard)") + ". It works for " + Math.Max(1, SecondsLeft / 60) + " more minutes.";
+                case Used: return "This code was already used" + (Name.Length > 0 ? " by " + Name : "") + ". Make a new one on the dashboard.";
+                case Offline: return "Could not reach the dashboard to check the code. Check this computer's internet and try again.";
+                case Malformed: return "An enrollment code is 8 letters and numbers (0-9, A-F), like 3F9A12C7.";
+                default: return "The dashboard does not know this code, or it has expired (codes last 1 hour). Make a new one on the dashboard.";
+            }
+        }
+    }
+
+    /// <summary>One of the phone's extra "users": a cloned-apps space (Dual Messenger), Secure Folder, Private Space, a work profile or a guest.</summary>
+    public class Space
+    {
+        public string Id = "", Name = "";
+        public List<string> Apps = new List<string>();
+        public string Title()
+        {
+            string n = Name.ToLowerInvariant();
+            if (n.Contains("dual")) return "Dual Messenger (cloned apps)";
+            if (n.Contains("secure folder")) return "Secure Folder";
+            if (n.Contains("private")) return "Private Space";
+            if (n.Contains("work")) return "Work profile";
+            if (n.Contains("guest")) return "Guest user";
+            return Name.Length > 0 ? "'" + Name + "'" : "User " + Id;
+        }
+    }
+
+    /// <summary>What the phone looks like before anything is changed.</summary>
+    public class PhoneReport
+    {
+        public string Serial = "", Model = "", Android = "", Owner = "";
+        public List<Space> Spaces = new List<Space>();
+        public bool SamsungAccount;
+        public int Accounts = -1;
+        public bool OwnerIsUs { get { return Owner == Setup.Package; } }
+        public bool OtherOwner { get { return Owner.Length > 0 && !OwnerIsUs; } }
+        /// <summary>Things that stop the hand-over and must be dealt with first.</summary>
+        public bool Blocked { get { return OtherOwner || (!OwnerIsUs && Spaces.Count > 0); } }
+    }
+
     public class Options
     {
-        public string Server = "";
         public string Code = "";
         public string ApkPath = "";
         public string Serial = "";
@@ -177,6 +274,134 @@ namespace FamilyMdmSetup
         {
             this.ui = ui;
             Directory.CreateDirectory(Home);
+        }
+
+        // ---------------- the enrollment code (checked on the dashboard before the phone is touched) ----------------
+
+        public const string PiServer = "https://mdmpi.tail67992b.ts.net";
+        public const string CloudServer = "https://mdm.abegumbo.workers.dev";
+        /// <summary>The steps the window shows: code, phone, install, manager, join.</summary>
+        public const int StepCode = 0, StepPhone = 1, StepInstall = 2, StepOwner = 3, StepJoin = 4;
+        public const int Waiting = 0, Working = 1, Done = 2, Failed = 3;
+        /// <summary>(step, state, short text) for the window; may be null.</summary>
+        public Action<int, int, string> Step;
+        void Mark(int step, int state, string text) { if (Step != null) Step(step, state, text); }
+
+        static int PostJson(string url, string json, out string body)
+        {
+            ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
+            var req = (HttpWebRequest)WebRequest.Create(url);
+            req.Method = "POST";
+            req.ContentType = "application/json";
+            req.UserAgent = "LockGuardPhoneSetup";
+            req.Timeout = 12000;
+            byte[] data = Encoding.UTF8.GetBytes(json);
+            try
+            {
+                using (Stream s = req.GetRequestStream()) s.Write(data, 0, data.Length);
+                using (var resp = (HttpWebResponse)req.GetResponse())
+                using (var rd = new StreamReader(resp.GetResponseStream())) { body = rd.ReadToEnd(); return (int)resp.StatusCode; }
+            }
+            catch (WebException e)
+            {
+                var resp = e.Response as HttpWebResponse;
+                if (resp == null) { body = e.Message; return 0; }
+                using (resp) using (var rd = new StreamReader(resp.GetResponseStream())) { body = rd.ReadToEnd(); return (int)resp.StatusCode; }
+            }
+        }
+
+        /// <summary>
+        /// Asks the dashboards (the Pi first, then Cloudflare) about a code. Only these two built-in addresses are asked, so the check cannot be
+        /// pointed somewhere that says yes to anything. Looking does not use the code up; the phone does that when it joins.
+        /// </summary>
+        public static CodeResult CheckCode(string code)
+        {
+            if (!Parse.LooksLikeCode(code)) { var m = new CodeResult(); m.Kind = CodeResult.Malformed; return m; }
+            code = code.ToUpperInvariant();
+#if TESTHOOKS
+            // Test builds only (build.ps1 -TestHooks, used by test\run-flow-tests.ps1): answers from files instead of the internet.
+            string fakeValid = Environment.GetEnvironmentVariable("FMS_FAKE_VALID");
+            if (fakeValid != null)
+            {
+                var f = new CodeResult();
+                f.Server = PiServer;
+                string joined = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "fake-enrolled.txt");
+                if (File.Exists(joined) && File.ReadAllText(joined).Trim() == code) { f.Kind = CodeResult.Used; f.Name = "FakePhone"; }
+                else if (code == fakeValid.ToUpperInvariant()) { f.Kind = CodeResult.Good; f.SecondsLeft = 3000; }
+                else f.Kind = CodeResult.Unknown;
+                return f;
+            }
+#endif
+            CodeResult best = null;
+            foreach (string server in new[] { PiServer, CloudServer })
+            {
+                string body;
+                int status = PostJson(server + "/agent/enroll-check", "{\"code\":\"" + code + "\"}", out body);
+                CodeResult r = Parse.CodeAnswer(status, body, server);
+                if (r.Kind == CodeResult.Good || r.Kind == CodeResult.Used) return r;
+                if (best == null || r.Kind == CodeResult.Unknown) best = r; // "unknown" beats "could not reach" when one of them answered
+            }
+            return best;
+        }
+
+        /// <summary>After the app was started with the code: waits until the dashboard says a phone joined with it.</summary>
+        bool WaitForJoin(string code)
+        {
+            int waitMs, pollMs;
+            if (!int.TryParse(Environment.GetEnvironmentVariable("FMS_JOIN_WAIT_MS"), out waitMs) || waitMs < 100) waitMs = 120000;
+            if (!int.TryParse(Environment.GetEnvironmentVariable("FMS_POLL_MS"), out pollMs) || pollMs < 10) pollMs = 3000;
+            for (int waited = 0; waited <= waitMs && !Cancel; waited += pollMs)
+            {
+                CodeResult r = CheckCode(code);
+                if (r.Kind == CodeResult.Used)
+                {
+                    Log("OK  The phone joined the dashboard" + (r.Name.Length > 0 ? " as " + r.Name : "") + ".");
+                    Mark(StepJoin, Done, r.Name.Length > 0 ? "On the dashboard as " + r.Name : "On the dashboard");
+                    return true;
+                }
+                Thread.Sleep(pollMs);
+            }
+            return false;
+        }
+
+        // ---------------- looking at the phone before anything is changed ----------------
+
+        public PhoneReport Inspect(string serial)
+        {
+            var r = new PhoneReport();
+            r.Serial = serial;
+            if (adb == null && !EnsureAdb()) return r;
+            r.Model = Prop(serial, "ro.product.model");
+            r.Android = Prop(serial, "ro.build.version.release");
+            r.Owner = Parse.DeviceOwner(Adb(serial, "shell dumpsys device_policy", 30000));
+            foreach (string[] u in Parse.UserList(Adb(serial, "shell pm list users", 20000)))
+            {
+                if (u[0] == "0") continue;
+                var s = new Space();
+                s.Id = u[0];
+                s.Name = u[1] ?? "";
+                s.Apps = Parse.Packages(Adb(serial, "shell pm list packages --user " + u[0] + " -3", 20000));
+                r.Spaces.Add(s);
+            }
+            string acc = Adb(serial, "shell dumpsys account", 30000);
+            r.Accounts = Parse.AccountCount(acc);
+            r.SamsungAccount = Parse.AccountTypes(acc).Contains("com.osp.app.signin");
+            return r;
+        }
+
+        /// <summary>Deletes one extra space and everything in it. Only ever called after the person confirmed it in the window.</summary>
+        public bool RemoveSpace(string serial, string id, out string message)
+        {
+            message = "";
+            if (!Regex.IsMatch(id ?? "", @"^[1-9]\d{0,5}$")) { message = "Not a space this program can remove."; return false; }
+            Log("Removing space " + id + " from the phone (the person confirmed it is deleted for good)...");
+            string answer = Adb(serial, "shell pm remove-user " + id, 60000).Trim();
+            bool gone = true;
+            foreach (string[] u in Parse.UserList(Adb(serial, "shell pm list users", 20000))) if (u[0] == id) gone = false;
+            if (gone) { Log("OK  Space " + id + " is gone."); return true; }
+            message = "The phone would not remove it" + (answer.Length > 0 ? " (it said: " + answer + ")" : "") + ". Remove it on the phone instead.";
+            Log("PROBLEM: " + message);
+            return false;
         }
 
         public void Log(string s)
@@ -418,8 +643,31 @@ namespace FamilyMdmSetup
         {
             Log("---- Family MDM phone setup " + (o.DryRun ? "(only checking, nothing will be changed)" : "") + " ----");
             string serial = null;
+            CodeResult code = null;
             try
             {
+                // The enrollment code comes first, and it must be one the dashboard knows: no code, no setup. Nothing on the phone is touched before this.
+                if (!o.DryRun)
+                {
+                    Mark(StepCode, Working, "Checking the code on the dashboard...");
+                    if (string.IsNullOrEmpty(o.Code))
+                    {
+                        Log("PROBLEM: an enrollment code is needed. Make one on the dashboard (Add device), and give it here. Nothing was changed.");
+                        Mark(StepCode, Failed, "No code");
+                        return false;
+                    }
+                    code = CheckCode(o.Code.Trim());
+                    if (code.Kind != CodeResult.Good)
+                    {
+                        Log("PROBLEM: " + code.Text() + " Nothing was changed.");
+                        Mark(StepCode, Failed, code.Text());
+                        return false;
+                    }
+                    o.Code = o.Code.Trim().ToUpperInvariant();
+                    Log("OK  " + code.Text());
+                    Mark(StepCode, Done, "Code is good");
+                }
+                Mark(StepPhone, Working, "Looking at the phone...");
                 if (!EnsureAdb()) return false;
                 serial = WaitForPhone(o.Serial);
                 if (serial == null) return false;
@@ -445,12 +693,15 @@ namespace FamilyMdmSetup
                     int users = Parse.UserCount(usersOut);
                     if (users > 1)
                     {
-                        // Not a stop any more: this used to refuse here, but Android may well accept the hand-over with these extra users (the app goes on
-                        // as a test build, which Android treats more kindly), and the advice it gave did not exist on Samsung phones. Try, and explain only if refused.
+                        // A stop: Android refuses the hand-over while they exist ("several users on the device", seen on a Galaxy S25 with only Dual Messenger),
+                        // and trying anyway cost three restarts. The window lists them with a Remove button (after a "deleted for good" warning).
                         usersAdvice = Parse.UsersAdvice(Parse.UserList(usersOut));
-                        Log("NOTE: the phone lists " + users + " users. " + usersAdvice + " Android may refuse to hand the phone over while they exist; this tries anyway, changes nothing else, and says so if it is refused.");
+                        Log("PROBLEM: the phone has extra spaces (cloned apps or similar), and Android will not hand the phone over while they exist. " + usersAdvice
+                            + " In the setup window each one has a Remove button. Nothing was changed.");
+                        Mark(StepPhone, Failed, "Remove the extra spaces first");
+                        return false;
                     }
-                    else Log("OK  The phone has a single user.");
+                    Log("OK  The phone has a single user.");
                 }
 
                 string accountDump = Adb(serial, "shell dumpsys account", 30000);
@@ -476,11 +727,13 @@ namespace FamilyMdmSetup
 
                 if (o.DryRun)
                 {
-                    Log("Only checking: the app would be installed" + (ownerIsUs ? " (already there)" : "") + ", " + (ownerIsUs ? "" : "made the manager, ") + "and started" + (string.IsNullOrEmpty(o.Code) ? "." : " with the code."));
+                    Log("Only checking: the app would be installed" + (ownerIsUs ? " (already there)" : "") + ", " + (ownerIsUs ? "" : "made the manager, ") + "and started with the code.");
                     Log("Nothing was changed on the phone.");
                     return true;
                 }
+                Mark(StepPhone, Done, model + ", Android " + release);
 
+                Mark(StepInstall, Working, "Installing LockGuard...");
                 string apk = GetApk(o);
                 if (apk == null) return false;
                 Log("Installing the app on the phone...");
@@ -496,20 +749,31 @@ namespace FamilyMdmSetup
                     return false;
                 }
                 Log("OK  App installed.");
+                Mark(StepInstall, Done, "Installed");
 
+                Mark(StepOwner, Working, ownerIsUs ? "Already the manager" : "Making LockGuard the manager...");
                 if (!ownerIsUs && !MakeOwner(serial, sdk, toSwitchOff)) return false;
+                Mark(StepOwner, Done, "LockGuard manages the phone");
 
                 // Keep the app out of battery optimisation: the one thing Android otherwise asks the person on the phone about. Over the cable it can be done without asking.
                 Adb(serial, "shell dumpsys deviceidle whitelist +" + Package, 20000);
                 Adb(serial, "shell cmd appops set " + Package + " RUN_ANY_IN_BACKGROUND allow", 20000);
 
-                StartApp(serial, o);
+                // The code goes in by itself: the app is started with it and with the dashboard that knows it, and joins on its own.
+                Mark(StepJoin, Working, "Joining the dashboard with the code...");
+                StartApp(serial, o, code.Server);
                 if (samsungRemoved)
                 {
                     Adb(serial, "shell am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types com.osp.app.signin", 15000);
                     Log("Sign in to your Samsung account again now: its sign-in screen is open on the phone. (If it says the security policy does not allow it, switch off 'Block adding accounts' on the dashboard, under the phone's Security > Restrictions.)");
                 }
-                Log("DONE. The phone is set up. " + (string.IsNullOrEmpty(o.Code) ? "Open LockGuard on the phone and type the code from your enrollment page." : "It joins the dashboard on its own with the code you gave."));
+                if (!WaitForJoin(o.Code))
+                {
+                    Log("PROBLEM: LockGuard is installed and manages the phone, but the phone has not joined the dashboard yet. Check that the phone is on the internet; LockGuard is open on the phone with the code typed in, so pressing its Connect button tries again.");
+                    Mark(StepJoin, Failed, "Not on the dashboard yet");
+                    return false;
+                }
+                Log("DONE. The phone is set up and on the dashboard.");
                 return true;
             }
             catch (Exception e)
@@ -521,6 +785,13 @@ namespace FamilyMdmSetup
             {
                 if (serial != null && !o.DryRun) PutBack(serial);
             }
+        }
+
+        /// <summary>The window's "Open on phone" button: shows the phone's accounts screen.</summary>
+        public void OpenAccounts(string serial)
+        {
+            if (adb == null && !EnsureAdb()) return;
+            Adb(serial, "shell am start -a android.settings.SYNC_SETTINGS", 15000);
         }
 
         /// <summary>Opens the phone's accounts screen and waits until the Samsung account is gone (the person removes it there). False when it is still there after the time is up.</summary>
@@ -640,144 +911,13 @@ namespace FamilyMdmSetup
             return false;
         }
 
-        void StartApp(string serial, Options o)
+        void StartApp(string serial, Options o, string server)
         {
             string extras = "";
-            if (Regex.IsMatch(o.Code ?? "", @"^[A-Za-z0-9-]{4,40}$")) extras += " --es code " + o.Code;
-            if (Regex.IsMatch(o.Server ?? "", @"^https?://[A-Za-z0-9.\-:/_]+$")) extras += " --es server " + o.Server;
+            if (Parse.LooksLikeCode(o.Code)) extras += " --es code " + o.Code;
+            if (Regex.IsMatch(server ?? "", @"^https://[A-Za-z0-9.\-]+$")) extras += " --es server " + server;
             Adb(serial, "shell am start -n " + Package + "/.MainActivity" + extras, 20000);
             Log("OK  The app was started on the phone.");
-        }
-    }
-
-    // ---------------- the window ----------------
-
-    public class MainForm : Form
-    {
-        readonly TextBox server = new TextBox(), code = new TextBox(), log = new TextBox();
-        readonly CheckBox dry = new CheckBox();
-        readonly ComboBox phones = new ComboBox();
-        readonly Label phoneLabel = new Label();
-        readonly Button look = new Button();
-        readonly Button go = new Button(), back = new Button(), folder = new Button();
-        Setup setup;
-        Thread worker;
-
-        public MainForm()
-        {
-            Text = "Family MDM phone setup";
-            Width = 640;
-            Height = 640;
-            MinimumSize = new Size(560, 520);
-            Font = new Font("Segoe UI", 10f);
-            var intro = new Label();
-            intro.Text = "Plug the phone into this computer with its USB cable and switch on Developer options > USB debugging, then press the button.\r\n" +
-                "This only installs LockGuard and makes it the manager of the phone. It does not sign the phone in to any dashboard: when it is done, open LockGuard on the phone and type the code from your enrollment page.";
-            intro.SetBounds(16, 12, 592, 70);
-            phoneLabel.Text = "Phone"; phoneLabel.SetBounds(16, 94, 56, 24);
-            phones.DropDownStyle = ComboBoxStyle.DropDownList; phones.SetBounds(76, 90, 380, 28);
-            look.Text = "Look again"; look.SetBounds(466, 88, 142, 32); look.Click += (s, e) => RefreshPhones();
-            dry.Text = "Only check the phone (change nothing)"; dry.SetBounds(16, 128, 380, 26);
-            go.Text = "Set up the phone"; go.SetBounds(16, 162, 200, 40); go.Click += (s, e) => Start(false);
-            back.Text = "Put things back"; back.SetBounds(226, 162, 160, 40); back.Click += (s, e) => Start(true);
-            folder.Text = "Open the log"; folder.SetBounds(396, 162, 140, 40);
-            folder.Click += (s, e) => { try { Process.Start("notepad.exe", Setup.LogFile); } catch (Exception) { } };
-            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.SetBounds(16, 216, 592, 376);
-            log.Font = new Font("Consolas", 9.5f);
-            log.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            Controls.AddRange(new Control[] { intro, phoneLabel, phones, look, dry, go, back, folder, log });
-            setup = new Setup(Append);
-            Shown += (s, e) => RefreshPhones();
-            FormClosing += (s, e) =>
-            {
-                if (worker != null && worker.IsAlive)
-                {
-                    if (MessageBox.Show("The setup is still running. Closing now could leave the phone's account services switched off (they are put back the next time you run this).\r\n\r\nClose anyway?", "Family MDM phone setup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No) e.Cancel = true;
-                    else setup.Cancel = true;
-                }
-            };
-        }
-
-        void Append(string text)
-        {
-            if (InvokeRequired) { try { BeginInvoke(new Action<string>(Append), text); } catch (InvalidOperationException) { } return; }
-            log.AppendText(text + "\r\n");
-        }
-
-        /// <summary>One line of the "Phone" box.</summary>
-        sealed class PhoneItem
-        {
-            public string Serial, Text;
-            public bool Ready;
-            public override string ToString() { return Text; }
-        }
-
-        /// <summary>Fills the "Phone" box with every phone plugged in (its model and number). With exactly one ready phone it is chosen already.</summary>
-        void RefreshPhones()
-        {
-            phones.Items.Clear();
-            phones.Items.Add(new PhoneItem { Serial = "", Text = "Looking for phones...", Ready = false });
-            phones.SelectedIndex = 0;
-            var t = new Thread(() =>
-            {
-                List<string[]> found;
-                try { found = setup.ListPhones(); } catch (Exception) { found = new List<string[]>(); }
-                try { BeginInvoke(new Action(() => ShowPhones(found))); } catch (InvalidOperationException) { }
-            });
-            t.IsBackground = true;
-            t.Start();
-        }
-
-        void ShowPhones(List<string[]> found)
-        {
-            phones.Items.Clear();
-            int ready = 0;
-            foreach (string[] d in found)
-            {
-                bool ok = d[1] == "device";
-                if (ok) ready++;
-                string text = ok ? (string.IsNullOrEmpty(d[2]) ? "Phone" : d[2]) + "  (" + d[0] + ")" : d[0] + "  (look at the phone and tap Allow on 'Allow USB debugging?')";
-                phones.Items.Add(new PhoneItem { Serial = d[0], Text = text, Ready = ok });
-            }
-            if (phones.Items.Count == 0) { phones.Items.Add(new PhoneItem { Serial = "", Text = "No phone found: plug it in, switch on USB debugging, press Look again", Ready = false }); phones.SelectedIndex = 0; return; }
-            if (ready > 1) phones.Items.Insert(0, new PhoneItem { Serial = "", Text = "Choose the phone...", Ready = false });
-            for (int i = 0; i < phones.Items.Count; i++) { if (((PhoneItem)phones.Items[i]).Ready && ready == 1) { phones.SelectedIndex = i; return; } }
-            phones.SelectedIndex = 0;
-        }
-
-        void Start(bool restoreOnly)
-        {
-            if (worker != null && worker.IsAlive) return;
-            var chosen = phones.SelectedItem as PhoneItem;
-            int readyCount = 0;
-            foreach (object it in phones.Items) { PhoneItem pi = it as PhoneItem; if (pi != null && pi.Ready) readyCount++; }
-            if (readyCount > 1 && (chosen == null || !chosen.Ready))
-            {
-                MessageBox.Show("More than one phone is plugged in. Choose the one you mean in the 'Phone' box first.", "Family MDM phone setup", MessageBoxButtons.OK, MessageBoxIcon.Information);
-                return;
-            }
-            var o = new Options();
-            if (chosen != null && chosen.Ready) o.Serial = chosen.Serial;
-            o.Code = code.Text.Trim();
-            o.Server = server.Text.Trim();
-            o.DryRun = dry.Checked;
-            go.Enabled = false; back.Enabled = false;
-            worker = new Thread(() =>
-            {
-                try
-                {
-                    if (restoreOnly) RestoreOnly(); else setup.Run(o);
-                }
-                finally { try { BeginInvoke(new Action(() => { go.Enabled = true; back.Enabled = true; })); } catch (InvalidOperationException) { } }
-            });
-            worker.IsBackground = false;
-            worker.Start();
-        }
-
-        void RestoreOnly()
-        {
-            setup.Log("---- Putting things back ----");
-            setup.RestoreFlow();
         }
     }
 
@@ -798,7 +938,6 @@ namespace FamilyMdmSetup
                 else if (a == "--restore") { cli = true; restore = true; }
                 else if (a == "--selftest") { cli = true; selftest = true; }
                 else if (a == "--code") { o.Code = next; i++; }
-                else if (a == "--server") { o.Server = next; i++; }
                 else if (a == "--apk") { o.ApkPath = next; i++; }
                 else if (a == "--serial") { o.Serial = next; i++; }
             }
@@ -810,7 +949,7 @@ namespace FamilyMdmSetup
                 return setup.Run(o) ? 0 : 1;
             }
             Application.EnableVisualStyles();
-            Application.Run(new MainForm());
+            Application.Run(new MainForm(o.Code));
             return 0;
         }
     }
@@ -839,7 +978,13 @@ namespace FamilyMdmSetup
             List<string[]> ul = Parse.UserList("Users:\n\tUserInfo{0:Owner:c13} running\n\tUserInfo{150:Secure Folder:4c13} running\n\tUserInfo{95:Dual Messenger:4c13} running\n");
             check("user list", ul.Count == 3 && ul[1][0] == "150" && ul[1][1] == "Secure Folder" && ul[2][1] == "Dual Messenger");
             string adv = Parse.UsersAdvice(ul);
-            check("users advice names the spaces and where to remove them", adv.Contains("'Secure Folder' (user 150)") && adv.Contains("Dual Messenger") && adv.Contains("Settings > Security and privacy") && adv.Contains("never removes"));
+            check("users advice names the spaces and where to remove them", adv.Contains("'Secure Folder' (user 150)") && adv.Contains("Dual Messenger") && adv.Contains("Settings > Security and privacy") && adv.Contains("only when you press"));
+            check("code shape", Parse.LooksLikeCode("3f9a12c7") && !Parse.LooksLikeCode("3F9A12C") && !Parse.LooksLikeCode("3F9A12CZ") && !Parse.LooksLikeCode(""));
+            CodeResult good = Parse.CodeAnswer(200, "{\"ok\":true,\"expiresInSeconds\":1800}", Setup.PiServer);
+            CodeResult used = Parse.CodeAnswer(200, "{\"used\":true,\"name\":\"samsung SM-S931U\"}", Setup.PiServer);
+            check("dashboard answers: good / used / unknown / unreachable", good.Kind == CodeResult.Good && good.SecondsLeft == 1800 && used.Kind == CodeResult.Used && used.Name == "samsung SM-S931U"
+                && Parse.CodeAnswer(404, "{\"error\":\"x\"}", "").Kind == CodeResult.Unknown && Parse.CodeAnswer(0, "timed out", "").Kind == CodeResult.Offline);
+            check("app names", Parse.AppName("com.whatsapp") == "WhatsApp" && Parse.AppName("com.x.y") == "com.x.y");
             check("no advice for one user", Parse.UsersAdvice(Parse.UserList("Users:\n\tUserInfo{0:Owner:c13} running\n")) == "");
             check("package list", string.Join(",", Parse.Packages("package:com.a.b\r\npackage:com.c\r\n").ToArray()) == "com.a.b,com.c");
             List<string[]> devs = Parse.Devices("List of devices attached\nR5GL40JLNTY\tdevice\nABC123\tunauthorized\n\n");

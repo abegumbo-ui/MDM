@@ -9,7 +9,7 @@ $work = Join-Path ([IO.Path]::GetTempPath()) ('mdm-flow-' + [Guid]::NewGuid().To
 New-Item -ItemType Directory $work | Out-Null
 if (-not $Exe) {
     $Exe = Join-Path $work 'FamilyMdmSetup.exe'
-    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent $here) 'build.ps1') -Out $Exe | Out-Null
+    & powershell -NoProfile -ExecutionPolicy Bypass -File (Join-Path (Split-Path -Parent $here) 'build.ps1') -Out $Exe -TestHooks | Out-Null
 }
 if ((Resolve-Path $Exe).Path -ne (Join-Path $work 'FamilyMdmSetup.exe')) { Copy-Item $Exe (Join-Path $work 'FamilyMdmSetup.exe') }
 & $csc /nologo /target:exe "/out:$work\adb.exe" (Join-Path $here 'FakeAdb.cs')
@@ -21,8 +21,8 @@ $failures = 0
 function Check($ok, $what) { if ($ok) { "PASS  $what" } else { "FAIL  $what"; $script:failures++ } }
 
 function RunExe([string[]]$exeArgs, [hashtable]$envv) {
-    Remove-Item (Join-Path $work 'fake-state.txt'), (Join-Path $work 'fake-adb.log'), (Join-Path $work 'fake-testonly.txt'), (Join-Path $work 'fake-dropped.txt'), (Join-Path $work 'fake-acc-calls.txt') -ErrorAction SilentlyContinue
-    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
+    Remove-Item (Join-Path $work 'fake-state.txt'), (Join-Path $work 'fake-adb.log'), (Join-Path $work 'fake-testonly.txt'), (Join-Path $work 'fake-dropped.txt'), (Join-Path $work 'fake-acc-calls.txt'), (Join-Path $work 'fake-enrolled.txt'), (Join-Path $work 'fake-removed.txt') -ErrorAction SilentlyContinue
+    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES', 'FAKE_NO_JOIN') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $envv.Keys) { Set-Item "Env:$k" $envv[$k] }
     Remove-Item (Join-Path $logDir 'setup.log') -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath (Join-Path $work 'FamilyMdmSetup.exe') -ArgumentList $exeArgs -Wait -PassThru -WorkingDirectory $work
@@ -36,15 +36,16 @@ function IdxLast($calls, $pattern) { for ($i = $calls.Count - 1; $i -ge 0; $i--)
 function Count($calls, $pattern) { return @($calls | Where-Object { $_ -match $pattern }).Count }
 
 Remove-Item $stateFile -ErrorAction SilentlyContinue
-$env:FMS_POLL_MS = '30'; $env:FMS_WAIT_MS = '1500' # the wait for a Samsung account to be removed: fast in tests
+$env:FMS_POLL_MS = '30'; $env:FMS_WAIT_MS = '1500'; $env:FMS_JOIN_WAIT_MS = '600'
+$env:FMS_FAKE_VALID = 'ABCD1234' # the test build's pretend dashboard knows this code (only builds made with -TestHooks read it) # the wait for a Samsung account to be removed: fast in tests
 # The older cases are about the account-services way, so they do not wait for the Samsung account to be removed.
-$common = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--serial', 'FAKE', '--code', 'ABC123', '--skip-samsung-wait')
-$samsung = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--serial', 'FAKE', '--code', 'ABC123')
+$common = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--serial', 'FAKE', '--code', 'ABCD1234', '--skip-samsung-wait')
+$samsung = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--serial', 'FAKE', '--code', 'ABCD1234')
 
 # 1. A phone that refuses a test build too (an older Android): the older way. The direct try fails, then the account services go off, then owner, then back on, then the app starts with the code.
 $r = RunExe $common @{ FAKE_SDK = '30' }
 $off1 = Idx $r.Calls 'disable-user .*com\.google\.android\.gms'; $off2 = Idx $r.Calls 'disable-user .*com\.osp\.app\.signin'
-$own = IdxLast $r.Calls 'set-device-owner'; $on1 = Idx $r.Calls 'pm enable .*com\.google\.android\.gms'; $start = Idx $r.Calls 'am start .*--es code ABC123'
+$own = IdxLast $r.Calls 'set-device-owner'; $on1 = Idx $r.Calls 'pm enable .*com\.google\.android\.gms'; $start = Idx $r.Calls 'am start .*--es code ABCD1234'
 Check ($r.Exit -eq 0) 'normal hand-over: exits 0'
 Check ($off1 -ge 0 -and $off2 -ge 0 -and $own -gt $off1 -and $own -gt $off2) 'the account services of the two existing accounts are switched off BEFORE set-device-owner'
 Check (-not ($r.Calls -match 'disable-user .*skydrive')) 'a service with no account on the phone (OneDrive) is left alone'
@@ -84,7 +85,7 @@ Check ($r.Exit -eq 0) 'test build: exits 0'
 Check ((Idx $r.Calls 'install -t -r') -ge 0) 'test build: the app is installed with -t'
 Check ((Count $r.Calls 'set-device-owner') -eq 1 -and (Idx $r.Calls 'disable-user') -lt 0) 'test build: owner is set the first time and no account service is touched'
 Check ((Idx $r.Calls ' reboot$') -lt 0 -and (Idx $r.Calls '^reboot') -lt 0) 'test build: the phone is not restarted'
-Check ($r.Log -match 'Nothing was removed or switched off' -and (Idx $r.Calls 'am start .*--es code ABC123') -ge 0) 'test build: the log says so and the app starts with the code'
+Check ($r.Log -match 'Nothing was removed or switched off' -and (Idx $r.Calls 'am start .*--es code ABCD1234') -ge 0) 'test build: the log says so and the app starts with the code'
 Check ((Idx $r.Calls 'deviceidle whitelist \+com\.familymdm\.agent') -ge 0) 'the app is put outside battery optimisation over the cable (no question on the phone)'
 
 # 5c. A phone an older version of this program already tried (it left the app registered as an ordinary admin): the app is asked to drop that, then owner is set.
@@ -106,22 +107,35 @@ Check ($r.Exit -eq 1 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $
 Check ($r.Log -match 'still on the phone') 'Samsung account never removed: the log says so'
 
 # 5f. Two phones plugged in: without a choice nothing is changed and both are named; with --serial the chosen one is set up.
-$noSerial = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--code', 'ABC123', '--skip-samsung-wait')
+$noSerial = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--code', 'ABCD1234', '--skip-samsung-wait')
 $r = RunExe $noSerial @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_DEVICES = '2' }
 Check ($r.Exit -eq 1 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $r.Calls 'set-device-owner') -lt 0) 'two phones, no choice: exits 1 and changes nothing'
 Check ($r.Log -match 'more than one phone' -and $r.Log -match 'FAKE2' -and $r.Log -match 'Phone. box') 'two phones, no choice: the log names both and says where to choose'
 $r = RunExe ($noSerial + @('--serial', 'FAKE2')) @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_DEVICES = '2' }
 Check ($r.Exit -eq 0 -and (Idx $r.Calls '-s FAKE2 install') -ge 0) 'two phones, one chosen: that phone is set up'
 
-# 5. More than one user on the phone: refused before anything is changed.
-# Several users (a Samsung S25 lists Secure Folder, Dual Messenger, Private Space): no longer a stop. It tries; if Android refuses, the log names the spaces and where to remove them.
+# 5g. Extra spaces (a Samsung S25 lists Secure Folder, Dual Messenger, Private Space): Android refuses the hand-over while they exist, so it stops BEFORE anything is installed,
+#     names them and where to remove them. Removing is only ever done from the window, after a "deleted permanently" warning.
 $r = RunExe $common @{ FAKE_USERS = '4'; FAKE_TESTONLY = '1' }
-Check ($r.Exit -eq 1 -and (Idx $r.Calls 'set-device-owner') -ge 0) 'several users: it tries anyway, and exits 1 when Android refuses'
-Check ($r.Log -match 'Secure Folder' -and $r.Log -match 'Dual Messenger' -and $r.Log -match 'Private Space' -and $r.Log -match 'Settings > Security and privacy') 'several users: the log names the spaces and says where to remove them'
-Check ($r.Log -match 'never removes' -and (Idx $r.Calls 'remove-user') -lt 0) 'several users: nothing is ever removed by the program'
-$r = RunExe $common @{ FAKE_USERS = '4'; FAKE_TESTONLY = '1'; FAKE_USERS_OK = '1' }
-Check ($r.Exit -eq 0) 'several users, and Android accepts it: the hand-over goes through'
+Check ($r.Exit -eq 1 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $r.Calls 'set-device-owner') -lt 0 -and (Idx $r.Calls ' reboot$') -lt 0) 'extra spaces: stops before installing, setting the owner or restarting'
+Check ($r.Log -match 'Secure Folder' -and $r.Log -match 'Dual Messenger' -and $r.Log -match 'Private Space' -and $r.Log -match 'Settings > Security and privacy') 'extra spaces: the log names them and where to remove them'
+Check ((Idx $r.Calls 'remove-user') -lt 0) 'extra spaces: nothing is removed by a run'
 
+# 8. The enrollment code is required, and must be one the dashboard knows: otherwise nothing at all is done to the phone.
+$noCode = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--serial', 'FAKE', '--skip-samsung-wait')
+$r = RunExe $noCode @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+Check ($r.Exit -eq 1 -and $r.Calls.Count -eq 0 -and $r.Log -match 'enrollment code is needed') 'no code: refused before the phone is even looked at'
+$r = RunExe ($noCode + @('--code', 'FFFF0000')) @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+Check ($r.Exit -eq 1 -and $r.Calls.Count -eq 0 -and $r.Log -match 'does not know this code') 'a code the dashboard does not know: refused, phone untouched'
+$r = RunExe ($noCode + @('--code', 'ABC123')) @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+Check ($r.Exit -eq 1 -and $r.Calls.Count -eq 0 -and $r.Log -match '8 letters and numbers') 'a code of the wrong shape: refused, phone untouched'
+
+# 9. The code is typed in for the person: the app is started with it and the Pi address, and setup waits until the dashboard says the phone joined.
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+Check ((Idx $r.Calls 'am start .*--es code ABCD1234 --es server https://mdmpi\.tail67992b\.ts\.net') -ge 0) 'the app is started with the code and the dashboard that knows it'
+Check ($r.Exit -eq 0 -and $r.Log -match 'joined the dashboard as FakePhone') 'setup only says done once the phone is on the dashboard'
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_NO_JOIN = '1' }
+Check ($r.Exit -eq 1 -and $r.Log -match 'has not joined the dashboard yet') 'a phone that never joins: exits 1 and says so'
 # 6. Only checking: no install, nothing switched off.
 $r = RunExe @('--cli', '--dry-run', '--serial', 'FAKE') @{}
 Check ($r.Exit -eq 0 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $r.Calls 'disable-user') -lt 0 -and (Idx $r.Calls 'set-device-owner') -lt 0) 'only checking: changes nothing'
