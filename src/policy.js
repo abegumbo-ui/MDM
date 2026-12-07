@@ -856,9 +856,21 @@ export function normalizeConfig(input) {
   // Kept keyed (like apps), so the dashboard can edit and label entries; normalizeSites()
   // flattens this into what's actually sent to the phone.
   const sites = {};
+  // The same page or site approved twice (seen: fast.com listed twice) is kept once: the entry that lasts longer
+  // (no end beats an end, a later end beats an earlier one).
+  const seen = new Map();
   for (const [key, raw] of Object.entries(c.sites && typeof c.sites === "object" ? c.sites : {})) {
     const s = normalizeSite(raw);
-    if (s && !expired(s)) sites[key] = s;
+    if (!s || expired(s)) continue;
+    const sig = [s.type, s.kind || "", s.id || "", s.url || ""].join("|");
+    const prev = seen.get(sig);
+    if (prev) {
+      const lasts = (x) => (x.until ? x.until : Infinity);
+      if (lasts(s) <= lasts(sites[prev])) continue;
+      delete sites[prev];
+    }
+    seen.set(sig, key);
+    sites[key] = s;
   }
   return { apps, // Off by default so a fresh device keeps working until you have chosen what to allow.
     blockUnlisted: c.blockUnlisted === true,

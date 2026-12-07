@@ -33,6 +33,11 @@ final class FilterGuard {
             } catch (Throwable t) {
                 Log.w(TAG, "check failed: " + t);
             }
+            try {
+                AccessGate.check(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
+            } catch (Throwable t) {
+                Log.w(TAG, "accessibility check failed: " + t);
+            }
             handler.postDelayed(this, EVERY_MS);
         }
     };

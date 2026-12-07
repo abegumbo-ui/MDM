@@ -175,6 +175,15 @@ final class SelfSetup {
         }
     }
 
+    /** For AccessGate's timer: switches the service on when LockGuard holds the right to (quietly does nothing otherwise). */
+    static void tryEnableAccessibility(Context c) {
+        try {
+            if (EmergencyUnlock.isActive(c) || c.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) return;
+            if (enableAccessibility(c) == null) Agent.addEvent(c, "restriction", "LockGuard's accessibility was off: switched back on");
+        } catch (Exception ignored) {
+        }
+    }
+
     /** Switches the accessibility service on, when allowed. null when it is on afterwards. */
     private static String enableAccessibility(Context c) {
         if (Agent.accessibilityServiceOn(c)) return null;

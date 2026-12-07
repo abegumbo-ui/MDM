@@ -183,3 +183,16 @@ test("requests keep the child's message; Block ads, the YouTube off message and 
   assert.equal(p.youtubeAddon, true, "the phone gets the YouTube add-on switch");
   assert.equal(p.youtubeOffMessage, "Ask Dad.");
 });
+
+test("the same page approved twice is kept once, the longer-lasting one", () => {
+  const later = Date.now() + 3600_000;
+  const c = normalizeConfig({ sites: {
+    "exact:fast.com:1": { type: "exact", url: "https://fast.com/", label: "fast.com", until: later },
+    "exact:fast.com:2": { type: "exact", url: "https://fast.com/", label: "fast.com" },
+    "exact:other.com:3": { type: "exact", url: "https://other.com/", label: "other.com" },
+  } });
+  const keys = Object.keys(c.sites);
+  assert.equal(keys.filter((k) => c.sites[k].url === "https://fast.com/").length, 1, "fast.com only once");
+  assert.ok(keys.includes("exact:fast.com:2"), "the one with no end is kept");
+  assert.ok(keys.includes("exact:other.com:3"), "other sites untouched");
+});
