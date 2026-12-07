@@ -7,6 +7,7 @@
 //   FAKE_SAMSUNG_GONE_AFTER=n (the Samsung account is gone once "dumpsys account" has been asked n times: the person removed it),
 //   FAKE_DEVICES=2 (a second phone is plugged in too),
 //   FAKE_STALE=1 (an earlier failed hand-over left a non-test admin: set-device-owner is refused until "am start ... dropAdmin" is sent),
+//   FAKE_NO_JOIN=1 (the app is started with the code but never joins the dashboard),
 //   FAKE_TESTONLY=1 (like Android 16: an app installed with "install -t" may become the device owner even with accounts present).
 using System;
 using System.Collections.Generic;
@@ -53,7 +54,14 @@ public static class FakeAdb
         {
             Console.WriteLine("Users:");
             string[] ids = { "0", "150", "95", "12" }, names = { "Owner", "Secure Folder", "Dual Messenger", "Private Space" }; // what a Samsung S25 lists
-            for (int i = 0; i < users; i++) Console.WriteLine("\tUserInfo{" + ids[i % 4] + ":" + names[i % 4] + ":13} running");
+            string removed = File.Exists(Path.Combine(dir, "fake-removed.txt")) ? File.ReadAllText(Path.Combine(dir, "fake-removed.txt")) : "";
+            for (int i = 0; i < users; i++) if (!removed.Contains("[" + ids[i % 4] + "]")) Console.WriteLine("\tUserInfo{" + ids[i % 4] + ":" + names[i % 4] + ":13} running");
+        }
+        else if (rest.StartsWith("pm list packages --user 95")) Console.WriteLine("package:com.whatsapp\npackage:com.fridayapp.employee"); // the cloned apps in Dual Messenger
+        else if (rest.StartsWith("pm remove-user "))
+        {
+            File.AppendAllText(Path.Combine(dir, "fake-removed.txt"), "[" + list[list.Count - 1] + "]");
+            Console.WriteLine("Success: removed user");
         }
         else if (rest == "dumpsys account")
         {
@@ -102,7 +110,14 @@ public static class FakeAdb
             else Console.WriteLine("Success: Device owner set to package ComponentInfo{com.familymdm.agent/com.familymdm.agent.AdminReceiver}");
         }
         else if (rest.StartsWith("am start") && rest.Contains("dropAdmin")) { File.WriteAllText(Path.Combine(dir, "fake-dropped.txt"), "d"); Console.WriteLine("Starting: Intent { cmp=com.familymdm.agent/.MainActivity }"); }
-        else if (rest.StartsWith("am start")) Console.WriteLine("Starting: Intent { cmp=com.familymdm.agent/.MainActivity }");
+        else if (rest.StartsWith("am start"))
+        {
+            // The app joins the dashboard with the code it was started with (FAKE_NO_JOIN=1: it never does, like a phone with no internet).
+            int at = list.IndexOf("code");
+            if (at > 0 && list[at - 1] == "--es" && at + 1 < list.Count && Environment.GetEnvironmentVariable("FAKE_NO_JOIN") != "1")
+                File.WriteAllText(Path.Combine(dir, "fake-enrolled.txt"), list[at + 1]);
+            Console.WriteLine("Starting: Intent { cmp=com.familymdm.agent/.MainActivity }");
+        }
         return 0;
     }
 }

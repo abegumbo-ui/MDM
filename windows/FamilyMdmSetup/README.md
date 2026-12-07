@@ -8,13 +8,17 @@ checks it against the published checksum).
 ## Use
 1. On the phone: Settings > About phone > tap *Build number* 7 times; then Settings > Developer options > **USB debugging** on.
 2. Plug the phone into the computer. On the phone tap **Allow** (tick *Always allow*).
-3. On the dashboard: Codes > Enrollment code > *Generate new code*.
-4. Open `FamilyMdmSetup.exe`, type the code (and the dashboard address if the app does not already know it), press
-   **Set up the phone**. First time, press *Only check the phone* to see what it would do without changing anything.
+3. On the dashboard: Add device > Enrollment code. **The code is required**: setup checks it with the dashboard (the Pi, then
+   Cloudflare) before it touches the phone, and does not start without a code the dashboard knows.
+4. Open `FamilyMdmSetup.exe`: (1) type the code, (2) choose the phone. The window lists what is fine and what is in the way.
+   Cloned-app spaces (Dual Messenger), Secure Folder, Private Space and similar each get a **Remove** button; it shows what is
+   inside, says it is deleted permanently, and needs a tick plus a click on *Delete permanently*. (3) **Set up the phone**.
+5. At the end the app is started with the code, so it joins the dashboard by itself; setup waits until the dashboard confirms it.
 
 ## What it does (and in what order)
 1. Finds or downloads `adb`; waits for exactly one phone (it refuses to run when two are plugged in).
-2. Looks at the phone: refuses when another app already manages it, or when it has more than one user (guest, work profile).
+2. Checks the enrollment code with the dashboard. Then looks at the phone: refuses when another app already manages it, or when it
+   has extra spaces (cloned apps, Secure Folder, guest, work profile); those are removed from the window first.
 3. Installs the app.
 4. Android will not hand over management while the phone has accounts. So it switches off **only the account services of
    accounts that exist** (for example Google, Samsung account), writing the list to `switched-off.txt` first.
@@ -28,7 +32,7 @@ checks it against the published checksum).
 - The log is `%LOCALAPPDATA%\FamilyMDMSetup\setup.log` (button *Open the log*).
 
 ## Command line
-`FamilyMdmSetup.exe --cli [--dry-run] [--code CODE] [--server https://...] [--apk file.apk] [--serial SERIAL]`,
+`FamilyMdmSetup.exe --cli --code CODE [--dry-run] [--apk file.apk] [--serial SERIAL]` (the code is required unless --dry-run),
 `--restore`, `--selftest` (checks the reading of phone output against copies of real phone output).
 
 ## Build

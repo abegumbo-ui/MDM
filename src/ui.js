@@ -3947,7 +3947,7 @@ function renderDownloads(m){
   h('a',{class:'btn',href:'/api/downloads/'+key,download:'',style:'text-decoration:none;white-space:nowrap'},'Download'))};
  card.append(
   item('phone-app','Phone app (LockGuard)','The app for Android phones and tablets'+(latest&&latest.versionCode?', build '+latest.versionCode:'')+'. Install it on a phone to set it up by hand or to put it back.'),
-  item('windows-setup','Windows phone-setup installer (FamilyMdmSetup.exe)','Sets a phone up over a USB cable from a Windows PC: run it with the phone plugged in and USB debugging on. Windows may warn that it is not signed: More info, then Run anyway.'),
+  item('windows-setup','Windows phone-setup installer (FamilyMdmSetup.exe)','Sets a phone up over a USB cable from a Windows PC: make an enrollment code here first (it will not start without one, and it types the code into the phone for you), then run it with the phone plugged in and USB debugging on. Windows may warn that it is not signed: More info, then Run anyway.'),
   item('lockguard-windows','LockGuard for Windows','The filter for Windows computers. Run it on the computer you want filtered.'));
 }
 

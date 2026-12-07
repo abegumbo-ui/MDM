@@ -1760,6 +1760,19 @@ async function agentApi(request, env, url, ctx) {
   if (request.method !== "POST") return json({ error: "Method not allowed" }, 405);
   const body = await request.json().catch(() => ({}));
 
+  // The Windows phone-setup program asks this before it touches a phone (it refuses to start without a real code), and again
+  // afterwards to see the phone join. Only looks: the code is used up by /agent/enroll, never here.
+  if (url.pathname === "/agent/enroll-check") {
+    const code = String(body.code || "").toUpperCase();
+    if (!/^[0-9A-F]{8}$/.test(code)) return json({ error: "Not an enrollment code" }, 404);
+    const used = await getJSON(env, `code:enrolled:${code}`, null);
+    if (used) return json({ used: true, name: used.name || "" });
+    const rec = await getJSON(env, `code:enroll:${code}`, null);
+    if (!rec) return json({ error: "Invalid or expired enrollment code" }, 404);
+    const left = rec.created ? Math.max(0, Math.round((rec.created + 3600 * 1000 - Date.now()) / 1000)) : 3600;
+    return json({ ok: true, expiresInSeconds: left });
+  }
+
   if (url.pathname === "/agent/enroll") {
     const code = String(body.code || "").toUpperCase();
     const codeRec = /^[0-9A-F]{8}$/.test(code) ? await getJSON(env, `code:enroll:${code}`, null) : null;
@@ -1768,6 +1781,8 @@ async function agentApi(request, env, url, ctx) {
     const id = randomHex(8);
     const secret = randomHex(24);
     const info = body.info || {};
+    // So the setup program on the PC can tell the phone joined (see /agent/enroll-check).
+    await putJSON(env, `code:enrolled:${code}`, { name: [info.manufacturer, info.model].filter(Boolean).join(" ") || id }, { expirationTtl: 3600 });
     await putJSON(env, `device:${id}`, {
       id,
       name: [info.manufacturer, info.model].filter(Boolean).join(" ") || id,

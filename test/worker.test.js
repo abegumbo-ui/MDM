@@ -58,9 +58,16 @@ test("enroll, sync, apply policy, queue a command", async () => {
   const { code } = await (await post("/api/codes", { type: "enroll" }, { cookie })).json();
 
   assert.equal((await post("/agent/enroll", { code: "ZZZZZZZZ" })).status, 403);
+  // The PC setup program checks the code first: that only looks, it does not use the code up.
+  assert.equal((await post("/agent/enroll-check", { code: "0000AAAA" })).status, 404, "an unknown code is refused");
+  const before = await (await post("/agent/enroll-check", { code: code.toLowerCase() })).json();
+  assert.equal(before.ok, true);
+  assert.ok(before.expiresInSeconds > 3500 && before.expiresInSeconds <= 3600);
   const enrolled = await (await post("/agent/enroll", { code, info: { model: "S22 Flip", manufacturer: "CAT" } })).json();
-  assert.ok(enrolled.token);
+  assert.ok(enrolled.token, "checking the code did not use it up");
   assert.equal((await post("/agent/enroll", { code })).status, 403, "codes are single use");
+  const after = await (await post("/agent/enroll-check", { code })).json();
+  assert.deepEqual(after, { used: true, name: "CAT S22 Flip" }, "after the phone joins, the setup program can see it did");
 
   const auth = { authorization: `Bearer ${enrolled.token}` };
   assert.equal((await post("/agent/sync", {}, { authorization: "Bearer aa.bb" })).status, 401);
