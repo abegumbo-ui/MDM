@@ -65,6 +65,7 @@ public class AgentService extends Service {
         AppBlocklist.start(this);
         ScreenTime.start(this);
         SelfSetup.watch(this); // the accessibility switch cannot be left off
+        FilterGuard.start(this); // the website filter cannot stay down (it did after an update, on the S25)
         if (thread == null || !thread.isAlive()) {
             running = true;
             thread = new Thread(this::loop, "mdm-agent");
