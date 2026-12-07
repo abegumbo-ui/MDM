@@ -196,3 +196,10 @@ test("the same page approved twice is kept once, the longer-lasting one", () => 
   assert.ok(keys.includes("exact:fast.com:2"), "the one with no end is kept");
   assert.ok(keys.includes("exact:other.com:3"), "other sites untouched");
 });
+
+test("the web filter can be turned off completely per phone, and the full-screen accessibility ask too", () => {
+  assert.equal(buildAgentPolicy(normalizeConfig({}), []).networkFilterOff, false, "off by default: the filter runs");
+  assert.equal(buildAgentPolicy(normalizeConfig({ networkFilterOff: true }), []).networkFilterOff, true);
+  assert.equal(buildAgentPolicy(normalizeConfig({}), []).accessGate, true, "the accessibility ask is on by default");
+  assert.equal(buildAgentPolicy(normalizeConfig({ accessGate: false }), []).accessGate, false);
+});
