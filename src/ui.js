@@ -2614,10 +2614,18 @@ function renderSiteLimits(m,dv,st,save){
  const today=Object.keys(dv.usage||{}).sort().pop();
  for(const s of ((dv.usage||{})[today]||{}).sites||[])used[s.h]=s.m;
  const card=h('div',{class:'card'},h('h2',null,'Time on a site, every day'),
-  h('div',{class:'mute'},'Give a site an allowance that starts again every morning: for example YouTube for 2 hours every day (not 2 hours from when you approved it). When it is used up the site shows "Time is up for today" until midnight, with a button to ask you for more. Counted on the phone while the site is on screen in the YouTube and YouTube Music icons and in our Browser. In other browsers the time cannot be counted, so a site with an allowance should be closed there.'));
+  h('div',{class:'mute'},'Give a site an allowance that starts again every morning: for example YouTube for 2 hours every day (not 2 hours from when you approved it). When it is used up a full screen says "Your time is up", with a button to ask you for more, until midnight. Counted on the phone while the site is on screen in our YouTube icon, our Browser, Chrome, Samsung Internet, Firefox, Edge, Brave and Opera.'));
  const times=[[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours']];
  const words=function(mins){const t=times.find(function(x){return x[0]===mins});return t?t[1]:mins+' minutes'};
- const hosts=Object.keys(st.siteLimits).sort();
+ // YouTube, everywhere: one allowance shared by the YouTube app, Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser above.
+ const yt=h('select');yt.append(new Option('No limit','0'));for(const t of times)yt.append(new Option(t[1]+' a day',String(t[0])));
+ if(st.siteLimits['youtube.com']&&!times.some(function(t){return t[0]===st.siteLimits['youtube.com']}))yt.append(new Option(words(st.siteLimits['youtube.com'])+' a day',String(st.siteLimits['youtube.com'])));
+ yt.value=String(st.siteLimits['youtube.com']||0);
+ yt.onchange=function(){const v=parseInt(yt.value,10);if(v)st.siteLimits['youtube.com']=v;else delete st.siteLimits['youtube.com'];save(v?'Saved. YouTube has '+words(v)+' a day, everywhere on the phone.':'Removed. YouTube has no daily limit now.')};
+ const ytUsed=used['youtube.com'];
+ card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube, everywhere'),
+  h('div',{class:'mute small'},'One shared allowance for the YouTube app, Morphe YouTube, our YouTube icon, our Browser and every browser on youtube.com.'+(ytUsed!=null&&st.siteLimits['youtube.com']?' Used today: '+words(ytUsed)+(ytUsed>=st.siteLimits['youtube.com']?' · time is up':''):''))),yt));
+ const hosts=Object.keys(st.siteLimits).filter(function(x){return x!=='youtube.com'}).sort();
  if(!hosts.length)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No site has an allowance yet.'));
  for(const host of hosts){
   const sel=h('select');for(const t of times)sel.append(new Option(t[1]+' a day',String(t[0])));
