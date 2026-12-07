@@ -90,12 +90,15 @@ final class TlsInspection {
             int uid = owners(ctx).uidFor(NetUtil.IPPROTO_TCP, client, proxyEnd);
             String pkg = owners(ctx).packageFor(uid);
             int route = com.familymdm.agent.sitepolicy.ProxyRoute.decide(pkg, BrowserCategoryFilter.isBrowser(ctx, pkg),
-                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua);
+                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua, DnsFilterVpnService.filterRunning);
             android.util.Log.d("MdmInspect", host + " from " + pkg + ": " + (route == 0 ? "inspected" : route == 1 ? "name only" : "not filtered"));
             if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) return InspectProxy.TUNNEL_INSPECT;
             // Every other app: never opened up. Its site is checked by name with the same rule as the name filter
-            // ("Not filtered" apps only by their own per-app rules, such as No internet).
-            boolean refused = DnsFilterVpnService.blockedForApp(ctx, pkg, host);
+            // ("Not filtered" apps only by their own per-app rules, such as No internet). An app that could not be named
+            // while the tunnel runs is a Not filtered one: only the core kinds of site (adult, gambling...) are refused for it.
+            boolean refused = pkg == null && route == com.familymdm.agent.sitepolicy.ProxyRoute.FREE
+                    ? coreRefusal(ctx, host)
+                    : DnsFilterVpnService.blockedForApp(ctx, pkg, host);
             if (refused) TrafficLog.add(ctx, TrafficLog.KIND_TLS, host, uid, owners(ctx).labelFor(uid), true);
             return refused ? InspectProxy.TUNNEL_REFUSE : InspectProxy.TUNNEL_PASS;
         }
@@ -153,6 +156,13 @@ final class TlsInspection {
         String xrw = r.headers == null ? null : r.headers.get("X-Requested-With");
         if (xrw != null && xrw.matches("^[A-Za-z0-9_]+(\\.[A-Za-z0-9_]+)+$") && !"XMLHttpRequest".equals(xrw)) return xrw;
         return PictureLevel.packageForUserAgent(r.headers == null ? null : r.headers.get("User-Agent"));
+    }
+
+    /** The core kinds of site (adult, gambling, drugs, scams, piracy) that no ordinary app needs; ad servers are let through. */
+    static boolean coreRefusal(Context c, String host) {
+        if (host == null || Protection.paused(c) || DashboardHost.isDashboardHost(c, host)) return false;
+        String h = host.toLowerCase(Locale.ROOT);
+        return WebFilter.blocksCore(c, h) && !WebFilter.blockedOnlyAsAd(c, h) && !DnsAllowlist.allows(c, h);
     }
 
     static String hostRuleRefusal(Context c, String host, String askingPkg) {
