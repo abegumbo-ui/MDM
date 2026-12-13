@@ -476,7 +476,8 @@ public class BrowserAddonActivity extends Activity {
         ensureOverlay();
         overlay.removeAllViews();
         overlay.addView(Ui.titleText(this, "This page isn't allowed"));
-        overlay.addView(Ui.body(this, "Kind of site: " + com.familymdm.agent.sitepolicy.SiteCategory.labelFor(url), true));
+        String kindOfSite = com.familymdm.agent.sitepolicy.SiteCategory.labelFor(url);
+        if (!com.familymdm.agent.sitepolicy.SiteCategory.MISC.equals(kindOfSite)) overlay.addView(Ui.body(this, "Kind of site: " + kindOfSite, true));
         overlay.addView(Ui.body(this, url, true));
         overlay.addView(Ui.button(this, "Ask for just this page", Ui.TONAL, v -> {
             Agent.addSiteRequest(this, url);

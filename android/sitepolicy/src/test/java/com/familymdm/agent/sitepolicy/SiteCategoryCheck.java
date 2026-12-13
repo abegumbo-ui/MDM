@@ -30,7 +30,7 @@ public final class SiteCategoryCheck {
         check(page.contains("Only the sites that were approved open on this phone.") && page.contains("https://www.foxnews.com/politics/x"), "and still the reason and the address");
         check(page.contains(BlockedPage.CONTACT), "and still the contact line");
         String misc = BlockedPage.notAllowed("https://some-small-site.example/", null, "<a class=b href='x'>Ask for this site</a>");
-        check(misc.contains(">Miscellaneous<") && misc.contains("Ask for this site"), "an unknown site says Miscellaneous and keeps the buttons it was given");
+        check(!misc.contains("Miscellaneous") && misc.contains("Ask for this site"), "an unknown site shows no kind label (Miscellaneous read like the reason) and keeps the buttons it was given");
         String none = BlockedPage.notAllowed("not-an-address", "why", null);
         check(!none.contains("Miscellaneous"), "no category label when there is no web address");
         System.out.println("SiteCategoryCheck OK");

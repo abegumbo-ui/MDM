@@ -202,6 +202,40 @@ final class WebFilter {
         return ad;
     }
 
+    /** The name of the filter list that closes this host ("gambling", "piracy"...), a real kind over "ads"; null when none does. */
+    static String blockingList(Context c, String host) {
+        List<BlockList> l;
+        List<String> names;
+        synchronized (LOCK) {
+            ensureLoaded(c);
+            l = loaded;
+            names = loadedCats;
+        }
+        if (l == null || host == null) return null;
+        String found = null;
+        for (int i = 0; i < l.size() && i < names.size(); i++) {
+            if (!l.get(i).blocks(host)) continue;
+            if (!"ads".equals(names.get(i))) return names.get(i);
+            found = "ads";
+        }
+        return found;
+    }
+
+    /** A list name in words for the blocked page. */
+    static String listWords(String name) {
+        if (name == null) return null;
+        switch (name) {
+            case "adult": return "adult content";
+            case "gambling": return "gambling";
+            case "drugs": return "drugs";
+            case "scams": return "scams and harmful sites";
+            case "piracy": return "piracy (illegal downloads)";
+            case "social": return "social media";
+            case "ads": return "ads and tracking";
+            default: return name.replace('_', ' ').replace('-', ' ');
+        }
+    }
+
     private static boolean blocksIn(Context c, String host, boolean browserOnly) {
         List<BlockList> l;
         List<String> names;

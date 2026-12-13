@@ -80,7 +80,11 @@ final class BrowserCategoryFilter {
         boolean core = WebFilter.blocksCore(c, h);
         boolean browserOnly = !core && WebFilter.blocksSocial(c, h);
         if (!core && !browserOnly) return null;
-        return !approvedSite(c, h) && !DnsAllowlist.allows(c, h) ? "This kind of site is closed on this phone." : null;
+        if (approvedSite(c, h) || DnsAllowlist.allows(c, h)) return null;
+        String kind = WebFilter.listWords(WebFilter.blockingList(c, h));
+        return kind != null
+                ? "The website filter lists this site under " + kind + ". A parent can allow it with the buttons below or on the dashboard (Browser, Web access)."
+                : "The website filter closes this site. A parent can allow it with the buttons below or on the dashboard (Browser, Web access).";
     }
 
     /** True when the app's connections need identifying (only Strict's social rule depends on which app it is). */
