@@ -487,7 +487,7 @@ final class Monitor {
                     .setContentTitle(title)
                     .setContentText(text)
                     .setStyle(new Notification.BigTextStyle().bigText(text))
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setSmallIcon(R.drawable.ic_shield)
                     .build());
         } catch (Exception ignored) {
         }

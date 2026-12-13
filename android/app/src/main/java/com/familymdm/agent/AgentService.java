@@ -178,7 +178,7 @@ public class AgentService extends Service {
         return new Notification.Builder(this, "agent3")
                 .setContentTitle("LockGuard")
                 .setContentText(noteText)
-                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setSmallIcon(R.drawable.ic_shield)
                 .build();
     }
 

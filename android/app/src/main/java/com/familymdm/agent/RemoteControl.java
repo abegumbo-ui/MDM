@@ -374,7 +374,7 @@ final class RemoteControl {
             nm.notify(NOTE_ID, new Notification.Builder(c, "monitor2")
                     .setContentTitle("Remote control is on")
                     .setContentText("Your parent can see this screen and use it from the dashboard.")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setSmallIcon(R.drawable.ic_shield)
                     .setOngoing(true)
                     .build());
         } catch (Exception ignored) {

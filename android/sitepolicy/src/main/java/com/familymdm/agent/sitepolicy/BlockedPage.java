@@ -67,7 +67,8 @@ public final class BlockedPage {
 
     /** The small label under the title that says what kind of site was tried ("News", "Social media"...). Empty when there is none. */
     public static String categoryHtml(String category) {
-        if (category == null || category.isEmpty()) return "";
+        // "Miscellaneous" only means "not on our short list of well-known sites"; on a blocked page it read like the reason, so it is not shown.
+        if (category == null || category.isEmpty() || SiteCategory.MISC.equals(category)) return "";
         return "<p style='margin:2px 0 10px'><span style='display:inline-block;border-radius:999px;padding:3px 12px;background:rgba(79,70,229,.14);color:var(--p);font-size:13px;font-weight:600'>"
                 + esc(category) + "</span></p>";
     }

@@ -69,7 +69,7 @@ public class GuardTest {
         assertFalse(d.allow);
         assertTrue(d.html.contains("Ask for this site"));
         assertTrue(d.html.contains("mdmguard://ask?u="));
-        assertTrue("an unknown site says Miscellaneous", d.html.contains(">Miscellaneous<"));
+        assertFalse("an unknown site shows no Miscellaneous label", d.html.contains("Miscellaneous"));
         Guard.Decision news = Guard.check(c, "https://www.foxnews.com/politics/some-story", null);
         assertFalse(news.allow);
         assertTrue("a known news site says News", news.html.contains(">News<"));

@@ -137,7 +137,7 @@ final class Protection {
             nm.notify(42, new android.app.Notification.Builder(c, "setup2")
                     .setContentTitle("Finish setting up: turn on LockGuard")
                     .setContentText("Tap, choose LockGuard, switch it on. Needed once.")
-                    .setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setSmallIcon(R.drawable.ic_shield)
                     .setContentIntent(pi)
                     .setAutoCancel(true)
                     .build());
