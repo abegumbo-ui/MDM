@@ -128,7 +128,9 @@ public class MainActivity extends Activity {
             toast("Checking in with the dashboard…");
             refreshHandler.postDelayed(this::refresh, 2500);
         });
-        updateButton = Ui.button(this, "Check for update", Ui.TONAL, v -> checkUpdate(true));
+        updateButton = Ui.button(this, "Update", Ui.TONAL, v -> checkUpdate(true));
+        refreshButton.setSingleLine(true);
+        updateButton.setSingleLine(true);
         java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
         statusButtons.add(refreshButton);
         statusButtons.add(updateButton);
@@ -736,7 +738,8 @@ public class MainActivity extends Activity {
             }
             final String text = msg;
             runOnUiThread(() -> {
-                updateText.setText(text);
+                // Keep the check-in line; add the update news under it only when there is some (not "already up to date").
+                if (text != null && !text.contains("up to date") && !updateText.getText().toString().contains(text)) updateText.append("\n" + text);
                 if (manual) {
                     toast(text);
                     updateButton.setEnabled(true);
