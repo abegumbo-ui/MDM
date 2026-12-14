@@ -370,6 +370,7 @@ final class PolicyApplier {
         Set<String> hiddenByUs = Agent.getSet(c, "hidden");
 
         Requests.keepAppsUntil(c, policy); // apps allowed for a while: hidden again on time by the phone itself
+        Plans.keep(c, policy); // things planned ahead ("open the Play Store every Thursday at 2"): run by the phone on time
         Set<String> hideSet = new LinkedHashSet<>(strings(policy.optJSONArray("hide")));
         Set<String> showSet = new LinkedHashSet<>(strings(policy.optJSONArray("show")));
         // Home-screen mode: only these apps may be opened. Harsh-blocked apps are still disabled

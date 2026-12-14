@@ -748,8 +748,14 @@ public class AgentService extends Service {
                     break;
                 case "openStore": {
                     int minutes = args.optInt("minutes", 60);
-                    StoreAccess.start(this, minutes, "from the dashboard");
-                    msg = minutes <= 0 ? "Play Store open until closed" : "Play Store open for " + minutes + " minutes";
+                    int secs = args.optInt("seconds", 0); // to the second, from the assistant ("10 minutes and 30 seconds")
+                    if (secs > 0) {
+                        StoreAccess.startMs(this, secs * 1000L, "from the dashboard");
+                        msg = "Play Store open for " + (secs / 60) + " min " + (secs % 60) + " s";
+                    } else {
+                        StoreAccess.start(this, minutes, "from the dashboard");
+                        msg = minutes <= 0 ? "Play Store open until closed" : "Play Store open for " + minutes + " minutes";
+                    }
                     break;
                 }
                 case "addTime": {

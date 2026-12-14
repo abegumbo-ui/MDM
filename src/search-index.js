@@ -1,6 +1,7 @@
 // Made by scripts/build-search-index.mjs: do not edit by hand (run it again after changing the dashboard).
 // [setting, group, tab, what it is about], for the dashboard's and the phone app's search.
-export const SETTINGS_INDEX = [["Something to look at","overview","status","This phone has an older LockGuard that does not report everything the health check looks at."],
+export const SETTINGS_INDEX = [["Assistant","overview","status","Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blo"],
+["Something to look at","overview","status","This phone has an older LockGuard that does not report everything the health check looks at."],
 ["What's on for this phone","overview","status","Tap a line to change it."],
 ["Requests from the phone","overview","status","Asked for from the phone's own menu."],
 ["Asked for in YouTube","overview","status","What the phone asked to open, with the message the child wrote. Approve it here, or find it and approve it. Nothing opens until you do."],
@@ -22,7 +23,9 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Owner","overview","status","Which client account (if any) this phone belongs to -- they see only their own devices and can manage this one from their own login. Admin always sees every device regardless."],
 ["Location","overview","status","Finds the phone once, right now. For a history of where it has been, and alerts for places like home or school, see Device → Location."],
 ["Activity","overview","status","No activity yet."],
+["Assistant","overview","messages","Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blo"],
 ["Messages from the phone","overview","messages","just now"],
+["Assistant","overview","log","Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blo"],
 ["Dashboard log","overview","log","What was sent from here."],
 ["Phone log","overview","log","What the phone itself did and noticed."],
 ["Health check","safety","health","Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how."],

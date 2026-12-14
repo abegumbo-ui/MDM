@@ -1,5 +1,6 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
+import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX } from "./search-index.js";
 import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
 
@@ -181,6 +182,10 @@ section.cols>.card{margin:0}
 .search-results{max-height:min(70vh,520px);overflow-y:auto}
 .search-results>div{padding:9px 14px;cursor:pointer;border-top:1px solid var(--outline-variant);font-size:13px}
 .search-results>div .small{font-size:12px;margin-top:2px}
+.alog{max-height:340px;overflow:auto;display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.amsg{padding:8px 12px;border-radius:14px;max-width:88%;white-space:pre-wrap;line-height:1.4}
+.amsg.me{align-self:flex-end;background:var(--primary);color:var(--on-primary)}
+.amsg.bot{align-self:flex-start;background:var(--secondary-container);color:var(--on-secondary-container)}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
 .search-results>div:first-child{border-top:0}
@@ -335,6 +340,7 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <div id="snack"></div>
 <script>
 ${FUZZY_JS}
+${ASSISTANT_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
 const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
@@ -1239,6 +1245,7 @@ function renderDeviceDetail(m,d){
   const nYt=sec==='youtube'&&(sub[0]==='yt'||sub[0]==='music')?ytRequestList(d,sub[0]==='music').length:0;
   const b=h('button',{class:sub[0]===cur?'on':''},sub[1]+(sec==='overview'&&sub[0]==='messages'&&nMsg?' ('+nMsg+')':'')+(nYt?' ('+nYt+')':''));
   b.onclick=function(){subs[sec]=sub[0];saveSubs();render()};pills.append(b)}
+ if(sec==='overview')content.append(assistantCard(d));
  content.append(pills);
  if(GROUP_HELP[sec])content.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},GROUP_HELP[sec]));
  if(cur==='main'){const mainBox=h('section');({apps:essApps,time:essTime,browser:function(b,x){essBrowser(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'Pictures and videos'));essPictures(b,x)},youtube:function(b,x){essYoutube(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'YouTube Music'));essMusic(b,x)}})[sec](mainBox,d);content.append(mainBox)}
@@ -4900,6 +4907,95 @@ function renderSchedules(box,dv){
  card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Give an app set hours','tonal',function(){goTo('apps');window.scrollTo(0,0);snack('Tap an app, then switch on "Only at set times".')})));
  box.append(card)}
 /** The home of one phone: what is waiting for you, the quick buttons, and one line for each part. */
+/* ---------- assistant ---------- */
+// Type (or say) what you want for this phone in your own words. assistantReply (src/assistant.js) works out what
+// it means in the browser; this runs the result with the same calls the buttons use. Plans ("every Thursday at
+// 2 PM") are kept in the phone's settings and the phone runs them itself on time.
+const assistantMem={};
+function assistantSettings(q){
+ const seen=new Set(),out=[];
+ for(const e of SETTINGS_INDEX){
+  if(e[1]!=='overview'&&!can(e[1]))continue;
+  if(seen.has(e[0]))continue;
+  const sc=Math.max(fuzzyScore(q,e[0],FUZZY_SYN),e[3]?0.85*fuzzyScore(q,e[0]+' '+e[3],FUZZY_SYN):0);
+  if(sc>=0.6){seen.add(e[0]);out.push({t:e[0],g:e[1],s:e[2],d:e[3]||'',sc:sc,where:searchWhere({g:e[1],s:e[2]})})}}
+ out.sort(function(a,b){return b.sc-a.sc||a.t.length-b.t.length});
+ return out.slice(0,4)}
+function assistantStatus(d,q){
+ const c=d.config||{},now=Date.now(),hm=function(t){return new Date(t).toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})};
+ if(q.kind==='store'){const u=d.info&&d.info.storeUntil;return storeOpen(d)?'The Play Store is open'+(u>0?' until '+hm(u):' until it’s closed')+'.':'The Play Store is closed now.'}
+ if(q.kind==='app'){
+  const a=c.apps&&c.apps[q.pkg],p=(d.packages||[]).find(function(x){return x.p===q.pkg});
+  const on=p?(p.h?' On the phone it’s hidden right now.':' On the phone it’s showing right now.'):' It isn’t on the phone.';
+  if(!a)return q.label+' has no rule of its own, so it follows “new apps”: '+(c.approveNew?'it waits for your OK.':c.blockUnlisted?'blocked unless you allow it.':'allowed.')+on;
+  const m=a.mode==='allow'?(a.until?'allowed until '+hm(a.until):'allowed'+(a.schedule?' at set hours':'')):a.mode==='block'?'blocked':a.mode==='soft'?'blocked (shows a “not allowed” screen)':a.mode;
+  return q.label+' is '+m+'.'+on}
+ if(q.kind==='site'){
+  const host=q.host,match=function(list){return (list||[]).some(function(x){x=String(x&&x.host||x);return host===x||host.endsWith('.'+x)})};
+  const timed=(c.dnsAllowTimed||[]).find(function(x){return x.until>now&&(host===x.host||host.endsWith('.'+x.host))});
+  if(timed)return host+' is allowed until '+hm(timed.until)+'.';
+  if(match(c.dnsAllowlist))return host+' is on your allowed list, so it opens in every app (adult sites stay blocked by the filter).';
+  if(match(c.dnsBlocklist))return host+' is on your blocked list, so it’s blocked in every app.';
+  return host+' isn’t on your own lists, so the web filter decides (level: '+(c.browserFilter||'off')+'). Say “allow '+host+'” or “block '+host+'” to decide yourself.'}
+ if(q.kind==='internet')return (c.internetOffUntil||0)>now?'The internet is off until '+hm(c.internetOffUntil)+'.':'The internet is on.';
+ if(q.kind==='restrictions')return (c.restrictionsOffUntil||0)>now?'All restrictions are off until '+hm(c.restrictionsOffUntil)+'.':'Restrictions are on.';
+ if(q.kind==='filter')return (c.pauseUntil||0)>now?'The web filter is paused until '+hm(c.pauseUntil)+'.':'The web filter is on (level: '+(c.browserFilter||'off')+').';
+ return null}
+async function runAssistant(d,actions){
+ const c=d.config;let save=false;const done=[];
+ for(const a of actions||[]){
+  if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
+  else if(a.type==='config'){Object.assign(c,a.patch);save=true}
+  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:'block',label:a.label};save=true}
+  else if(a.type==='site'){
+   const strip=function(list){return (list||[]).filter(function(x){x=String(x&&x.host||x);return x!==a.host})};
+   c.dnsBlocklist=strip(c.dnsBlocklist);c.dnsAllowlist=strip(c.dnsAllowlist);c.dnsAllowTimed=strip(c.dnsAllowTimed);
+   if(a.mode==='block')c.dnsBlocklist.push(a.host);else if(a.until)c.dnsAllowTimed.push({host:a.host,until:a.until});else c.dnsAllowlist.push(a.host);
+   save=true}
+  else if(a.type==='plan'){c.plans=(c.plans||[]).concat([a.plan]);save=true}
+  else if(a.type==='removePlans'){c.plans=(c.plans||[]).filter(function(p){return a.ids.indexOf(p.id)<0});save=true}}
+ if(save)await saveConfigFor(d,'Saved. The phone gets it '+pickup()+'.');
+ return done.length||save}
+function assistantCard(d){
+ const mem=assistantMem[d.id]||(assistantMem[d.id]={log:[],last:null});
+ const card=h('div',{class:'card assistant'},h('h2',null,'Assistant'),
+  h('div',{class:'mute small'},'Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blocked?”, “what does SafeSearch mean?”. Type help for more.'));
+ const log=h('div',{class:'alog'}),plansBox=h('div');
+ const drawPlans=function(){
+  plansBox.textContent='';const list=(d.config.plans||[]);if(!list.length)return;
+  plansBox.append(h('div',{style:'font-weight:500;margin-top:10px'},'Planned for this phone ('+list.length+')'));
+  for(const p of list){plansBox.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin-top:4px'},h('div',{class:'grow small'},p.label||p.type),
+   btn('Cancel','outline',async function(){d.config.plans=d.config.plans.filter(function(x){return x.id!==p.id});try{await saveConfigFor(d,'Cancelled. The phone gets it '+pickup()+'.')}catch(e){snack(e.message,1)}drawPlans()})))}};
+ const draw=function(){
+  log.textContent='';
+  for(const x of mem.log.slice(-14)){
+   const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
+   if(x.text)b.append(h('div',null,x.text));
+   if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
+    if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
+     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text)});if(o.info)ob.title=o.info;row.append(ob)}
+     b.append(row)}}
+   log.append(b)}
+  log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight};
+ const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
+ const send=async function(text){
+  text=String(text||'').trim();if(!text)return;input.value='';
+  mem.log.push({me:1,text:text});
+  let r;
+  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,findSettings:assistantSettings,status:function(q){return assistantStatus(d,q)}})}
+  catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
+  if(r.last)mem.last=r.last;
+  const entry={text:r.say||'',ask:r.ask||null};mem.log.push(entry);draw();
+  try{if(r.actions&&r.actions.length){await runAssistant(d,r.actions);drawPlans()}}
+  catch(e){entry.text=(entry.text?entry.text+'\n':'')+'Couldn’t do it: '+e.message;draw()}};
+ input.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();send(input.value)}};
+ const row=h('div',{class:'row',style:'gap:8px;margin-top:10px;align-items:center'},input);
+ const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
+ if(SR)row.append(btn('🎤 Say it','outline',function(){try{const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.onresult=function(ev){send(ev.results[0][0].transcript)};rec.onerror=function(ev){snack('Didn’t hear that ('+ev.error+').',1)};rec.start();snack('Listening…')}catch(e){snack(e.message,1)}}));
+ row.append(btn('Send','',function(){send(input.value)}));
+ card.append(log,row,plansBox);draw();drawPlans();
+ return card}
+
 function renderHomeNew(m,d){
  const sum=homeSummary(d);
  const col=h('div',{class:'homecol'});
@@ -4908,6 +5004,8 @@ function renderHomeNew(m,d){
  if((d.messages||[]).length){
   const last=d.messages[d.messages.length-1];
   col.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Message from the phone'+(d.messages.length>1?' ('+d.messages.length+')':'')),h('div',null,last.msg),h('div',{class:'row',style:'margin-top:8px'},btn('Open messages','tonal',function(){goTo('overview','messages')}))))}
+ // The assistant: say what you want in your own words.
+ col.append(assistantCard(d));
  // The main controls first: apps, websites, pictures, time.
  col.append(coreTiles(d));
  // 2. Right now (pause the filter, everything off, more time, internet off), then the other quick buttons.

@@ -425,6 +425,35 @@ export function normalizeFocusTimes(v) {
   return out;
 }
 
+/**
+ * Things planned ahead (mostly typed to the assistant): "open the Play Store every Thursday at 2 PM for an hour".
+ * The phone runs them itself on time (Plans.java). [{id, on, days:[0-6] | date:"YYYY-MM-DD", at:"HH:MM", type,
+ * seconds, minutes, pkg, label, message}], at most 40.
+ */
+export const PLAN_TYPES = ["openStore", "closeStore", "addTime", "lock", "unlock", "allowApp"];
+export function normalizePlans(v) {
+  const out = [];
+  const ids = new Set();
+  for (const p of Array.isArray(v) ? v : []) {
+    if (!p || typeof p !== "object" || !PLAN_TYPES.includes(p.type) || !HHMM.test(p.at)) continue;
+    const date = typeof p.date === "string" && /^\d{4}-\d{2}-\d{2}$/.test(p.date) ? p.date : "";
+    const days = [...new Set((Array.isArray(p.days) ? p.days : []).map(Number).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+    if (!date && !days.length) continue;
+    let id = String(p.id || "").replace(/[^A-Za-z0-9_-]/g, "").slice(0, 24) || Math.random().toString(36).slice(2, 10);
+    while (ids.has(id)) id += "x";
+    ids.add(id);
+    const seconds = Math.max(0, Math.min(7 * 86400, Math.floor(Number(p.seconds) || 0)));
+    const minutes = Math.max(0, Math.min(24 * 60, Math.floor(Number(p.minutes) || 0)));
+    const pkg = typeof p.pkg === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p.pkg) ? p.pkg : "";
+    if (p.type === "allowApp" && !pkg) continue;
+    const label = String(p.label || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 120);
+    const message = String(p.message || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 140);
+    out.push({ id, on: p.on !== false, ...(date ? { date } : { days }), at: p.at, type: p.type, seconds, minutes, ...(pkg ? { pkg } : {}), label, ...(message ? { message } : {}) });
+    if (out.length >= 40) break;
+  }
+  return out;
+}
+
 export function normalizeQuietMode(v) {
   const q = v && typeof v === "object" ? v : {};
   const day = (d, dflt) => (Number.isInteger(d) && d >= 0 && d <= 6 ? d : dflt);
@@ -1031,6 +1060,7 @@ export function normalizeConfig(input) {
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
     quietMode: normalizeQuietMode(c.quietMode),
     focusTimes: normalizeFocusTimes(c.focusTimes),
+    plans: normalizePlans(c.plans),
     dataLimits: normalizeDataLimits(c.dataLimits),
     // The "not allowed" page: your own words under the title, and its colour.
     blockPageMessage: typeof c.blockPageMessage === "string" ? c.blockPageMessage.replace(/\s+/g, " ").trim().slice(0, 200) : "",
@@ -1380,6 +1410,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.quietMode = cfg.quietMode;
   out.focusTimes = cfg.focusTimes || [];
+  out.plans = (cfg.plans || []).filter((p) => p.on);
   // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
   const usedPlaces = new Set(out.focusTimes.filter((f) => f.on && f.place).map((f) => f.place));
   out.focusPlaces = (cfg.places || []).filter((p) => usedPlaces.has(p.name));
@@ -1494,6 +1525,7 @@ export function summarizeConfigChange(before, after) {
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
+  if (JSON.stringify(before.plans || []) !== JSON.stringify(after.plans || [])) lines.push("Planned: " + ((after.plans || []).filter((p) => p.on).map((p) => p.label || p.type).join("; ") || "nothing"));
   if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))

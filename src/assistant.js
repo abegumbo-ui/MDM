@@ -1,0 +1,444 @@
+// The assistant on each phone's dashboard page: type what you want in plain words ("open the Play Store for 10
+// minutes and 30 seconds", "open it every Thursday at 2 PM for an hour", "block TikTok", "no internet for 2 hours")
+// and it turns that into the same actions the buttons send. It runs in the browser (instant answers, no server
+// work, no outside AI service): words with typos are matched to what it knows ("pgay" -> "Play Store"), and when
+// it isn't sure it asks ("Did you mean ...?") instead of guessing.
+//
+// assistantReply(text, ctx) -> { say, actions:[...], ask:{question, options:[{label, text}]}, last }
+//   ctx = { apps:[{p, l}], plans:[...], last, now }
+// actions: {type:"command", cmd, args} | {type:"config", patch} | {type:"app", pkg, label, mode, until}
+//          | {type:"plan", plan} | {type:"removePlans", ids}
+// Everything is inside the one function, so the browser gets it as it is (ASSISTANT_JS).
+
+export function assistantReply(input, ctx) {
+  ctx = ctx || {};
+  const now = new Date(ctx.now || Date.now());
+  const apps = (ctx.apps || []).filter((a) => a && a.p);
+  const plans = Array.isArray(ctx.plans) ? ctx.plans : [];
+  const last = ctx.last || {};
+  const raw = String(input || "").trim();
+
+  const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const DAY_WORDS = { sun: 0, sunday: 0, sundays: 0, mon: 1, monday: 1, mondays: 1, tue: 2, tues: 2, tuesday: 2, tuesdays: 2, wed: 3, weds: 3, wednesday: 3, wednesdays: 3, thu: 4, thur: 4, thurs: 4, thursday: 4, thursdays: 4, fri: 5, friday: 5, fridays: 5, sat: 6, saturday: 6, saturdays: 6 };
+  const KEYWORDS = ("open close block unblock allow let give access enable disable turn off on lock unlock shut hide stop start " +
+    "play store playstore google minutes minute hours hour seconds second min mins sec secs hrs " +
+    "every each daily everyday weekday weekdays weekend weekends today tonight tomorrow noon midnight morning afternoon evening " +
+    "extra more bonus time screen internet wifi data online restrictions restriction everything filter filtering pause resume back " +
+    "phone device where locate find location screenshot check sync refresh cancel delete remove plan plans planned schedule scheduled schedules " +
+    "show list help until always forever app apps half quarter").split(" ");
+  const STOP = new Set(("the a an to for at and or of on in my his her their him them it its this that is be can you please " +
+    "me i we he she they your our now right just then also with from by up out so do dont not no yes ok okay hey " +
+    "son daughter kid kids child let lets want would like could should will").split(" "));
+  const NUMBER_WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90 };
+
+  /** Typos between two words (letters swapped count as one). */
+  function typos(a, b) {
+    const d = [];
+    for (let i = 0; i <= a.length; i++) { d.push([i]); }
+    for (let j = 1; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + cost);
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+  function clean(s) {
+    let t = " " + String(s).toLowerCase().replace(/[’']/g, "").replace(/\b([ap])\.\s?m\b\.?/g, "$1m").replace(/(\d)\s*([ap])\.?m\b\.?/g, "$1 $2m") + " ";
+    t = t.replace(/(?<![a-z0-9])\.|\.(?![a-z0-9])/g, " ").replace(/[^a-z0-9:.\s]/g, " ").replace(/\s+/g, " ");
+    // Number words to digits: "twenty five" -> 25, "ten" -> 10.
+    t = t.replace(/\b(twenty|thirty|forty|fifty)[ -]?(one|two|three|four|five|six|seven|eight|nine)\b/g, (m, a, b) => String(NUMBER_WORDS[a] + NUMBER_WORDS[b]));
+    t = t.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|ninety)\b/g, (m) => String(NUMBER_WORDS[m]));
+    t = t.replace(/\bplay store\b|\bgoogle play( store)?\b/g, "playstore").replace(/\bwi fi\b/g, "wifi").replace(/\bscreen shot\b/g, "screenshot");
+    return t;
+  }
+  function appWords(label) {
+    return String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
+  }
+  const APP_LIST = apps.map((a) => ({ p: a.p, l: a.l || a.p, w: appWords(a.l || a.p) })).filter((a) => a.w.length >= 3);
+  const VOCAB = new Set([...KEYWORDS, ...Object.keys(DAY_WORDS)]);
+  for (const a of APP_LIST) for (const w of a.w.split(" ")) if (w.length >= 4 && !/^\d+$/.test(w)) VOCAB.add(w);
+
+  /** Fix typos word by word. sure=false when a fix is a guess (short word, or one typo of two). */
+  function correct(s) {
+    let sure = true, changed = false;
+    const words = s.trim().split(" ").map((w) => {
+      if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return w;
+      let best = null, bestD = 99, tie = false;
+      for (const v of VOCAB) {
+        if (Math.abs(v.length - w.length) > 2) continue;
+        const d = typos(w, v);
+        if (d < bestD) { best = v; bestD = d; tie = false; } else if (d === bestD && v !== best) tie = true;
+      }
+      const limit = w.length <= 4 ? 1 : 2;
+      if (!best || bestD > limit || bestD * 2 >= w.length) return w;
+      changed = true;
+      if (tie || w.length <= 5 || bestD > 1) sure = false;
+      return best;
+    });
+    return { text: " " + words.join(" ") + " ", changed, sure };
+  }
+
+  function fmtDur(secs) {
+    if (secs <= 0) return "until you close it";
+    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    const parts = [];
+    if (h) parts.push(h + (h === 1 ? " hour" : " hours"));
+    if (m) parts.push(m + (m === 1 ? " minute" : " minutes"));
+    if (s) parts.push(s + (s === 1 ? " second" : " seconds"));
+    return parts.join(" and ");
+  }
+  function fmtTime(hhmm) {
+    const [h, m] = hhmm.split(":").map(Number);
+    const ap = h >= 12 ? "PM" : "AM";
+    const h12 = h % 12 === 0 ? 12 : h % 12;
+    return h12 + ":" + String(m).padStart(2, "0") + " " + ap;
+  }
+  function ymd(d) {
+    return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  }
+  function fmtWhen(w) {
+    if (w.date) {
+      const today = ymd(now), tm = new Date(now); tm.setDate(tm.getDate() + 1);
+      const d = new Date(w.date + "T12:00:00");
+      const day = w.date === today ? "today" : w.date === ymd(tm) ? "tomorrow" : "on " + DAY_NAMES[d.getDay()] + " " + d.toLocaleDateString("en-US", { month: "short", day: "numeric" });
+      return day + " at " + fmtTime(w.at);
+    }
+    const ds = w.days.slice().sort();
+    let days;
+    if (ds.length === 7) days = "every day";
+    else if (ds.join() === "1,2,3,4,5") days = "every weekday";
+    else if (ds.join() === "0,6") days = "every Saturday and Sunday";
+    else days = "every " + ds.map((d) => DAY_NAMES[d]).join(ds.length === 2 ? " and " : ", ");
+    return days + " at " + fmtTime(w.at);
+  }
+
+  /** "for 10 minutes and 30 seconds", "an hour and a half", "until I close it". secs = 0 with forever. */
+  function duration(s) {
+    if (/\buntil (i|you|we) (close|turn|say|stop)|\buntil (it is |its )?closed\b|\bforever\b|\balways\b|\bno (time )?limit\b|\bindefinitely\b|\bfor good\b/.test(s)) return { found: true, secs: 0, forever: true };
+    let secs = 0, found = false;
+    let t = s;
+    const take = (re, add) => { if (re.test(t)) { secs += add; found = true; t = t.replace(re, " "); } };
+    take(/\bhalf (an |a )?hour\b/, 1800);
+    take(/\bquarter (of an |of a )?hour\b/, 900);
+    take(/\b(an|a) hour\b/, 3600);
+    take(/\b(an|a) minute\b/, 60);
+    const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g;
+    let m, hours = found;
+    while ((m = re.exec(t))) {
+      const n = parseFloat(m[1]), u = m[2][0];
+      secs += Math.round(n * (u === "h" ? 3600 : u === "m" ? 60 : 1));
+      if (u === "h") hours = true;
+      found = true;
+    }
+    if (hours && /\band (a )?half\b/.test(t)) secs += 1800;
+    return { found, secs, forever: false };
+  }
+
+  /** A time of day: "at 2", "2:30 pm", "noon". ampm=false when it could be either. */
+  function timeOfDay(s) {
+    if (/\bnoon\b/.test(s)) return { at: "12:00", sure: true, src: "noon" };
+    if (/\bmidnight\b/.test(s)) return { at: "00:00", sure: true, src: "midnight" };
+    let m = s.match(/\b(?:at|@|by)?\s*(\d{1,2})(?::(\d{2}))?\s*(am|pm)\b/) || s.match(/\b(?:at|@)\s*(\d{1,2})(?::(\d{2}))?(?!\s*(?:hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b)\b/);
+    if (!m) return null;
+    let h = Number(m[1]);
+    const min = Number(m[2] || 0);
+    if (h > 23 || min > 59) return null;
+    const ap = m[3];
+    let sure = true;
+    if (ap) {
+      if (h > 12) return null;
+      if (ap === "pm" && h < 12) h += 12;
+      if (ap === "am" && h === 12) h = 0;
+    } else if (h >= 1 && h <= 11 && !/\b(morning|afternoon|evening|tonight|night)\b/.test(s)) sure = false;
+    else if (h >= 1 && h <= 11 && /\b(afternoon|evening|tonight|night)\b/.test(s)) h += 12;
+    return { at: String(h).padStart(2, "0") + ":" + String(min).padStart(2, "0"), sure, src: m[0].trim(), hour: Number(m[1]) };
+  }
+
+  /** When: days (repeating) or one date, and the time. */
+  function when(s) {
+    let days = [], recurring = false, date = "";
+    if (/\b(every ?day|daily|each day|all week)\b/.test(s)) { days = [0, 1, 2, 3, 4, 5, 6]; recurring = true; }
+    else if (/\b(weekdays?|school days?|mondays? (to|through|till|until) fridays?)\b/.test(s)) { days = [1, 2, 3, 4, 5]; recurring = true; }
+    else if (/\bweekends?\b/.test(s)) { days = [0, 6]; recurring = true; }
+    else {
+      for (const w of s.trim().split(" ")) if (w in DAY_WORDS && w !== "sat" && !days.includes(DAY_WORDS[w])) days.push(DAY_WORDS[w]);
+      if (/\b(sat)\b/.test(s) && !days.includes(6)) days.push(6);
+      if (days.length && (/\b(every|each)\b/.test(s) || /\b\w+days\b/.test(s.replace(/\b(today|weekdays?)\b/g, "")))) recurring = true;
+    }
+    const tod = timeOfDay(s);
+    const anyDay = days.length || /\b(today|tonight|tomorrow)\b/.test(s);
+    if (!anyDay && !tod) return { found: false };
+    if (!tod) return { found: true, needTime: true, days, recurring };
+    if (!tod.sure) return { found: true, unsureTime: tod, days, recurring };
+    if (!recurring) {
+      const base = new Date(now);
+      const [h, m] = tod.at.split(":").map(Number);
+      if (/\btomorrow\b/.test(s)) base.setDate(base.getDate() + 1);
+      else if (days.length) {
+        const add = (days[0] - base.getDay() + 7) % 7;
+        base.setDate(base.getDate() + add);
+        if (add === 0 && (base.getHours() > h || (base.getHours() === h && base.getMinutes() >= m))) base.setDate(base.getDate() + 7);
+      } else if (!/\b(today|tonight)\b/.test(s) && (now.getHours() > h || (now.getHours() === h && now.getMinutes() >= m))) base.setDate(base.getDate() + 1);
+      date = ymd(base);
+      return { found: true, date, at: tod.at, recurring: false };
+    }
+    return { found: true, days, at: tod.at, recurring: true };
+  }
+
+  function findApp(s) {
+    let best = null;
+    for (const a of APP_LIST) {
+      if ((" " + s + " ").includes(" " + a.w + " ") && (!best || a.w.length > best.w.length)) best = a;
+    }
+    if (best) return best;
+    // One distinctive word of the name ("whatsapp" for "WhatsApp Messenger").
+    for (const a of APP_LIST) {
+      const first = a.w.split(" ")[0];
+      if (first.length >= 4 && !KEYWORDS.includes(first) && !STOP.has(first) && s.includes(" " + first + " ")) return a;
+    }
+    return null;
+  }
+
+  const OPEN = /\b(open|allow|unblock|let|give|enable|unlock|access|turn on|show|unhide|start)\b/;
+  const CLOSE = /\b(close|block|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
+
+  /** A question about a setting ("what does SafeSearch mean", "where is bedtime"): found in the list of every setting
+   * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
+  function settingsAnswer(q, asked) {
+    if (typeof ctx.findSettings !== "function") return null;
+    const topic = String(q).toLowerCase().replace(/[?!.]+/g, " ").trim()
+      .replace(/^(please |can you |could you )?(tell me |explain |show me )?(what|whats|what is|what are|what does|what do|explain|meaning of|about|where is|where are|where do i|where can i|how do i|how can i|how to|find|search|go to|open)( the| a| an| my)?\s+/, "")
+      .replace(/\s+(mean|means|do|does|is|setting|settings|option|for)\s*$/, "").trim();
+    const hits = (ctx.findSettings(topic || q) || []).slice(0, 4);
+    if (!hits.length) return null;
+    const top = hits[0];
+    const sure = (top.sc || 0) >= 0.9 && (!hits[1] || (hits[1].sc || 0) < (top.sc || 0) - 0.1);
+    if (sure) {
+      return { say: "“" + top.t + "”" + (top.where ? " (" + top.where + ")" : "") + (top.d ? ": " + top.d : "."), ask: { question: "Open it?", options: [{ label: "Open " + top.t, go: { g: top.g, s: top.s, t: top.t } }] }, actions: [] };
+    }
+    return { say: asked ? "" : "I don’t know that as something to do, but it may be a setting.", ask: { question: "Did you mean one of these settings?", options: hits.map((h) => ({ label: h.t + (h.where ? " (" + h.where + ")" : ""), go: { g: h.g, s: h.s, t: h.t }, info: h.d || "" })) }, actions: [] };
+  }
+
+  function understand(s) {
+    if (/^\s*(help|\?|what can you do|commands|how does this work)\s*$/.test(s)) return { kind: "help" };
+    const dur = duration(s);
+    const w = when(s);
+    const pron = /\b(it|that|this|them)\b/.test(s);
+    let target = null;
+    const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
+    if (site && !/^\d/.test(site[1])) target = { kind: "site", host: site[1].replace(/^www\./, ""), label: site[1].replace(/^www\./, "") };
+    else if (/\bplaystore\b/.test(s) || /\b(the )?store\b/.test(s) || (/\bplay\b/.test(s) && (OPEN.test(s) || CLOSE.test(s)) && !/\bplay (with|games?|music|outside)\b/.test(s))) target = { kind: "store", label: "the Play Store" };
+    else {
+      const a = findApp(s);
+      if (a) target = { kind: "app", pkg: a.p, label: a.l };
+    }
+    if (!target && pron && last.target) target = last.target;
+    // A question about how things are now: "is WhatsApp blocked?", "is the Play Store open?", "is reddit.com allowed?"
+    const topic = /\b(internet|wifi|data|online)\b/.test(s) ? "internet" : /\brestrictions?\b/.test(s) ? "restrictions" : /\b(filter|filtering)\b/.test(s) && !target ? "filter" : "";
+    if (/^\s*(is|are|can|does|do|has|have|whats|what is|whats the status of|status of|check)\b/.test(s) && (target || topic) && !/\b(mean|means)\b/.test(s)) return { kind: "status", target, topic };
+    if (/^\s*(what|whats|what is|what are|what does|what do|explain|meaning of|where is|where are|where do i|where can i|how do i|how can i|how to)\b/.test(s) && !/\b(phone|him|her|them|he|she|they|planned|scheduled|plans?|doing)\b/.test(s)) return { kind: "explain" };
+    if (/\b(wipe|erase|factory|reset the phone|release|uninstall|reboot|restart)\b/.test(s)) return { kind: "refuse" };
+
+    const listing = /\b(whats|what is|what are|show|list|see)\b.*\b(planned|scheduled|plans?|schedules?)\b|^\s*(plans?|schedules?)\s*$/.test(s);
+    if (listing && !/\b(cancel|delete|remove)\b/.test(s)) return { kind: "listPlans" };
+    if (/\b(cancel|delete|remove|stop|clear)\b/.test(s) && (/\b(plans?|schedules?|planned|scheduled|every|repeating)\b/.test(s) || (w.found && w.days && w.days.length))) return { kind: "cancelPlans", target, w, all: /\b(all|every)( the)? (plans?|schedules?)\b|\beverything planned\b/.test(s) };
+
+    if (/\block\b/.test(s) && !/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "lock", dur, w };
+    if (/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "unlock", w };
+    if (!target && (/\b(extra|more|bonus|add|additional)\b.*\b(time|minutes?|hours?|screen ?time)\b/.test(s) || /\bgive\b.*\d+\s*(minutes?|mins?|hours?)\b/.test(s))) return { kind: "addTime", dur, w };
+    if (/\b(internet|wifi|data|online)\b/.test(s)) {
+      const on = /\b(back on|turn on|on again|restore|enable|give back)\b|\binternet on\b/.test(s) && !/\boff\b/.test(s);
+      return { kind: "internet", on, dur, w };
+    }
+    if (/\brestrictions?\b|\beverything\b/.test(s) && /\b(off|on|pause|resume|back|disable|enable|lift|remove)\b/.test(s)) {
+      const on = /\b(back on|turn on|on again|resume|enable|restore)\b/.test(s) && !/\boff\b/.test(s);
+      return { kind: "restrictions", on, dur, w };
+    }
+    if (/\b(filter|filtering)\b/.test(s)) {
+      const on = /\b(back on|turn on|resume|enable|restore)\b/.test(s) && !/\b(off|pause)\b/.test(s);
+      return { kind: "filter", on, dur, w };
+    }
+    if (/\b(where|locate|location|find (the |my )?phone|find (him|her|them))\b/.test(s)) return { kind: "command", cmd: "locate", say: "Asked the phone where it is. The place shows on the dashboard in a minute." };
+    if (/\bscreenshot\b|\bwhat (is|s) (he|she|they) doing\b/.test(s)) return { kind: "command", cmd: "screenshot", say: "Asked the phone for a screenshot. It shows on the dashboard in a minute." };
+    if (/\b(check in|checkin|sync|refresh)\b/.test(s)) return { kind: "command", cmd: "sync", say: "Asked the phone to check in now." };
+
+    if (target) {
+      const verbs = s.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
+      const closing = CLOSE.test(verbs) && !/\bunblock\b/.test(verbs);
+      const opening = OPEN.test(s) || (!closing && (dur.found || w.found));
+      if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w };
+      if (opening) return { kind: target.kind === "store" ? "openStore" : target.kind === "site" ? "allowSite" : "allowApp", target, dur, w };
+      return { kind: "whatToDo", target };
+    }
+    return { kind: "unknown" };
+  }
+
+  function askTime(text, w) {
+    const t = w.unsureTime;
+    const opts = [];
+    for (const ap of ["am", "pm"]) opts.push({ label: t.hour + (t.src.includes(":") ? t.src.replace(/^.*?(\d{1,2}:\d{2}).*$/, ":$1").replace(/^:\d{1,2}/, "") : ":00") + " " + ap.toUpperCase(), text: text.replace(t.src, t.src + " " + ap) });
+    return { say: "", ask: { question: "In the morning or the afternoon?", options: opts }, actions: [] };
+  }
+  function askDuration(text, what) {
+    const opts = [[15 * 60, "15 minutes"], [30 * 60, "30 minutes"], [3600, "1 hour"], [2 * 3600, "2 hours"]].map(([, l]) => ({ label: l, text: text.trim() + " for " + l }));
+    if (what !== "time" && what !== "internet") opts.push({ label: "Until I close it", text: text.trim() + " until I close it" });
+    return { say: "", ask: { question: what === "time" ? "How much extra time?" : "For how long?", options: opts }, actions: [] };
+  }
+  function planOf(type, w, extra, label) {
+    const plan = { id: Math.random().toString(36).slice(2, 10), on: true, at: w.at, type, label, ...extra };
+    if (w.date) plan.date = w.date; else plan.days = w.days;
+    return plan;
+  }
+
+  function act(r, text) {
+    const w = r.w || { found: false };
+    const timed = r.kind !== "cancelPlans" && r.kind !== "listPlans";
+    if (timed && w.found && w.unsureTime) return askTime(text, w);
+    if (timed && w.found && w.needTime) return { say: "At what time? For example: “" + text.trim() + " at 2 PM”.", actions: [] };
+    const planned = w.found && w.at;
+    switch (r.kind) {
+      case "explain":
+        return settingsAnswer(text, true) || { say: "I didn’t find a setting like that. Try other words, or type help.", actions: [] };
+      case "help":
+        return { say: "Tell me what to do on this phone, in your own words. For example:\n• open the Play Store for 10 minutes and 30 seconds\n• open the Play Store every Thursday at 2 PM for an hour\n• allow WhatsApp for 30 minutes / block TikTok\n• give him 20 minutes extra\n• no internet for 2 hours / internet back on\n• lock the phone every day at 10 PM for 8 hours\n• where is the phone? / take a screenshot\n• what’s planned? / cancel the Thursday plan", actions: [] };
+      case "refuse":
+        return { say: "I don’t do that one from here, because it can’t be undone easily. Use the phone’s menu on the dashboard for it.", actions: [] };
+      case "listPlans": {
+        const on = plans.filter((p) => p.on !== false);
+        if (!on.length) return { say: "Nothing is planned for this phone.", actions: [] };
+        return { say: "Planned for this phone:\n" + on.map((p) => "• " + (p.label || p.type)).join("\n"), actions: [] };
+      }
+      case "cancelPlans": {
+        let hit = plans.slice();
+        if (!r.all) {
+          if (r.target) hit = hit.filter((p) => (r.target.kind === "store" ? /Store$/.test(p.type) : p.pkg === r.target.pkg));
+          if (r.w && r.w.days && r.w.days.length) hit = hit.filter((p) => (p.days || []).some((d) => r.w.days.includes(d)) || (p.date && r.w.days.includes(new Date(p.date + "T12:00:00").getDay())));
+          if (r.w && r.w.at) hit = hit.filter((p) => p.at === r.w.at);
+        }
+        if (!hit.length) return { say: plans.length ? "I didn’t find a plan like that. Planned now:\n" + plans.map((p) => "• " + (p.label || p.type)).join("\n") : "Nothing is planned for this phone.", actions: [] };
+        if (hit.length > 1 && !r.all && !r.target && !(r.w && r.w.found)) {
+          return { say: "", ask: { question: "Which one?", options: hit.slice(0, 5).map((p) => ({ label: p.label || p.type, text: "cancel plan #" + p.id })).concat([{ label: "All of them", text: "cancel all plans" }]) }, actions: [] };
+        }
+        return { say: "Cancelled:\n" + hit.map((p) => "• " + (p.label || p.type)).join("\n"), actions: [{ type: "removePlans", ids: hit.map((p) => p.id) }] };
+      }
+      case "openStore": {
+        if (!r.dur.found) return askDuration(text, "store");
+        const secs = r.dur.forever ? 0 : r.dur.secs;
+        if (planned) {
+          const label = "Open the Play Store " + (secs ? "for " + fmtDur(secs) : "until closed") + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ". The phone does it by itself, even with no internet then.", actions: [{ type: "plan", plan: planOf("openStore", w, { seconds: secs }, label) }], last: { target: r.target } };
+        }
+        const args = { minutes: secs ? Math.ceil(secs / 60) : 0 };
+        if (secs % 60) args.seconds = secs;
+        return { say: "Opening the Play Store " + (secs ? "for " + fmtDur(secs) : "until you close it") + ".", actions: [{ type: "command", cmd: "openStore", args }], last: { target: r.target } };
+      }
+      case "closeStore":
+        if (planned) {
+          const label = "Close the Play Store, " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("closeStore", w, {}, label) }], last: { target: r.target } };
+        }
+        return { say: "Closing the Play Store.", actions: [{ type: "command", cmd: "closeStore", args: {} }], last: { target: r.target } };
+      case "allowApp": {
+        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
+        if (planned) {
+          if (!secs) return askDuration(text, "app");
+          const label = "Allow " + r.target.label + " for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("allowApp", w, { seconds: secs, pkg: r.target.pkg }, label) }], last: { target: r.target } };
+        }
+        return { say: "Allowed " + r.target.label + (secs ? " for " + fmtDur(secs) + ". It’s blocked again after that by itself." : "."), actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "allow", until: secs ? Date.now() + secs * 1000 : 0 }], last: { target: r.target } };
+      }
+      case "blockApp":
+        if (planned) return { say: "I can’t plan blocking an app for later yet. Use the app’s hours under Apps instead, or block it now: “block " + r.target.label + "”.", actions: [] };
+        return { say: "Blocked " + r.target.label + ".", actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "block" }], last: { target: r.target } };
+      case "status": {
+        const q = r.target ? { kind: r.target.kind, pkg: r.target.pkg, host: r.target.host, label: r.target.label } : { kind: r.topic };
+        const answer = typeof ctx.status === "function" ? ctx.status(q) : null;
+        return { say: answer || "I can’t check that from here yet.", actions: [], last: r.target ? { target: r.target } : undefined };
+      }
+      case "allowSite": {
+        if (planned) return { say: "I can’t plan a website for later yet. Use Website hours under Browser, or allow it now.", actions: [] };
+        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
+        return { say: "Allowed " + r.target.host + (secs ? " for " + fmtDur(secs) + ". It closes again by itself." : " in every app.") + " Adult sites stay blocked by the filter either way.", actions: [{ type: "site", host: r.target.host, mode: "allow", until: secs ? Date.now() + secs * 1000 : 0 }], last: { target: r.target } };
+      }
+      case "blockSite":
+        if (planned) return { say: "I can’t plan a website for later yet. Use Website hours under Browser, or block it now.", actions: [] };
+        return { say: "Blocked " + r.target.host + " in every app.", actions: [{ type: "site", host: r.target.host, mode: "block" }], last: { target: r.target } };
+      case "whatToDo":
+        return { say: "", ask: { question: "What should I do with " + r.target.label + "?", options: [{ label: "Open it for 1 hour", text: (r.target.kind === "store" ? "open the play store" : "allow " + r.target.label) + " for 1 hour" }, { label: r.target.kind === "store" ? "Close it" : "Block it", text: (r.target.kind === "store" ? "close the play store" : "block " + r.target.label) }] }, actions: [], last: { target: r.target } };
+      case "lock": {
+        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
+        const mins = secs ? Math.max(1, Math.ceil(secs / 60)) : 0;
+        if (planned) {
+          const label = "Lock the phone" + (mins ? " for " + fmtDur(mins * 60) : "") + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("lock", w, { seconds: mins * 60 }, label) }] };
+        }
+        return { say: "Locking the phone" + (mins ? " for " + fmtDur(mins * 60) : "") + ".", actions: [{ type: "command", cmd: "lock", args: { minutes: mins } }] };
+      }
+      case "unlock":
+        if (planned) {
+          const label = "Unlock the phone, " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("unlock", w, {}, label) }] };
+        }
+        return { say: "Unlocking the phone.", actions: [{ type: "command", cmd: "unlock", args: {} }] };
+      case "addTime": {
+        if (!r.dur.found || r.dur.forever || !r.dur.secs) return askDuration(text, "time");
+        const mins = Math.max(1, Math.round(r.dur.secs / 60));
+        if (planned) {
+          const label = "Give " + fmtDur(mins * 60) + " extra screen time, " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("addTime", w, { minutes: mins }, label) }] };
+        }
+        return { say: "Gave " + fmtDur(mins * 60) + " of extra screen time.", actions: [{ type: "command", cmd: "addTime", args: { minutes: mins } }] };
+      }
+      case "internet":
+      case "restrictions":
+      case "filter": {
+        const key = r.kind === "internet" ? "internetOffUntil" : r.kind === "restrictions" ? "restrictionsOffUntil" : "pauseUntil";
+        const what = r.kind === "internet" ? "The internet" : r.kind === "restrictions" ? "All restrictions" : "The web filter";
+        if (planned) return { say: "I can’t plan that one for later yet. For a regular time, use Focus times (internet) or the filter schedule.", actions: [] };
+        if (r.on) return { say: what + (r.kind === "internet" ? " is back on." : " are back on.").replace("filter are", "filter is"), actions: [{ type: "config", patch: { [key]: 0 } }] };
+        if (!r.dur.found || r.dur.forever || !r.dur.secs) {
+          if (r.dur.forever) return { say: "For safety this turns off only for a while (it comes back by itself). How long?", ask: { question: "For how long?", options: [["30 minutes"], ["1 hour"], ["2 hours"], ["24 hours"]].map(([l]) => ({ label: l, text: text.replace(/\b(forever|always|for good|indefinitely)\b/g, "").trim() + " for " + l })) }, actions: [] };
+          return askDuration(text, "internet");
+        }
+        const until = Date.now() + Math.min(r.dur.secs, 30 * 86400) * 1000;
+        const patch = { [key]: until };
+        if (r.kind === "restrictions") patch.restrictionsOffSince = Date.now();
+        const verb = r.kind === "internet" ? " is off for " : r.kind === "restrictions" ? " are off for " : " is paused for ";
+        return { say: what + verb + fmtDur(r.dur.secs) + ". It comes back by itself.", actions: [{ type: "config", patch }] };
+      }
+      case "command":
+        return { say: r.say, actions: [{ type: "command", cmd: r.cmd, args: {} }] };
+      default:
+        return null;
+    }
+  }
+
+  if (!raw) return { say: "Type what you want, for example: open the Play Store for 30 minutes.", actions: [] };
+  const byId = raw.match(/^cancel plan #([A-Za-z0-9_-]+)$/);
+  if (byId) {
+    const p = plans.find((x) => x.id === byId[1]);
+    return p ? { say: "Cancelled: " + (p.label || p.type) + ".", actions: [{ type: "removePlans", ids: [p.id] }] } : { say: "That plan is already gone.", actions: [] };
+  }
+  const s0 = clean(raw);
+  let r = understand(s0);
+  if (r.kind !== "unknown" && r.kind !== "whatToDo") return act(r, raw) || { say: "", actions: [] };
+  const fixed = correct(s0);
+  if (fixed.changed) {
+    const r2 = understand(fixed.text);
+    if (r2.kind !== "unknown") {
+      const shown = fixed.text.trim().replace(/\bplaystore\b/g, "Play Store");
+      if (!fixed.sure) return { say: "", ask: { question: "Did you mean “" + shown + "”?", options: [{ label: "Yes", text: shown }, { label: "No", text: "help" }] }, actions: [] };
+      return act(r2, shown) || { say: "", actions: [] };
+    }
+  }
+  if (r.kind === "whatToDo") return act(r, raw);
+  const setting = settingsAnswer(raw, false);
+  if (setting) return setting;
+  return { say: "Sorry, I didn’t understand that. Try for example “open the Play Store for 30 minutes”, “block TikTok”, or “every Thursday at 2 PM open the Play Store for an hour”. Type help for more.", actions: [] };
+}
+
+/** The browser's copy (inside the dashboard page). */
+export const ASSISTANT_JS = assistantReply.toString();
