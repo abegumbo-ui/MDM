@@ -78,7 +78,7 @@ final class Ui {
         return new int[]{t.accent, t.onAccent};
     }
 
-    private static GradientDrawable shape(int fill, int radiusPx, int strokeColor, int strokePx) {
+    static GradientDrawable shape(int fill, int radiusPx, int strokeColor, int strokePx) {
         GradientDrawable g = new GradientDrawable();
         g.setColor(fill);
         g.setCornerRadius(radiusPx);

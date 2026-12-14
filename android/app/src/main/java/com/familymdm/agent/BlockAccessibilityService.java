@@ -325,6 +325,11 @@ public class BlockAccessibilityService extends AccessibilityService {
     private void showStopped(String pkg, long now) {
         if (now - lastNoteAt <= 3000) return;
         lastNoteAt = now;
+        // The parent's choice (dashboard): a LockGuard screen with an appeal (ask, say why, or a code) instead of the "keeps stopping" box.
+        if (AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, pkg)) {
+            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, blocked screen shown");
+            return;
+        }
         String label = pkg;
         try {
             label = String.valueOf(getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)));

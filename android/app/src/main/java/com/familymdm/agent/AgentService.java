@@ -307,6 +307,7 @@ public class AgentService extends Service {
         JSONObject upd = AppUpdatePolicy.report(this);
         if (upd != null) o.put("appUpdates", upd);
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));
+        o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));
         // For the dashboard's health check: is each part actually working on the phone?
         o.put("filterRunning", DnsFilterVpnService.filterRunning);
         o.put("proxyRunning", TlsInspection.running());

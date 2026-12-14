@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeAppUpdates, normalizeConfig, buildAgentPolicy } from "../src/policy.js";
+import { normalizeAppUpdates, normalizeConfig, buildAgentPolicy, normalizeStore } from "../src/policy.js";
 
 test("app updates settings: safe defaults, bad values dropped", () => {
   assert.deepEqual(normalizeAppUpdates(undefined), { user: "all", userApps: [], never: [], auto: "off" });
@@ -19,4 +19,21 @@ test("an app installed while the Play Store was open with a code waits for the p
   assert.ok(!p.hide.includes("com.whatsapp"));
   const allowed = buildAgentPolicy(normalizeConfig({ approveNew: false, apps: { "com.new.game": { mode: "allow" } } }), ["com.new.game"], { heldNew: ["com.new.game"] });
   assert.ok(!allowed.hide.includes("com.new.game"), "once the parent allows it, it shows");
+});
+test("app store rules: on by default, dating needs an OK, Teen at most; bad values dropped", () => {
+  assert.deepEqual(normalizeStore(undefined), { on: true, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false });
+  const s = normalizeStore({ on: false, mode: "chosen", cats: ["COMMUNICATION", "NOT_A_CAT"], maxAge: 99, allowApps: ["com.whatsapp", "not a package"], ask: true });
+  assert.equal(s.on, false);
+  assert.deepEqual(s.cats, ["COMMUNICATION"]);
+  assert.equal(s.maxAge, 13);
+  assert.deepEqual(s.allowApps, ["com.whatsapp"]);
+  assert.equal(normalizeConfig({}).store.on, true);
+});
+
+test("an app installed from our store under the rules is not held as new, even in approval mode", () => {
+  const cfg = normalizeConfig({ approveNew: true });
+  const p = buildAgentPolicy(cfg, ["com.new.app", "com.other"], { known: [], storeApps: ["com.new.app"] });
+  assert.ok(!p.pending.includes("com.new.app"));
+  assert.ok(p.pending.includes("com.other"));
+  assert.equal(p.store.maxAge, 13, "the phone gets the store rules");
 });

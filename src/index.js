@@ -1409,7 +1409,7 @@ async function adminApiInner(request, env, url, session) {
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
-          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) }),
+          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) }),
         };
       })),
     );
@@ -1947,6 +1947,8 @@ async function agentApi(request, env, url, ctx) {
     }
 
     let dirty = false;
+    // What the record looked like when this check-in read it: anything the dashboard saves while it runs is kept (see below).
+    const atStart = { config: JSON.stringify(d.config || null), masterRev: d.masterRev || 0, queue: new Set((d.queue || []).map((c) => c.id)) };
     const toAlert = []; // things worth telling the administrator about, sent once the record is saved
     const now = Date.now();
     if (now - (d.lastSeen || 0) > LAST_SEEN_WRITE_MS) dirty = true;
@@ -2368,6 +2370,14 @@ async function agentApi(request, env, url, ctx) {
           added.push({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
           continue;
         }
+        // An app asked for in LockGuard's own store (outside the open categories, or the parent checks each one).
+        if (r && r.kind === "storeapp" && PKG_RE.test(r.pkg || "")) {
+          const reqKey = "storeapp:" + r.pkg;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          added.push({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          continue;
+        }
         // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
         if (r && r.kind === "install" && /^[a-z0-9]{6,20}$/.test(r.pkg || "")) {
           const reqKey = "install:" + r.pkg;
@@ -2392,7 +2402,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
         dirty = true;
       }
     }
@@ -2438,7 +2448,13 @@ async function agentApi(request, env, url, ctx) {
         }
       }
     }
-    if (dirty) await putJSON(env, key, d);
+    if (dirty) {
+      // The phone checks in every few seconds while the dashboard is open. A code, setting or command the parent saved
+      // after this check-in read the record must not be written over by it (codes vanished from the dashboard this way).
+      const latest = await getJSON(env, key, null);
+      if (latest) mergeDashboardChanges(d, latest, atStart);
+      await putJSON(env, key, d);
+    }
     if (toAlert.length) {
       const a = await getAlerts(env);
       const lines = toAlert.filter((x) => x.kind === "sos" || a[x.kind]).map((x) => x.text); // a call for help always goes out
@@ -2452,7 +2468,7 @@ async function agentApi(request, env, url, ctx) {
     // A filter schedule swaps the level during its hours, in the phone's own time.
     const level = effectiveFilter(config, now, d.info && d.info.tz);
     const effective = level === config.browserFilter ? config : { ...config, browserFilter: level };
-    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) });
+    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) });
     policy.browserFilterBase = filterFor(env, effective).base;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
@@ -2467,6 +2483,29 @@ async function agentApi(request, env, url, ctx) {
 /** Requests (websites, apps, Play Store, more time) that nobody answered within a week go away by themselves,
  * so the list never piles up; the child can simply ask again. */
 const REQUEST_KEEP_MS = 7 * 24 * 3600 * 1000;
+/**
+ * A check-in read the record at its start (atStart); latest is what is stored now. Takes over what only the
+ * dashboard changes (the codes, a newer administrator code, settings the check-in itself left alone, commands
+ * queued meanwhile), so a check-in never undoes a dashboard save. Exported for the tests.
+ */
+export function mergeDashboardChanges(d, latest, atStart) {
+  d.unlockCode = latest.unlockCode ?? null;
+  d.unlockCodeShown = latest.unlockCodeShown ?? null;
+  if ((latest.masterRev || 0) > atStart.masterRev && (d.masterRev || 0) <= atStart.masterRev) {
+    d.master = latest.master ?? null;
+    d.masterCode = latest.masterCode ?? null;
+    d.masterRev = latest.masterRev;
+  } else if ((d.masterRev || 0) === (latest.masterRev || 0) && latest.masterCode && !d.masterCode) {
+    d.masterCode = latest.masterCode;
+  }
+  if (JSON.stringify(d.config || null) === atStart.config && JSON.stringify(latest.config || null) !== atStart.config) d.config = latest.config;
+  const added = (latest.queue || []).filter((c) => !atStart.queue.has(c.id));
+  if (added.length) {
+    const have = new Set((d.queue || []).map((c) => c.id));
+    d.queue = [...(d.queue || []), ...added.filter((c) => !have.has(c.id))];
+  }
+}
+
 function freshRequests(list, now = Date.now()) {
   return (Array.isArray(list) ? list : []).filter((r) => r && (!r.at || now - r.at < REQUEST_KEEP_MS));
 }

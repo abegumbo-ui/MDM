@@ -176,6 +176,13 @@ public class UserActivity extends Activity {
         Ui.add(root, Ui.rowTile(this, "Parent settings", "Your parent's administrator code", R.drawable.ic_shield,
                 v -> startActivity(new Intent(this, AdminCodeActivity.class))), 8);
 
+        // LockGuard's own app store: search and install what the parent's rules allow.
+        if (StoreRules.on(this)) {
+            Ui.add(root, Ui.sectionLabel(this, "App store"), 18);
+            Ui.add(root, Ui.rowTile(this, "App store", "Find and install apps your parent allows", R.drawable.ic_bag_tile,
+                    v -> startActivity(new Intent(this, StoreActivity.class))), 8);
+        }
+
         java.util.List<android.widget.Button> more = new java.util.ArrayList<>();
         if (online && menuOn("checkin")) more.add(Ui.button(this, "Check in", Ui.TONAL, v -> {
             Whereabouts.checkIn(this);
@@ -462,6 +469,8 @@ public class UserActivity extends Activity {
             Ui.add(root, updatingBox, 12);
             UpdateWatch.fill(this, updatingBox);
             android.widget.GridLayout grid = Ui.cardGrid(this);
+            Ui.addCard(grid, Ui.actionCard(this, "My apps", "Blocked, waiting and time limits", R.drawable.ic_apps_tile, true, v -> startActivity(MyAppsActivity.open(this))));
+            if (StoreRules.on(this)) Ui.addCard(grid, Ui.actionCard(this, "App store", "Find and install apps", R.drawable.ic_bag_tile, true, v -> startActivity(new Intent(this, StoreActivity.class))));
             if (menuOn("install")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
             int heldCount = HeldInstalls.list(this).length();
             if (heldCount > 0) Ui.addCard(grid, Ui.actionCard(this, "Waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_lock_tile, false, v -> showHeld()));
