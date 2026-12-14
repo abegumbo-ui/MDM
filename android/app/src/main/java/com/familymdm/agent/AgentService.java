@@ -791,6 +791,15 @@ public class AgentService extends Service {
                 case "updateApp":
                     msg = updateApp(args.getString("packageName"));
                     break;
+                case "installApp": {
+                    // Installed from the dashboard (a Play Store link): the parent chose it, so it is never held as a new app.
+                    String pkg = args.getString("packageName");
+                    StoreRules.markInstalled(this, pkg);
+                    String label = args.optString("label", pkg);
+                    UpdateQueue.add(this, pkg, label.isEmpty() ? pkg : label);
+                    msg = "installing " + (label.isEmpty() ? pkg : label) + " in the background";
+                    break;
+                }
                 default:
                     ok = false;
                     msg = "unknown command";
