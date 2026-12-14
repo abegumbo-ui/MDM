@@ -1524,12 +1524,17 @@ async function adminApiInner(request, env, url, session) {
     }
     if (method === "DELETE" && dev[2] === "site-requests") {
       const requestUrl = url.searchParams.get("url");
+      const answer = url.searchParams.get("answer");
+      if ((answer === "yes" || answer === "no") && (d.siteRequests || []).some((r) => r.url === requestUrl)) noteAnswer(d, requestUrl, answer === "yes", Date.now());
       d.siteRequests = (d.siteRequests || []).filter((r) => r.url !== requestUrl);
       await putJSON(env, key, d);
       return json({ ok: true });
     }
     if (method === "DELETE" && dev[2] === "app-requests") {
       const reqKey = url.searchParams.get("key");
+      const answer = url.searchParams.get("answer");
+      const req = (d.appRequests || []).find((r) => r.key === reqKey);
+      if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now());
       d.appRequests = (d.appRequests || []).filter((r) => r.key !== reqKey);
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -2289,7 +2294,7 @@ async function agentApi(request, env, url, ctx) {
       const added = siteRequestsFrom(body.siteRequests, urls, now);
       if (added.length) {
         d.siteRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: `Asked to open ${r.url}${r.note ? " — \"" + r.note + "\"" : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: `Asked to open ${r.url}${r.minutes ? " for " + minutesWords(r.minutes) : ""}${r.note ? " — \"" + r.note + "\"" : ""}` });
         dirty = true;
       }
     }
@@ -2351,11 +2356,12 @@ async function agentApi(request, env, url, ctx) {
         const reqKey = kind === "app" ? "app:" + r.pkg : kind;
         if (keys.has(reqKey)) continue;
         keys.add(reqKey);
-        added.push(kind !== "app" ? { key: reqKey, kind, at: now } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+        const mins = askedMinutes(r);
+        added.push(kind !== "app" ? { key: reqKey, kind, at: now } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? "Asked to open the Play Store" : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
         dirty = true;
       }
     }
@@ -2420,7 +2426,7 @@ async function agentApi(request, env, url, ctx) {
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
-    return json({ policy, config, deviceName: d.name, configPatchRev: d.configPatchRev || 0, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
+    return json({ policy, config, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
   }
   return json({ error: "Not found" }, 404);
 }
@@ -2430,9 +2436,32 @@ async function agentApi(request, env, url, ctx) {
 function siteRequestsFrom(list, seen, now) {
   return list
     .slice(0, 20)
-    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300) }))
+    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300), minutes: askedMinutes(r) }))
     .filter((r) => r.url && !seen.has(r.url) && (seen.add(r.url), true))
-    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}) }));
+    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}), ...(r.minutes ? { minutes: r.minutes } : {}) }));
+}
+
+/** 90 -> "1 h 30 min", 1440 -> "1 day". */
+function minutesWords(m) {
+  if (m >= 1440 && m % 1440 === 0) return m / 1440 + (m === 1440 ? " day" : " days");
+  const h = Math.floor(m / 60), r = m % 60;
+  return h ? h + " h" + (r ? " " + r + " min" : "") : r + " min";
+}
+
+/** How long the child asked to have it for, in minutes (0 = no end asked, at most 30 days). */
+function askedMinutes(r) {
+  const m = Math.floor(Number(r && r.minutes));
+  return Number.isFinite(m) && m > 0 ? Math.min(m, 43200) : 0;
+}
+
+/**
+ * The parent's answer to a request, kept for the phone so the child sees "Approved" or "Not approved" (the last 10, for 2 days).
+ * what = the site or app in plain words.
+ */
+function noteAnswer(d, what, ok, now) {
+  const keep = (d.requestAnswers || []).filter((a) => a && now - a.at < 2 * 86400e3);
+  const at = Math.max(now, ...keep.map((a) => a.at + 1));
+  d.requestAnswers = [...keep, { what: String(what || "").slice(0, 200), ok: !!ok, at }].slice(-10);
 }
 
 async function browserApi(request, env, url, ctx) {

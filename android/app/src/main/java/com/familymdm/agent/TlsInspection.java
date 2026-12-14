@@ -190,11 +190,19 @@ final class TlsInspection {
         try {
             String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url);
             if (host == null || url == null || !url.startsWith("http") || com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host)) return null;
-            String enc = android.net.Uri.encode(url);
             // https, not http: the browser engine inside apps refuses plain http links (ERR_CLEARTEXT_NOT_PERMITTED, seen on the A16); the filter
             // inspects https and answers this made-up address itself, so it works the same in Chrome and in our Browser.
-            return "<a class='b o' href='https://" + ASK_HOST + "/ask?s=page&u=" + enc + "'>Ask for just this page</a>"
-                    + "<a class='b o' href='https://" + ASK_HOST + "/ask?s=site&u=" + enc + "'>Ask for the whole site (" + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + ")</a>";
+            // A plain form (no script): "For how long?" goes with the request as m (minutes, or "today").
+            String esc = com.familymdm.agent.sitepolicy.BlockedPage.esc(url);
+            return "<form action='https://" + ASK_HOST + "/ask' method='get' style='margin-top:14px'>"
+                    + "<input type='hidden' name='u' value='" + esc + "'>"
+                    + "<p style='margin:4px 0'>For how long?</p>"
+                    + "<select name='m' style='font:inherit;font-size:16px;padding:10px;width:100%;border-radius:12px;border:1px solid #999;background:transparent;color:inherit'>"
+                    + "<option value='0'>Always</option><option value='15'>15 minutes</option><option value='30'>30 minutes</option>"
+                    + "<option value='60'>1 hour</option><option value='120'>2 hours</option><option value='today'>Rest of today</option></select>"
+                    + "<button class='b o' type='submit' name='s' value='page'>Ask for just this page</button>"
+                    + "<button class='b o' type='submit' name='s' value='site'>Ask for the whole site (" + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + ")</button>"
+                    + "</form>";
         } catch (RuntimeException e) {
             return null;
         }
@@ -215,8 +223,14 @@ final class TlsInspection {
                 target = "https://" + host + "/";
                 note = "Wants the whole site.";
             }
-            Agent.addSiteRequest(c, target, note);
-            return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.html("Sent to your parent", new String[]{"They will see " + target + " on the dashboard."}, null));
+            String m = u.getQueryParameter("m");
+            int minutes = 0;
+            if ("today".equals(m)) minutes = Requests.restOfToday();
+            else if (m != null && m.matches("\\d{1,5}")) minutes = Math.min(Integer.parseInt(m), 43200);
+            Agent.addSiteRequest(c, target, note, minutes);
+            AgentService.requestSync();
+            return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.html("Sent to your parent", new String[]{"They will see " + target
+                    + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + " on the dashboard.", "You get a notification when they answer."}, null));
         } catch (RuntimeException e) {
             return InspectProxy.Response.html(400, com.familymdm.agent.sitepolicy.BlockedPage.html("Not sent", new String[]{"That did not work. Go back and try again."}, null));
         }

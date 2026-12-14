@@ -1,0 +1,200 @@
+package com.familymdm.agent;
+
+import android.app.Activity;
+import android.app.Notification;
+import android.app.NotificationManager;
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.Calendar;
+import java.util.Iterator;
+
+/**
+ * Asking for a site or an app for a set time, the parent's answer on the phone, and apps allowed for a while.
+ *
+ *  - pickTime: "For how long?" (Always, 15 minutes ... Rest of today) before a request is sent; the dashboard shows it and offers
+ *    "Allow for 1 hour (what they asked)".
+ *  - showAnswers: the dashboard keeps its answers (requestAnswers in the check-in reply); each new one becomes a notification,
+ *    "Approved: reddit.com" or "Not approved: ...".
+ *  - appsUntil: an app the parent allowed for a while (policy appsUntil, package -> end time) is hidden again on time by the
+ *    phone itself (checked every 30 seconds by FilterGuard), without waiting for the next check-in, and a check-in is asked for.
+ */
+final class Requests {
+    private Requests() {}
+
+    interface Picked {
+        void minutes(int m);
+    }
+
+    private static final String[] LABELS = {"Always", "15 minutes", "30 minutes", "1 hour", "2 hours", "Rest of today"};
+    private static final int[] MINUTES = {0, 15, 30, 60, 120, -1};
+
+    /** Minutes until midnight, at least 1. */
+    static int restOfToday() {
+        Calendar now = Calendar.getInstance();
+        int left = 24 * 60 - (now.get(Calendar.HOUR_OF_DAY) * 60 + now.get(Calendar.MINUTE));
+        return Math.max(1, left);
+    }
+
+    /** "For how long?" then picked.minutes(0 = always, or the minutes). Cancel sends nothing. */
+    static void pickTime(Activity a, String what, Picked picked) {
+        Ui.alertDialog(a)
+                .setTitle("For how long?")
+                .setItems(LABELS, (d, which) -> picked.minutes(MINUTES[which] < 0 ? restOfToday() : MINUTES[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private static final String[] LABELS_TIMED = {"15 minutes", "30 minutes", "1 hour", "2 hours", "Rest of today"};
+    private static final int[] MINUTES_TIMED = {15, 30, 60, 120, -1};
+
+    /** The same choice without "Always" (the parent's "Allow for a while" on the Administrator screen). */
+    static void pickTimeNoAlways(Activity a, Picked picked) {
+        Ui.alertDialog(a)
+                .setTitle("Allow for how long?")
+                .setItems(LABELS_TIMED, (d, which) -> picked.minutes(MINUTES_TIMED[which] < 0 ? restOfToday() : MINUTES_TIMED[which]))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    /** The parent allowed an app on the phone (master code) for a while: when the time is up, the phone's own override goes back to Block. */
+    static void allowLocallyFor(Context c, String pkg, int minutes) {
+        try {
+            android.content.SharedPreferences p = Agent.prefs(c);
+            JSONObject u = new JSONObject(p.getString("appsUntilLocal", "{}"));
+            u.put(pkg, System.currentTimeMillis() + minutes * 60_000L);
+            p.edit().putString("appsUntilLocal", u.toString()).apply();
+            Agent.addEvent(c, "local", "Master code on phone: allowed " + pkg + " for " + words(minutes));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Allowed or blocked for good on the phone: no timer left on it. */
+    static void clearLocal(Context c, String pkg) {
+        try {
+            android.content.SharedPreferences p = Agent.prefs(c);
+            JSONObject u = new JSONObject(p.getString("appsUntilLocal", "{}"));
+            if (u.remove(pkg) != null) p.edit().putString("appsUntilLocal", u.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** "1 hour", "2 h 30 min", "45 minutes". */
+    static String words(int m) {
+        if (m <= 0) return "";
+        int h = m / 60, r = m % 60;
+        if (h == 0) return r + (r == 1 ? " minute" : " minutes");
+        String hs = h == 1 ? "1 hour" : h + " hours";
+        return r == 0 ? hs : h + " h " + r + " min";
+    }
+
+    /* ---------------- the parent's answers ---------------- */
+
+    /** After a check-in: a notification for each answer not shown yet. */
+    static void showAnswers(Context c, JSONObject reply) {
+        JSONArray arr = reply == null ? null : reply.optJSONArray("requestAnswers");
+        if (arr == null || arr.length() == 0) return;
+        android.content.SharedPreferences p = Agent.prefs(c);
+        long seen = p.getLong("requestAnswersSeen", 0);
+        if (seen == 0) {
+            // First time with this version: answers from before are old news, not shown.
+            long max = 0;
+            for (int i = 0; i < arr.length(); i++) max = Math.max(max, arr.optJSONObject(i) == null ? 0 : arr.optJSONObject(i).optLong("at"));
+            p.edit().putLong("requestAnswersSeen", Math.max(1, max)).apply();
+            return;
+        }
+        long newest = seen;
+        for (int i = 0; i < arr.length(); i++) {
+            JSONObject a = arr.optJSONObject(i);
+            if (a == null || a.optLong("at") <= seen) continue;
+            newest = Math.max(newest, a.optLong("at"));
+            boolean ok = a.optBoolean("ok");
+            String what = a.optString("what", "");
+            notify(c, (int) (a.optLong("at") % 100000), ok ? "Request approved" : "Request not approved",
+                    ok ? what + " is allowed now. It may take a minute to open." : "Your parent said no to " + what + ".");
+            Agent.addEvent(c, "request", (ok ? "Approved: " : "Not approved: ") + what);
+        }
+        if (newest != seen) p.edit().putLong("requestAnswersSeen", newest).apply();
+    }
+
+    private static void notify(Context c, int id, String title, String text) {
+        try {
+            NotificationManager nm = c.getSystemService(NotificationManager.class);
+            NoBadge.install(nm, "answers", "Answers to your requests", NotificationManager.IMPORTANCE_DEFAULT);
+            nm.notify(7000 + id, new Notification.Builder(c, "answers")
+                    .setContentTitle(title)
+                    .setContentText(text)
+                    .setStyle(new Notification.BigTextStyle().bigText(text))
+                    .setSmallIcon(R.drawable.ic_shield)
+                    .setAutoCancel(true)
+                    .build());
+        } catch (Exception ignored) {
+        }
+    }
+
+    /* ---------------- apps allowed for a while ---------------- */
+
+    /** Allowed on the phone for a while: at the end the phone's own override becomes Block again (applied at once). */
+    private static void checkLocal(Context c) {
+        try {
+            android.content.SharedPreferences p = Agent.prefs(c);
+            JSONObject u = new JSONObject(p.getString("appsUntilLocal", "{}"));
+            if (u.length() == 0) return;
+            long now = System.currentTimeMillis();
+            java.util.List<String> done = new java.util.ArrayList<>();
+            for (Iterator<String> it = u.keys(); it.hasNext(); ) {
+                String pkg = it.next();
+                if (u.optLong(pkg) <= now) done.add(pkg);
+            }
+            if (done.isEmpty()) return;
+            for (String pkg : done) {
+                u.remove(pkg);
+                PolicyApplier.applyOverride(c, pkg, "block");
+                Agent.addEvent(c, "hide", "Time is up, blocked again: " + pkg);
+            }
+            p.edit().putString("appsUntilLocal", u.toString()).apply();
+            AgentService.requestSync();
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** From the policy: which apps are allowed only until a set time. */
+    static void keepAppsUntil(Context c, JSONObject policy) {
+        JSONObject u = policy.optJSONObject("appsUntil");
+        Agent.prefs(c).edit().putString("appsUntil", u == null ? "{}" : u.toString()).apply();
+    }
+
+    /** Every 30 seconds: an app whose time is up is hidden again now, and the dashboard is asked for the new policy. */
+    static void checkAppsUntil(Context c) {
+        checkLocal(c);
+        try {
+            android.content.SharedPreferences p = Agent.prefs(c);
+            JSONObject u = new JSONObject(p.getString("appsUntil", "{}"));
+            if (u.length() == 0) return;
+            long now = System.currentTimeMillis();
+            boolean changed = false;
+            android.app.admin.DevicePolicyManager dpm = Agent.dpm(c);
+            boolean owner = dpm.isDeviceOwnerApp(c.getPackageName());
+            for (Iterator<String> it = u.keys(); it.hasNext(); ) {
+                String pkg = it.next();
+                if (u.optLong(pkg) > now) continue;
+                it.remove();
+                changed = true;
+                if (owner) {
+                    try {
+                        dpm.setApplicationHidden(Agent.admin(c), pkg, true);
+                    } catch (Exception ignored) {
+                    }
+                }
+                Agent.addEvent(c, "hide", "Time is up, blocked again: " + pkg);
+            }
+            if (changed) {
+                p.edit().putString("appsUntil", u.toString()).apply();
+                AgentService.requestSync();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+}

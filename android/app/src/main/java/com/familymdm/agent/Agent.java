@@ -291,6 +291,11 @@ final class Agent {
 
     /** A request for the dashboard, with the child's own message (optional). */
     static synchronized void addSiteRequest(Context c, String url, String note) {
+        addSiteRequest(c, url, note, 0);
+    }
+
+    /** minutes = how long the child asks to have it for (0 = no end asked). */
+    static synchronized void addSiteRequest(Context c, String url, String note, int minutes) {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString("siteRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
@@ -298,6 +303,7 @@ final class Agent {
             }
             JSONObject r = new JSONObject();
             r.put("url", url);
+            if (minutes > 0) r.put("minutes", minutes);
             if (note != null && !note.trim().isEmpty()) r.put("note", note.trim().length() > 300 ? note.trim().substring(0, 300) : note.trim());
             arr.put(r);
             JSONArray keep = new JSONArray();
@@ -328,6 +334,11 @@ final class Agent {
     // ---------- asked for on the User screen: "open the Play Store" or one blocked app, reported on the next sync ----------
 
     static synchronized void addAppRequest(Context c, String kind, String pkg, String label) {
+        addAppRequest(c, kind, pkg, label, 0);
+    }
+
+    /** minutes = how long the child asks to have the app for (0 = no end asked). */
+    static synchronized void addAppRequest(Context c, String kind, String pkg, String label, int minutes) {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
@@ -338,6 +349,7 @@ final class Agent {
             r.put("kind", kind);
             if (pkg != null) r.put("pkg", pkg);
             if (label != null) r.put("label", label);
+            if (minutes > 0) r.put("minutes", minutes);
             arr.put(r);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 20); i < arr.length(); i++) keep.put(arr.get(i));

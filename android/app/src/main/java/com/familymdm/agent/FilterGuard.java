@@ -34,7 +34,7 @@ final class FilterGuard {
                 Log.w(TAG, "check failed: " + t);
             }
             try {
-                AccessGate.check(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
+                AccessGate.check(app); Requests.checkAppsUntil(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
             } catch (Throwable t) {
                 Log.w(TAG, "accessibility check failed: " + t);
             }
@@ -54,6 +54,21 @@ final class FilterGuard {
     /** True when the dashboard's rules want the filter on (the same flag PolicyApplier.applyDnsFilter keeps). */
     static boolean wanted(Context c) {
         return Agent.prefs(c).getBoolean("dnsFilterApplied", false);
+    }
+
+    /**
+     * "Fix my internet" on the User screen: stops the website filter and starts it again 2 seconds later (a fresh tunnel, as after a
+     * restart of the phone). Only when the filter should be on; if anything goes wrong the 30-second check starts it again anyway.
+     */
+    static void restart(Context c) {
+        if (c == null || !wanted(c)) return;
+        final Context a = c.getApplicationContext();
+        try {
+            a.stopService(new Intent(a, DnsFilterVpnService.class));
+        } catch (Exception ignored) {
+        }
+        new Handler(Looper.getMainLooper()).postDelayed(() -> ensure(a), 2_000);
+        Agent.addEvent(a, "local", "Website filter restarted from the User screen (Fix my internet)");
     }
 
     /** Starts the filter if it should be running and is not. Returns true when it had to start it. */

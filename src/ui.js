@@ -1420,7 +1420,8 @@ function renderRequestsCard(m,reqs,dv,title,help){
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),
   h('div',{class:'mute'},help||'Pages tried on this device that weren\'t on its allowlist.'),allowForPicker());
   for(const r of reqs){
-   const dismiss=async function(){await call('DELETE',r.path+'?url='+encodeURIComponent(r.url));load()};
+   const dismiss=async function(ans){await call('DELETE',r.path+'?url='+encodeURIComponent(r.url)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
+   const asked=r.minutes>0?h('div',{style:'margin-top:4px;font-weight:500'},'They ask for it for '+fmtMin(r.minutes)+'.'):null;
    const isVideo=!!ytVideoIdOf(r.url),ytCh=ytChannelOf(r.url),ytFind=(/^https:\/\/(www\.|m\.)?youtube\.com\/results\?search_query=([^&]*)/.exec(r.url)||[])[2];
    const detail=h('div',{class:'mute small'},isVideo?'Looking up the video…':'');
    const titleEl=h('div',{style:'font-weight:500;word-break:break-all'},ytFind!==undefined?'YouTube: "'+decodeURIComponent(ytFind.replace(/\+/g,' '))+'"':ytCh?'YouTube channel '+ytCh:r.url);
@@ -1428,12 +1429,12 @@ function renderRequestsCard(m,reqs,dv,title,help){
    const buttons=h('div',{class:'row',style:'margin-top:8px'});
    if(ytFind!==undefined){
     buttons.append(btn('Find it','',function(){findOnYoutube(dv,decodeURIComponent(ytFind.replace(/\+/g,' ')))}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
     continue}
    const musicFind=(/^https:\/\/music\.youtube\.com\/search\?q=([^&]*)/.exec(r.url)||[])[1];
    if(musicFind!==undefined){const qtext=decodeURIComponent(musicFind.replace(/\+/g,' '));
     buttons.append(btn('Find it','',function(){findOnMusic(dv,qtext)}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music: "'+qtext+'"'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music: "'+qtext+'"'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
     continue}
    const mNote=(String(r.note||'').match(/^Asked from YouTube Music: (.+)$/)||[])[1];
    if(mNote&&/^https:\/\/music\.youtube\.com\/(browse|playlist)/.test(r.url)){
@@ -1443,18 +1444,18 @@ function renderRequestsCard(m,reqs,dv,title,help){
    const musicCh=(/^https:\/\/music\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})/.exec(r.url)||[])[1];
    if(musicCh){
     buttons.append(btn('Show their songs and albums','',function(){goTo('youtube','music');openMusicList('channel='+encodeURIComponent(musicCh),'this artist','artist')}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music artist'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music artist'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
     continue}
    if(ytCh){
-    buttons.append(btn('Allow this channel','',async function(){await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+ytCh,id:ytCh,label:ytCh});await dismiss()}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    buttons.append(btn('Allow this channel','',async function(){await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+ytCh,id:ytCh,label:ytCh});await dismiss('yes')}),btn('Dismiss','outline',dismiss));
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
     continue}
    if(isVideo){
     buttons.append(btn('Allow this video','',async function(){
      const label=info&&info.title?info.title+(info.author?' — '+info.author:''):hostOfUrl(r.url);
-     await addSite(dv,{type:'exact',url:r.url,label:label});await dismiss()}));
+     await addSite(dv,{type:'exact',url:r.url,label:label});await dismiss('yes')}));
     buttons.append(btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,detail,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,detail,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
      h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)))}
    else{
     // A page or a site: three plain choices, each with one line saying what it lets them open, and the pictures / videos choice right here.
@@ -1466,12 +1467,15 @@ function renderRequestsCard(m,reqs,dv,title,help){
      sel.onchange=function(){pick[field]=sel.value};
      return h('div',{class:'row',style:'margin-top:8px;gap:10px;align-items:center'},h('span',{class:'small',style:'min-width:64px'},label),sel)};
     const settle=function(type){return async function(){
-     await addSite(dv,type==='exact'?{type:'exact',url:r.url,label:host}:{type:'domain',url:host,label:host},pick);await dismiss()}};
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,
+     await addSite(dv,type==='exact'?{type:'exact',url:r.url,label:host}:{type:'domain',url:host,label:host},pick);await dismiss('yes')}};
+    // What the child asked for: allow all of the site for exactly that long, whatever the picker above says.
+    const asAsked=function(){return async function(){const m=r.minutes;allowFor='custom';customD=Math.floor(m/1440);customH=Math.floor((m%1440)/60);customM=m%60;await settle('domain')()}};
+    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
      h('div',{class:'mute small'},r.deviceName+' tried to open this · '+ago(r.at)),
      choice('Allow just this page','Only this one link opens. Every other page on '+host+' stays blocked. (This works in our Browser. Chrome and other browsers only see the site name, so for them choose Allow all of '+host+'.)',settle('exact')),
      choice('Allow all of '+host,'Every page on '+host+' opens, and its sub-sites too (like news.'+host+').',settle('domain')),
-     choice('No, keep it blocked','Takes this request away. They can ask again.',dismiss,'outline'),
+     r.minutes>0?choice('Allow all of '+host+' for '+fmtMin(r.minutes),'What they asked for. After that it is blocked again by itself.',asAsked()):null,
+     choice('No, keep it blocked','Takes this request away. They can ask again.',function(){return dismiss('no')},'outline'),
      h('div',{class:'mute small',style:'margin-top:12px'},'On the site you allow:'),
      one('Pictures','pictures',SITE_PICTURE_CHOICES),
      one('Videos','videos',SITE_VIDEO_CHOICES),
@@ -2723,10 +2727,10 @@ function renderAppRequests(m,dv){
  const reqs=dv.appRequests||[];if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for from the phone\'s own menu.'));
  for(const r of reqs){
-  const dismiss=async function(){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key));load()};
+  const dismiss=async function(ans){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
   const row=h('div',{class:'row',style:'margin-top:8px'});
   if(r.kind==='time'){
-   const more=function(minutes){return btn('Give '+minutes+' minutes','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('He gets '+minutes+' more minutes from the phone\'s next check-in.');await dismiss()})};
+   const more=function(minutes){return btn('Give '+minutes+' minutes','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('He gets '+minutes+' more minutes from the phone\'s next check-in.');await dismiss('yes')})};
    row.append(more(15),more(30),more(60));
   }else if(r.kind==='selfinstall'){
    row.append(btn('Let it update itself','',async function(){const s=new Set(dv.config.selfUpdateApps||[]);s.add(r.pkg);dv.config.selfUpdateApps=[...s];
@@ -2737,13 +2741,19 @@ function renderAppRequests(m,dv){
   }else if(r.kind==='chore'){
    row.append(btn('Approve: give '+fmtMin(r.minutes||0),'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:r.minutes||0}});snack('Approved. '+fmtMin(r.minutes||0)+' extra from the phone\'s next check-in.');await dismiss()}));
   }else if(r.kind==='store'){
-   const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss()})};
+   const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss('yes')})};
    row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),open('Open until I close it',0));
   }else{
-   row.append(btn('Allow this app','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg};await saveConfigFor(dv,'Allowed. It appears on the phone '+pickup()+'.');await dismiss()}));
+   // Always, or for a while: after the time is up the phone blocks it again by itself (appsUntil).
+   const allowApp=function(label,minutes){return btn(label,minutes?'tonal':'',async function(){
+    dv.config.apps[r.pkg]=minutes?{mode:'allow',label:r.label||r.pkg,until:Date.now()+minutes*60000}:{mode:'allow',label:r.label||r.pkg};
+    await saveConfigFor(dv,'Allowed'+(minutes?' for '+fmtMin(minutes):'')+'. It appears on the phone '+pickup()+'.');await dismiss('yes')})};
+   if(r.minutes>0)row.append(allowApp('Allow for '+fmtMin(r.minutes)+' (what they asked)',r.minutes));
+   row.append(allowApp('Allow always',0));
+   if(r.minutes!==60)row.append(allowApp('Allow for 1 hour',60));
   }
-  row.append(btn('Dismiss','outline',dismiss));
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)),
+  row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'?'no':undefined)}));
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?'Open the Google Play Store':'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
    h('div',{class:'mute small'},(r.kind==='app'?r.pkg+' · ':'')+ago(r.at)),row)))}
  m.append(rc)}
 
@@ -2884,7 +2894,7 @@ function renderSites(m,dv,part){
  renderSitesPart(m,dv);
 }
 function renderSitesPart(m,dv){
- renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note}}),dv);
+ renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),dv);
  renderCloneCard(m,dv);
  renderSitesEditor(m,dv);
 }
@@ -3044,7 +3054,7 @@ function offerDeleteDownloads(dv){
 function ytRequestList(dv,music){return (dv.siteRequests||[]).filter(function(r){const host=ytHostOf(r.url||'');return music?host==='music.youtube.com':(host==='youtube.com'||host==='m.youtube.com'||host==='youtu.be')})}
 function ytRequestsCard(m,dv,music,showEmpty){
  if(dv.isBrowser||dv.isWindows)return;
- const reqs=ytRequestList(dv,music).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note}});
+ const reqs=ytRequestList(dv,music).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}});
  const title=music?'Asked for in YouTube Music':'Asked for in YouTube';
  if(!reqs.length){
   if(showEmpty)m.append(h('div',{class:'card'},h('h2',null,title+' (0)'),h('div',{class:'mute'},'Nothing is waiting. When the phone asks for '+(music?'a song, an artist or an album':'a channel or a video')+', it shows up here with the message the child wrote.')));
@@ -3280,7 +3290,7 @@ function renderBrowserDetail(m,b){
   const n=(g.key==='overview'||g.key==='sites')?nReq:0;if(n)x.append(h('span',{class:'badge'},String(n)));
   x.onclick=function(){browserSection=g.key;try{sessionStorage.setItem('browserSection',g.key)}catch(e){}render()};side.append(x)}
  const content=h('div',{class:'content'});
- const requests=function(){renderRequestsCard(content,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note}}),b)};
+ const requests=function(){renderRequestsCard(content,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),b)};
  if(sec==='overview'){renderBrowserGlance(content,b);requests();renderBrowserSitesOpened(content,b)}
  else if(sec==='web'){renderWebAccess(content,b);renderBrowserSwitches(content,b);renderBlockAds(content,b);renderAdsCovered(content,b);renderBlockedWords(content,b);renderImageSearch(content,b)}
  else if(sec==='youtube')renderYoutube(content,b);
@@ -4547,7 +4557,7 @@ function choiceList(choices,cur,onpick){
   b.onclick=function(){if(String(o[0])!==String(cur))onpick(o[0])};box.append(b)}
  return box}
 function siteRequestsCard(m,dv){
- renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note}}),dv)}
+ renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),dv)}
 
 function renderDeviceNew(m,d,body){
  const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='music'||deviceSection==='controls'||deviceSection==='pictures')?deviceSection:null;
@@ -5195,7 +5205,7 @@ function renderInbox(m){
   if(col.children.length)groups.push([d.name,col])}
  for(const b of browsers){
   const col=h('div');nReq+=(b.siteRequests||[]).length;
-  renderRequestsCard(col,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note}}),b);
+  renderRequestsCard(col,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),b);
   if(col.children.length)groups.push([b.name,col])}
  const notes=[];
  for(const d of devices){
