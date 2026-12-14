@@ -546,7 +546,21 @@ function setCrumbs(parts){
   if(i)c.append(h('span',{class:'sep'},'/'));
   if(p[1]){const a=h('a',null,p[0]);a.onclick=function(){location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
-function render(){renderPage();keepTabsInView()}
+function render(){renderPage();keepTabsInView();switchTexts(document)}
+/** A switch's text says what it does now: of its "On: …" and "Off: …" parts only the one that matches the switch shows
+ * (the parts for the other position read as if they were true, which was confusing). Updates as the switch is flipped. */
+function switchText(set){
+ const inp=set.querySelector('label.sw input');if(!inp)return;
+ const d=[].find.call(set.querySelectorAll('.mute'),function(x){return !x.closest('label.sw')});if(!d)return;
+ if(d.dataset.orig===undefined)d.dataset.orig=d.textContent;
+ const t=d.dataset.orig,re=/(^|[\s.(])(On|Off): /g,parts=[];let mm;
+ while((mm=re.exec(t)))parts.push({at:mm.index+mm[1].length,key:mm[2],start:mm.index+mm[0].length});
+ if(!parts.length)return;
+ let base=t.slice(0,parts[0].at).trim(),mine=null;
+ parts.forEach(function(p,i){const s=t.slice(p.start,i+1<parts.length?parts[i+1].at:t.length).trim();if((p.key==='On')===inp.checked)mine=s});
+ d.textContent=(base?base+' ':'')+(inp.checked?'On now':'Off now')+(mine?': '+mine:'.')}
+function switchTexts(root){try{root.querySelectorAll('.setting').forEach(switchText)}catch(e){}}
+document.addEventListener('change',function(e){const s=e.target&&e.target.closest&&e.target.closest('label.sw');if(s){const set=s.closest('.setting');if(set)switchText(set)}});
 /** Redrawing rebuilds the tab bars scrolled back to their start; bring the chosen tab back into view (it jumped to the first one on phones). */
 function keepTabsInView(){try{document.querySelectorAll('.pills,.side').forEach(function(el){const on=el.querySelector('.on');if(!on||el.scrollWidth<=el.clientWidth)return;const a=el.getBoundingClientRect(),b=on.getBoundingClientRect();el.scrollLeft+=b.left-a.left-(a.width-b.width)/2})}catch(e){}}
 function renderPage(){
