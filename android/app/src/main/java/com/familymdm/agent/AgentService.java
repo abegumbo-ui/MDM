@@ -178,6 +178,7 @@ public class AgentService extends Service {
         return new Notification.Builder(this, "agent3")
                 .setContentTitle("LockGuard")
                 .setContentText(noteText)
+                .setContentIntent(MainActivity.explainIntent(this, "agent"))
                 .setSmallIcon(R.drawable.ic_shield)
                 .build();
     }

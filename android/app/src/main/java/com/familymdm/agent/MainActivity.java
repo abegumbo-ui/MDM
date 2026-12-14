@@ -1,6 +1,8 @@
 package com.familymdm.agent;
 
 import android.app.Activity;
+import android.app.PendingIntent;
+import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
@@ -296,11 +298,49 @@ public class MainActivity extends Activity {
     }
 
     @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent); // a tap on one of LockGuard's notifications while this screen is already open
+    }
+
+    /** Notifications that always stay (LockGuard, LockGuard filter) open here and say what they are there for. */
+    static PendingIntent explainIntent(Context c, String which) {
+        Intent i = new Intent(c, MainActivity.class).putExtra("explain", which)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+        return PendingIntent.getActivity(c, "filter".equals(which) ? 41 : 40, i, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    private void explainNotification() {
+        String which = getIntent() == null ? null : getIntent().getStringExtra("explain");
+        if (which == null) return;
+        getIntent().removeExtra("explain");
+        String title, msg;
+        if ("filter".equals(which)) {
+            String now = Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe");
+            title = Agent.prefs(this).getString("dnsFilterNotifTitle", "LockGuard filter");
+            msg = "Right now: " + now + ".\n\nThis is LockGuard's web filter. It checks the websites and apps this phone connects to and blocks the ones your parent's rules don't allow.\n\nAndroid shows the key icon at the top while it runs. It has to stay on; it can't be turned off from here.";
+        } else {
+            title = "LockGuard";
+            String now = "Connected to your dashboard";
+            try {
+                org.json.JSONObject p = new org.json.JSONObject(Agent.prefs(this).getString("policy", "{}"));
+                String t = com.familymdm.agent.sitepolicy.TimerText.describe(System.currentTimeMillis(),
+                        p.optLong("internetOffUntil", 0), p.optLong("pauseUntil", 0), p.optLong("restrictionsOffUntil", 0));
+                if (t != null) now = t;
+            } catch (Exception ignored) {
+            }
+            msg = "Right now: " + now + ".\n\nThis keeps LockGuard running in the background, so it can check in with your parent's dashboard, get new rules, and send your requests and their answers.\n\nAndroid needs this notification to let it keep running. It has to stay on.";
+        }
+        Ui.alertDialog(this).setIcon(R.drawable.ic_shield).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show();
+    }
+
+    @Override
     protected void onResume() {
         super.onResume();
         checkAppLock();
         if (locked) return;
         refresh();
+        explainNotification();
         refreshHandler.removeCallbacks(refreshUpdating);
         refreshHandler.removeCallbacks(offEnds);
         refreshHandler.post(refreshUpdating);

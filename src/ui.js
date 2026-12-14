@@ -546,7 +546,10 @@ function setCrumbs(parts){
   if(i)c.append(h('span',{class:'sep'},'/'));
   if(p[1]){const a=h('a',null,p[0]);a.onclick=function(){location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
-function render(){
+function render(){renderPage();keepTabsInView()}
+/** Redrawing rebuilds the tab bars scrolled back to their start; bring the chosen tab back into view (it jumped to the first one on phones). */
+function keepTabsInView(){try{document.querySelectorAll('.pills,.side').forEach(function(el){const on=el.querySelector('.on');if(!on||el.scrollWidth<=el.clientWidth)return;const a=el.getBoundingClientRect(),b=on.getBoundingClientRect();el.scrollLeft+=b.left-a.left-(a.width-b.width)/2})}catch(e){}}
+function renderPage(){
  if(!state)return; // still loading: load() draws the page once the data is in
  // Inside the phone app (its Administrator screen): just this phone, nothing else, and Close instead of Sign out.
  const inApp=state.session&&state.session.phone;
@@ -4391,6 +4394,20 @@ function renderAppStore(m,dv){
   h('div',{class:'mute'},'LockGuard\'s own store on the phone (Ask → App store, and Apps). They search Google Play and install apps with no Google account, only within these rules. Anything outside them can be asked for, and you decide here.'));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone.')),
   sw(st.on,function(on){st.on=on;save(on?'The app store is on.':'The app store is off on this phone.')})));
+ {// "What happens now": every way an app can get onto this phone, worked out from the settings as they are now.
+  const ageName=({0:'any age',3:'Everyone',7:'Everyone',10:'Everyone 10+',12:'Teen',13:'Teen (13+)',16:'Mature',17:'Mature 17+',18:'Adults only'})[st.maxAge]||('age '+st.maxAge);
+  const kinds=st.mode==='chosen'?'the kinds you ticked':'every kind except the ones you ticked';
+  const store=!st.on?'Off: there is no store on the phone.'
+   :(st.ask?'Every app: '+(st.anyHeld?'it installs, then stays hidden until you approve it.':'they ask, and it installs once you say yes.')
+    :'Apps in '+kinds+': install and open straight away. Other apps: '+(st.anyHeld?'they install, then stay hidden until you approve them.':'they ask, and it installs once you say yes.'))
+   +' Always hidden: apps rated above '+ageName+' and your Never list. Your Always list installs straight away.';
+  const rows=[['From the App store on the phone',store],
+   ['From a Play Store link you paste on this dashboard','Installs by itself. It waits for your OK unless you tick "Approve right away".'],
+   ['From the Google Play Store app','Only while you or a code opens it. New apps installed then wait for your OK (not when your administrator code opened it).'],
+   ['From an APK file','Needs an install code from you, or you install it from this dashboard.']];
+  const box=h('div',{style:'margin-top:12px;padding:12px 14px;border-radius:12px;background:var(--surface-2,var(--surface-3))'},h('div',{style:'font-weight:600;margin-bottom:6px'},'What happens now, by how the app is installed'));
+  for(const r of rows)box.append(h('div',{style:'margin-top:6px'},h('div',{style:'font-weight:500'},r[0]),h('div',{class:'mute small'},r[1])));
+  card.append(box)}
  if(st.on){
   // Which kinds of app
   const modes=[['all','Every kind, except the ones ticked','Tick the kinds that need your OK first.'],['chosen','Only the kinds ticked','Everything else needs your OK first.']];
@@ -4481,7 +4498,7 @@ function renderUpdatesSection(m,dv){
    const days=u.since?Math.floor((now-u.since)/day):0,nev=(au.never||[]).includes(u.p);
    const wait=h('span',{style:days>=7?'color:#c62828;font-weight:500':''},!u.since?'':days<1?'new today':'waiting '+days+(days===1?' day':' days'));
    const bits=[(u.i&&u.a?'build '+u.i+' → '+u.a:''),(u.s?(u.s/1048576).toFixed(u.s<10485760?1:0)+' MB':'')].filter(Boolean).join(' · ');
-   card.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},(u.l||u.p)+(nev?' (never update)':'')),
+   card.append(h('div',{class:'app',style:'gap:12px'},appIconEl({p:u.p},40),h('div',{class:'grow'},h('div',{style:'font-weight:500'},(u.l||u.p)+(nev?' (never update)':'')),
     h('div',{class:'mute small'},bits,bits&&u.since?' · ':'',wait)),
     btn('Update','tonal',async function(){
      await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:u.p}});
