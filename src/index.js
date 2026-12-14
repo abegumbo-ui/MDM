@@ -440,6 +440,8 @@ const publicDevice = (d) => ({
   info: d.info || {},
   packages: d.packages || [],
   pending: (d.queue || []).length,
+  // The install queue: apps sent from a Play link that the phone hasn't picked up yet (the rest comes from info.installQueue).
+  queuedInstalls: (d.queue || []).filter((c) => c.type === "installApp").map((c) => ({ id: c.id, link: (c.args && (c.args.link || c.args.packageName)) || "", approve: !!(c.args && c.args.approve), at: c.at || 0 })),
   inflight: d.inflight || [],
   results: (d.results || []).slice(-15),
   events: (d.events || []).slice(-40),
@@ -1668,7 +1670,7 @@ async function adminApiInner(request, env, url, session) {
         return json({ ok: true });
       }
       const cmdId = randomHex(6);
-      d.queue = [...(d.queue || []), { id: cmdId, type: body.type, args }];
+      d.queue = [...(d.queue || []), { id: cmdId, type: body.type, args, ...(body.type === "installApp" ? { at: Date.now() } : {}) }];
       await putJSON(env, key, d);
       // A command whose answer the dashboard waits for gets its id back, to find the result by.
       return json(body.type === "findScreen" ? { ok: true, id: cmdId } : { ok: true });
