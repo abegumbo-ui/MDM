@@ -43,7 +43,7 @@ final class LookPicker {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        int pad = Ui.dp(a, 14);
+        int pad = Ui.dp(a, 12);
         card.setPadding(pad, pad, pad, pad);
         card.setClickable(true);
         card.setFocusable(true);
@@ -62,20 +62,20 @@ final class LookPicker {
         sbg.setColor(pastel != null ? pastel[0] : t.surface);
         sbg.setCornerRadius(Ui.dp(a, Math.max(10, t.radius - 6)));
         sample.setBackground(sbg);
-        sample.setPadding(Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10), Ui.dp(a, 10));
+        sample.setPadding(Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8), Ui.dp(a, 8));
         ImageView icon = new ImageView(a);
         icon.setImageResource(R.drawable.ic_shield);
         icon.setColorFilter(pastel != null ? pastel[1] : t.accent);
-        sample.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26)));
+        sample.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
         View pill = new View(a);
         GradientDrawable pbg = new GradientDrawable();
         pbg.setColor(t.accent);
         pbg.setCornerRadius(Ui.dp(a, t.buttonRadius));
         pill.setBackground(pbg);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(Ui.dp(a, 44), Ui.dp(a, 12));
-        plp.topMargin = Ui.dp(a, 8);
+        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 10));
+        plp.topMargin = Ui.dp(a, 6);
         sample.addView(pill, plp);
-        card.addView(sample, new LinearLayout.LayoutParams(Ui.dp(a, 72), Ui.dp(a, 72)));
+        card.addView(sample, new LinearLayout.LayoutParams(Ui.dp(a, 56), Ui.dp(a, 56)));
 
         LinearLayout words = new LinearLayout(a);
         words.setOrientation(LinearLayout.VERTICAL);

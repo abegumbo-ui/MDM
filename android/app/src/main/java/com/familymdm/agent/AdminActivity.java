@@ -1315,7 +1315,7 @@ public class AdminActivity extends Activity {
             TextView t = Ui.body(this, when + "  [" + kindLabel + "]  " + (blocked ? "BLOCKED" : "allowed")
                     + "\n" + host + "\n" + app, false);
             t.setTextSize(12);
-            if (blocked) t.setTextColor(0xFFCC4433);
+            if (blocked) t.setTextColor(Ui.th(this).error);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.VERTICAL);
             row.addView(t);
