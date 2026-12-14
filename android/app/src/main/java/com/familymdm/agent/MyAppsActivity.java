@@ -195,14 +195,14 @@ public class MyAppsActivity extends Activity {
     /** Ask the parent (with how long); the answer comes back as a notification. */
     static void ask(Activity a, String pkg, String label, Runnable done) {
         if (asked(a, pkg)) {
-            Toast.makeText(a, "You already asked for " + label + ". Waiting for your parent's answer.", Toast.LENGTH_LONG).show();
+            Say.it(a, "You already asked for " + label + ". Waiting for your parent's answer.", true);
             return;
         }
         Requests.pickTime(a, label, minutes -> {
             Agent.addAppRequest(a, "app", pkg, label, minutes);
             AgentService.requestSync();
             Agent.prefs(a).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).apply();
-            Toast.makeText(a, "Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". You get a notification with the answer.", Toast.LENGTH_LONG).show();
+            Say.it(a, "Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". You get a notification with the answer.", true);
             if (done != null) done.run();
         });
     }

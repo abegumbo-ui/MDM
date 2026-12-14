@@ -360,7 +360,7 @@ final class RemoteControl {
     private static void tell(Context c, boolean on) {
         new Handler(Looper.getMainLooper()).post(() -> {
             try {
-                Toast.makeText(c, on ? "Your parent is controlling this phone from the dashboard." : "Remote control ended.", Toast.LENGTH_LONG).show();
+                Say.it(c, on ? "Your parent is controlling this phone from the dashboard." : "Remote control ended.", true);
             } catch (Exception ignored) {
             }
         });

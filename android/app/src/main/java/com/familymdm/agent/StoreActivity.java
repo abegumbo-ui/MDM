@@ -68,7 +68,7 @@ public class StoreActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!StoreRules.on(this)) {
-            Toast.makeText(this, "The app store is off on this phone.", Toast.LENGTH_LONG).show();
+            Say.it(this, "The app store is off on this phone.", true);
             finish();
             return;
         }
@@ -412,7 +412,7 @@ public class StoreActivity extends Activity {
             UpdateQueue.Item it = UpdateQueue.get(open.pkg);
             if (it != null && it.state == UpdateQueue.State.FAILED && it.error != null && !it.error.equals(shownError)) {
                 shownError = it.error;
-                Toast.makeText(this, "Couldn't install " + open.name + ": " + it.error, Toast.LENGTH_LONG).show();
+                Say.it(this, "Couldn't install " + open.name + ": " + it.error, true);
             }
         }
     }
@@ -436,14 +436,14 @@ public class StoreActivity extends Activity {
             UpdateQueue.add(this, a.pkg, a.name);
             Agent.addEvent(this, "local", "App store: installing " + a.name + " (" + a.pkg + "), waits for the parent's OK");
             AgentService.requestSync();
-            Toast.makeText(this, "Installing " + a.name + ". It opens once your parent says yes.", Toast.LENGTH_LONG).show();
+            Say.it(this, "Installing " + a.name + ". It opens once your parent says yes.", true);
         } else if (v.kind == StoreRules.Kind.ASK) {
             Agent.addAppRequest(this, "storeapp", a.pkg, a.name);
             JSONArray l = askedList();
             l.put(a.pkg);
             Agent.prefs(this).edit().putString("storeAsked", l.toString()).apply();
             AgentService.requestSync();
-            Toast.makeText(this, "Sent to your parent. When they say yes, " + a.name + " can be installed here.", Toast.LENGTH_LONG).show();
+            Say.it(this, "Sent to your parent. When they say yes, " + a.name + " can be installed here.", true);
         }
         refreshButtons();
     }

@@ -556,6 +556,6 @@ public class BrowserAddonActivity extends Activity {
     }
 
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        Say.it(this, s, true);
     }
 }

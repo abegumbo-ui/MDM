@@ -75,14 +75,14 @@ public class AccessGateActivity extends Activity {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
             } catch (Exception e) {
-                Toast.makeText(this, "Could not open App info.", Toast.LENGTH_LONG).show();
+                Say.it(this, "Could not open App info.", true);
             }
         }), 8);
         Ui.add(root, Ui.button(this, "Emergency call", Ui.OUTLINED, v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (Exception e) {
-                Toast.makeText(this, "No phone app available.", Toast.LENGTH_LONG).show();
+                Say.it(this, "No phone app available.", true);
             }
         }), 8);
         Ui.add(root, Ui.button(this, "Administrator", Ui.OUTLINED, v -> promptMaster()), 8);
@@ -103,7 +103,7 @@ public class AccessGateActivity extends Activity {
         try {
             startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS));
         } catch (Exception e) {
-            Toast.makeText(this, "Could not open Accessibility settings.", Toast.LENGTH_LONG).show();
+            Say.it(this, "Could not open Accessibility settings.", true);
         }
     }
 
@@ -150,7 +150,7 @@ public class AccessGateActivity extends Activity {
                         final String err = Master.check(this, code);
                         runOnUiThread(() -> {
                             if (err != null) {
-                                Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                                Say.it(this, err, true);
                                 return;
                             }
                             Agent.prefs(this).edit().putLong("accessGateOffUntil", System.currentTimeMillis() + 3600_000L).apply();

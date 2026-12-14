@@ -141,7 +141,7 @@ public class PanelActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void openLocal(String why) {
         if (isFinishing()) return;
-        if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        if (why != null) Say.it(this, why, true);
         if (web != null) {
             web.destroy();
             web = null;
@@ -205,14 +205,14 @@ public class PanelActivity extends Activity {
 
     /** The phone's own built-in Administrator screen (works with no internet; also has what only the phone can do). */
     private void classic(String why) {
-        if (why != null) Toast.makeText(this, why, Toast.LENGTH_LONG).show();
+        if (why != null) Say.it(this, why, true);
         startActivity(new Intent(this, AdminActivity.class));
         finish();
     }
 
     private boolean unlocked() {
         if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
-            Toast.makeText(this, "Enter the master code again.", Toast.LENGTH_LONG).show();
+            Say.it(this, "Enter the master code again.", true);
             finish();
             return false;
         }

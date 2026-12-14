@@ -221,7 +221,7 @@ public class HomeActivity extends Activity {
                 try {
                     startActivity(new Intent(this, MainActivity.class));
                 } catch (Exception e) {
-                    Toast.makeText(this, "The app icon is hidden right now -- dial *#*#636#*#* to bring it back.", Toast.LENGTH_LONG).show();
+                    Say.it(this, "The app icon is hidden right now -- dial *#*#636#*#* to bring it back.", true);
                 }
             }), lp);
         }
@@ -251,7 +251,7 @@ public class HomeActivity extends Activity {
             try {
                 startActivity(getPackageManager().getLaunchIntentForPackage(pkg));
             } catch (Exception e) {
-                Toast.makeText(this, "That app can't be opened right now.", Toast.LENGTH_SHORT).show();
+                Say.it(this, "That app can't be opened right now.", false);
             }
         });
         return t;
@@ -307,7 +307,7 @@ public class HomeActivity extends Activity {
         t.setOnClickListener(v -> {
             String id = flashCameraId();
             if (id == null) {
-                Toast.makeText(this, "No flash on this phone.", Toast.LENGTH_SHORT).show();
+                Say.it(this, "No flash on this phone.", false);
                 return;
             }
             try {
@@ -317,7 +317,7 @@ public class HomeActivity extends Activity {
                 build();
             } catch (Exception e) {
                 torchOn = false;
-                Toast.makeText(this, "Could not turn on the flashlight.", Toast.LENGTH_SHORT).show();
+                Say.it(this, "Could not turn on the flashlight.", false);
             }
         });
         return t;
@@ -360,7 +360,7 @@ public class HomeActivity extends Activity {
             try {
                 startActivity(launch);
             } catch (Exception e) {
-                Toast.makeText(this, "The Browser could not open.", Toast.LENGTH_SHORT).show();
+                Say.it(this, "The Browser could not open.", false);
             }
         });
         return t;

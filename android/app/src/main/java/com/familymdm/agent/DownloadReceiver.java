@@ -14,10 +14,10 @@ public class DownloadReceiver extends BroadcastReceiver {
     public void onReceive(Context c, Intent i) {
         if ("cancel".equals(i.getAction())) {
             DownloadService.cancel(c, i.getStringExtra("id"));
-            Toast.makeText(c, "Download cancelled.", Toast.LENGTH_SHORT).show();
+            Say.it(c, "Download cancelled.", false);
             return;
         }
         String why = Downloads.request(c, i.getStringExtra("url"));
-        Toast.makeText(c, why == null ? "Downloading…" : why, Toast.LENGTH_LONG).show();
+        Say.it(c, why == null ? "Downloading…" : why, true);
     }
 }

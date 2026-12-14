@@ -182,7 +182,7 @@ public class AdminActivity extends Activity {
     }
 
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        Say.it(this, s, true);
     }
 
     private boolean isPackageInstalled(String pkg) {

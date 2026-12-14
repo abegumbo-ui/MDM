@@ -868,7 +868,7 @@ public class MainActivity extends Activity {
         return String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0);
     }
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        Say.it(this, s, true);
     }
 
     // ---------- enrollment ----------

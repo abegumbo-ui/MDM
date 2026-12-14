@@ -55,7 +55,7 @@ public class InstallCatcherActivity extends Activity {
                     }
                     final String shown = msg.startsWith("Update failed") ? msg : "Updating " + o.optString("label") + "…";
                     runOnUiThread(() -> {
-                        Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                        Say.it(this, shown, true);
                         finish();
                     });
                     return;
@@ -116,7 +116,7 @@ public class InstallCatcherActivity extends Activity {
         String code = data.getStringExtra(CodeEntryActivity.EXTRA_CODE);
         CodeRedeem.redeem(this, "install", code == null ? "" : code.trim(), err -> {
             if (err != null) {
-                Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                Say.it(this, err, true);
                 return;
             }
             final String id = held.optString("id");
@@ -129,7 +129,7 @@ public class InstallCatcherActivity extends Activity {
                 }
                 final String shown = msg;
                 runOnUiThread(() -> {
-                    Toast.makeText(this, shown, Toast.LENGTH_LONG).show();
+                    Say.it(this, shown, true);
                     finish();
                 });
             }, "install-held").start();

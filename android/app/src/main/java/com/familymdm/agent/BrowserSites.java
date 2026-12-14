@@ -161,7 +161,7 @@ final class BrowserSites {
             lastNote = now;
             if (closed != null) {
                 final String text = "Closed right now. " + closed;
-                main.post(() -> Toast.makeText(s.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+                main.post(() -> Say.it(s.getApplicationContext(), text, true));
             } else {
                 TimeUpActivity.show(s, host); // full screen: "Your time is up. Please ask a parent to give more."
             }

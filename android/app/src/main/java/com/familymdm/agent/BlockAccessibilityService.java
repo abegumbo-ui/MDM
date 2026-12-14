@@ -283,7 +283,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 if (now - lastNoteAt > 3000) {
                     lastNoteAt = now;
                     new Handler(Looper.getMainLooper()).post(() ->
-                            Toast.makeText(getApplicationContext(), "This screen is not allowed on this phone.", Toast.LENGTH_SHORT).show());
+                            Say.it(getApplicationContext(), "This screen is not allowed on this phone.", false));
                 }
                 return;
             }
@@ -293,7 +293,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     lastNoteAt = now;
                     Agent.addEvent(this, "restriction", "Closed WhatsApp " + (clsCs.toString().toLowerCase().contains("newsletter") ? "Channels" : "Status"));
                     new Handler(Looper.getMainLooper()).post(() ->
-                            Toast.makeText(getApplicationContext(), "This part of WhatsApp is turned off on this phone.", Toast.LENGTH_SHORT).show());
+                            Say.it(getApplicationContext(), "This part of WhatsApp is turned off on this phone.", false));
                 }
                 return;
             }
@@ -350,7 +350,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     }
                 }, 8000);
             } catch (Exception e) {
-                Toast.makeText(getApplicationContext(), text, Toast.LENGTH_LONG).show();
+                Say.it(getApplicationContext(), text, true);
             }
         });
     }
@@ -370,7 +370,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastNoteAt = now;
             Agent.addEvent(this, "restriction", "Closed a web page inside an app (" + pkg + ")");
             new Handler(Looper.getMainLooper()).post(() ->
-                    Toast.makeText(getApplicationContext(), "Web pages inside apps are turned off on this phone.", Toast.LENGTH_SHORT).show());
+                    Say.it(getApplicationContext(), "Web pages inside apps are turned off on this phone.", false));
         }
     }
 

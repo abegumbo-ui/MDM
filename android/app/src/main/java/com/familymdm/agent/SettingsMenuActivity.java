@@ -75,13 +75,13 @@ public class SettingsMenuActivity extends Activity {
             String msg = category.equals("androidAuto")
                     ? "Android Auto is not installed on this phone."
                     : "Not set up yet -- an administrator needs to learn this screen first.";
-            Toast.makeText(this, msg, Toast.LENGTH_LONG).show();
+            Say.it(this, msg, true);
             return;
         }
         try {
             startActivity(i);
         } catch (Exception e) {
-            Toast.makeText(this, "Could not open " + label + ".", Toast.LENGTH_SHORT).show();
+            Say.it(this, "Could not open " + label + ".", false);
         }
     }
 }

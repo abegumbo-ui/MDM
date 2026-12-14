@@ -130,10 +130,10 @@ final class Theme {
                 if (android.os.Build.VERSION.SDK_INT < 29) applyStyle(a);
                 paintWindow(a);
             }
-            @Override public void onActivityStarted(Activity a) {}
+            @Override public void onActivityStarted(Activity a) { Say.started++; }
             @Override public void onActivityResumed(Activity a) {}
             @Override public void onActivityPaused(Activity a) {}
-            @Override public void onActivityStopped(Activity a) {}
+            @Override public void onActivityStopped(Activity a) { if (Say.started > 0) Say.started--; }
             @Override public void onActivitySaveInstanceState(Activity a, android.os.Bundle b) {}
             @Override public void onActivityDestroyed(Activity a) {}
         });

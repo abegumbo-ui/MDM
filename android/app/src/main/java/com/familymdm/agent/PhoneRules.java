@@ -1157,6 +1157,6 @@ final class PhoneRules {
     }
 
     private static void Toast(Activity a, String s) {
-        android.widget.Toast.makeText(a, s, android.widget.Toast.LENGTH_LONG).show();
+        Say.it(a, s, true);
     }
 }
