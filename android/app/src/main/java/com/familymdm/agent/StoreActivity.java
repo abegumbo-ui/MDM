@@ -113,6 +113,11 @@ public class StoreActivity extends Activity {
         return out;
     }
 
+    private static boolean looksLikeLink(String q) {
+        String s = q.trim().toLowerCase(java.util.Locale.ROOT);
+        return s.startsWith("http://") || s.startsWith("https://") || s.startsWith("market://") || s.contains("play.google.com") || s.contains("goo.gl/");
+    }
+
     private void load() {
         loading = true;
         error = null;
@@ -122,7 +127,14 @@ public class StoreActivity extends Activity {
             List<PlayAnon.StoreApp> got = null;
             String err = null;
             try {
-                got = q.isEmpty() ? StoreClient.category(this, cat) : StoreClient.search(this, q);
+                if (looksLikeLink(q)) {
+                    // A Google Play link pasted in the search box: show just that app.
+                    String id = StoreClient.idFromLink(q);
+                    PlayAnon.StoreApp one = id == null ? null : StoreClient.app(this, id);
+                    if (one == null) throw new Exception("There is no Google Play app in that link.");
+                    got = new ArrayList<>();
+                    got.add(one);
+                } else got = q.isEmpty() ? StoreClient.category(this, cat) : StoreClient.search(this, q);
             } catch (Exception e) {
                 err = PlayUpdates.message(e);
             }
@@ -157,7 +169,7 @@ public class StoreActivity extends Activity {
         // Search
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        EditText field = Ui.field(this, "Search for an app");
+        EditText field = Ui.field(this, "Search for an app, or paste a Play Store link");
         field.setSingleLine(true);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         field.setText(query);
@@ -373,7 +385,7 @@ public class StoreActivity extends Activity {
             enabled = !"Installed".equals(text);
         } else if (it != null && it.state == UpdateQueue.State.FAILED) {
             text = "Try again";
-        } else if (v.kind == StoreRules.Kind.OK) {
+        } else if (v.kind == StoreRules.Kind.OK || v.kind == StoreRules.Kind.HOLD) {
             text = "Install";
         } else if (v.kind == StoreRules.Kind.ASK) {
             text = asked(a.pkg) ? "Asked" : "Ask";
@@ -419,6 +431,12 @@ public class StoreActivity extends Activity {
             UpdateQueue.add(this, a.pkg, a.name);
             Agent.addEvent(this, "local", "App store: installing " + a.name + " (" + a.pkg + ")");
             AgentService.requestSync();
+        } else if (v.kind == StoreRules.Kind.HOLD) {
+            StoreRules.holdAfterInstall(this, a.pkg); // installs now, hidden until the parent approves it
+            UpdateQueue.add(this, a.pkg, a.name);
+            Agent.addEvent(this, "local", "App store: installing " + a.name + " (" + a.pkg + "), waits for the parent's OK");
+            AgentService.requestSync();
+            Toast.makeText(this, "Installing " + a.name + ". It opens once your parent says yes.", Toast.LENGTH_LONG).show();
         } else if (v.kind == StoreRules.Kind.ASK) {
             Agent.addAppRequest(this, "storeapp", a.pkg, a.name);
             JSONArray l = askedList();

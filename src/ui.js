@@ -4410,6 +4410,8 @@ function renderAppStore(m,dv){
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Highest age rating'),h('div',{class:'mute'},'Apps rated higher (for example Mature 17+ or adult apps) never show in the store at all, and can\'t be asked for.')),sel));
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ask me before every install'),h('div',{class:'mute'},'Even apps in the open kinds wait for your OK. Off: those install straight away.')),
    sw(st.ask,function(on){st.ask=on;save(on?'Every app from the store waits for your OK.':'Apps in the open kinds install straight away.')})));
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Any app can be installed, then waits for my OK'),h('div',{class:'mute'},'They can search for any app (or paste a Play Store link in the store\'s search box) and install it straight away. It stays hidden until you approve it here. Off: apps outside the open kinds can only be asked for. The age rating limit and your Never list still apply.')),
+   sw(st.anyHeld,function(on){st.anyHeld=on;save(on?'Any app can be installed; each one waits for your OK.':'Apps outside the open kinds can only be asked for.')})));
   // Always / never lists (by package name; requests add to "always")
   const list=function(key,title,help,removed){
    const l=st[key]||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
@@ -5182,6 +5184,7 @@ function appDetailCard(dv,a,save){
   snack('Uninstall queued. The phone does it at its next check-in.');load()})));
  return card}
 function essApps(box,dv){
+ renderPlayInstall(box,dv);
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const s=search.toLowerCase();

@@ -350,6 +350,8 @@ export function normalizeStore(v) {
     allowApps: pkgList(o.allowApps, 300),
     blockApps: pkgList(o.blockApps, 300),
     ask: o.ask === true,
+    // Any app can be installed (searched, or from a pasted Play link); each one waits for the parent's OK before it opens.
+    anyHeld: o.anyHeld === true,
   };
 }
 

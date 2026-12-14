@@ -213,16 +213,8 @@ public class MyAppsActivity extends Activity {
 
     /** The user code opens it for a while (when the parent lets it); otherwise the administrator code on the Administrator screen. */
     static void code(Activity a, String pkg, String label, Runnable done) {
-        if (UnlockCode.isSet(a) && UnlockCode.may(a, "apps")) {
-            UnlockCode.ask(a, "Open " + label, (code, minutes) -> UnlockCode.openApp(a, code, pkg, minutes), done::run);
-            return;
-        }
-        Ui.alertDialog(a)
-                .setTitle("Open " + label)
-                .setMessage("There is no code for apps on this phone. Your parent can open it with the administrator code.")
-                .setPositiveButton("Administrator code", (dd, w) -> a.startActivity(new Intent(a, AdminCodeActivity.class)))
-                .setNegativeButton("Cancel", null)
-                .show();
+        // The user code (for a while, if the parent lets it) or the administrator code (for a while, or Always).
+        UnlockCode.ask(a, "Open " + label, (code, minutes) -> UnlockCode.openApp(a, code, pkg, minutes), done::run, true);
     }
 
     static String labelOf(PackageManager pm, String pkg) {
