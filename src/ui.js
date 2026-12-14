@@ -254,6 +254,18 @@ section.cols>.card{margin:0}
 /* Inside the phone app: Close is always there; no account pages to reach. */
 .in-app .bar .who{display:block}
 .in-app .brand{pointer-events:none}
+/* Phones, part 2: nothing gets squeezed into a thin column. The page title (a phone's name and its status labels)
+   takes the whole width and its buttons drop to the line below; labels never break inside a word; Close sits on the
+   search row instead of a line of its own; button rows share the width evenly. */
+@media (max-width:600px){
+  .pagehead>.grow{flex:1 1 calc(100% - 60px)}
+  .pagehead>.btn,.pagehead>button{flex:1 1 0}
+  .pagehead h1{overflow-wrap:break-word;word-break:normal}
+  .chip{white-space:nowrap;margin:3px 6px 3px 0}
+  #tools{order:10;flex:1 1 200px}
+  .bar .who{order:11}
+  .card .row>.btn,.card .row>button.btn{flex:1 1 auto}
+}
 /* New look */
 .srv{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:500;border-radius:999px;padding:4px 10px;text-decoration:none;background:var(--surface-3);color:var(--on-surface-variant);white-space:nowrap}
 .srv.ok{background:var(--ok-container);color:var(--ok)}.srv.warn{background:var(--warn-container);color:var(--warn)}
