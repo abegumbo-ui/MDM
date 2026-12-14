@@ -4946,7 +4946,8 @@ async function runAssistant(d,actions){
  for(const a of actions||[]){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
   else if(a.type==='config'){Object.assign(c,a.patch);save=true}
-  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:'block',label:a.label};save=true}
+  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'?'broken':'block',label:a.label};save=true}
+  else if(a.type==='noInternet'){c.networkBlocklist=c.networkBlocklist||{};c.networkBlocklist[a.pkg]={paused:false};save=true}
   else if(a.type==='site'){
    const strip=function(list){return (list||[]).filter(function(x){x=String(x&&x.host||x);return x!==a.host})};
    c.dnsBlocklist=strip(c.dnsBlocklist);c.dnsAllowlist=strip(c.dnsAllowlist);c.dnsAllowTimed=strip(c.dnsAllowTimed);

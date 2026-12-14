@@ -122,6 +122,11 @@ public class PanelActivity extends Activity {
             @Override
             public void onPageFinished(WebView view, String u) {
                 fit(view);
+                // A dashboard older than this app (the Pi not updated yet) lacks what the app's own copy has, like the
+                // assistant: then the app's own copy opens, and its changes go up to the dashboard afterwards.
+                view.evaluateJavascript("(function(){return typeof fuzzyScore==='function'&&typeof assistantReply!=='function'})()", v -> {
+                    if ("true".equals(v) && !isFinishing()) openLocal("This dashboard is an older version: the app's own newer copy opened instead.");
+                });
             }
 
             @Override
