@@ -74,6 +74,15 @@ public class MainActivity extends Activity {
     /** Whether the bottom bar is shown (only once the phone is set up); changes rebuild the screen frame. */
     private Boolean navShown;
     private final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** Redraws the status the moment restrictions turned off for a while come back on (red turns green again). */
+    private final Runnable offEnds = this::refresh;
+
+    /** "9:30 PM" today, or "Tue 9:30 PM" on another day. */
+    private String whenText(long at) {
+        String time = DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(at));
+        if (android.text.format.DateUtils.isToday(at)) return time;
+        return new java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(new Date(at)) + " " + time;
+    }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -293,6 +302,7 @@ public class MainActivity extends Activity {
         if (locked) return;
         refresh();
         refreshHandler.removeCallbacks(refreshUpdating);
+        refreshHandler.removeCallbacks(offEnds);
         refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
@@ -306,6 +316,7 @@ public class MainActivity extends Activity {
     protected void onPause() {
         super.onPause();
         refreshHandler.removeCallbacks(refreshUpdating);
+        refreshHandler.removeCallbacks(offEnds);
         if (suppressNextLockReset) {
             suppressNextLockReset = false;
         } else {
@@ -579,14 +590,30 @@ public class MainActivity extends Activity {
             title = "Not set up yet";
             sub = "Finish the steps below";
         }
+        // Restrictions turned off (all of them, or the web filter paused) means this phone is NOT protected right now:
+        // say so in red, and say when they come back on by themselves.
+        long now = System.currentTimeMillis();
+        long allOffUntil = active ? Agent.prefs(this).getLong("restrictionsOffUntil", 0) : 0;
+        long filterOffUntil = active ? Agent.prefs(this).getLong("pauseUntil", 0) : 0;
+        boolean off = allOffUntil > now || filterOffUntil > now;
+        if (off) {
+            boolean all = allOffUntil > now;
+            long until = all ? allOffUntil : filterOffUntil;
+            title = "You're not protected";
+            sub = (all ? "All restrictions are off" : "The web filter is paused")
+                    + "\nThey turn back on by themselves at " + whenText(until);
+            refreshHandler.removeCallbacks(offEnds);
+            refreshHandler.postDelayed(offEnds, Math.min(until - now + 1500, 6 * 3600 * 1000L));
+        }
         sub += "\nBuild " + Updater.currentBuild(this) + (owner ? "" : previewSkip ? " · preview only, nothing is enforced" : " · not device owner yet");
         status.setText(title);
         updateText.setText(sub);
-        boolean good = active && fresh && pastStep1;
+        boolean good = active && fresh && pastStep1 && !off;
         Theme look = Theme.get(this);
-        statusIcon.setColorFilter(good ? look.good : look.warn);
+        statusIcon.setColorFilter(off ? look.error : good ? look.good : look.warn);
+        status.setTextColor(off ? look.error : look.text);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
-        ib.setColor(good ? look.goodContainer : look.warnContainer);
+        ib.setColor(off ? look.dangerContainer : good ? look.goodContainer : look.warnContainer);
         ib.setCornerRadius(Ui.dp(this, 16));
         statusIconBox.setBackground(ib);
         fillQuick(enrolled);        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
