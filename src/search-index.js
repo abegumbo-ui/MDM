@@ -98,6 +98,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Highest age rating","apps","appstore","App store. Apps rated higher (for example Mature 17+ or adult apps) never show in the store at all, and can't be asked for."],
 ["Ask me before every install","apps","appstore","App store. Even apps in the open kinds wait for your OK. Off: those install straight away."],
 ["Any app can be installed, then waits for my OK","apps","appstore","App store. They can search for any app (or paste a Play Store link in the store's search box) and install it straight away. It stays hidden until you approve it here. Off: apps out"],
+["Show app pages","apps","appstore","App store. On: tapping an app opens its page (description, rating, downloads). Off: the store only lists each app's icon and name with Install, Update or Open."],
 ["Always allowed","apps","appstore","App store. These can be installed whatever the kinds and ask setting say. An app you approve from a request is added here."],
 ["Never allowed","apps","appstore","App store. These show as \"Not allowed\" in the store and can't be asked for."],
 ["App updates: who may update","apps","updates","What this phone's user may update themselves on the Apps screen in LockGuard. You can always update any app from here, whatever is chosen."],
