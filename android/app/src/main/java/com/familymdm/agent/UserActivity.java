@@ -32,7 +32,7 @@ public class UserActivity extends Activity {
     /** "ask" (requests and help) or "apps" (updates and installing). */
     private String tab = "ask";
     /** Apps this screen started updating (shown with a moving bar until done). */
-    private final java.util.Set<String> updatingNow = new java.util.HashSet<>();
+
     /** "Updating now" (any app being installed, with its icon), refreshed every 2 seconds while the Apps screen is open. */
     private LinearLayout updatingBox;
     private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -62,6 +62,8 @@ public class UserActivity extends Activity {
 
     private void build() {
         updatingBox = null;
+        updatesHeadTitle = null;
+        updatesAllButton = null;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
@@ -418,12 +420,15 @@ public class UserActivity extends Activity {
         if (!showingUpdates) build(); // the Play Store row shows the time left
         tick.removeCallbacks(refreshUpdating);
         tick.postDelayed(refreshUpdating, 2000);
+        UpdateQueue.listen(queueChanged);
+        refreshUpdateRows();
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         tick.removeCallbacks(refreshUpdating);
+        UpdateQueue.unlisten(queueChanged);
     }
 
     private void buildUpdatesSection(LinearLayout root) {
@@ -449,11 +454,27 @@ public class UserActivity extends Activity {
         }
 
         LinearLayout card = Ui.card(this, root);
-        card.addView(Ui.titleText(this, "App updates"));
-        card.addView(Ui.body(this, updatesChecking ? "Looking for updates…"
+        // "Available updates (60)" with Update all / Cancel all beside it, like the Play Store.
+        LinearLayout head = new LinearLayout(this);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.TextView headTitle = Ui.titleText(this, "App updates");
+        head.addView(headTitle, new LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        android.widget.Button allButton = Ui.button(this, "Update all", Ui.FILLED, v -> {
+            if (UpdateQueue.busy()) UpdateQueue.cancelAll();
+            else updateAll();
+        });
+        allButton.setMinWidth(0);
+        allButton.setMinimumWidth(0);
+        head.addView(allButton, new LinearLayout.LayoutParams(android.view.ViewGroup.LayoutParams.WRAP_CONTENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        card.addView(head);
+        updatesHeadTitle = headTitle;
+        updatesAllButton = allButton;
+        android.widget.TextView sub = Ui.body(this, updatesChecking ? "Looking for updates…"
                 : updatesList == null ? "New versions of the apps you're allowed to use. They install in the background."
                 : updatesList.isEmpty() ? "Everything is up to date."
-                : updatesList.size() + (updatesList.size() == 1 ? " app has" : " apps have") + " a new version. Tap one, or update them all.", true));
+                : "They download and install in the background, two at a time. Progress also shows in your notifications.", true);
+        card.addView(sub);
         if (updatesError != null) {
             android.widget.TextView err = Ui.body(this, updatesError, false);
             err.setTextColor(Ui.th(this).warn);
@@ -464,21 +485,50 @@ public class UserActivity extends Activity {
             updatesAutoChecked = true;
             card.post(this::checkUpdatesNow);
         }
-        if (updatesList != null && updatesList.size() > 1) {
-            Ui.add(card, Ui.button(this, "Update all (" + updatesList.size() + ")", Ui.FILLED, v -> updateAll()), 12);
-        }
-
         Ui.add(card, Ui.button(this, updatesChecking ? "Checking..." : "Check again", Ui.TONAL, v -> checkUpdatesNow()), 10);
+        updateRows.clear();
         if (updatesList != null) {
+            UpdateRows.Actions actions = new UpdateRows.Actions() {
+                @Override
+                public void update(String pkg, String label) {
+                    updateOneNow(pkg, label);
+                }
+
+                @Override
+                public void cancel(String pkg) {
+                    UpdateQueue.cancel(pkg);
+                }
+            };
             for (PlayUpdates.UpdateInfo u : updatesList) {
-                final String pkg = u.getPkg();
-                final String label = u.getLabel();
-                boolean busy = updatingNow.contains(pkg);
-                Ui.add(root, UpdateWatch.appRow(this, UpdateWatch.iconOf(this, pkg), label,
-                        busy ? "Updating in the background…" : "New version ready · tap to update", busy ? 0f : -1f,
-                        v -> updateOneNow(pkg, label)), 8);
+                LinearLayout row = UpdateRows.row(this, u.getPkg(), u.getLabel(), u.getSize(), actions);
+                updateRows.add(row);
+                Ui.add(root, row, 8);
             }
         }
+        refreshUpdateRows();
+    }
+
+    private final java.util.List<android.view.View> updateRows = new java.util.ArrayList<>();
+    private android.widget.TextView updatesHeadTitle;
+    private android.widget.Button updatesAllButton;
+
+    /** Called by UpdateQueue on every change: updates the rows and the header in place (no full rebuild). */
+    private final Runnable queueChanged = this::refreshUpdateRows;
+
+    private void refreshUpdateRows() {
+        for (android.view.View r : updateRows) UpdateRows.refresh(r);
+        if (updatesHeadTitle == null || updatesAllButton == null) return;
+        int waiting = 0;
+        if (updatesList != null) {
+            for (PlayUpdates.UpdateInfo u : updatesList) {
+                UpdateQueue.Item it = UpdateQueue.get(u.getPkg());
+                if (it == null || it.state != UpdateQueue.State.DONE) waiting++;
+            }
+        }
+        updatesHeadTitle.setText(updatesList == null || updatesList.isEmpty() ? "App updates" : "Available updates (" + waiting + ")");
+        boolean busy = UpdateQueue.busy();
+        updatesAllButton.setText(busy ? "Cancel all" : "Update all");
+        updatesAllButton.setVisibility(busy || waiting > 1 ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private boolean updatesAutoChecked;
@@ -498,7 +548,7 @@ public class UserActivity extends Activity {
         }
         PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
             updatesChecking = false;
-            updatesError = error == null ? null : Updater.tryLater("couldn't check for updates", error);
+            updatesError = error == null ? null : "Couldn't check for updates: " + error;
             updatesList = result == null ? null : new java.util.ArrayList<>(result);
             build();
         }));
@@ -506,31 +556,16 @@ public class UserActivity extends Activity {
 
     /** Downloads and installs one app's update in the background; its row shows a moving bar until it is done. */
     private void updateOneNow(String pkg, String label) {
-        if (updatingNow.contains(pkg)) return;
-        updatingNow.add(pkg);
-        build();
-        PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
-            updatingNow.remove(pkg);
-            if (error != null) {
-                toast(Updater.tryLater("couldn't update " + label, error));
-                build();
-                return;
-            }
-            Agent.addEvent(this, "local", msg);
-            if (updatesList != null) {
-                for (java.util.Iterator<PlayUpdates.UpdateInfo> it = updatesList.iterator(); it.hasNext(); ) {
-                    if (it.next().getPkg().equals(pkg)) it.remove();
-                }
-            }
-            toast(label + " is updated.");
-            build();
-        }));
+        UpdateQueue.add(this, pkg, label);
     }
 
-    /** Every app in the list, one after another (each one in the background). */
+    /** Every app in the list that isn't updated yet; the queue runs them two at a time. */
     private void updateAll() {
         if (updatesList == null) return;
-        for (PlayUpdates.UpdateInfo u : new java.util.ArrayList<>(updatesList)) updateOneNow(u.getPkg(), u.getLabel());
+        for (PlayUpdates.UpdateInfo u : new java.util.ArrayList<>(updatesList)) {
+            UpdateQueue.Item it = UpdateQueue.get(u.getPkg());
+            if (it == null || it.state == UpdateQueue.State.FAILED) updateOneNow(u.getPkg(), u.getLabel());
+        }
     }
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();

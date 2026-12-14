@@ -841,10 +841,13 @@ public class AgentService extends Service {
     /** Big apps take minutes to download, so this starts the update in the background and answers
      * right away; how it ends shows up in the phone's activity log. */
     private String updateApp(String pkg) {
-        Context c = getApplicationContext();
-        PlayUpdates.updateOne(this, pkg, (msg, error) -> Agent.addEvent(c, error == null ? "command" : "error",
-                error == null ? msg : Updater.tryLater("couldn't update " + pkg, error)));
-        return "updating " + pkg + " in the background";
+        String label = pkg;
+        try {
+            label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();
+        } catch (Exception ignored) {
+        }
+        UpdateQueue.add(this, pkg, label);
+        return "updating " + label + " in the background";
     }
 
     /** After release the phone must confirm the uninstall itself; offer it as a tap-to-finish notification. */

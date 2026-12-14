@@ -73,6 +73,8 @@ final class PlayAnon {
         String pkg = "", name = "", versionName = "";
         long versionCode;
         int offerType = 1;
+        /** Download size Google reports (0 = unknown). */
+        long size;
     }
 
     /** One file of an app (the main APK or a split). */
@@ -207,8 +209,8 @@ final class PlayAnon {
                             .message(1, new PlayProto.Out().string(1, pkg))));
         }
         Map<String, String> h = anonHeaders(s);
-        // Ask only for the name (regional field 1) and the version (generic field 2).
-        h.put("x-dfe-item-field-mask", fieldMask(new int[] {1}, new int[] {2}));
+        // Ask only for the name (regional field 1), the version (generic 2) and the files' sizes (generic 27).
+        h.put("x-dfe-item-field-mask", fieldMask(new int[] {1}, new int[] {2, 27}));
         h.put("Content-Type", "application/x-protobuf");
         PlayProto.In resp = PlayProto.In.parse(send("POST", BASE + "/fdfe/getItems", h, req.toBytes()));
         for (PlayProto.In item : resp.messages(11)) {
@@ -222,6 +224,8 @@ final class PlayAnon {
             a.versionName = version.string(2);
             int ot = (int) version.number(3);
             a.offerType = ot == 0 ? 1 : ot;
+            // generic 27 (APK files) → total size (4)
+            a.size = meta.path(3, 27).number(4);
             if (a.versionCode > 0) out.put(a.pkg, a);
         }
         return out;
