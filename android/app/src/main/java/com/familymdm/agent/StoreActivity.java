@@ -354,7 +354,8 @@ public class StoreActivity extends Activity {
         }
         if (!a.description.isEmpty()) {
             Ui.add(root, Ui.sectionLabel(this, "About this app"), 18);
-            Ui.add(root, Ui.body(this, a.description, false), 8);
+            // Play sends the description as simple HTML (<b>, <br>): show it as text, not as code.
+            Ui.add(root, Ui.body(this, android.text.Html.fromHtml(a.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim(), false), 8);
         }
     }
 
@@ -385,6 +386,8 @@ public class StoreActivity extends Activity {
         } else if (held(a.pkg)) {
             text = "Waiting for your parent's OK";
             enabled = false;
+        } else if (installed && newer(a)) {
+            text = "Update";
         } else if (installed) {
             text = getPackageManager().getLaunchIntentForPackage(a.pkg) != null ? "Open" : "Installed";
             enabled = !"Installed".equals(text);
@@ -426,6 +429,11 @@ public class StoreActivity extends Activity {
 
     private void act(PlayAnon.StoreApp a) {
         if (held(a.pkg)) return;
+        if (installed(a.pkg) && newer(a)) { // an app already on the phone: updating is always fine
+            UpdateQueue.add(this, a.pkg, a.name);
+            Say.it(this, "Updating " + a.name + "…", false);
+            return;
+        }
         if (installed(a.pkg)) {
             Intent i = getPackageManager().getLaunchIntentForPackage(a.pkg);
             if (i != null) startActivity(i);
@@ -474,6 +482,16 @@ public class StoreActivity extends Activity {
         try {
             getPackageManager().getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
             return !installed(pkg) && Agent.getSet(this, "hidden").contains(pkg);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Google Play has a newer version than the one on the phone. */
+    private boolean newer(PlayAnon.StoreApp a) {
+        if (a.versionCode <= 0) return false;
+        try {
+            return getPackageManager().getPackageInfo(a.pkg, 0).getLongVersionCode() < a.versionCode;
         } catch (Exception e) {
             return false;
         }
