@@ -49,13 +49,17 @@ final class Updater {
     }
 
     static String update(Context c, boolean force) throws Exception {
+        return update(c, force, null);
+    }
+
+    static String update(Context c, boolean force, Installer.Progress progress) throws Exception {
         JSONObject latest = latest(c);
         if (latest == null) throw new Exception("could not find the latest build");
         int mine = currentBuild(c);
         int theirs = latest.getInt("versionCode");
         if (theirs <= mine && !force) return "already up to date (build " + mine + ")";
         Agent.addEvent(c, "update", "Updating the agent from build " + mine + " to build " + theirs);
-        Installer.installFromUrl(c, latest.getString("apkUrl"), null);
+        Installer.installFromUrl(c, latest.getString("apkUrl"), null, progress);
         return "downloading build " + theirs + " (was " + mine + "); the agent restarts when it is installed";
     }
 

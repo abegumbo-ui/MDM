@@ -145,7 +145,7 @@ public class MainActivity extends Activity {
             toast("Checking in with the dashboard…");
             refreshHandler.postDelayed(this::refresh, 2500);
         });
-        updateButton = Ui.button(this, "Update", Ui.TONAL, v -> checkUpdate(true));
+        updateButton = Ui.button(this, "Update", Ui.TONAL, v -> showUpdateScreen());
         refreshButton.setSingleLine(true);
         updateButton.setSingleLine(true);
         java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
@@ -793,6 +793,80 @@ public class MainActivity extends Activity {
         }).start();
     }
 
+    private static volatile boolean selfUpdating;
+
+    /**
+     * The Update button: a screen that says which build is here and which is new, how big it is, and shows the download
+     * as it goes (percent and MB), then "Installing". LockGuard closes and reopens by itself when Android installs it.
+     */
+    private void showUpdateScreen() {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        final TextView line = Ui.body(this, "Looking for a new version…", false);
+        box.addView(line);
+        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        bar.setIndeterminate(true);
+        bar.setMax(1000);
+        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.th(this).accent));
+        bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.th(this).accent));
+        Ui.add(box, bar, 14);
+        final TextView sub = Ui.body(this, "", true);
+        sub.setTextSize(13);
+        Ui.add(box, sub, 6);
+        final Sheet sheet = Ui.alertDialog(this)
+                .setIcon(R.drawable.ic_update_tile)
+                .setTitle("Update LockGuard")
+                .setView(box)
+                .setPositiveButton("Close", null)
+                .create();
+        sheet.show();
+        if (selfUpdating) {
+            line.setText("An update is already downloading. It installs by itself when it's done.");
+            return;
+        }
+        selfUpdating = true;
+        final int mine = Updater.currentBuild(this);
+        new Thread(() -> {
+            String done;
+            boolean ok = false;
+            try {
+                org.json.JSONObject latest = Updater.latest(this);
+                int theirs = latest == null ? 0 : latest.optInt("versionCode");
+                if (theirs <= mine) {
+                    done = "You have the newest version (build " + mine + ").";
+                    ok = true;
+                } else {
+                    runOnUiThread(() -> line.setText("Build " + mine + " → build " + theirs + ". Downloading…"));
+                    Updater.update(this, false, (got, total) -> runOnUiThread(() -> {
+                        if (total > 0) {
+                            bar.setIndeterminate(false);
+                            bar.setProgress((int) (got * 1000 / total));
+                            sub.setText(Math.round(got * 100.0 / total) + "%  ·  " + mb(got) + " of " + mb(total) + " MB");
+                        } else {
+                            sub.setText(mb(got) + " MB");
+                        }
+                    }));
+                    done = "Installing build " + theirs + "… LockGuard closes and opens again by itself in a few seconds.";
+                    ok = true;
+                }
+            } catch (Exception e) {
+                done = "The update didn't download: " + PlayUpdates.message(e) + ". Check the internet and try again.";
+            }
+            final String text = done;
+            final boolean fine = ok;
+            selfUpdating = false;
+            runOnUiThread(() -> {
+                line.setText(text);
+                bar.setIndeterminate(false);
+                bar.setProgress(fine ? 1000 : 0);
+                if (!fine) line.setTextColor(Ui.th(this).error);
+            });
+        }).start();
+    }
+
+    private static String mb(long bytes) {
+        return String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0);
+    }
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }

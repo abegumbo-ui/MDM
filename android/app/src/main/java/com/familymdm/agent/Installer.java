@@ -48,7 +48,16 @@ final class Installer {
     }
 
     /** bearer: the device token, when the file is served by the dashboard itself (uploaded APKs). */
+    /** How far a download has got (bytes so far, of total; total is -1 when unknown). */
+    interface Progress {
+        void at(long done, long total);
+    }
+
     static String installFromUrl(Context c, String url, String bearer) throws IOException {
+        return installFromUrl(c, url, bearer, null);
+    }
+
+    static String installFromUrl(Context c, String url, String bearer, Progress progress) throws IOException {
         if (url == null || !url.startsWith("https://")) throw new IOException("APK link must start with https://");
         // NO_PROXY: with browser inspection on, the phone's system proxy is this app's own inspection proxy, whose certificate this
         // app's own downloads (GitHub, the dashboard) deliberately do not trust. Without this the update download failed with
@@ -81,7 +90,16 @@ final class Installer {
             try (InputStream in = conn.getInputStream(); OutputStream out = session.openWrite("apk", 0, size > 0 ? size : -1)) {
                 byte[] buf = new byte[65536];
                 int n;
-                while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+                long done = 0, lastTold = 0;
+                while ((n = in.read(buf)) > 0) {
+                    out.write(buf, 0, n);
+                    done += n;
+                    if (progress != null && done - lastTold >= 256 * 1024) {
+                        lastTold = done;
+                        progress.at(done, size);
+                    }
+                }
+                if (progress != null) progress.at(done, size);
                 session.fsync(out);
             }
             openWindow(c); // a big download can take longer than the window: give the install its own two minutes
