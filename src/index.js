@@ -450,8 +450,8 @@ const publicDevice = (d) => ({
   fallbackCode: d.fallbackCode || null,
   syncPaused: !!d.syncPaused,
   adminPin: d.adminPin ? { pin: d.adminPin.pin, ok: !!d.adminPin.ok } : null,
-  siteRequests: d.siteRequests || [],
-  appRequests: d.appRequests || [],
+  siteRequests: freshRequests(d.siteRequests),
+  appRequests: freshRequests(d.appRequests),
   usage: d.usage || {},
   messages: d.messages || [],
   msgAlerts: (d.msgAlerts || []).slice(-100),
@@ -475,7 +475,7 @@ const publicBrowserDevice = (d) => ({
   name: d.name,
   lastSeen: d.lastSeen,
   info: d.info || {},
-  siteRequests: d.siteRequests || [],
+  siteRequests: freshRequests(d.siteRequests),
   siteHistory: siteHistoryView(d.siteHistory),
   ownerId: d.ownerId || null,
 });
@@ -665,7 +665,7 @@ const publicWinDevice = (d) => ({
   reportedAllowedPrograms: d.reportedAllowedPrograms || [],
   programs: d.programs || [],
   programsAt: d.programsAt || 0,
-  siteRequests: d.siteRequests || [],
+  siteRequests: freshRequests(d.siteRequests),
   shots: d.shots || [],
   pending: (d.queue || []).length,
 });
@@ -2312,7 +2312,7 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.siteRequests) && body.siteRequests.length) {
       // Pages the person tried to open that weren't on the allowlist (with the child's own message,
       // if any); shown on the dashboard to approve or deny.
-      const existing = d.siteRequests || [];
+      const existing = freshRequests(d.siteRequests);
       const urls = new Set(existing.map((r) => r.url));
       const added = siteRequestsFrom(body.siteRequests, urls, now);
       if (added.length) {
@@ -2345,7 +2345,7 @@ async function agentApi(request, env, url, ctx) {
     }
     if (Array.isArray(body.appRequests) && body.appRequests.length) {
       // Asked for from the phone's own User screen: "open the Play Store", or one particular blocked app.
-      const existing = d.appRequests || [];
+      const existing = freshRequests(d.appRequests);
       const keys = new Set(existing.map((r) => r.key));
       const added = [];
       for (const r of body.appRequests.slice(0, 20)) {
@@ -2456,6 +2456,13 @@ async function agentApi(request, env, url, ctx) {
 
 // ---- standalone Browser API (per-device bearer token, no agent/MDM involved) ----
 /** Requests sent from a phone or a Browser: the address and the child's own message (if any). */
+/** Requests (websites, apps, Play Store, more time) that nobody answered within a week go away by themselves,
+ * so the list never piles up; the child can simply ask again. */
+const REQUEST_KEEP_MS = 7 * 24 * 3600 * 1000;
+function freshRequests(list, now = Date.now()) {
+  return (Array.isArray(list) ? list : []).filter((r) => r && (!r.at || now - r.at < REQUEST_KEEP_MS));
+}
+
 function siteRequestsFrom(list, seen, now) {
   return list
     .slice(0, 20)
@@ -2530,7 +2537,7 @@ async function browserApi(request, env, url, ctx) {
       d.info = body.info;
     }
     if (Array.isArray(body.siteRequests) && body.siteRequests.length) {
-      const existing = d.siteRequests || [];
+      const existing = freshRequests(d.siteRequests);
       const urls = new Set(existing.map((r) => r.url));
       const added = siteRequestsFrom(body.siteRequests, urls, now);
       if (added.length) {
@@ -2620,10 +2627,10 @@ async function windowsApi(request, env, url, ctx) {
     }
     if (Array.isArray(body.siteRequests) && body.siteRequests.length) {
       // Websites asked for in the LockGuard window on the computer.
-      const have = new Set((d.siteRequests || []).map((r) => r.url));
+      const have = new Set(freshRequests(d.siteRequests).map((r) => r.url));
       const add = [...new Set(body.siteRequests.slice(0, 20).map((r) => String((r && r.url) || "").trim().slice(0, 300)))].filter((u) => u && !have.has(u));
       if (add.length) {
-        d.siteRequests = [...(d.siteRequests || []), ...add.map((url) => ({ url, at: now }))].slice(-30);
+        d.siteRequests = [...freshRequests(d.siteRequests), ...add.map((url) => ({ url, at: now }))].slice(-30);
         dirty = true;
         const a = await getAlerts(env);
         if (alertsOn(a) && a.requests) {
