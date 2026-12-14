@@ -214,9 +214,9 @@ final class TlsInspection {
      */
     private static String codeForm(String url, String host) {
         Context c = appContext;
-        if (c == null || !UnlockCode.may(c, "sites") || UnlockCode.siteRefusal(c, url) != null) return "";
+        if (c == null || !UnlockCode.siteCodesPossible(c) || UnlockCode.adultRefusal(c, url) != null) return "";
         String esc = com.familymdm.agent.sitepolicy.BlockedPage.esc(url);
-        int max = UnlockCode.maxMinutes(c);
+        int max = UnlockCode.isSet(c) ? UnlockCode.maxMinutes(c) : 240;
         StringBuilder opts = new StringBuilder();
         for (int m : new int[]{15, 30, 60, 120, 240, 1440}) {
             if (m > max) break;
@@ -227,7 +227,7 @@ final class TlsInspection {
                 + "<p style='margin:4px 0;font-weight:600'>I have a code</p>"
                 + "<input type='hidden' name='u' value='" + esc + "'>"
                 + "<select name='m' style='" + field + "'>" + opts + "</select>"
-                + "<input type='password' name='code' placeholder='User code' autocomplete='off' style='" + field + "'>"
+                + "<input type='password' name='code' placeholder='Code' autocomplete='off' style='" + field + "'>"
                 + "<button class='b' type='submit'>Open " + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + "</button>"
                 + "</form>";
     }
@@ -256,7 +256,7 @@ final class TlsInspection {
         String type = com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) ? "exact" : "domain";
         String err = UnlockCode.openSite(c, f.get("code"), target, type, minutes);
         if (err != null) return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.html("Not opened", new String[]{err}, "<a class='b o' href='javascript:history.back()'>Back</a>"));
-        int m = Math.min(minutes, UnlockCode.maxMinutes(c));
+        int m = UnlockCode.lastMinutes > 0 ? UnlockCode.lastMinutes : minutes;
         return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.html("Open for " + Requests.words(m),
                 new String[]{host + " is open until " + new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date(System.currentTimeMillis() + m * 60_000L)) + ". Then it closes again by itself."},
                 "<a class='b' href='" + com.familymdm.agent.sitepolicy.BlockedPage.esc(target) + "'>Go to " + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + "</a>"));

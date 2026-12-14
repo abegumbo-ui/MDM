@@ -92,12 +92,24 @@ final class Requests {
         return chip < 0 ? restOfToday() : chip;
     }
 
+    /** The "For how long?" sheet on screen now: a second one never opens over it (quick double taps stacked them, one request each). */
+    private static java.lang.ref.WeakReference<Sheet> picking;
+
     static void pickTime(Activity a, String what, Picked picked) {
-        Ui.alertDialog(a)
+        Sheet open = picking == null ? null : picking.get();
+        if (open != null && open.isShowing()) return;
+        final boolean[] done = {false};
+        Sheet s = Ui.alertDialog(a)
                 .setTitle("For how long?")
-                .setItems(LABELS, (d, which) -> picked.minutes(MINUTES[which] < 0 ? restOfToday() : MINUTES[which]))
+                .setItems(LABELS, (d, which) -> {
+                    if (done[0]) return; // one answer per sheet
+                    done[0] = true;
+                    picked.minutes(MINUTES[which] < 0 ? restOfToday() : MINUTES[which]);
+                })
                 .setNegativeButton("Cancel", null)
-                .show();
+                .create();
+        picking = new java.lang.ref.WeakReference<>(s);
+        s.show();
     }
 
     private static final String[] LABELS_TIMED = {"15 minutes", "30 minutes", "1 hour", "2 hours", "Rest of today"};
@@ -159,6 +171,16 @@ final class Requests {
             return;
         }
         long newest = seen;
+        boolean anyNew = false;
+        for (int i = 0; i < arr.length(); i++) {
+            if (arr.optJSONObject(i) != null && arr.optJSONObject(i).optLong("at") > seen) anyNew = true;
+        }
+        if (anyNew) {
+            // The parent answered: apps asked for may be asked for again.
+            android.content.SharedPreferences.Editor ed = p.edit();
+            for (String k : p.getAll().keySet()) if (k.startsWith("askedApp.")) ed.remove(k);
+            ed.apply();
+        }
         for (int i = 0; i < arr.length(); i++) {
             JSONObject a = arr.optJSONObject(i);
             if (a == null || a.optLong("at") <= seen) continue;

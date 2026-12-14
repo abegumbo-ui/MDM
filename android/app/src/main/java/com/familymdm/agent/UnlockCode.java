@@ -124,13 +124,70 @@ final class UnlockCode {
         return null;
     }
 
+    /** A website code made on the dashboard: 8 letters/digits (0-9, A-F), checked online, one use. */
+    static boolean looksOneTime(String code) {
+        return code != null && code.trim().matches("(?i)[0-9a-f]{8}");
+    }
+
+    /** "I have a code" for websites shows when the user code may open sites, or when the phone can check a dashboard website code. */
+    static boolean siteCodesPossible(Context c) {
+        return may(c, "sites") || (!Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null);
+    }
+
+    /** Never opened by any code: adult sites. */
+    static String adultRefusal(Context c, String url) {
+        String host = SitePolicy.hostOf(url);
+        if (host == null) return "That is not a web address.";
+        if (SitePolicy.isBlockedAdult(url) || "adult".equals(WebFilter.blockingList(c, host))) return "This site can't be opened with a code.";
+        return null;
+    }
+
+    /** Checks a dashboard website code with the server (safe from any thread). Minutes it is good for, or -1 with why[0] set. */
+    private static int redeemWebsiteCode(Context c, String code, String[] why) {
+        final String server = Agent.prefs(c).getString("server", null);
+        final String token = Agent.prefs(c).getString("token", null);
+        if (server == null || token == null) { why[0] = "This phone isn't connected to the dashboard."; return -1; }
+        final int[] out = {-1};
+        Thread t = new Thread(() -> {
+            try {
+                JSONObject body = new JSONObject();
+                body.put("type", "freebrowse");
+                body.put("code", code.trim().toUpperCase(java.util.Locale.ROOT));
+                out[0] = Api.post(server + "/agent/redeem", body, token).optInt("minutes", 60);
+            } catch (Exception e) {
+                why[0] = e instanceof Api.HttpException && ((Api.HttpException) e).code == 403
+                        ? "That code is wrong, already used, or expired." : "Could not check the code: " + e.getMessage();
+            }
+        });
+        t.start();
+        try { t.join(15_000); } catch (InterruptedException ignored) {}
+        if (out[0] < 0 && why[0] == null) why[0] = "Could not check the code. Check the internet and try again.";
+        return out[0];
+    }
+
     /** Opens a site (type "domain" = the whole site, "exact" = this page) for minutes. Null when done, otherwise why not. */
     static String openSite(Context c, String code, String url, String type, int minutes) {
+        // A website code from the dashboard (the parent made it for this phone): opens any site but adult ones, for the parent's time.
+        if (looksOneTime(code) && !matchesQuiet(c, code)) {
+            String no = adultRefusal(c, url);
+            if (no != null) return no;
+            String[] why = new String[1];
+            int allowed = redeemWebsiteCode(c, code, why);
+            if (allowed < 0) return why[0];
+            return unlock(c, url, type, Math.max(1, Math.min(minutes, allowed)), "Website code from the dashboard");
+        }
         String why = siteRefusal(c, url);
         if (why != null) return why;
         String err = check(c, code);
         if (err != null) return err;
-        minutes = Math.max(1, Math.min(minutes, maxMinutes(c)));
+        return unlock(c, url, type, Math.max(1, Math.min(minutes, maxMinutes(c))), "User code");
+    }
+
+    /** How long the last site opened with a code is open for (the answer page shows it). */
+    static volatile int lastMinutes;
+
+    private static String unlock(Context c, String url, String type, int minutes, String by) {
+        lastMinutes = minutes;
         try {
             String site = "domain".equals(type) ? SitePolicy.hostOf(url) : url;
             long until = System.currentTimeMillis() + minutes * 60_000L;
@@ -142,7 +199,7 @@ final class UnlockCode {
             e.put("until", until);
             now.put(e);
             p.edit().putString("codeUnlocks", now.toString()).apply();
-            Agent.addEvent(c, "local", "User code: opened " + site + " for " + Requests.words(minutes));
+            Agent.addEvent(c, "local", by + ": opened " + site + " for " + Requests.words(minutes));
             applyNow(c);
             return null;
         } catch (Exception e) {
@@ -233,7 +290,8 @@ final class UnlockCode {
     }
 
     static void ask(Activity a, String title, Action action, Done done) {
-        int max = maxMinutes(a);
+        // With no user code (only dashboard website codes), offer up to 4 hours; the code's own time limits it anyway.
+        int max = isSet(a) ? maxMinutes(a) : 240;
         java.util.List<String> labels = new java.util.ArrayList<>();
         java.util.List<Integer> mins = new java.util.ArrayList<>();
         int[] all = {15, 30, 60, 120, 240, 1440};
@@ -250,11 +308,11 @@ final class UnlockCode {
                 .setTitle("For how long?")
                 .setItems(labels.toArray(new String[0]), (d, which) -> {
                     int minutes = mins.get(which);
-                    EditText input = Ui.field(a, "User code");
+                    EditText input = Ui.field(a, "Code");
                     input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
                     Ui.alertDialog(a)
                             .setTitle(title)
-                            .setMessage("Type the user code.")
+                            .setMessage("Type the code.")
                             .setView(input)
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Open", (d2, w2) -> {

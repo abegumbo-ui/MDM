@@ -256,6 +256,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Keep a list of YouTube videos watched","browser","history","The name of each video watched for at least 10 seconds in the YouTube app. The child is told this is on. Uses LockGuard's accessibility, which it keeps on by itself."],
 ["Sites visited","browser","history","Nothing yet. Sites show up after the phone's next check-ins."],
 ["Site requests","browser","sites","Pages tried on this device that weren't on its allowlist."],
+["Website code","browser","sites","Make a code that opens one blocked website for a while. On the phone they tap \"I have a code\" on the blocked page (or Ask → I have a code → Open a website) and type it. Works once,"],
 ["Clone settings","browser","sites","Copy another phone's or browser's settings into this one, replacing everything here: apps, sites, and every Settings toggle below (a browser only has sites to give)."],
 ["Allowed sites","browser","sites","This device's own list — other phones and browsers are unaffected. Anything not here shows a \"Request access\" prompt instead. A domain covers its subpages and subdomains; an exact"],
 ["Web pages inside apps","browser","apps","When he taps a link inside an app like Instagram or Gmail, the page opens inside that app. Those pages are already filtered like Chrome; this closes them altogether, so links in ap"],

@@ -177,7 +177,7 @@ function siteHistoryView(hist) {
 const MAX_TEXTS = 300;
 const CODE_TYPES = new Set(["enroll", "install", "uninstall", "browser", "freebrowse", "playstore"]);
 const MAX_STORE_MINUTES = 24 * 60;
-const MAX_FREEBROWSE_MINUTES = 240;
+const MAX_FREEBROWSE_MINUTES = 1440;
 /** Live view: the newest picture of each phone's screen (Raspberry Pi only, never saved). */
 const liveFrames = new Map();
 const liveWaiters = new Map(); // dashboard pages waiting for the next live picture, per phone
