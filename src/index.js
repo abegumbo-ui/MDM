@@ -1919,7 +1919,8 @@ async function agentApi(request, env, url, ctx) {
     }
     if (url.pathname === "/agent/play-token") {
       const result = await playToken(env);
-      return json(result, result.error ? 503 : 200);
+      // Errors are answered normally (with "error"): a 5xx here made phones think the Pi was down and switch to the backup.
+      return json(result, 200);
     }
 
     if (url.pathname === "/agent/redeem") {

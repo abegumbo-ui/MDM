@@ -455,7 +455,7 @@ public class UserActivity extends Activity {
             }
             PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
                 updatesChecking = false;
-                updatesError = error == null ? null : Updater.tryLater("couldn't check for updates", error);
+                updatesError = error == null ? null : error.contains("not set up") ? "Updating apps from here isn't switched on yet. Ask your parent, or ask for the Play Store for the app you want to update." : Updater.tryLater("couldn't check for updates", error);
                 updatesList = result;
                 build();
             }));
