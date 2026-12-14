@@ -111,6 +111,8 @@ final class StoreClient {
                 m = APP_ID.matcher(new String(b.toByteArray(), StandardCharsets.UTF_8));
                 return m.find() ? m.group(1) : null;
             }
+        } catch (IOException e) {
+            return null; // the page did not open (a 404, no such site): no app in this link
         } finally {
             con.disconnect();
         }
