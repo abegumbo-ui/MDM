@@ -838,18 +838,13 @@ public class AgentService extends Service {
         return resultHolder[0].toString();
     }
 
-    private String updateApp(String pkg) throws Exception {
-        final String[] msgHolder = new String[1];
-        final String[] errorHolder = new String[1];
-        java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
-        PlayUpdates.updateOne(this, pkg, (msg, error) -> {
-            if (error != null) errorHolder[0] = error;
-            else msgHolder[0] = msg;
-            latch.countDown();
-        });
-        if (!latch.await(60, java.util.concurrent.TimeUnit.SECONDS)) throw new Exception(Updater.tryLater("couldn't update " + pkg, "timed out"));
-        if (errorHolder[0] != null) throw new Exception(Updater.tryLater("couldn't update " + pkg, errorHolder[0]));
-        return msgHolder[0];
+    /** Big apps take minutes to download, so this starts the update in the background and answers
+     * right away; how it ends shows up in the phone's activity log. */
+    private String updateApp(String pkg) {
+        Context c = getApplicationContext();
+        PlayUpdates.updateOne(this, pkg, (msg, error) -> Agent.addEvent(c, error == null ? "command" : "error",
+                error == null ? msg : Updater.tryLater("couldn't update " + pkg, error)));
+        return "updating " + pkg + " in the background";
     }
 
     /** After release the phone must confirm the uninstall itself; offer it as a tap-to-finish notification. */
