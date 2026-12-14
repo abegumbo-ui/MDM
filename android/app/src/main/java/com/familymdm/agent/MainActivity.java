@@ -63,6 +63,14 @@ public class MainActivity extends Activity {
     private android.widget.ImageView statusIcon;
     private android.widget.GridLayout quickGrid;
     private LinearLayout homeRoot;
+    private LinearLayout updatingBox;
+    private final Runnable refreshUpdating = new Runnable() {
+        @Override
+        public void run() {
+            if (updatingBox != null) UpdateWatch.fill(MainActivity.this, updatingBox);
+            refreshHandler.postDelayed(this, 2000);
+        }
+    };
     /** Whether the bottom bar is shown (only once the phone is set up); changes rebuild the screen frame. */
     private Boolean navShown;
     private final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
@@ -190,6 +198,11 @@ public class MainActivity extends Activity {
         actionsBox.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, actionsBox, 0);
 
+        // "Updating now": any app being installed or updated, with its icon and progress (refreshed while Home is open).
+        updatingBox = new LinearLayout(this);
+        updatingBox.setOrientation(LinearLayout.VERTICAL);
+        updatingBox.setVisibility(View.GONE);
+        Ui.add(actionsBox, updatingBox, 20);
         quickGrid = Ui.cardGrid(this);
         Ui.add(actionsBox, Ui.sectionLabel(this, "Quick"), 20);
         Ui.add(actionsBox, quickGrid, 6);
@@ -278,6 +291,8 @@ public class MainActivity extends Activity {
         checkAppLock();
         if (locked) return;
         refresh();
+        refreshHandler.removeCallbacks(refreshUpdating);
+        refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
         if (reshowFrp) {
@@ -289,6 +304,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        refreshHandler.removeCallbacks(refreshUpdating);
         if (suppressNextLockReset) {
             suppressNextLockReset = false;
         } else {

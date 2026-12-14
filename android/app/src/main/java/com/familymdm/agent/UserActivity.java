@@ -31,6 +31,18 @@ public class UserActivity extends Activity {
     static final String EXTRA_DO = "do";
     /** "ask" (requests and help) or "apps" (updates and installing). */
     private String tab = "ask";
+    /** Apps this screen started updating (shown with a moving bar until done). */
+    private final java.util.Set<String> updatingNow = new java.util.HashSet<>();
+    /** "Updating now" (any app being installed, with its icon), refreshed every 2 seconds while the Apps screen is open. */
+    private LinearLayout updatingBox;
+    private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refreshUpdating = new Runnable() {
+        @Override
+        public void run() {
+            if (updatingBox != null) UpdateWatch.fill(UserActivity.this, updatingBox);
+            tick.postDelayed(this, 2000);
+        }
+    };
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -49,6 +61,7 @@ public class UserActivity extends Activity {
     }
 
     private void build() {
+        updatingBox = null;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
@@ -324,13 +337,46 @@ public class UserActivity extends Activity {
                         .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the code you were given.")
                         .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE));
         if (online) {
-            b.setNeutralButton("Ask", (d, w) -> {
-                Agent.addAppRequest(this, "store", null, null);
-                AgentService.requestSync();
-                toast("Sent. It opens once the administrator approves.");
-            });
+            b.setNeutralButton("Ask", (d, w) -> askStoreFor());
         }
         b.show();
+    }
+
+    /** Asking for the Play Store: to update one app (picked from the phone's apps, with their icons), or for something else. */
+    private void askStoreFor() {
+        final android.content.pm.PackageManager pm = getPackageManager();
+        final java.util.List<android.content.pm.ApplicationInfo> apps = new java.util.ArrayList<>();
+        for (android.content.pm.ApplicationInfo ai : pm.getInstalledApplications(0)) {
+            if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0 && (ai.flags & android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP) == 0) continue;
+            if (ai.packageName.equals(getPackageName()) || pm.getLaunchIntentForPackage(ai.packageName) == null) continue;
+            apps.add(ai);
+        }
+        java.util.Collections.sort(apps, (x, y) -> x.loadLabel(pm).toString().compareToIgnoreCase(y.loadLabel(pm).toString()));
+        final java.util.List<String> labels = new java.util.ArrayList<>();
+        labels.add("Something else (not an update)");
+        for (android.content.pm.ApplicationInfo ai : apps) labels.add(ai.loadLabel(pm).toString());
+        android.widget.ArrayAdapter<String> adapter = new android.widget.ArrayAdapter<String>(this, android.R.layout.select_dialog_item, android.R.id.text1, labels) {
+            @Override
+            public android.view.View getView(int pos, android.view.View convert, android.view.ViewGroup parent) {
+                android.view.View v = super.getView(pos, convert, parent);
+                android.widget.TextView tv = v.findViewById(android.R.id.text1);
+                android.graphics.drawable.Drawable icon = pos == 0 ? null : apps.get(pos - 1).loadIcon(pm);
+                if (icon != null) icon.setBounds(0, 0, Ui.dp(getContext(), 36), Ui.dp(getContext(), 36));
+                tv.setCompoundDrawables(icon, null, null, null);
+                tv.setCompoundDrawablePadding(Ui.dp(getContext(), 14));
+                return v;
+            }
+        };
+        Ui.alertDialog(this)
+                .setTitle("Which app do you want to update?")
+                .setAdapter(adapter, (d, which) -> {
+                    if (which == 0) Agent.addAppRequest(this, "store", null, null);
+                    else Agent.addAppRequest(this, "store", apps.get(which - 1).packageName, labels.get(which), 15);
+                    AgentService.requestSync();
+                    toast(which == 0 ? "Sent. It opens once your parent approves." : "Sent. Your parent can update " + labels.get(which) + " for you, or open the Play Store for it.");
+                })
+                .setNegativeButton("Cancel", null)
+                .show();
     }
 
     private void promptMessage(final boolean online) {
@@ -356,6 +402,14 @@ public class UserActivity extends Activity {
     protected void onResume() {
         super.onResume();
         if (!showingUpdates) build(); // the Play Store row shows the time left
+        tick.removeCallbacks(refreshUpdating);
+        tick.postDelayed(refreshUpdating, 2000);
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        tick.removeCallbacks(refreshUpdating);
     }
 
     private void buildUpdatesSection(LinearLayout root) {
@@ -365,6 +419,10 @@ public class UserActivity extends Activity {
                 build();
             }), 0);
         } else {
+            updatingBox = new LinearLayout(this);
+            updatingBox.setOrientation(LinearLayout.VERTICAL);
+            Ui.add(root, updatingBox, 12);
+            UpdateWatch.fill(this, updatingBox);
             android.widget.GridLayout grid = Ui.cardGrid(this);
             if (menuOn("install")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
             int heldCount = HeldInstalls.list(this).length();
@@ -408,12 +466,17 @@ public class UserActivity extends Activity {
             for (PlayUpdates.UpdateInfo u : updatesList) {
                 final String pkg = u.getPkg();
                 final String label = u.getLabel();
-                Ui.add(root, Ui.rowTile(this, label + "\nbuild " + u.getInstalledVersion() + " -> " + u.getAvailableVersion(),
-                        R.drawable.ic_update_tile, v -> {
-                            toast("Updating " + label + "...");
+                boolean busy = updatingNow.contains(pkg);
+                Ui.add(root, UpdateWatch.appRow(this, UpdateWatch.iconOf(this, pkg), label,
+                        busy ? "Updating…" : "New version ready · tap to update", busy ? 0f : -1f, v -> {
+                            if (updatingNow.contains(pkg)) return;
+                            updatingNow.add(pkg);
+                            build();
                             PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
+                                updatingNow.remove(pkg);
                                 if (error != null) {
                                     toast(Updater.tryLater("couldn't update " + label, error));
+                                    build();
                                     return;
                                 }
                                 Agent.addEvent(this, "local", msg);
