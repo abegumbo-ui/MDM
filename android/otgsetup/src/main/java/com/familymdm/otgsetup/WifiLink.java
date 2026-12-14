@@ -35,7 +35,12 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Set;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import io.github.muntashirakon.adb.AbsAdbConnectionManager;
 import io.github.muntashirakon.adb.AdbPairingRequiredException;
@@ -258,16 +263,40 @@ final class WifiLink implements Link {
 
     // ---------------- Link ----------------
 
+    private static final ExecutorService OPENER = Executors.newCachedThreadPool();
+
+    /**
+     * Opens a command on the phone. The library sends the request and only then starts waiting for the phone's "OK";
+     * when the phone answers first (it does when it talks to itself, the answer is that fast) the "OK" is missed and
+     * the library waits forever. So: wait at most 8 seconds, and ask again (up to 3 times). Every command used here can
+     * safely run twice.
+     */
+    private AdbStream open(String destination) throws Exception {
+        Exception last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            Future<AdbStream> f = OPENER.submit(() -> adb.openStream(destination));
+            try {
+                return f.get(8, TimeUnit.SECONDS);
+            } catch (TimeoutException slow) {
+                f.cancel(true); // wakes the stuck wait; that half-open command is dropped when we disconnect
+                last = new IOException("The phone did not answer in time.");
+            } catch (ExecutionException e) {
+                throw e.getCause() instanceof Exception ? (Exception) e.getCause() : e;
+            }
+        }
+        throw last;
+    }
+
     @Override
     public String shell(String cmd) throws Exception {
-        try (AdbStream s = adb.openStream("shell:" + cmd)) {
+        try (AdbStream s = open("shell:" + cmd)) {
             return readAll(s.openInputStream());
         }
     }
 
     @Override
     public String install(File apk) throws Exception {
-        try (AdbStream s = adb.openStream("exec:cmd package install -S " + apk.length() + " -r")) {
+        try (AdbStream s = open("exec:cmd package install -S " + apk.length() + " -r")) {
             OutputStream out = s.openOutputStream();
             byte[] buf = new byte[16384];
             try (InputStream in = new FileInputStream(apk)) {
