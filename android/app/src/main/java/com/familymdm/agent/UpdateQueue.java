@@ -223,7 +223,7 @@ final class UpdateQueue {
 
     private static long installedVersion(Context c, String pkg) {
         try {
-            android.content.pm.PackageInfo p = c.getPackageManager().getPackageInfo(pkg, 0);
+            android.content.pm.PackageInfo p = c.getPackageManager().getPackageInfo(pkg, PackageManager.MATCH_UNINSTALLED_PACKAGES); // also when held (hidden)
             return Build.VERSION.SDK_INT >= 28 ? p.getLongVersionCode() : p.versionCode;
         } catch (PackageManager.NameNotFoundException e) {
             return -1;

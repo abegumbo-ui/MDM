@@ -335,6 +335,24 @@ export function normalizeSchedule(s) {
 
 const PKG_NAME = /^[A-Za-z0-9_.]{1,200}$/;
 /** {user: 'all'|'chosen'|'off', userApps: [pkg], never: [pkg], auto: 'off'|'night'}; defaults keep today's behaviour. */
+/** Play's app categories the store knows (GAME = every kind of game). */
+export const STORE_CATEGORIES = ["COMMUNICATION", "EDUCATION", "BOOKS_AND_REFERENCE", "PRODUCTIVITY", "TOOLS", "MAPS_AND_NAVIGATION", "TRAVEL_AND_LOCAL", "WEATHER", "FINANCE", "BUSINESS", "HEALTH_AND_FITNESS", "MEDICAL", "FOOD_AND_DRINK", "SHOPPING", "MUSIC_AND_AUDIO", "PHOTOGRAPHY", "NEWS_AND_MAGAZINES", "SPORTS", "LIFESTYLE", "HOUSE_AND_HOME", "PARENTING", "AUTO_AND_VEHICLES", "ART_AND_DESIGN", "BEAUTY", "EVENTS", "PERSONALIZATION", "LIBRARIES_AND_DEMO", "SOCIAL", "ENTERTAINMENT", "VIDEO_PLAYERS", "COMICS", "DATING", "GAME"];
+
+/** {on, mode: 'all'|'chosen', cats, maxAge, allowApps, blockApps, ask}; by default on, everything but dating, rated Teen at most. */
+export function normalizeStore(v) {
+  const o = v && typeof v === "object" ? v : {};
+  const ages = [0, 3, 7, 10, 12, 13, 16, 17, 18];
+  return {
+    on: o.on !== false,
+    mode: o.mode === "chosen" ? "chosen" : "all",
+    cats: Array.isArray(o.cats) ? [...new Set(o.cats.filter((x) => STORE_CATEGORIES.includes(x)))] : ["DATING"],
+    maxAge: ages.includes(o.maxAge) ? o.maxAge : 13,
+    allowApps: pkgList(o.allowApps, 300),
+    blockApps: pkgList(o.blockApps, 300),
+    ask: o.ask === true,
+  };
+}
+
 export function normalizeAppUpdates(v) {
   const o = v && typeof v === "object" ? v : {};
   return {
@@ -1087,6 +1105,8 @@ export function normalizeConfig(input) {
     // App updates: what the user may update themselves in the app (all / only chosen apps / none),
     // apps that are never updated, and automatic overnight updates. The dashboard can always update.
     appUpdates: normalizeAppUpdates(c.appUpdates),
+    // LockGuard's own app store: which categories are open, the highest age rating, apps always/never allowed, ask first.
+    store: normalizeStore(c.store),
     // Closes the trick where a person grants a sideloaded app an accessibility service to get
     // around app controls. While this is on, no app's accessibility service runs at all --
     // including ones used for real accessibility needs, so only turn it on if nobody here needs one.
@@ -1274,6 +1294,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   }
   const categories = opts.categories || {};
   const heldNew = new Set(Array.isArray(opts.heldNew) ? opts.heldNew : []);
+  // Installed from our store under the parent's rules, or allowed in the store: never held as "new".
+  const storeOk = new Set([...(Array.isArray(opts.storeApps) ? opts.storeApps : []), ...((cfg.store && cfg.store.allowApps) || [])]);
   const groupBlocked = { has: (pkg) => cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg])) };
   for (const pkg of reportedPackages) {
     const mode = apps[pkg]?.mode;
@@ -1283,7 +1305,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       continue;
     }
     // heldNew: installed while the Play Store was open with a code; it waits for the parent whatever approveNew says.
-    if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg)) {
+    if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg) && !storeOk.has(pkg)) {
       hide.add(pkg);
       pending.push(pkg);
     } else if (cfg.blockUnlisted && !isProtected(pkg)) hide.add(pkg);
@@ -1300,7 +1322,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
   out.filterExtras = cfg.browserFilter === "custom"
     ? cfg.filterKinds

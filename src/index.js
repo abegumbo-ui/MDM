@@ -1409,7 +1409,7 @@ async function adminApiInner(request, env, url, session) {
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
-          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) }),
+          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) }),
         };
       })),
     );
@@ -2368,6 +2368,14 @@ async function agentApi(request, env, url, ctx) {
           added.push({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
           continue;
         }
+        // An app asked for in LockGuard's own store (outside the open categories, or the parent checks each one).
+        if (r && r.kind === "storeapp" && PKG_RE.test(r.pkg || "")) {
+          const reqKey = "storeapp:" + r.pkg;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          added.push({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          continue;
+        }
         // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
         if (r && r.kind === "install" && /^[a-z0-9]{6,20}$/.test(r.pkg || "")) {
           const reqKey = "install:" + r.pkg;
@@ -2392,7 +2400,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
         dirty = true;
       }
     }
@@ -2452,7 +2460,7 @@ async function agentApi(request, env, url, ctx) {
     // A filter schedule swaps the level during its hours, in the phone's own time.
     const level = effectiveFilter(config, now, d.info && d.info.tz);
     const effective = level === config.browserFilter ? config : { ...config, browserFilter: level };
-    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) });
+    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) });
     policy.browserFilterBase = filterFor(env, effective).base;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;

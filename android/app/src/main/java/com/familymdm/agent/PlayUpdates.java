@@ -165,11 +165,14 @@ public final class PlayUpdates {
     static String update(Context c, String pkg, Progress progress) throws Exception {
         PackageManager pm = c.getPackageManager();
         long mine;
+        boolean fresh = false; // not on the phone yet: a new install (from the store, or sent from the dashboard)
         try {
-            mine = versionOf(pm.getPackageInfo(pkg, 0));
+            mine = versionOf(pm.getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES));
         } catch (PackageManager.NameNotFoundException e) {
-            throw new Exception("that app isn't on this phone");
+            mine = -1;
+            fresh = true;
         }
+        final boolean isNew = fresh;
         boolean fdroidFirst = FDROID_INSTALLER.equals(installerOf(pm, pkg));
         File dir = new File(c.getCacheDir(), "app-update-" + pkg);
         deleteAll(dir);
@@ -196,6 +199,7 @@ public final class PlayUpdates {
                     }
                     progress.installing();
                     Installer.installMultiple(c, files);
+                    if (isNew) return "Installing " + app.name + ".";
                     return "Updating " + labelOf(pm, pkg, app.name) + " to " + (app.versionName.isEmpty() ? "build " + app.versionCode : app.versionName) + ".";
                 }
             }
@@ -210,6 +214,11 @@ public final class PlayUpdates {
         } finally {
             deleteAll(dir);
         }
+    }
+
+    /** Store details (name, icon, category, age rating, ...) for the store screen. */
+    static Map<String, PlayAnon.StoreApp> storeDetails(Context c, List<String> pkgs) throws IOException {
+        return withSession(c, (play, s) -> play.storeDetails(s, pkgs));
     }
 
     // ----- Google Play session (anonymous; kept 8 hours, renewed once if Google turns it down) -----

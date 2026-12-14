@@ -365,7 +365,7 @@ function saveSubs(){try{sessionStorage.setItem('subs',JSON.stringify(subs))}catc
 const GROUPS=[
  {key:'overview',label:'Overview',icon:'home',subs:[['status','Status'],['messages','Messages'],['log','Activity log']]},
  {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
- {key:'apps',label:'Apps',icon:'apps',subs:[['main','Main'],['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store'],['updates','Updates']]},
+ {key:'apps',label:'Apps',icon:'apps',subs:[['main','Main'],['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store'],['appstore','App store'],['updates','Updates']]},
  {key:'youtube',label:'YouTube',icon:'apps',subs:[['main','Main'],['yt','YouTube'],['music','YouTube Music']]},
  {key:'time',label:'Screen time',icon:'clock',subs:[['main','Main'],['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']]},
  {key:'browser',label:'Browser',icon:'globe',subs:[['main','Main'],['summary','At a glance'],['access','Filter level'],['youtube','YouTube'],['history','Sites visited'],['sites','Allowed sites'],['apps','Browser apps'],['inspect','Inspection (advanced)']]},
@@ -375,7 +375,7 @@ const GROUPS=[
  {key:'device',label:'Device',icon:'device',subs:[['screen','Screen and sound'],['location','Location'],['usermenu','Phone menu'],['menu','Settings menu'],['updates','Updates'],['device','Controls']]}];
 /** The tabs of a group in the New look. Browser: the two rarely used tabs are one "Advanced", the YouTube tab (a copy of the YouTube group) is gone, and the filter-level tab no longer repeats the choices at the top of the page. Apps: hidden system apps live inside Blocked. Internet: the address lists say what they are. The Legacy look always uses GROUPS as written. */
 const NEW_SUBS={
- apps:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['store','Play Store'],['updates','Updates']],
+ apps:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['store','Play Store'],['appstore','App store'],['updates','Updates']],
  browser:[['summary','At a glance'],['access','Schedule and words'],['history','Sites visited'],['sites','Allowed sites'],['advanced','Advanced']],
  youtube:[['yt','YouTube']],
  time:[['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']],
@@ -851,6 +851,9 @@ function buildAppsHub(m,dv){
  } else if(appsSub==='store'){
   renderAppRequests(m,dv);
   renderStore(m,dv);
+ } else if(appsSub==='appstore'){
+  renderAppRequests(m,dv);
+  renderAppStore(m,dv);
  } else if(appsSub==='updates'){
   renderUpdatesSection(m,dv);
  } else if(appsSub==='system'){
@@ -1130,7 +1133,7 @@ function renderDeviceDetail(m,d){
   ['SafeSearch on or off','browser','access'],['Filter level: Approved sites only, Moderate, Strict (every browser)','browser','access'],['Block ads','browser','access'],['Sites that refuse ad blocking (ads covered in black)','browser','access'],
   ['Pictures: hide nudity, cover skin (men, women), no pictures on some sites','browser','access'],['Blocked words','browser','access'],['Block image search','browser','access'],['Filter schedule','browser','access'],['YouTube Restricted Mode everywhere','browser','access'],
   ['YouTube: Only what I allow, Restricted, Open, Off','browser','youtube'],['Find a YouTube channel or video and allow it','browser','youtube'],['Let them search YouTube and ask for videos','browser','youtube'],['Allow signing in to YouTube','browser','youtube'],['Let them download videos (yt-dlp)','browser','youtube'],['Blocked screens: remove a screen that was blocked on the phone','apps','blocking'],['LockGuard protects itself: its accessibility switch, App info and its other rights can not be turned off or taken away (always on). Protect the certificate pages','apps','blocking'],['YouTube app on the phone (YouTube icon), message when YouTube is off','browser','youtube'],['Allowed YouTube channels and videos','browser','youtube'],
-  ['Allowed sites, site requests, allow for a while (1 hour, 2 hours, custom)','browser','sites'],['Add-ons: put in or take out YouTube, the Browser add-on, the Browser app','apps','addons'],['YouTube icon on the phone','apps','addons'],['Uninstall an app','apps','regular'],['Browser add-on, make this the only browser, Chrome settings (no incognito)','browser','apps'],['Sites visited, searches list','browser','history'],['Release device, remove management','device','device'],['Check in every 15 seconds while the dashboard is open','device','device'],['App updates: who may update, never update, overnight updates, updates waiting','apps','updates']];
+  ['Allowed sites, site requests, allow for a while (1 hour, 2 hours, custom)','browser','sites'],['Add-ons: put in or take out YouTube, the Browser add-on, the Browser app','apps','addons'],['YouTube icon on the phone','apps','addons'],['Uninstall an app','apps','regular'],['Browser add-on, make this the only browser, Chrome settings (no incognito)','browser','apps'],['Sites visited, searches list','browser','history'],['Release device, remove management','device','device'],['Check in every 15 seconds while the dashboard is open','device','device'],['App updates: who may update, never update, overnight updates, updates waiting','apps','updates'],['App store: kinds of app, age rating, always and never allowed apps','apps','appstore']];
  // The pages that are not part of one phone (they open their own page). Only what this login may open is offered.
   const pageIndex=function(){
    const ss=state&&state.session;if(!ss||ss.helper)return [];
@@ -2781,6 +2784,10 @@ function renderAppRequests(m,dv){
   }else if(r.kind==='install'){
    row.append(btn('Approve: install it','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'installHeld',args:{id:r.pkg}});snack('Approved. The phone installs it '+pickupNext()+'.');await dismiss()}),
     btn('Say no','outline',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'dropHeld',args:{id:r.pkg}});snack('Refused. The file is deleted from the phone.');await dismiss()}));
+  }else if(r.kind==='storeapp'){
+   const allow=function(install){return btn(install?'Allow and install it now':'Allow it',install?'':'tonal',async function(){const st=Object.assign({on:true,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},dv.config.store||{});st.allowApps=[...new Set([...(st.allowApps||[]),r.pkg])];dv.config.store=st;
+    await saveConfigFor(dv,(r.label||r.pkg)+' is allowed in the store.');if(install){await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});snack('Allowed. The phone installs it '+pickupNext()+'.')}await dismiss('yes')})};
+   row.append(allow(true),allow(false));
   }else if(r.kind==='chore'){
    row.append(btn('Approve: give '+fmtMin(r.minutes||0),'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:r.minutes||0}});snack('Approved. '+fmtMin(r.minutes||0)+' extra from the phone\'s next check-in.');await dismiss()}));
   }else if(r.kind==='store'){
@@ -2797,9 +2804,9 @@ function renderAppRequests(m,dv){
    row.append(allowApp('Allow always',0));
    if(r.minutes!==60)row.append(allowApp('Allow for 1 hour',60));
   }
-  row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'?'no':undefined)}));
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
-   h('div',{class:'mute small'},(r.kind==='app'?r.pkg+' · ':'')+ago(r.at)),row)))}
+  row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+   h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)),row)))}
  m.append(rc)}
 
 /* ---------- whole groups of apps, one switch each ---------- */
@@ -4319,6 +4326,49 @@ function renderNetworkSection(m,dv){
    const v=await ask('Add a Wi-Fi network',[{key:'ssid',label:'Network name',max:32},{key:'password',label:'Password (leave empty for an open network)',max:63}],'Add to phone');
    if(!v||!v.ssid)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'addWifi',args:{ssid:v.ssid,password:v.password}});snack('Add Wi-Fi queued. The phone runs it '+pickupNext()+'.');load()})));
  m.append(wl);
+}
+/** LockGuard's own app store: what the person may find and install on the phone. */
+const STORE_CATS=[['COMMUNICATION','Messaging'],['EDUCATION','Education'],['BOOKS_AND_REFERENCE','Books'],['PRODUCTIVITY','Productivity'],['TOOLS','Tools'],['MAPS_AND_NAVIGATION','Maps'],['TRAVEL_AND_LOCAL','Travel'],['WEATHER','Weather'],['FINANCE','Finance'],['BUSINESS','Business'],['HEALTH_AND_FITNESS','Health'],['MEDICAL','Medical'],['FOOD_AND_DRINK','Food'],['SHOPPING','Shopping'],['MUSIC_AND_AUDIO','Music'],['PHOTOGRAPHY','Photos'],['NEWS_AND_MAGAZINES','News'],['SPORTS','Sports'],['LIFESTYLE','Lifestyle'],['HOUSE_AND_HOME','Home'],['PARENTING','Parenting'],['AUTO_AND_VEHICLES','Cars'],['ART_AND_DESIGN','Art'],['BEAUTY','Beauty'],['EVENTS','Events'],['PERSONALIZATION','Personalization'],['LIBRARIES_AND_DEMO','Libraries'],['SOCIAL','Social media'],['ENTERTAINMENT','Entertainment'],['VIDEO_PLAYERS','Video'],['COMICS','Comics'],['DATING','Dating'],['GAME','Games']];
+function renderAppStore(m,dv){
+ const c=dv.config,st=Object.assign({on:true,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},c.store||{});
+ const save=async function(msg){c.store=st;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'App store'),
+  h('div',{class:'mute'},'LockGuard\'s own store on the phone (Ask → App store, and Apps). They search Google Play and install apps with no Google account, only within these rules. Anything outside them can be asked for, and you decide here.'));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone.')),
+  sw(st.on,function(on){st.on=on;save(on?'The app store is on.':'The app store is off on this phone.')})));
+ if(st.on){
+  // Which kinds of app
+  const modes=[['all','Every kind, except the ones ticked','Tick the kinds that need your OK first.'],['chosen','Only the kinds ticked','Everything else needs your OK first.']];
+  const seg=h('div',{class:'row',style:'margin-top:10px;flex-wrap:wrap'});
+  for(const md of modes)seg.append(btn(md[1],st.mode===md[0]?'':'outline',function(){if(st.mode===md[0])return;st.mode=md[0];st.cats=md[0]==='chosen'?['COMMUNICATION','EDUCATION','BOOKS_AND_REFERENCE','TOOLS','MAPS_AND_NAVIGATION','WEATHER']:['DATING'];save(md[0]==='chosen'?'Only the kinds you tick are open in the store.':'Every kind is open except the ones you tick.')}));
+  card.append(h('div',{style:'font-weight:500;margin-top:14px'},'Which kinds of app'),seg,h('div',{class:'mute small',style:'margin-top:4px'},(modes.find(function(x){return x[0]===st.mode})||modes[0])[2]));
+  const grid=h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px;margin-top:8px'});
+  for(const cat of STORE_CATS){const on=st.cats.includes(cat[0]);
+   const cb=h('input',{type:'checkbox'});cb.checked=on;
+   cb.onchange=function(){st.cats=cb.checked?[...st.cats,cat[0]]:st.cats.filter(function(x){return x!==cat[0]});save(cat[1]+(st.mode==='chosen'?(cb.checked?' is open in the store.':' now needs your OK.'):(cb.checked?' now needs your OK.':' is open in the store.')))};
+   grid.append(h('label',{style:'display:flex;gap:6px;align-items:center'},cb,cat[1]))}
+  card.append(grid);
+  // Age rating
+  const ages=[[0,'No limit'],[3,'Everyone (3+)'],[10,'Everyone 10+'],[13,'Teen (13+)'],[17,'Mature 17+'],[18,'Adults 18+']];
+  const sel=h('select',null);for(const a of ages){const o=new Option(a[1],a[0]);if(st.maxAge===a[0])o.selected=true;sel.append(o)}
+  sel.onchange=function(){st.maxAge=+sel.value;save('Apps rated above '+sel.options[sel.selectedIndex].text+' are hidden in the store.')};
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Highest age rating'),h('div',{class:'mute'},'Apps rated higher (for example Mature 17+ or adult apps) never show in the store at all, and can\'t be asked for.')),sel));
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ask me before every install'),h('div',{class:'mute'},'Even apps in the open kinds wait for your OK. Off: those install straight away.')),
+   sw(st.ask,function(on){st.ask=on;save(on?'Every app from the store waits for your OK.':'Apps in the open kinds install straight away.')})));
+  // Always / never lists (by package name; requests add to "always")
+  const list=function(key,title,help,removed){
+   const l=st[key]||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+   const box=h('div',{class:'setting',style:'flex-wrap:wrap'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},help)));
+   const chips=h('div',{style:'flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px'});
+   if(!l.length)chips.append(h('span',{class:'mute small'},'None yet.'));
+   for(const p of l)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Remove',onclick:function(){st[key]=l.filter(function(x){return x!==p});save(labelOf(p)+removed)}},'×')));
+   const inp=h('input',{type:'text',placeholder:'App id, like com.whatsapp',style:'flex:1;min-width:180px'});
+   box.append(chips,h('div',{class:'row',style:'flex:1 1 100%;margin-top:6px'},inp,btn('Add','tonal',function(){const v=(inp.value||'').trim();if(!/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+$/.test(v)){snack('Type the app id, like com.whatsapp (it is in the app\'s Play Store link after id=).',1);return}st[key]=[...new Set([...l,v])];save(v+' added.')})));
+   return box};
+  card.append(list('allowApps','Always allowed','These can be installed whatever the kinds and ask setting say. An app you approve from a request is added here.',' is no longer always allowed.'));
+  card.append(list('blockApps','Never allowed','These show as "Not allowed" in the store and can\'t be asked for.',' can be found again.'));
+ }
+ m.append(card);
 }
 function renderUpdatesSection(m,dv){
  const c=dv.config,au=Object.assign({user:'all',userApps:[],never:[],auto:'off'},c.appUpdates||{});

@@ -272,6 +272,75 @@ final class PlayAnon {
         return d;
     }
 
+    /** Everything the store shows about one app. */
+    static final class StoreApp {
+        String pkg = "", name = "", developer = "", iconUrl = "", description = "";
+        String category = "", categoryId = "", rating = "", downloads = "", ageRating = "";
+        long versionCode, size;
+        int offerType = 1;
+        boolean free = true;
+        final List<String> screenshots = new ArrayList<>();
+    }
+
+    /** Store details of each package (name, icon, category, age rating, ...); ones Play doesn't have are left out. */
+    Map<String, StoreApp> storeDetails(Session s, List<String> packages) throws IOException {
+        Map<String, StoreApp> out = new LinkedHashMap<>();
+        if (packages.isEmpty()) return out;
+        // regional: 1 name, 2 icon, 7 rating, 8 description, 10 price, 21 age rating, 30 category;
+        // generic: 2 version, 8 downloads, 10 screenshots, 27 size, 30 category, 45 developer
+        PlayProto.In resp = PlayProto.In.parse(itemsRaw(s, packages, new int[] {1, 2, 7, 8, 10, 21, 30}, new int[] {2, 8, 10, 27, 30, 45}));
+        for (PlayProto.In item : resp.messages(11)) {
+            PlayProto.In meta = item.message(2);
+            StoreApp a = new StoreApp();
+            a.pkg = meta.message(1).string(1);
+            if (a.pkg.isEmpty()) continue;
+            PlayProto.In reg = meta.message(2), gen = meta.message(3);
+            a.name = reg.message(1).string(1);
+            a.iconUrl = reg.path(2, 1, 6).string(1);
+            a.rating = reg.message(7).string(8);
+            a.description = reg.message(8).string(1);
+            a.ageRating = reg.message(21).string(1);
+            PlayProto.In cat = reg.message(30);
+            if (cat.string(3).isEmpty()) cat = gen.message(30);
+            a.category = cat.string(1);
+            a.categoryId = cat.string(3);
+            PlayProto.In version = gen.message(2);
+            a.versionCode = version.number(1);
+            int ot = (int) version.number(3);
+            a.offerType = ot == 0 ? 1 : ot;
+            a.size = gen.message(27).number(4);
+            a.downloads = gen.message(8).string(1);
+            a.developer = gen.message(45).string(1);
+            for (PlayProto.In img : gen.message(10).messages(1)) {
+                String u = img.message(6).string(1);
+                if (!u.isEmpty() && a.screenshots.size() < 8) a.screenshots.add(u);
+            }
+            // regional 10 = price: an amount above zero means it has to be bought
+            a.free = reg.path(10, 1, 1, 2, 1).number(1) == 0;
+            if (!a.name.isEmpty()) out.put(a.pkg, a);
+        }
+        return out;
+    }
+
+    /** A raw GET to Google Play (path + query after /fdfe/), for search and store pages. */
+    byte[] getRaw(Session s, String pathAndQuery) throws IOException {
+        return send("GET", BASE + "/fdfe/" + pathAndQuery, anonHeaders(s), null);
+    }
+
+    /** getItems with any field mask; returns the raw answer. */
+    byte[] itemsRaw(Session s, List<String> packages, int[] regional, int[] generic) throws IOException {
+        PlayProto.Out req = new PlayProto.Out();
+        for (String pkg : packages) {
+            req.message(2, new PlayProto.Out()
+                    .message(1, new PlayProto.Out()
+                            .message(1, new PlayProto.Out().string(1, pkg))));
+        }
+        Map<String, String> h = anonHeaders(s);
+        h.put("x-dfe-item-field-mask", fieldMask(regional, generic));
+        h.put("Content-Type", "application/x-protobuf");
+        return send("POST", BASE + "/fdfe/getItems", h, req.toBytes());
+    }
+
     // ----- request helpers -----
 
     private Map<String, String> anonHeaders(Session s) throws IOException {

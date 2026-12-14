@@ -676,6 +676,7 @@ final class PolicyApplier {
             if (!storeHold && strings(policy.optJSONArray("known")).contains(pkg)) return false;
             if (strings(policy.optJSONArray("show")).contains(pkg)) return false;
             if ("allow".equals(Agent.getOverrides(c).optString(pkg))) return false;
+            if (StoreRules.preApproved(c, pkg)) return false; // installed from our store under the parent's rules
             if (neverHide(c).contains(pkg)) return false;
             if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null) return false;
             DevicePolicyManager dpm = Agent.dpm(c);

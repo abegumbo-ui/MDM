@@ -105,6 +105,11 @@
             android:exported="false" />
 
         <activity
+            android:name=".StoreActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <activity
             android:name=".LocalSettingsActivity"
             android:exported="false" />
 
