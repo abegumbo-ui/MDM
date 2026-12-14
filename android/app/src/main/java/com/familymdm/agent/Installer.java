@@ -115,6 +115,71 @@ final class Installer {
         return "install started";
     }
 
+    /** One update download at a time (pressing Update again while it downloads joins nothing new). */
+    private static final Object SAVED_LOCK = new Object();
+
+    /**
+     * LockGuard's own update: downloaded into a file kept on the phone (filesDir/update-<build>.apk), so a download that
+     * finished but was not installed (the app closed, the install screen dismissed) is used again instead of downloading
+     * it all over, and a half-finished one carries on where it stopped. Older builds' files are removed.
+     */
+    static String installSaved(Context c, String url, int build, Progress progress) throws IOException {
+        if (url == null || !url.startsWith("https://")) throw new IOException("APK link must start with https://");
+        synchronized (SAVED_LOCK) {
+            java.io.File dir = c.getFilesDir();
+            java.io.File done = new java.io.File(dir, "update-" + build + ".apk");
+            java.io.File part = new java.io.File(dir, "update-" + build + ".part");
+            java.io.File[] old = dir.listFiles();
+            if (old != null) for (java.io.File f : old) {
+                String n = f.getName();
+                if (n.startsWith("update-") && !n.equals(done.getName()) && !n.equals(part.getName())) f.delete();
+            }
+            if (!done.exists() || done.length() == 0) {
+                long have = part.exists() ? part.length() : 0;
+                HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
+                conn.setConnectTimeout(20000);
+                conn.setReadTimeout(60000);
+                if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
+                try {
+                    int code = conn.getResponseCode();
+                    if (code >= 400 && code != 416) throw new IOException("download failed (HTTP " + code + ")");
+                    boolean resumed = code == 206;
+                    if (!resumed) have = 0; // the server sent the whole file: start the file again
+                    long rest = code == 416 ? 0 : conn.getContentLengthLong();
+                    long size = rest > 0 ? have + rest : -1;
+                    long free = new android.os.StatFs(dir.getAbsolutePath()).getAvailableBytes();
+                    if (rest > 0 && rest + (size > 0 ? size : rest) + 200L * 1024 * 1024 > free)
+                        throw new IOException("not enough space on the phone: the update is " + (size / 1048576) + " MB and only " + (free / 1048576) + " MB is free");
+                    if (code != 416) {
+                        try (InputStream in = conn.getInputStream(); OutputStream out = new java.io.FileOutputStream(part, resumed)) {
+                            byte[] buf = new byte[65536];
+                            int n;
+                            long got = have, lastTold = 0;
+                            while ((n = in.read(buf)) > 0) {
+                                out.write(buf, 0, n);
+                                got += n;
+                                if (progress != null && got - lastTold >= 256 * 1024) {
+                                    lastTold = got;
+                                    progress.at(got, size);
+                                }
+                            }
+                            if (progress != null) progress.at(got, size);
+                        }
+                    }
+                    if (size > 0 && part.length() != size) throw new IOException("the download stopped early; press Update again to carry on");
+                    if (!part.renameTo(done)) throw new IOException("could not save the update");
+                } finally {
+                    conn.disconnect();
+                }
+            } else if (progress != null) {
+                progress.at(done.length(), done.length()); // already downloaded: straight to installing
+            }
+            try (InputStream in = new java.io.FileInputStream(done)) {
+                return installFromStream(c, in);
+            }
+        }
+    }
+
     /** Installs an APK read from a stream (for example one picked with the system file picker). */
     static String installFromStream(Context c, InputStream in) throws IOException {
         openWindow(c);

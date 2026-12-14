@@ -59,7 +59,7 @@ final class Updater {
         int theirs = latest.getInt("versionCode");
         if (theirs <= mine && !force) return "already up to date (build " + mine + ")";
         Agent.addEvent(c, "update", "Updating the agent from build " + mine + " to build " + theirs);
-        Installer.installFromUrl(c, latest.getString("apkUrl"), null, progress);
+        Installer.installSaved(c, latest.getString("apkUrl"), theirs, progress);
         return "downloading build " + theirs + " (was " + mine + "); the agent restarts when it is installed";
     }
 
