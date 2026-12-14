@@ -4429,7 +4429,7 @@ function renderDeviceCard(m,dv){
 
 /* ---------- New look (like Family Link): a simple home, simple pages, and a switch back to the old look ---------- */
 // "New" is the default. "Legacy" is the old screen, unchanged. The choice is kept in this browser.
-let uiMode='legacy';try{const saved=localStorage.getItem('uiMode2');if(saved==='new'||(!saved&&/\bLGPanel\//.test(navigator.userAgent||'')))uiMode='new'}catch(e){} // the phone app's screen starts in the New look (made for phones)
+let uiMode='legacy';try{const saved=localStorage.getItem('uiMode2');if(saved==='new')uiMode='new'}catch(e){} // Legacy unless New was picked, in the phone app's screen too (same as the browser)
 function setUiMode(v){uiMode=v;try{localStorage.setItem('uiMode2',v)}catch(e){}render()}
 Object.assign(ICONS,{
  pin:'M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z',
