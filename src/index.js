@@ -1193,7 +1193,7 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|clone-from|owner|name)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|unlock-code|clone-from|owner|name)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
@@ -1250,6 +1250,18 @@ async function adminApiInner(request, env, url, session) {
       // Newer than whatever the phone itself might have set, same reasoning as every other
       // phone-settable value below: the most recent change, from either side, wins.
       d.masterRev = Date.now();
+      await putJSON(env, key, d);
+      return json({ ok: true });
+    }
+    if (devConfig[2] === "unlock-code" && method === "PUT") {
+      // The user's code (not the administrator's): opens only what the parent allows (Settings: unlockCodeRules). Hashed in the browser too.
+      if (!/^[0-9a-f]{32}$/.test(body.salt || "") || !/^[0-9a-f]{64}$/.test(body.hash || "")) return json({ error: "Invalid code data" }, 400);
+      d.unlockCode = { salt: body.salt, hash: body.hash, iterations: MASTER_ITERATIONS };
+      await putJSON(env, key, d);
+      return json({ ok: true });
+    }
+    if (devConfig[2] === "unlock-code" && method === "DELETE") {
+      d.unlockCode = null;
       await putJSON(env, key, d);
       return json({ ok: true });
     }
@@ -1380,6 +1392,7 @@ async function adminApiInner(request, env, url, session) {
           ...publicDevice(d),
           config: cfg,
           masterSet: !!d.master,
+          unlockCodeSet: !!d.unlockCode,
           packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
           applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d) }),
         };
@@ -2426,7 +2439,7 @@ async function agentApi(request, env, url, ctx) {
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
-    return json({ policy, config, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
+    return json({ policy, config, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
   }
   return json({ error: "Not found" }, 404);
 }

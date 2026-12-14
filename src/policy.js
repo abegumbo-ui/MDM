@@ -832,6 +832,22 @@ export function cleanStartConfig() {
   };
 }
 
+/** Kinds of site the user's code may be kept from opening (adult sites are never opened by it, whatever is chosen). */
+export const UNLOCK_KINDS = ["gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating"];
+
+/** The user's code: {sites, apps, store, maxMinutes, lockedKinds}. On by default for sites, apps and the Play Store, at most 1 hour, gambling/drugs/scams locked. */
+export function normalizeUnlockRules(v) {
+  const r = v && typeof v === "object" ? v : {};
+  const max = Math.floor(Number(r.maxMinutes));
+  return {
+    sites: r.sites !== false,
+    apps: r.apps !== false,
+    store: r.store !== false,
+    maxMinutes: Number.isFinite(max) && max >= 15 ? Math.min(max, 1440) : 60,
+    lockedKinds: Array.isArray(r.lockedKinds) ? [...new Set(r.lockedKinds.filter((k) => UNLOCK_KINDS.includes(k)))] : ["gambling", "drugs", "scams"],
+  };
+}
+
 export function normalizeConfig(input) {
   const c = input || {};
   const frpAccounts = normalizeFrpAccounts(c.frpAccounts);
@@ -1060,6 +1076,8 @@ export function normalizeConfig(input) {
     blockAccessibility: c.blockAccessibility === true,
     // The full screen that asks for LockGuard's accessibility when it is off (AccessGate). On unless turned off.
     accessGate: c.accessGate !== false,
+    // The user's code (not the administrator's): what it may open, for how long at most, and which kinds of site it never opens.
+    unlockCodeRules: normalizeUnlockRules(c.unlockCodeRules),
     // No VPN and no page checking at all on this phone: only the app controls (for a phone with no browser and a few approved apps).
     networkFilterOff: c.networkFilterOff === true,
     // The phone's own master-code Administrator panel refuses to open at all while this is on --
@@ -1263,7 +1281,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
   out.filterExtras = cfg.browserFilter === "custom"
     ? cfg.filterKinds

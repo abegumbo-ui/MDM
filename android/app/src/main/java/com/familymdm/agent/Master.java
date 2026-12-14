@@ -103,7 +103,7 @@ final class Master {
         return "Wrong code.";
     }
 
-    private static String derive(String code, String saltHex, int iterations) throws Exception {
+    static String derive(String code, String saltHex, int iterations) throws Exception {
         byte[] salt = new byte[saltHex.length() / 2];
         for (int i = 0; i < salt.length; i++) salt[i] = (byte) Integer.parseInt(saltHex.substring(2 * i, 2 * i + 2), 16);
         PBEKeySpec spec = new PBEKeySpec(code.toCharArray(), salt, iterations, 256);

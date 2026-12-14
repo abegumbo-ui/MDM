@@ -1026,6 +1026,37 @@ function renderDeviceDetail(m,d){
     await call('PUT','/api/devices/'+d.id+'/master',{salt:hex(salt),hash:hex(bits)});code.value='';d.masterSet=true;snack('Administrator code saved. The phone receives it at its next check-in.');render()}),
    d.masterSet?btn('Remove','outline',async function(){if(!confirm('Remove this phone\'s administrator code? Its on-phone admin panel stops working.'))return;await call('DELETE','/api/devices/'+d.id+'/master');d.masterSet=false;snack('Administrator code removed.');render()}):null));
   lk.append(mc);
+  // The user's code: not the administrator. Opens only what is allowed below, for a while, never adult sites.
+  const uc=h('div',{class:'card'},h('h2',null,'User code (opens things for a while)'),
+   h('div',{class:'mute'},'A second code, for the person using the phone or someone you trust. It is NOT the administrator code: it cannot change settings or remove LockGuard. Typed on a blocked page or on the phone\'s User screen, it opens what you allow here, for a while, then it closes again by itself. Adult sites never open with it. Status: '+(d.unlockCodeSet?'set':'not set')+'.'));
+  const ucode=h('input',{type:'password',placeholder:'New user code (4+ characters)',style:'width:100%;margin-top:8px'});
+  uc.append(ucode,h('div',{class:'row',style:'margin-top:8px'},
+   btn(d.unlockCodeSet?'Change user code':'Set user code','',async function(){
+    const v=ucode.value;if(!/^[\x20-\x7e]{4,64}$/.test(v)){snack('Use 4 to 64 normal keyboard characters.',1);return}
+    const salt=crypto.getRandomValues(new Uint8Array(16));
+    const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(v),'PBKDF2',false,['deriveBits']);
+    const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:state.masterIterations},key,256));
+    const hex=function(a){return [...a].map(function(b){return b.toString(16).padStart(2,'0')}).join('')};
+    await call('PUT','/api/devices/'+d.id+'/unlock-code',{salt:hex(salt),hash:hex(bits)});ucode.value='';d.unlockCodeSet=true;snack('User code saved. The phone receives it at its next check-in.');render()}),
+   d.unlockCodeSet?btn('Remove','outline',async function(){if(!confirm('Remove the user code? It stops working on the phone.'))return;await call('DELETE','/api/devices/'+d.id+'/unlock-code');d.unlockCodeSet=false;snack('User code removed.');render()}):null));
+  const ur=Object.assign({sites:true,apps:true,store:true,maxMinutes:60,lockedKinds:['gambling','drugs','scams']},d.config.unlockCodeRules||{});
+  const saveRules=async function(msg){d.config.unlockCodeRules=ur;try{await saveConfigFor(d,msg+' Applies '+pickup()+'.')}catch(e){snack(e.message,1)}render()};
+  const ruleRow=function(key,title,help){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},help)),
+   sw(ur[key]!==false,function(v){ur[key]=v;saveRules(title+(v?': on.':': off.'))}))};
+  uc.append(h('div',{style:'margin-top:14px;font-weight:500'},'What the user code may open'),
+   ruleRow('sites','Blocked websites','A blocked page shows "I have a code". The site opens for the time chosen.'),
+   ruleRow('apps','Blocked apps','From the User screen: "I have a code", then pick the app.'),
+   ruleRow('store','The Google Play Store','Opens it for the time chosen.'));
+  const maxSel=h('select',null);[[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours'],[1440,'A whole day']].forEach(function(o){const op=new Option(o[1],String(o[0]));if(o[0]===ur.maxMinutes)op.selected=true;maxSel.append(op)});
+  maxSel.onchange=function(){ur.maxMinutes=Number(maxSel.value);saveRules('User code: at most '+maxSel.options[maxSel.selectedIndex].text+' at a time.')};
+  uc.append(h('div',{class:'row',style:'margin-top:10px;gap:10px;align-items:center'},h('span',null,'Longest time at once'),maxSel));
+  const KINDS=[['gambling','Gambling'],['drugs','Drugs'],['scams','Scams and harmful sites'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video and streaming'],['dating','Dating']];
+  const kindsBox=h('div',{style:'margin-top:10px'},h('div',{style:'font-weight:500'},'Never opens these kinds of site'),h('div',{class:'mute small'},'Adult sites are always closed to the user code. Sites on your own block list are too.'));
+  KINDS.forEach(function(k){const cb=h('input',{type:'checkbox'});cb.checked=ur.lockedKinds.includes(k[0]);
+   cb.onchange=function(){const s=new Set(ur.lockedKinds);cb.checked?s.add(k[0]):s.delete(k[0]);ur.lockedKinds=[...s];saveRules('User code: '+k[1]+(cb.checked?' locked.':' may be opened.'))};
+   kindsBox.append(h('label',{class:'row small',style:'gap:8px;margin-top:6px;align-items:center'},cb,k[1]))});
+  uc.append(kindsBox);
+  lk.append(uc);
   lk.append(h('div',{class:'card'},h('h2',null,'Recovery code'),
    h('div',{class:'mute'},'This phone\'s own code, generated by the phone itself the first time it ran. Always works here, with no internet, even with no administrator code set — different from every other phone\'s.'),
    d.fallbackCode?h('div',{class:'code',style:'margin-top:8px;font-size:22px;letter-spacing:2px'},fmtRecovery(d.fallbackCode)):h('div',{class:'mute small',style:'margin-top:8px'},'Not seen yet — shows up after this phone\'s first check-in.')));

@@ -146,7 +146,9 @@ public class UserActivity extends Activity {
                 build();
             }), n++ == 0 ? 16 : 8);
         }
-        if (FilterGuard.wanted(this)) {
+        if (UnlockCode.isSet(this) && (UnlockCode.may(this, "apps") || UnlockCode.may(this, "store") || UnlockCode.may(this, "sites"))) {
+            Ui.add(root, Ui.rowTile(this, "I have a code", "Open a blocked app, site or the Play Store for a while", R.drawable.ic_lock_tile, v -> codeMenu()), n++ == 0 ? 16 : 8);
+        }        if (FilterGuard.wanted(this)) {
             Ui.add(root, Ui.rowTile(this, "Fix my internet", "Sites or apps not loading? Restart the filter", R.drawable.ic_wifi_tile, v -> {
                 FilterGuard.restart(this);
                 toast("Restarting the filter. Try again in a few seconds.");
@@ -164,6 +166,81 @@ public class UserActivity extends Activity {
         }
     }
 
+    /** "I have a code" (the user code, not the administrator's): what to open, then how long, then the code. */
+    private void codeMenu() {
+        java.util.List<String> labels = new java.util.ArrayList<>();
+        java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        if (UnlockCode.may(this, "apps")) {
+            labels.add("A blocked app");
+            acts.add(this::codeApp);
+        }
+        if (UnlockCode.may(this, "sites")) {
+            labels.add("A website");
+            acts.add(this::codeSite);
+        }
+        if (UnlockCode.may(this, "store") && StoreAccess.hidden(this) && !StoreAccess.open(this)) {
+            labels.add("The Google Play Store");
+            acts.add(() -> UnlockCode.ask(this, "Open the Play Store", (code, minutes) -> UnlockCode.openStore(this, code, minutes), this::build));
+        }
+        if (labels.isEmpty()) {
+            toast("Nothing to open with a code right now.");
+            return;
+        }
+        Ui.alertDialog(this)
+                .setTitle("Open with a code")
+                .setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run())
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
+
+    private void codeSite() {
+        final android.widget.EditText input = Ui.field(this, "Site address");
+        Ui.alertDialog(this)
+                .setTitle("Which website?")
+                .setView(input)
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Next", (d, w) -> {
+                    String site = input.getText().toString().trim();
+                    if (site.isEmpty() || site.contains(" ") || !site.contains(".")) {
+                        toast("That does not look like a site address.");
+                        return;
+                    }
+                    String url = site.contains("://") ? site : "https://" + site;
+                    String why = UnlockCode.siteRefusal(this, url);
+                    if (why != null) {
+                        toast(why);
+                        return;
+                    }
+                    UnlockCode.ask(this, "Open " + com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url), (code, minutes) -> UnlockCode.openSite(this, code, url, "domain", minutes), null);
+                })
+                .show();
+    }
+
+    private void codeApp() {
+        final java.util.List<String> pkgs = new java.util.ArrayList<>();
+        final java.util.List<String> labels = new java.util.ArrayList<>();
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (String pkg : new java.util.TreeSet<>(Agent.getSet(this, "hidden"))) {
+            String label = pkg;
+            try {
+                label = pm.getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES).loadLabel(pm).toString();
+            } catch (Exception ignored) {
+            }
+            if (label.equals(pkg) || pkg.equals(StoreAccess.PKG)) continue;
+            pkgs.add(pkg);
+            labels.add(label);
+        }
+        if (pkgs.isEmpty()) {
+            toast("No apps are blocked on this phone.");
+            return;
+        }
+        Ui.alertDialog(this)
+                .setTitle("Which app?")
+                .setItems(labels.toArray(new String[0]), (d, which) -> UnlockCode.ask(this, "Open " + labels.get(which),
+                        (code, minutes) -> UnlockCode.openApp(this, code, pkgs.get(which), minutes), this::build))
+                .setNegativeButton("Cancel", null)
+                .show();
+    }
     private void promptSiteRequest() {
         final android.widget.EditText input = Ui.field(this, "Site or YouTube link");
         Ui.alertDialog(this)

@@ -496,7 +496,18 @@ public class BrowserAddonActivity extends Activity {
                 });
             }));
         }
-        overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));
+        // The user code (not the administrator's): opens the whole site (or, on YouTube, this page) for a while, if the parent allows it.
+        if (UnlockCode.may(this, "sites")) {
+            final String codeType = siteHost != null && !SitePolicy.isYoutubeHost(siteHost) ? "domain" : "exact";
+            overlay.addView(Ui.button(this, "I have a code", Ui.TONAL, v -> {
+                String why = UnlockCode.siteRefusal(this, url);
+                if (why != null) {
+                    toast(why);
+                    return;
+                }
+                UnlockCode.ask(this, "Open " + ("domain".equals(codeType) ? siteHost : "this page"), (code, minutes) -> UnlockCode.openSite(this, code, url, codeType, minutes), () -> load(url));
+            }));
+        }        overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));
         overlay.addView(Ui.button(this, "Allow the whole site (master code)", Ui.OUTLINED, v -> promptApprove(url, "domain")));
         overlay.addView(Ui.button(this, "Go to the start page", Ui.OUTLINED, v -> load(HOME_URL)));
     }

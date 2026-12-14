@@ -136,7 +136,7 @@ final class Requests {
 
     /* ---------------- apps allowed for a while ---------------- */
 
-    /** Allowed on the phone for a while: at the end the phone's own override becomes Block again (applied at once). */
+    /** Allowed on the phone for a while (Administrator screen or the user code): at the end it is hidden again and the phone's own allow is dropped. */
     private static void checkLocal(Context c) {
         try {
             android.content.SharedPreferences p = Agent.prefs(c);
@@ -151,7 +151,15 @@ final class Requests {
             if (done.isEmpty()) return;
             for (String pkg : done) {
                 u.remove(pkg);
-                PolicyApplier.applyOverride(c, pkg, "block");
+                // Hidden again now, and the phone's own "allow" is taken away, so the dashboard's rule for the app counts again.
+                try {
+                    Agent.dpm(c).setApplicationHidden(Agent.admin(c), pkg, true);
+                    java.util.Set<String> hidden = Agent.getSet(c, "hidden");
+                    hidden.add(pkg);
+                    Agent.putSet(c, "hidden", hidden);
+                } catch (Exception ignored) {
+                }
+                Agent.setOverride(c, pkg, null);
                 Agent.addEvent(c, "hide", "Time is up, blocked again: " + pkg);
             }
             p.edit().putString("appsUntilLocal", u.toString()).apply();
