@@ -155,6 +155,7 @@ final class UpdateQueue {
         Context c = app;
         long before = installedVersion(c, it.pkg);
         it.state = State.DOWNLOADING;
+        DashInstalls.step(c, it);
         changed(true);
         try {
             String msg = PlayUpdates.update(c, it.pkg, new PlayUpdates.Progress() {
@@ -163,12 +164,14 @@ final class UpdateQueue {
                     if (it.cancelled) throw new java.io.IOException("cancelled");
                     it.done = done;
                     it.total = total;
+                    DashInstalls.step(c, it);
                     changed(false);
                 }
 
                 @Override
                 public void installing() {
                     it.state = State.INSTALLING;
+                    DashInstalls.step(c, it);
                     changed(true);
                 }
             });
@@ -180,10 +183,14 @@ final class UpdateQueue {
                 if (installedVersion(c, it.pkg) == before) throw new Exception("Android didn't finish installing it");
             }
             it.state = State.DONE;
+            DashInstalls.step(c, it);
             AppUpdatePolicy.done(c, it.pkg);
             Agent.addEvent(c, "local", msg);
         } catch (Exception e) {
             if (it.cancelled) {
+                it.error = "stopped on the phone";
+                it.state = State.FAILED;
+                DashInstalls.step(c, it);
                 synchronized (UpdateQueue.class) {
                     if (items.get(it.pkg) == it) items.remove(it.pkg);
                 }
@@ -192,6 +199,7 @@ final class UpdateQueue {
             }
             it.error = PlayUpdates.message(e);
             it.state = State.FAILED;
+            DashInstalls.step(c, it);
             Agent.addEvent(c, "error", "Couldn't update " + it.label + ": " + it.error);
         }
         changed(true);

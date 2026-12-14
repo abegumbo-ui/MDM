@@ -748,12 +748,44 @@ function renderPlayInstall(m,dv){
  const input=h('input',{type:'text',placeholder:'https://play.google.com/store/apps/details?id=…',style:'flex:1;min-width:220px'});
  const out=h('div',{class:'mute small',style:'margin-top:6px'});
  const approve=h('input',{type:'checkbox'});
+ const queue=h('div',{style:'margin-top:12px'});
+ let timer=null;
+ const paintQueue=function(){
+  queue.textContent='';const rows=installQueueRows(dv);
+  if(rows.length){queue.append(h('div',{class:'mute small',style:'font-weight:600;margin-bottom:4px'},'Install queue'));for(const r of rows)queue.append(installRow(dv,r))}
+  const busy=rows.some(function(r){return r.state==='queued'||r.state==='sent'||r.state==='downloading'||r.state==='installing'});
+  clearTimeout(timer);
+  if(busy)timer=setTimeout(async function(){if(!document.body.contains(queue))return;
+   try{const j=await call('GET','/api/devices');const fresh=(j.devices||j).find(function(x){return x.id===dv.id});if(fresh){dv.queuedInstalls=fresh.queuedInstalls;dv.info=fresh.info;dv.results=fresh.results;dv.applied=fresh.applied}}catch(e){}
+   paintQueue()},4000)};
  const go=async function(){const link=input.value.trim();if(!link){out.textContent='Paste the app\'s Google Play link first.';return}
-  const ok=approve.checked;try{await call('POST','/api/devices/'+dv.id+'/command',{type:'installApp',args:{link:link,approve:ok}});input.value='';out.textContent='Sent to the phone '+pickupNext()+'. It finds the app, installs it in the background, and '+(ok?'it opens right away (approved).':'then it waits for your OK (Approve / Say no) with the other new apps.')+' If the link has no app in it, the phone says so in the command results.';snack('Sent to the phone.')}catch(e){out.textContent=e.message}};
+  const ok=approve.checked;try{await call('POST','/api/devices/'+dv.id+'/command',{type:'installApp',args:{link:link,approve:ok}});input.value='';out.textContent='Sent. Follow it in the install queue below: the phone finds the app, installs it in the background, and '+(ok?'it opens right away (approved).':'then it waits for your OK.');snack('Sent to the phone.');
+   dv.queuedInstalls=(dv.queuedInstalls||[]).concat([{id:'new'+Date.now(),link:link,approve:ok,at:Date.now()}]);paintQueue()}catch(e){out.textContent=e.message}};
  input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
  m.append(h('div',{class:'card'},h('h2',null,'Install from Google Play'),
   h('div',{class:'mute'},'Paste an app\'s Google Play link and the phone installs it by itself, in the background, with no Play Store and no Google account needed on the phone. It then waits for your OK like any new app, unless you tick Approve right away. Needs the phone to be online. Only free apps.'),
-  h('div',{class:'row',style:'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center'},input,h('label',{class:'row small',style:'gap:6px;white-space:nowrap'},approve,'Approve right away'),btn('Install on this phone','',go)),out))}function buildAppsHub(m,dv){
+  h('div',{class:'row',style:'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center'},input,h('label',{class:'row small',style:'gap:6px;white-space:nowrap'},approve,'Approve right away'),btn('Install on this phone','',go)),out,queue));
+ paintQueue();}
+/** The install queue under "Install from Google Play": what the phone reported for each app sent from a link, refreshed every few seconds while anything is on its way. */
+function installQueueRows(dv){
+ const rows=[];
+ for(const q of (dv.queuedInstalls||[]))rows.push({key:q.id,label:q.link,state:'queued',at:q.at});
+ const tracked=new Set();
+ for(const e of ((dv.info&&dv.info.installQueue)||[]).slice().reverse()){tracked.add(e.id);rows.push({key:e.id||e.pkg,pkg:e.pkg,label:e.label||e.pkg,state:e.state,pct:e.pct,size:e.size,error:e.error,approved:e.approved,at:e.updated||e.at})}
+ for(const r of (dv.results||[]).slice().reverse())if(r.type==='installApp'&&r.ok===false&&!tracked.has(r.id)&&Date.now()-(r.at||0)<86400e3)rows.push({key:r.id,label:'A link',state:'failed',error:r.msg,at:r.at});
+ return rows}
+function installRow(dv,r){
+ const words={queued:'Sent. Waiting for the phone to pick it up…',sent:'The phone got it. Starting…',downloading:'Downloading'+(r.pct!=null?' '+r.pct+'%':'…')+(r.size?' of '+(r.size/1048576).toFixed(1)+' MB':''),installing:'Installing…',installed:'Installed ✓'+(r.approved?' (approved)':''),waiting:'Installed. Waiting for your OK',failed:'Didn\'t install: '+(r.error||'unknown reason')};
+ const color=r.state==='failed'?'var(--error)':r.state==='installed'?'var(--good,#2e7d32)':r.state==='waiting'?'var(--primary)':'';
+ const img=r.pkg?h('img',{src:'/api/icon/'+r.pkg,alt:'',style:'width:36px;height:36px;border-radius:9px'}):h('div',{style:'width:36px;height:36px;border-radius:9px;background:var(--surface-3)'});
+ if(r.pkg)img.onerror=function(){img.replaceWith(h('div',{style:'width:36px;height:36px;border-radius:9px;background:var(--surface-3)'}))};
+ const body=h('div',{class:'grow',style:'min-width:0'},h('div',{style:'font-weight:500;overflow:hidden;text-overflow:ellipsis;white-space:nowrap'},r.label),h('div',{class:'small',style:color?'color:'+color:''},words[r.state]||r.state));
+ if(r.state==='downloading'||r.state==='installing'){const pct=r.state==='installing'?100:(r.pct||0);body.append(h('div',{style:'height:6px;border-radius:3px;background:var(--surface-3);margin-top:6px;overflow:hidden'},h('div',{style:'height:100%;width:'+pct+'%;background:var(--primary);transition:width .4s'})))}
+ if(r.state==='waiting'&&r.pkg)body.append(h('div',{class:'row',style:'margin-top:6px;gap:8px'},
+  btn('Approve','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label};await saveConfigFor(dv,'Approved '+r.label+'. It appears on the phone '+pickup()+'.');render()}),
+  btn('Block','danger',async function(){dv.config.apps[r.pkg]={mode:'block',label:r.label};await saveConfigFor(dv,'Blocked '+r.label+'.');render()})));
+ return h('div',{class:'app',style:'align-items:flex-start'},img,body)}
+function buildAppsHub(m,dv){
  const appsSub=getSub('apps');
  if(appsSub==='regular'){renderWhatsApp(m,dv);
   renderAppRequests(m,dv);renderPlayInstall(m,dv);
