@@ -207,6 +207,7 @@ public class MainActivity extends Activity {
         Ui.add(actionsBox, Ui.sectionLabel(this, "Quick"), 20);
         Ui.add(actionsBox, quickGrid, 6);
         Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 10);
+        Ui.add(actionsBox, Ui.rowTile(this, "Change the look", Theme.get(this).name + " · " + Theme.get(this).hint, R.drawable.ic_palette_tile, v -> LookPicker.show(this)), 10);
         // Removing LockGuard stays possible, with the administrator code, but quietly at the bottom.
         TextView remove = Ui.body(this, "Remove LockGuard (administrator code)", true);
         remove.setTextSize(13);
@@ -582,9 +583,9 @@ public class MainActivity extends Activity {
         status.setText(title);
         updateText.setText(sub);
         boolean good = active && fresh && pastStep1;
-        statusIcon.setColorFilter(good ? 0xFF4ADE80 : 0xFFFDB022);
+        Theme look = Theme.get(this);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
-        ib.setColor(good ? 0xFF13301F : 0xFF33290F);
+        ib.setColor(good ? look.goodContainer : look.warnContainer);
         ib.setCornerRadius(Ui.dp(this, 16));
         statusIconBox.setBackground(ib);
         fillQuick(enrolled);        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);

@@ -820,7 +820,7 @@ test("play-token needs a device token, needs the dashboard set up, and refreshes
   assert.equal((await post("/agent/play-token", {})).status, 401, "needs a device token");
 
   const notSetUp = await post("/agent/play-token", {}, auth);
-  assert.equal(notSetUp.status, 503);
+  assert.equal(notSetUp.status, 200, "answered normally, so the phone does not take the Pi for down");
   assert.match((await notSetUp.json()).error, /not set up/);
 
   env.PLAY_EMAIL = "updates@example.com";
@@ -846,7 +846,7 @@ test("play-token needs a device token, needs the dashboard set up, and refreshes
 
     globalThis.fetch = async () => new Response("Error=BadAuthentication\n", { status: 403 });
     const bad = await post("/agent/play-token", {}, auth);
-    assert.equal(bad.status, 503);
+    assert.equal(bad.status, 200);
     assert.match((await bad.json()).error, /BadAuthentication/);
   } finally {
     globalThis.fetch = realFetch;

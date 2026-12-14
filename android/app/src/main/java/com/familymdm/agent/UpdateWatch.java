@@ -88,8 +88,9 @@ final class UpdateWatch {
         int pad = Ui.dp(c, 14);
         row.setPadding(pad, pad, Ui.dp(c, 16), pad);
         android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-        bg.setColor(0xFF151922);
-        bg.setCornerRadius(Ui.dp(c, 20));
+        bg.setColor(Ui.th(c).surface);
+        bg.setCornerRadius(Ui.dp(c, Ui.th(c).radius));
+        if (Ui.th(c).light) bg.setStroke(1, Ui.th(c).outline);
         row.setBackground(bg);
         ImageView iv = new ImageView(c);
         if (icon != null) iv.setImageDrawable(icon);

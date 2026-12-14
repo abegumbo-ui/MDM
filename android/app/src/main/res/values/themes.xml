@@ -45,4 +45,99 @@
     <style name="AppAlertDialogButton">
         <item name="android:textColor">@color/m3_primary</item>
     </style>
+
+    <!-- The pop-ups in the Daylight look (Theme.java). -->
+    <style name="AppAlertDialogTheme.Daylight" parent="android:Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:colorBackground">#FFFFFFFF</item>
+        <item name="android:textColor">#FF1C1B19</item>
+        <item name="android:textColorPrimary">#FF1C1B19</item>
+        <item name="android:textColorSecondary">#FF5E5A52</item>
+        <item name="android:colorAccent">#FF1F6F4A</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/AppAlertDialogButton.Daylight</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/AppAlertDialogButton.Daylight</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/AppAlertDialogButton.Daylight</item>
+        <item name="android:windowTitleStyle">@style/AppAlertDialogTitle.Daylight</item>
+        <item name="android:textColorAlertDialogListItem">#FF1C1B19</item>
+    </style>
+    <style name="AppAlertDialogTitle.Daylight">
+        <item name="android:textColor">#FF1C1B19</item>
+    </style>
+    <style name="AppAlertDialogButton.Daylight">
+        <item name="android:textColor">#FF1F6F4A</item>
+    </style>
+    <!-- The pop-ups in the Midnight look (Theme.java). -->
+    <style name="AppAlertDialogTheme.Midnight" parent="android:Theme.DeviceDefault.Dialog.Alert">
+        <item name="android:windowBackground">#FF1A1A1A</item>
+        <item name="android:colorBackground">#FF1A1A1A</item>
+        <item name="android:textColor">#FFF4F1EA</item>
+        <item name="android:textColorPrimary">#FFF4F1EA</item>
+        <item name="android:textColorSecondary">#FFA8A397</item>
+        <item name="android:colorAccent">#FFF5A524</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/AppAlertDialogButton.Midnight</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/AppAlertDialogButton.Midnight</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/AppAlertDialogButton.Midnight</item>
+        <item name="android:windowTitleStyle">@style/AppAlertDialogTitle.Midnight</item>
+        <item name="android:textColorAlertDialogListItem">#FFF4F1EA</item>
+    </style>
+    <style name="AppAlertDialogTitle.Midnight">
+        <item name="android:textColor">#FFF4F1EA</item>
+    </style>
+    <style name="AppAlertDialogButton.Midnight">
+        <item name="android:textColor">#FFF5A524</item>
+    </style>
+    <!-- The pop-ups in the Garden look (Theme.java). -->
+    <style name="AppAlertDialogTheme.Garden" parent="android:Theme.DeviceDefault.Light.Dialog.Alert">
+        <item name="android:windowBackground">#FFFFFFFF</item>
+        <item name="android:colorBackground">#FFFFFFFF</item>
+        <item name="android:textColor">#FF1E2A26</item>
+        <item name="android:textColorPrimary">#FF1E2A26</item>
+        <item name="android:textColorSecondary">#FF55625D</item>
+        <item name="android:colorAccent">#FF0F5C55</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/AppAlertDialogButton.Garden</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/AppAlertDialogButton.Garden</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/AppAlertDialogButton.Garden</item>
+        <item name="android:windowTitleStyle">@style/AppAlertDialogTitle.Garden</item>
+        <item name="android:textColorAlertDialogListItem">#FF1E2A26</item>
+    </style>
+    <style name="AppAlertDialogTitle.Garden">
+        <item name="android:textColor">#FF1E2A26</item>
+    </style>
+    <style name="AppAlertDialogButton.Garden">
+        <item name="android:textColor">#FF0F5C55</item>
+    </style>
+
+    <!-- Whole-screen style for the Daylight look, applied as each LockGuard screen opens (Theme.install). -->
+    <style name="AppTheme.Daylight">
+        <item name="android:windowBackground">#FFF6F4EF</item>
+        <item name="android:statusBarColor">#FFF6F4EF</item>
+        <item name="android:navigationBarColor">#FFF6F4EF</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColor">#FF1C1B19</item>
+        <item name="android:textColorPrimary">#FF1C1B19</item>
+        <item name="android:colorAccent">#FF1F6F4A</item>
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme.Daylight</item>
+    </style>
+    <!-- Whole-screen style for the Midnight look, applied as each LockGuard screen opens (Theme.install). -->
+    <style name="AppTheme.Midnight">
+        <item name="android:windowBackground">#FF000000</item>
+        <item name="android:statusBarColor">#FF000000</item>
+        <item name="android:navigationBarColor">#FF000000</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:textColor">#FFF4F1EA</item>
+        <item name="android:textColorPrimary">#FFF4F1EA</item>
+        <item name="android:colorAccent">#FFF5A524</item>
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme.Midnight</item>
+    </style>
+    <!-- Whole-screen style for the Garden look, applied as each LockGuard screen opens (Theme.install). -->
+    <style name="AppTheme.Garden">
+        <item name="android:windowBackground">#FFEEF2EC</item>
+        <item name="android:statusBarColor">#FFEEF2EC</item>
+        <item name="android:navigationBarColor">#FFEEF2EC</item>
+        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:textColor">#FF1E2A26</item>
+        <item name="android:textColorPrimary">#FF1E2A26</item>
+        <item name="android:colorAccent">#FF0F5C55</item>
+        <item name="android:alertDialogTheme">@style/AppAlertDialogTheme.Garden</item>
+    </style>
 </resources>

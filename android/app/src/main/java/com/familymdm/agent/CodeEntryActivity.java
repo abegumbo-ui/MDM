@@ -44,7 +44,7 @@ public class CodeEntryActivity extends Activity {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
         GradientDrawable bb = new GradientDrawable();
-        bb.setColor(0xFF2B2D5C);
+        bb.setColor(Ui.th(this) == Theme.CLASSIC ? 0xFF2B2D5C : Ui.th(this).accentContainer);
         bb.setCornerRadius(Ui.dp(this, 20));
         badge.setBackground(bb);
         ImageView shield = new ImageView(this);
@@ -55,7 +55,7 @@ public class CodeEntryActivity extends Activity {
 
         TextView title = Ui.headline(this, nonNull(getIntent().getStringExtra(EXTRA_TITLE), "Enter a code"));
         title.setTextSize(24);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
+        title.setTypeface(Ui.th(this).heading);
         title.setGravity(Gravity.CENTER);
         Ui.add(root, title, 14);
 
@@ -95,14 +95,14 @@ public class CodeEntryActivity extends Activity {
                 b.setGravity(Gravity.CENTER);
                 b.setTextSize(digit ? 24 : key.equals("ABC") ? 14 : 22);
                 b.setTypeface(digit ? Typeface.DEFAULT : Typeface.DEFAULT_BOLD);
-                b.setTextColor(key.equals("ABC") ? 0xFFA5A8FF : 0xFFF2F3F7);
+                b.setTextColor(key.equals("ABC") ? (Ui.th(this) == Theme.CLASSIC ? 0xFFA5A8FF : Ui.th(this).accent) : Ui.th(this).text);
                 b.setClickable(true);
                 b.setFocusable(true);
                 b.setContentDescription(key.equals("⌫") ? "Delete" : key.equals("ABC") ? "Type letters" : key);
                 GradientDrawable kb = new GradientDrawable();
-                kb.setColor(digit ? 0xFF151922 : 0x00000000);
-                kb.setCornerRadius(Ui.dp(this, 18));
-                b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(0x33FFFFFF), kb, null));
+                kb.setColor(digit ? Ui.th(this).surface : 0x00000000);
+                kb.setCornerRadius(Ui.dp(this, Ui.th(this).buttonRadius));
+                b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.ripple(this)), kb, null));
                 b.setOnClickListener(v -> press(key));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, Ui.dp(this, 62), 1f);
                 if (k > 0) lp.leftMargin = Ui.dp(this, 10);
