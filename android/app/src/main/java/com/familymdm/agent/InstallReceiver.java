@@ -29,6 +29,11 @@ public class InstallReceiver extends BroadcastReceiver {
         String text = (pkg == null ? "" : pkg + ": ") + (ok ? "done" : (message == null ? "failed (status " + status + ")" : message));
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
         if (!ok && !uninstall && pkg != null) UpdateQueue.installFailed(context, pkg, message == null ? "" : message);
+        // Our own update failed to install: drop the saved file, so the next try downloads a fresh copy.
+        if (!ok && !uninstall && context.getPackageName().equals(pkg)) {
+            java.io.File[] fs = context.getFilesDir().listFiles();
+            if (fs != null) for (java.io.File f : fs) if (f.getName().startsWith("update-")) f.delete();
+        }
         // An app update from the Apps screen shows its own result on its row; no extra pop-up.
         if (uninstall || pkg == null || UpdateQueue.get(pkg) == null) Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
                 : (uninstall ? "Uninstall failed: " : "Install failed: ") + text, Toast.LENGTH_LONG).show();
