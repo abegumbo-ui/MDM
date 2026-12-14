@@ -41,7 +41,7 @@ final class Chores {
             JSONObject ch = l.optJSONObject(i);
             items[i + extra] = ch == null ? "" : ch.optString("name") + " (+" + SiteTime.words(ch.optInt("minutes")) + ")";
         }
-        new AlertDialog.Builder(a)
+        Ui.alertDialog(a)
                 .setTitle(withPlainAsk ? "More time" : "Which chore did you do?")
                 .setItems(items, (d, which) -> {
                     if (withPlainAsk && which == 0) {

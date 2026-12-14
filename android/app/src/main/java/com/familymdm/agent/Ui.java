@@ -32,8 +32,8 @@ final class Ui {
      * directly -- passing the theme resource explicitly, rather than relying on the activity theme's
      * android:alertDialogTheme attribute being picked up, is what actually gets the dark/red look on
      * every device (see AppAlertDialogTheme's own comment in themes.xml for why). */
-    static android.app.AlertDialog.Builder alertDialog(Context c) {
-        return new android.app.AlertDialog.Builder(c, Theme.get(c).dialogStyle);
+    static Sheet.Builder alertDialog(Context c) {
+        return new Sheet.Builder(c);
     }
 
     static int dp(Context c, int v) {

@@ -140,4 +140,53 @@
         <item name="android:colorAccent">#FF0F5C55</item>
         <item name="android:alertDialogTheme">@style/AppAlertDialogTheme.Garden</item>
     </style>
+
+    <!-- LockGuard's pop-up sheet (Sheet.java). -->
+    <style name="AppSheet" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:textColor">#FFF2F3F7</item>
+        <item name="android:textColorPrimary">#FFF2F3F7</item>
+        <item name="android:textColorSecondary">#FF98A2B3</item>
+        <item name="android:textColorHint">#FF98A2B3</item>
+        <item name="android:colorAccent">#FF6366F1</item>
+        <item name="android:colorControlActivated">#FF6366F1</item>
+    </style>
+    <!-- LockGuard's pop-up sheet (Sheet.java) in the Daylight look. -->
+    <style name="AppSheet.Daylight" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:textColor">#FF1C1B19</item>
+        <item name="android:textColorPrimary">#FF1C1B19</item>
+        <item name="android:textColorSecondary">#FF5E5A52</item>
+        <item name="android:textColorHint">#FF5E5A52</item>
+        <item name="android:colorAccent">#FF1F6F4A</item>
+        <item name="android:colorControlActivated">#FF1F6F4A</item>
+    </style>
+    <!-- LockGuard's pop-up sheet (Sheet.java) in the Midnight look. -->
+    <style name="AppSheet.Midnight" parent="android:Theme.Material.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:textColor">#FFF4F1EA</item>
+        <item name="android:textColorPrimary">#FFF4F1EA</item>
+        <item name="android:textColorSecondary">#FFA8A397</item>
+        <item name="android:textColorHint">#FFA8A397</item>
+        <item name="android:colorAccent">#FFF5A524</item>
+        <item name="android:colorControlActivated">#FFF5A524</item>
+    </style>
+    <!-- LockGuard's pop-up sheet (Sheet.java) in the Garden look. -->
+    <style name="AppSheet.Garden" parent="android:Theme.Material.Light.Dialog.NoActionBar">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowIsFloating">true</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:textColor">#FF1E2A26</item>
+        <item name="android:textColorPrimary">#FF1E2A26</item>
+        <item name="android:textColorSecondary">#FF55625D</item>
+        <item name="android:textColorHint">#FF55625D</item>
+        <item name="android:colorAccent">#FF0F5C55</item>
+        <item name="android:colorControlActivated">#FF0F5C55</item>
+    </style>
 </resources>
