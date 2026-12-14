@@ -115,6 +115,7 @@ public final class PlayUpdates {
         List<String> fromFdroid = new ArrayList<>();
         for (String pkg : eligible) {
             if (pkg.equals(c.getPackageName())) continue;
+            if (UpdateQueue.otherKey(c, pkg)) continue; // not from Google Play: its update can't install over it
             try {
                 installed.put(pkg, versionOf(pm.getPackageInfo(pkg, 0)));
                 if (FDROID_INSTALLER.equals(installerOf(pm, pkg))) fromFdroid.add(pkg);

@@ -28,7 +28,9 @@ public class InstallReceiver extends BroadcastReceiver {
         boolean uninstall = "uninstall".equals(intent.getStringExtra("kind"));
         String text = (pkg == null ? "" : pkg + ": ") + (ok ? "done" : (message == null ? "failed (status " + status + ")" : message));
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
-        Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
+        if (!ok && !uninstall && pkg != null) UpdateQueue.installFailed(context, pkg, message == null ? "" : message);
+        // An app update from the Apps screen shows its own result on its row; no extra pop-up.
+        if (uninstall || pkg == null || UpdateQueue.get(pkg) == null) Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
                 : (uninstall ? "Uninstall failed: " : "Install failed: ") + text, Toast.LENGTH_LONG).show();
         // "Unknown sources" stays blocked during the agent's own installs. If Android here refused one as blocked while it
         // was, this phone goes back to lifting every install restriction for the agent's installs (once, noted in the log).
