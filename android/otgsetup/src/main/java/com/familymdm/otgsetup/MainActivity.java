@@ -10,18 +10,25 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.res.ColorStateList;
+import android.graphics.Color;
 import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.graphics.drawable.RippleDrawable;
 import android.hardware.usb.UsbDevice;
 import android.hardware.usb.UsbManager;
 import android.os.Build;
 import android.os.Bundle;
 import android.provider.Settings;
 import android.text.InputType;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
+import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
@@ -30,12 +37,12 @@ import java.util.concurrent.SynchronousQueue;
 import java.util.concurrent.TimeUnit;
 
 /**
- * Family MDM Phone Setup: makes a phone managed by the Family MDM app. Three ways to reach it:
- *  - Cable: ANOTHER phone on a USB cable and an OTG adapter, this phone playing the computer.
- *  - This phone: THIS phone sets itself up through its own Wireless debugging (Android 11 and newer). The 6-digit
- *    pairing code is typed into this app's notification, so the "Pair with code" window can stay open in Settings.
+ * Family MDM Phone Setup: makes a phone managed by LockGuard. Three ways to reach it:
+ *  - This phone: it sets itself up through its own Wireless debugging (Android 11 and newer). The 6-digit pairing
+ *    code is typed into this app's notification, so the "Pair with code" window can stay open in Settings.
  *  - Another phone over Wi-Fi: its Wireless debugging, on the same Wi-Fi, with the address and code it shows.
- * The steps themselves are in OtgSetup; this is the screen.
+ *  - Another phone with a cable: USB cable + OTG adapter, this phone playing the computer.
+ * The steps themselves are in OtgSetup. This is the screen: a home page with the three ways, then one page per way.
  */
 public class MainActivity extends Activity {
     private static final String ACTION_PERMISSION = "com.familymdm.otgsetup.USB_PERMISSION";
@@ -44,11 +51,26 @@ public class MainActivity extends Activity {
     private static final String CHANNEL = "pair";
     private static final int NOTE = 7;
 
+    // Colors (LockGuard's indigo shield).
+    private static final int BG = 0xFFF4F5FA, CARD = 0xFFFFFFFF, TEXT = 0xFF14162B, MUTED = 0xFF5D6178, BORDER = 0xFFE3E5EF,
+            ACCENT = 0xFF4F46E5, ACCENT_SOFT = 0xFFEEF0FF, GOOD = 0xFF1F9D55, GOOD_SOFT = 0xFFE6F6EC, BAD = 0xFFD93A3A, BAD_SOFT = 0xFFFDECEC;
+
+    private static final String SELF = "self", WIFI = "wifi", CABLE = "cable";
+
     private UsbManager usb;
-    private TextView logView;
+    private FrameLayout frame;
+    private View home;
     private EditText code, server, pairAt, pairCode, connectPort;
-    private Button go, check, back, selfGo, selfCheck, selfBack, wifiGo, wifiCheck, wifiBack;
-    private ScrollView scroll;
+    private String method; // the page that is open, null on the home page
+
+    // the page of one way
+    private TextView primary, checkBtn, backBtn, statusTitle, statusText, detailsToggle, logView;
+    private LinearLayout statusCard;
+    private ProgressBar spinner;
+    private ImageView statusIcon;
+    private ScrollView pageScroll;
+    private String lastProblem;
+
     private volatile OtgSetup running;
     private volatile boolean busy;
     private String pendingMode; // "setup", "check" or "restore", while the USB permission question is open
@@ -59,18 +81,24 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         usb = (UsbManager) getSystemService(Context.USB_SERVICE);
-        setContentView(buildScreen());
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        if (Build.VERSION.SDK_INT >= 26)
+            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        frame = new FrameLayout(this);
+        frame.setBackgroundColor(BG);
+        home = buildHome();
+        frame.addView(home);
+        setContentView(frame);
         IntentFilter f = new IntentFilter(ACTION_PERMISSION);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         f.addAction(ACTION_CODE);
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(receiver, f);
-        setButtons(true);
         // Made while this screen is open, so Android 13+ asks right away to allow this app's notifications
         // (the pairing code is typed into one of them); made later, from Settings, it would never ask.
         channel();
-        if (!getPackageManager().hasSystemFeature("android.hardware.usb.host"))
-            log("This phone cannot act as a USB host, so the cable way does not work here. The Wi-Fi ways do.");
     }
 
     @Override
@@ -82,122 +110,370 @@ public class MainActivity extends Activity {
         cancelNote();
     }
 
+    @Override
+    public void onBackPressed() {
+        if (method != null && !busy) showHome();
+        else if (method == null) super.onBackPressed();
+    }
+
+    // ---------------- little building blocks ----------------
+
     private int dp(int v) {
         return (int) (v * getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    private View buildScreen() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(16));
-        root.addView(title("Family MDM phone setup", 22));
-        root.addView(text("Makes Family MDM the manager of a phone. Get a code first: on the dashboard, Codes > Enrollment code > Generate new code."));
-        code = field("Code from the dashboard");
-        server = field("Dashboard address (leave empty if the app already has it)");
-        server.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        root.addView(code);
-        root.addView(server);
-
-        // ---- This phone ----
-        root.addView(title("Set up THIS phone (Wi-Fi, Android 11+)", 18));
-        root.addView(text("1. This phone must be on Wi-Fi. Settings > About phone > tap Build number 7 times.\n"
-                + "2. Press the button below. Then in Settings > Developer options > Wireless debugging: switch it on, tap 'Pair device with pairing code'.\n"
-                + "3. Pull down the notification from this app and type the 6-digit code there, then tap Send (the pairing window must stay open)."));
-        selfGo = button("Set up this phone", v -> startSelf("setup"));
-        selfCheck = button("Only check this phone (change nothing)", v -> startSelf("check"));
-        selfBack = button("Put things back on this phone", v -> startSelf("restore"));
-        root.addView(selfGo);
-        root.addView(selfCheck);
-        root.addView(selfBack);
-
-        // ---- Another phone over Wi-Fi ----
-        root.addView(title("Set up ANOTHER phone over Wi-Fi (Android 11+)", 18));
-        root.addView(text("On the other phone (same Wi-Fi): Developer options > Wireless debugging on > 'Pair device with pairing code'. "
-                + "Type the address and code it shows. Once paired, only the address is needed again."));
-        pairAt = field("Pairing address, like 192.168.1.23:37123");
-        pairAt.setInputType(InputType.TYPE_TEXT_VARIATION_URI);
-        pairCode = field("6-digit pairing code");
-        pairCode.setInputType(InputType.TYPE_CLASS_NUMBER);
-        connectPort = field("Port under 'IP address & Port' (optional, found by itself)");
-        connectPort.setInputType(InputType.TYPE_CLASS_NUMBER);
-        root.addView(pairAt);
-        root.addView(pairCode);
-        root.addView(connectPort);
-        wifiGo = button("Set up the other phone over Wi-Fi", v -> startWifi("setup"));
-        wifiCheck = button("Only check it (change nothing)", v -> startWifi("check"));
-        wifiBack = button("Put things back on it", v -> startWifi("restore"));
-        root.addView(wifiGo);
-        root.addView(wifiCheck);
-        root.addView(wifiBack);
-
-        // ---- Cable ----
-        root.addView(title("Set up ANOTHER phone with a cable", 18));
-        root.addView(text("1. On the OTHER phone: Developer options > USB debugging on.\n"
-                + "2. Join the two phones with a USB cable and an OTG adapter on THIS phone.\n"
-                + "3. Press the button, then tap Allow on the other phone when it asks."));
-        go = button("Set up the other phone (cable)", v -> start("setup"));
-        check = button("Only check it (change nothing)", v -> start("check"));
-        back = button("Put things back (cable)", v -> start("restore"));
-        root.addView(go);
-        root.addView(check);
-        root.addView(back);
-
-        logView = new TextView(this);
-        logView.setTypeface(Typeface.MONOSPACE);
-        logView.setTextSize(13);
-        logView.setPadding(0, dp(12), 0, dp(24));
-        root.addView(logView);
-        scroll = new ScrollView(this);
-        scroll.addView(root);
-        return scroll;
+    private GradientDrawable round(int color, int radiusDp, int strokeColor) {
+        GradientDrawable g = new GradientDrawable();
+        g.setColor(color);
+        g.setCornerRadius(dp(radiusDp));
+        if (strokeColor != 0) g.setStroke(dp(1), strokeColor);
+        return g;
     }
 
-    private TextView title(String s, int size) {
+    private void pressable(View v, int color, int radiusDp, int strokeColor) {
+        v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000 | (ACCENT & 0xFFFFFF)), round(color, radiusDp, strokeColor), round(Color.WHITE, radiusDp, 0)));
+        v.setClickable(true);
+        v.setFocusable(true);
+    }
+
+    private TextView text(String s, int sp, int color, boolean bold) {
         TextView t = new TextView(this);
         t.setText(s);
-        t.setTextSize(size);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setPadding(0, dp(18), 0, dp(4));
+        t.setTextSize(sp);
+        t.setTextColor(color);
+        t.setLineSpacing(dp(2), 1f);
+        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
         return t;
     }
 
-    private TextView text(String s) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setPadding(0, dp(4), 0, dp(8));
-        return t;
+    private LinearLayout.LayoutParams wide(int top, int bottom) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = dp(top);
+        p.bottomMargin = dp(bottom);
+        return p;
     }
 
-    private EditText field(String hint) {
+    private LinearLayout card() {
+        LinearLayout c = new LinearLayout(this);
+        c.setOrientation(LinearLayout.VERTICAL);
+        c.setPadding(dp(18), dp(18), dp(18), dp(18));
+        c.setBackground(round(CARD, 22, BORDER));
+        return c;
+    }
+
+    /** A rounded square with a white-on-color icon. */
+    private FrameLayout iconTile(int icon, int bg, int fg, int sizeDp) {
+        FrameLayout f = new FrameLayout(this);
+        f.setBackground(round(bg, sizeDp / 3, 0));
+        ImageView i = new ImageView(this);
+        i.setImageResource(icon);
+        i.setImageTintList(ColorStateList.valueOf(fg));
+        f.addView(i, new FrameLayout.LayoutParams(dp(sizeDp / 2), dp(sizeDp / 2), Gravity.CENTER));
+        f.setLayoutParams(new LinearLayout.LayoutParams(dp(sizeDp), dp(sizeDp)));
+        return f;
+    }
+
+    private EditText field(String label, String hint, LinearLayout into, int inputType) {
+        TextView l = text(label, 13, MUTED, true);
+        into.addView(l, wide(10, 6));
         EditText e = new EditText(this);
         e.setHint(hint);
         e.setSingleLine(true);
+        e.setTextSize(16);
+        e.setTextColor(TEXT);
+        e.setHintTextColor(0xFF9EA2B6);
+        e.setInputType(inputType);
+        e.setPadding(dp(14), dp(13), dp(14), dp(13));
+        e.setBackground(round(BG, 14, BORDER));
+        into.addView(e, wide(0, 0));
         return e;
     }
 
-    private Button button(String text, View.OnClickListener l) {
-        Button x = new Button(this);
-        x.setText(text);
-        x.setAllCaps(false);
-        x.setOnClickListener(l);
-        return x;
+    private TextView primaryButton(String s, View.OnClickListener l) {
+        TextView t = text(s, 17, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(16), dp(17), dp(16), dp(17));
+        pressable(t, ACCENT, 18, 0);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private TextView quietButton(String s, View.OnClickListener l) {
+        TextView t = text(s, 15, ACCENT, true);
+        t.setGravity(Gravity.CENTER);
+        t.setPadding(dp(12), dp(14), dp(12), dp(14));
+        pressable(t, CARD, 16, BORDER);
+        t.setOnClickListener(l);
+        return t;
+    }
+
+    private ScrollView scroller(View content) {
+        ScrollView s = new ScrollView(this);
+        s.setFillViewport(true);
+        s.setClipToPadding(false);
+        s.addView(content);
+        return s;
+    }
+
+    // ---------------- the home page ----------------
+
+    private View buildHome() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(iconTile(R.drawable.ic_shield, ACCENT, Color.WHITE, 56));
+        LinearLayout titles = new LinearLayout(this);
+        titles.setOrientation(LinearLayout.VERTICAL);
+        titles.setPadding(dp(14), 0, 0, 0);
+        titles.addView(text("Phone setup", 26, TEXT, true));
+        titles.addView(text("Put LockGuard on a phone", 15, MUTED, false));
+        head.addView(titles);
+        root.addView(head);
+
+        LinearLayout codeCard = card();
+        codeCard.addView(text("Enrollment code", 17, TEXT, true));
+        codeCard.addView(text("On the dashboard: Codes > Enrollment code > Generate new code. You can also leave it empty and type it on the phone later.", 14, MUTED, false), wide(4, 0));
+        code = field("Code", "For example 7F3K-92QD", codeCard, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        final LinearLayout more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
+        more.setVisibility(View.GONE);
+        server = field("Dashboard address", "Only if it is not the usual one", more, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        final TextView moreLink = text("Use a different dashboard", 14, ACCENT, true);
+        moreLink.setPadding(0, dp(12), 0, 0);
+        moreLink.setOnClickListener(v -> {
+            more.setVisibility(View.VISIBLE);
+            moreLink.setVisibility(View.GONE);
+        });
+        codeCard.addView(moreLink);
+        codeCard.addView(more);
+        root.addView(codeCard, wide(26, 0));
+
+        root.addView(text("How do you want to connect?", 17, TEXT, true), wide(28, 12));
+        boolean android11 = Build.VERSION.SDK_INT >= 30, host = getPackageManager().hasSystemFeature("android.hardware.usb.host");
+        root.addView(option(R.drawable.ic_phone, "This phone", "Set up the phone you are holding, over its own Wi-Fi debugging.",
+                android11 ? null : "Needs Android 11 or newer", SELF), wide(0, 10));
+        root.addView(option(R.drawable.ic_wifi, "Another phone, over Wi-Fi", "Both phones on the same Wi-Fi. The other phone needs Android 11 or newer.",
+                null, WIFI), wide(0, 10));
+        root.addView(option(R.drawable.ic_usb, "Another phone, with a cable", "A USB cable and an OTG adapter. Works with Android 7 and newer.",
+                host ? null : "This phone cannot use a cable adapter", CABLE), wide(0, 10));
+        return scroller(root);
+    }
+
+    private View option(int icon, String title, String desc, String notHere, String which) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(16), dp(16), dp(12), dp(16));
+        pressable(row, CARD, 22, BORDER);
+        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 48));
+        LinearLayout t = new LinearLayout(this);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setPadding(dp(14), 0, dp(8), 0);
+        t.addView(text(title, 17, TEXT, true));
+        t.addView(text(notHere != null ? notHere : desc, 14, notHere != null ? BAD : MUTED, false), wide(2, 0));
+        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView chev = new ImageView(this);
+        chev.setImageResource(R.drawable.ic_chevron);
+        chev.setImageTintList(ColorStateList.valueOf(MUTED));
+        row.addView(chev, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        if (notHere != null) {
+            row.setAlpha(0.5f);
+            row.setEnabled(false);
+        } else row.setOnClickListener(v -> showPage(which));
+        return row;
+    }
+
+    private void showHome() {
+        method = null;
+        frame.removeAllViews();
+        frame.addView(home);
+    }
+
+    // ---------------- the page of one way ----------------
+
+    private void showPage(String which) {
+        method = which;
+        lastProblem = null;
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(20), dp(16), dp(20), dp(32));
+
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout back = iconTile(R.drawable.ic_back, CARD, TEXT, 44);
+        pressable(back, CARD, 22, BORDER);
+        back.setOnClickListener(v -> onBackPressed());
+        bar.addView(back);
+        String title = SELF.equals(which) ? "This phone" : WIFI.equals(which) ? "Another phone, over Wi-Fi" : "Another phone, with a cable";
+        TextView tt = text(title, 21, TEXT, true);
+        tt.setPadding(dp(14), 0, 0, 0);
+        bar.addView(tt);
+        root.addView(bar);
+
+        LinearLayout steps = card();
+        steps.addView(text("Before you start", 17, TEXT, true));
+        String[] list;
+        if (SELF.equals(which)) list = new String[]{
+                "Connect this phone to Wi-Fi.",
+                "Turn on Developer options: Settings > About phone > Software information > tap Build number 7 times.",
+                "Press the button below. Developer options opens: turn on Wireless debugging and tap 'Pair device with pairing code'.",
+                "Pull down the notification from this app, type the 6-digit code and tap Send. Leave the code window open while you do."};
+        else if (WIFI.equals(which)) list = new String[]{
+                "Put both phones on the same Wi-Fi.",
+                "On the other phone, turn on Developer options (tap Build number 7 times) and Wireless debugging.",
+                "On the other phone, tap 'Pair device with pairing code' and type what it shows below.",
+                "Paired once already? Only the address is needed."};
+        else list = new String[]{
+                "On the other phone, turn on Developer options (tap Build number 7 times) and USB debugging.",
+                "Join the phones with a USB cable and an OTG adapter on THIS phone.",
+                "Press the button, then tap Allow on the other phone when it asks."};
+        for (int i = 0; i < list.length; i++) steps.addView(step(i + 1, list[i]), wide(i == 0 ? 14 : 12, 0));
+        root.addView(steps, wide(20, 0));
+
+        if (WIFI.equals(which)) {
+            LinearLayout f = card();
+            f.addView(text("The other phone", 17, TEXT, true));
+            pairAt = field("IP address & port", "192.168.1.23:37123", f, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            pairCode = field("Wi-Fi pairing code", "6 digits", f, InputType.TYPE_CLASS_NUMBER);
+            connectPort = field("Connection port (optional)", "Found by itself", f, InputType.TYPE_CLASS_NUMBER);
+            root.addView(f, wide(14, 0));
+        }
+
+        primary = primaryButton(SELF.equals(which) ? "Set up this phone" : "Set up the other phone", v -> go("setup"));
+        root.addView(primary, wide(22, 0));
+        LinearLayout row = new LinearLayout(this);
+        checkBtn = quietButton("Only check", v -> go("check"));
+        backBtn = quietButton("Put things back", v -> go("restore"));
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        row.addView(checkBtn, half);
+        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        half2.leftMargin = dp(10);
+        row.addView(backBtn, half2);
+        root.addView(row, wide(10, 0));
+        TextView hint = text("'Only check' looks at the phone and changes nothing. 'Put things back' switches on again anything a setup that was cut short left off.", 13, MUTED, false);
+        root.addView(hint, wide(10, 0));
+
+        statusCard = card();
+        statusCard.setVisibility(View.GONE);
+        LinearLayout sr = new LinearLayout(this);
+        sr.setGravity(Gravity.CENTER_VERTICAL);
+        FrameLayout iconBox = new FrameLayout(this);
+        spinner = new ProgressBar(this);
+        spinner.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
+        iconBox.addView(spinner, new FrameLayout.LayoutParams(dp(30), dp(30), Gravity.CENTER));
+        statusIcon = new ImageView(this);
+        statusIcon.setPadding(dp(6), dp(6), dp(6), dp(6));
+        statusIcon.setVisibility(View.GONE);
+        iconBox.addView(statusIcon, new FrameLayout.LayoutParams(dp(36), dp(36), Gravity.CENTER));
+        sr.addView(iconBox, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        LinearLayout st = new LinearLayout(this);
+        st.setOrientation(LinearLayout.VERTICAL);
+        st.setPadding(dp(14), 0, 0, 0);
+        statusTitle = text("Working...", 17, TEXT, true);
+        statusText = text("", 14, MUTED, false);
+        st.addView(statusTitle);
+        st.addView(statusText, wide(2, 0));
+        sr.addView(st, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        statusCard.addView(sr);
+        detailsToggle = text("Show details", 14, ACCENT, true);
+        detailsToggle.setPadding(0, dp(14), 0, 0);
+        logView = text("", 12, MUTED, false);
+        logView.setTypeface(Typeface.MONOSPACE);
+        logView.setPadding(dp(12), dp(12), dp(12), dp(12));
+        logView.setBackground(round(BG, 12, 0));
+        logView.setTextIsSelectable(true);
+        logView.setVisibility(View.GONE);
+        detailsToggle.setOnClickListener(v -> {
+            boolean show = logView.getVisibility() != View.VISIBLE;
+            logView.setVisibility(show ? View.VISIBLE : View.GONE);
+            detailsToggle.setText(show ? "Hide details" : "Show details");
+        });
+        statusCard.addView(detailsToggle);
+        statusCard.addView(logView, wide(10, 0));
+        root.addView(statusCard, wide(20, 0));
+
+        pageScroll = scroller(root);
+        frame.removeAllViews();
+        frame.addView(pageScroll);
+        setButtons(!busy);
+    }
+
+    private View step(int n, String s) {
+        LinearLayout r = new LinearLayout(this);
+        TextView num = text(String.valueOf(n), 13, ACCENT, true);
+        num.setGravity(Gravity.CENTER);
+        num.setBackground(round(ACCENT_SOFT, 13, 0));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(dp(26), dp(26));
+        r.addView(num, np);
+        TextView t = text(s, 15, TEXT, false);
+        t.setPadding(dp(12), dp(2), 0, 0);
+        r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        return r;
     }
 
     private void setButtons(boolean on) {
         runOnUiThread(() -> {
-            boolean host = getPackageManager().hasSystemFeature("android.hardware.usb.host");
-            for (Button b : new Button[]{go, check, back}) b.setEnabled(on && host);
-            boolean wifi = Build.VERSION.SDK_INT >= 24;
-            for (Button b : new Button[]{wifiGo, wifiCheck, wifiBack}) b.setEnabled(on && wifi);
-            for (Button b : new Button[]{selfGo, selfCheck, selfBack}) b.setEnabled(on && Build.VERSION.SDK_INT >= 30);
+            for (TextView b : new TextView[]{primary, checkBtn, backBtn}) {
+                if (b == null) continue;
+                b.setEnabled(on);
+                b.setAlpha(on ? 1f : 0.45f);
+            }
         });
     }
 
+    /** One line from the steps: goes into the details, and the newest one is shown in plain words. */
     private void log(String line) {
         runOnUiThread(() -> {
+            if (logView == null) return;
+            statusCard.setVisibility(View.VISIBLE);
             logView.append(line + "\n");
-            scroll.post(() -> scroll.fullScroll(View.FOCUS_DOWN));
+            String plain = line.startsWith("OK  ") ? line.substring(4) : line;
+            if (line.startsWith("----")) return;
+            if (plain.startsWith("PROBLEM: ")) {
+                lastProblem = plain.substring(9);
+                plain = lastProblem;
+            }
+            statusText.setText(plain);
         });
+    }
+
+    private void working() {
+        statusCard.setVisibility(View.VISIBLE);
+        spinner.setVisibility(View.VISIBLE);
+        statusIcon.setVisibility(View.GONE);
+        statusTitle.setText("Working...");
+        statusTitle.setTextColor(TEXT);
+        statusText.setText("");
+        logView.setText("");
+        lastProblem = null;
+        statusCard.setBackground(round(CARD, 22, BORDER));
+        pageScroll.post(() -> pageScroll.smoothScrollTo(0, statusCard.getTop()));
+    }
+
+    private void finished(boolean ok, String mode) {
+        runOnUiThread(() -> {
+            if (statusCard == null) return;
+            spinner.setVisibility(View.GONE);
+            statusIcon.setVisibility(View.VISIBLE);
+            statusIcon.setImageResource(ok ? R.drawable.ic_check : R.drawable.ic_alert);
+            statusIcon.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            statusIcon.setBackground(round(ok ? GOOD : BAD, 18, 0));
+            statusCard.setBackground(round(ok ? GOOD_SOFT : BAD_SOFT, 22, 0));
+            statusTitle.setText(ok ? ("check".equals(mode) ? "Checked: nothing was changed" : "restore".equals(mode) ? "Everything is back on" : "Done: LockGuard is set up")
+                    : "Did not finish");
+            statusTitle.setTextColor(ok ? GOOD : BAD);
+            if (!ok && lastProblem != null) statusText.setText(lastProblem);
+            pageScroll.post(() -> pageScroll.smoothScrollTo(0, statusCard.getTop()));
+        });
+    }
+
+    private void go(String mode) {
+        if (busy || method == null) return;
+        if (SELF.equals(method)) startSelf(mode);
+        else if (WIFI.equals(method)) startWifi(mode);
+        else start(mode);
     }
 
     // ---------------- the cable ----------------
@@ -212,18 +488,34 @@ public class MainActivity extends Activity {
             }
         }
         if (count == 0) {
-            log("No phone with USB debugging found on the cable. Check the OTG adapter and cable, and that USB debugging is on in the other phone's Developer options.");
+            say(false, "No phone found on the cable", "Check the cable and the OTG adapter, and that USB debugging is on in the other phone's Developer options.");
             return null;
         }
         if (count > 1) {
-            log("More than one phone is plugged in. Unplug the others so the wrong one is never changed.");
+            say(false, "More than one phone is plugged in", "Unplug the others, so the wrong one is never changed.");
             return null;
         }
         return found;
     }
 
+    /** A message on the status card without running anything. */
+    private void say(boolean ok, String title, String body) {
+        runOnUiThread(() -> {
+            working();
+            lastProblem = ok ? null : body;
+            statusText.setText(body);
+            spinner.setVisibility(View.GONE);
+            statusIcon.setVisibility(View.VISIBLE);
+            statusIcon.setImageResource(ok ? R.drawable.ic_check : R.drawable.ic_alert);
+            statusIcon.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+            statusIcon.setBackground(round(ok ? GOOD : BAD, 18, 0));
+            statusCard.setBackground(round(ok ? GOOD_SOFT : BAD_SOFT, 22, 0));
+            statusTitle.setText(title);
+            statusTitle.setTextColor(ok ? GOOD : BAD);
+        });
+    }
+
     private void start(String mode) {
-        if (busy) return;
         UsbDevice d = otherPhone();
         if (d == null) return;
         if (!usb.hasPermission(d)) {
@@ -231,7 +523,7 @@ public class MainActivity extends Activity {
             int flags = Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0;
             Intent i = new Intent(ACTION_PERMISSION).setPackage(getPackageName());
             usb.requestPermission(d, PendingIntent.getBroadcast(this, 0, i, flags));
-            log("Allow this app to use the USB connection when Android asks.");
+            say(true, "Allow the USB connection", "Tap OK when Android asks whether this app may use the USB device.");
             return;
         }
         run(mode, UsbLink.opener(this, usb, d));
@@ -253,12 +545,12 @@ public class MainActivity extends Activity {
                     run(mode, UsbLink.opener(MainActivity.this, usb, d));
                 } else {
                     pendingMode = null;
-                    log("The USB connection was not allowed, so nothing was done.");
+                    say(false, "USB not allowed", "The USB connection was not allowed, so nothing was done.");
                 }
             } else if (UsbManager.ACTION_USB_DEVICE_DETACHED.equals(i.getAction())) {
                 OtgSetup r = running;
                 if (r != null) {
-                    log("The cable was unplugged.");
+                    log("PROBLEM: The cable was unplugged.");
                     r.abort();
                 }
             }
@@ -268,9 +560,8 @@ public class MainActivity extends Activity {
     // ---------------- this phone, over its own wireless debugging ----------------
 
     private void startSelf(String mode) {
-        if (busy) return;
         if (!((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
-            log("This app's notifications are off, and the pairing code is typed into one. Allow them (opening the setting now), then press the button again.");
+            say(false, "Allow notifications first", "The pairing code is typed into a notification from this app. Allow them in the screen that opens, then come back and press the button again.");
             try {
                 startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
             } catch (Exception ignored) {
@@ -289,8 +580,7 @@ public class MainActivity extends Activity {
                     log.line("Not paired yet: pairing first.");
                 }
             }
-            log.line("Now open Settings > Developer options > Wireless debugging, switch it on and tap 'Pair device with pairing code'.");
-            log.line("Then pull down the notification 'Type the pairing code', type the 6-digit code there and tap Send.");
+            log.line("Waiting for the pairing code: turn on Wireless debugging, tap 'Pair device with pairing code', then type the code into this app's notification and tap Send.");
             note("Type the 6-digit pairing code from Wireless debugging", true);
             try {
                 openWirelessDebugging();
@@ -302,10 +592,11 @@ public class MainActivity extends Activity {
                 cancelNote();
                 throw new java.io.IOException("No pairing code was typed within 5 minutes. Press the button to try again.");
             }
+            log.line("Pairing...");
             List<WifiLink.Found> pair = WifiLink.discover(app, WifiLink.PAIRING, null, true, 15);
             if (pair.isEmpty()) {
                 note("The pairing window was not found. Keep it open and try again.", false);
-                throw new java.io.IOException("This phone's pairing window was not found on the Wi-Fi. Keep 'Pair device with pairing code' open, make sure Wi-Fi is on, and try again.");
+                throw new java.io.IOException("The pairing window was not found. Keep 'Pair device with pairing code' open, make sure Wi-Fi is on, and try again.");
             }
             WifiLink.pair(app, pair.get(0).host, pair.get(0).port, typed);
             log.line("OK  Paired.");
@@ -332,12 +623,14 @@ public class MainActivity extends Activity {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         channel();
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
-        b.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("Family MDM phone setup").setContentText(text).setOngoing(askCode);
+        b.setSmallIcon(R.drawable.ic_shield).setColor(ACCENT).setContentTitle("Phone setup").setContentText(text).setOngoing(askCode)
+                .setContentIntent(PendingIntent.getActivity(this, 2, new Intent(this, MainActivity.class).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+                        PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE));
         if (askCode) {
             int flags = PendingIntent.FLAG_UPDATE_CURRENT | (Build.VERSION.SDK_INT >= 31 ? PendingIntent.FLAG_MUTABLE : 0);
             PendingIntent pi = PendingIntent.getBroadcast(this, 1, new Intent(ACTION_CODE).setPackage(getPackageName()), flags);
             RemoteInput in = new RemoteInput.Builder(KEY_CODE).setLabel("Pairing code").build();
-            b.addAction(new Notification.Action.Builder(android.R.drawable.ic_menu_edit, "Type the pairing code", pi).addRemoteInput(in).build());
+            b.addAction(new Notification.Action.Builder(R.drawable.ic_shield, "Type the pairing code", pi).addRemoteInput(in).build());
         }
         nm.notify(NOTE, b.build());
     }
@@ -349,12 +642,11 @@ public class MainActivity extends Activity {
     // ---------------- another phone over Wi-Fi ----------------
 
     private void startWifi(String mode) {
-        if (busy) return;
         final Context app = getApplicationContext();
         final String at = pairAt.getText().toString().trim(), typed = pairCode.getText().toString().trim(), cp = connectPort.getText().toString().trim();
         final String host = at.contains(":") ? at.substring(0, at.lastIndexOf(':')) : at;
         if (!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
-            log("Type the other phone's address first, like 192.168.1.23:37123 (it is shown in its 'Pair with code' window).");
+            say(false, "Type the other phone's address", "It is shown in its 'Pair with code' window, like 192.168.1.23:37123.");
             return;
         }
         run(mode, log -> {
@@ -372,13 +664,14 @@ public class MainActivity extends Activity {
                     log.line("Not paired yet: pairing first.");
                 }
             }
-            if (typed.isEmpty() || !at.contains(":")) throw new java.io.IOException("Type the pairing address (with its port) and the 6-digit code from the other phone's 'Pair with code' window.");
+            if (typed.isEmpty() || !at.contains(":")) throw new java.io.IOException("Type the address with its port and the 6-digit code from the other phone's 'Pair with code' window.");
             int pairPort = Integer.parseInt(at.substring(at.lastIndexOf(':') + 1));
+            log.line("Pairing with " + host + "...");
             WifiLink.pair(app, host, pairPort, typed);
             log.line("OK  Paired with " + host + ".");
             if (port < 0) {
                 List<WifiLink.Found> conn = WifiLink.discover(app, WifiLink.CONNECT, host, false, 15);
-                if (conn.isEmpty()) throw new java.io.IOException("Paired, but could not find the other phone's connection port. Type the port shown under 'IP address & Port' on its Wireless debugging screen and press the button again.");
+                if (conn.isEmpty()) throw new java.io.IOException("Paired, but the other phone's connection port was not found. Type the port shown under 'IP address & Port' on its Wireless debugging screen and try again.");
                 port = conn.get(0).port;
             }
             return WifiLink.connect(app, host, port);
@@ -392,17 +685,20 @@ public class MainActivity extends Activity {
         busy = true;
         final String c = code.getText().toString().trim(), s = server.getText().toString().trim();
         setButtons(false);
+        working();
         final OtgSetup setup = new OtgSetup(this, this::log);
         running = setup;
         new Thread(() -> {
+            boolean ok = false;
             try {
-                boolean ok;
                 if ("restore".equals(mode)) ok = setup.restore(opener);
                 else ok = setup.run(opener, c, s, "check".equals(mode));
-                runOnUiThread(() -> note(ok ? "Finished. Open this app to see what happened." : "Stopped: open this app to see why.", false));
+                final boolean done = ok;
+                runOnUiThread(() -> note(done ? "Finished. Open the app to see the result." : "Stopped. Open the app to see why.", false));
             } finally {
                 running = null;
                 busy = false;
+                finished(ok, mode);
                 setButtons(true);
             }
         }, "mdm-otg-setup").start();
