@@ -28,7 +28,6 @@ public class AdminActivity extends Activity {
     private static final int PICK_APK = 1;
     private static final int CONFIRM_CREDENTIAL = 2;
     private static final int REQUEST_ADD_ADMIN = 3;
-    private static final int REQUEST_PLAY_SIGN_IN = 41;
     private android.content.ComponentName pendingTransferTarget;
 
     private LinearLayout root;
@@ -582,9 +581,8 @@ public class AdminActivity extends Activity {
 
     /** Not the whole Play Store -- just the installed, not-blocked apps on this phone (plus
      * whatever Waze/Maps/Android Auto actually need, since those often aren't in the allow/block
-     * list at all), checked against the real Play Store protocol through a token the dashboard
-     * mints from its own dedicated Google account (see PlayUpdates, and SETUP.md). Nothing else
-     * ever becomes installable from this. */
+     * list at all), checked against Google Play anonymously, or F-Droid (see PlayUpdates). Nothing
+     * else ever becomes installable from this. */
     private void buildUpdatesSection(LinearLayout root) {
         LinearLayout card = Ui.card(this, root);
         card.addView(Ui.titleText(this, "Updates"));
@@ -592,31 +590,8 @@ public class AdminActivity extends Activity {
                 + "plus whatever Waze, Google Maps, and Android Auto need to keep working -- never "
                 + "the whole Play Store. Nothing else becomes installable.", true));
         if (updatesError != null) card.addView(Ui.body(this, updatesError, true));
-
-        // The one-time Google sign-in that lets this phone update its allowed apps by itself.
-        if (PlayUpdates.hasAccount(this)) {
-            Ui.add(card, Ui.body(this, "Signed in for updates as " + PlayUpdates.accountEmail(this) + ".", false), 10);
-            action(card, "Sign out of Google (updates)", Ui.OUTLINED, v -> {
-                if (!unlocked()) return;
-                Ui.alertDialog(this)
-                        .setTitle("Sign out?")
-                        .setMessage("App updates stop until someone signs in again here.")
-                        .setNegativeButton("Cancel", null)
-                        .setPositiveButton("Sign out", (d, w) -> {
-                            PlayUpdates.signOut(this);
-                            Agent.addEvent(this, "local", "Master code on phone: signed out of Google for app updates");
-                            build();
-                        })
-                        .show();
-            });
-        } else {
-            Ui.add(card, Ui.body(this, "Updates need a Google account, once: sign in on Google's own page (the phone's account or a spare one). "
-                    + "LockGuard never sees the password.", false), 10);
-            action(card, "Sign in to Google (once)", Ui.FILLED, v -> {
-                if (!unlocked()) return;
-                startActivityForResult(new Intent(this, PlaySignInActivity.class), REQUEST_PLAY_SIGN_IN);
-            });
-        }
+        Ui.add(card, Ui.body(this, "Updates come straight from Google Play (or F-Droid for open-source apps), "
+                + "with no Google account needed.", false), 10);
 
         action(card, updatesChecking ? "Checking..." : "Check for updates", Ui.TONAL, v -> {
             if (!unlocked() || updatesChecking) return;
@@ -2509,10 +2484,6 @@ public class AdminActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_PLAY_SIGN_IN) {
-            build();
-            return;
-        }
         if (requestCode == CONFIRM_CREDENTIAL) {
             toast(resultCode == RESULT_OK ? "PIN control activated." : "Not confirmed.");
             refreshStatus();

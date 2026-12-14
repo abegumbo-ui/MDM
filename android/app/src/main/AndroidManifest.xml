@@ -355,7 +355,6 @@
             android:exported="false"
             android:excludeFromRecents="true"
             android:theme="@android:style/Theme.Translucent.NoTitleBar" />
-        <activity android:name=".PlaySignInActivity" android:exported="false" />
         <!-- Switches on the chosen look (Theme.java) as the app starts. -->
         <provider android:name=".ThemeInit" android:authorities="${applicationId}.themeinit" android:exported="false" />
     </application>
