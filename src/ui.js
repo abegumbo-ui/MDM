@@ -742,15 +742,14 @@ function phoneLocalNote(m,text){
  m.append(h('div',{class:'card'},h('div',{class:'mute'},text)))}
 
 /* ---------- Apps hub: Regular Apps / Home Screen Mode / Blocking / System Apps ---------- */
-/** Paste a Google Play link (or an app id) and the phone installs that app by itself, in the background, already approved. */
-function playIdOf(s){s=String(s||'').trim();const m=s.match(/[?&]id=([A-Za-z0-9_.]+)/);const id=m?m[1]:s;return /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(id)?id:null}
+/** Paste a Google Play link: the dashboard only passes it on; the phone finds the app in it, installs it, and holds it for approval unless ticked. */
 function renderPlayInstall(m,dv){
  if(dv.isBrowser||dv.isWindows)return;
  const input=h('input',{type:'text',placeholder:'https://play.google.com/store/apps/details?id=…',style:'flex:1;min-width:220px'});
  const out=h('div',{class:'mute small',style:'margin-top:6px'});
  const approve=h('input',{type:'checkbox'});
- const go=async function(){const id=playIdOf(input.value);if(!id){out.textContent='That isn\'t a Google Play app link. Open the app on play.google.com and copy the address.';return}
-  const ok=approve.checked;try{await call('POST','/api/devices/'+dv.id+'/command',{type:'installApp',args:{packageName:id,approve:ok}});input.value='';out.textContent='Sent: the phone installs '+id+' in the background '+pickupNext()+'. '+(ok?'It is approved, so it opens right away.':'Then it waits for your OK (Approve / Say no) with the other new apps.');snack('Installing '+id+' on the phone.')}catch(e){out.textContent=e.message}};
+ const go=async function(){const link=input.value.trim();if(!link){out.textContent='Paste the app\'s Google Play link first.';return}
+  const ok=approve.checked;try{await call('POST','/api/devices/'+dv.id+'/command',{type:'installApp',args:{link:link,approve:ok}});input.value='';out.textContent='Sent to the phone '+pickupNext()+'. It finds the app, installs it in the background, and '+(ok?'it opens right away (approved).':'then it waits for your OK (Approve / Say no) with the other new apps.')+' If the link has no app in it, the phone says so in the command results.';snack('Sent to the phone.')}catch(e){out.textContent=e.message}};
  input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
  m.append(h('div',{class:'card'},h('h2',null,'Install from Google Play'),
   h('div',{class:'mute'},'Paste an app\'s Google Play link and the phone installs it by itself, in the background, with no Play Store and no Google account needed on the phone. It then waits for your OK like any new app, unless you tick Approve right away. Needs the phone to be online. Only free apps.'),
