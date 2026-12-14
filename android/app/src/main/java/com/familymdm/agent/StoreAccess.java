@@ -43,7 +43,7 @@ final class StoreAccess {
     /** minutes <= 0 means "until it is closed again". Applies right away. */
     static void start(Context c, int minutes, String by) {
         long u = minutes <= 0 ? UNTIL_CLOSED : System.currentTimeMillis() + minutes * 60_000L;
-        Agent.prefs(c).edit().putLong("storeUntil", u).apply();
+        Agent.prefs(c).edit().putLong("storeUntil", u).putInt("storeGraceMin", 0).apply();
         Agent.addEvent(c, "restriction", "Play Store opened " + (minutes <= 0 ? "until it is closed again" : "for " + minutes + " minutes") + " (" + by + ")");
         PolicyApplier.applyStored(c);
     }
@@ -59,6 +59,15 @@ final class StoreAccess {
     static void expireIfDue(Context c) {
         long u = until(c);
         if (u != 0 && u <= System.currentTimeMillis()) {
+            // An update the Play Store is in the middle of gets to finish: 5 more minutes at a time, at most 15 in all.
+            UpdateWatch.Running busy = UpdateWatch.playStoreBusy(c);
+            int extra = Agent.prefs(c).getInt("storeGraceMin", 0);
+            if (busy != null && extra < 15) {
+                Agent.prefs(c).edit().putLong("storeUntil", System.currentTimeMillis() + 5 * 60_000L).putInt("storeGraceMin", extra + 5).apply();
+                Agent.addEvent(c, "restriction", "Play Store kept open 5 more minutes to finish updating " + busy.label);
+                return;
+            }
+            Agent.prefs(c).edit().putInt("storeGraceMin", 0).apply();
             Agent.prefs(c).edit().putLong("storeUntil", 0).apply();
             Agent.addEvent(c, "restriction", "Play Store closed again (time is up)");
         }
