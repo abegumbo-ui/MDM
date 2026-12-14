@@ -53,3 +53,35 @@ test("the user code is set and removed separately from the administrator code, a
   assert.equal((await device()).unlockCodeSet, false);
   assert.equal((await sync()).unlockCode, null);
 });
+
+test("the dashboard shows the codes themselves; the phone still gets only the hash", async () => {
+  const login = await req("/login", { method: "POST", body: new URLSearchParams({ password: env.ADMIN_PASSWORD }) });
+  const cookie = login.headers.get("set-cookie").split(";")[0];
+  const { code } = await (await req("/api/codes", { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "enroll" }) })).json();
+  const { token } = await (await req("/agent/enroll", { method: "POST", headers: J, body: JSON.stringify({ code, info: { model: "Show" } }) })).json();
+  const auth = { ...J, authorization: `Bearer ${token}` };
+  const sync = async (body = {}) => await (await req("/agent/sync", { method: "POST", headers: auth, body: JSON.stringify(body) })).json();
+  const device = async () => (await (await req("/api/devices", { headers: { cookie } })).json()).find((x) => x.info && x.info.model === "Show");
+  const d = await device();
+  const salt = "c".repeat(32), hash = "d".repeat(64);
+
+  await req(`/api/devices/${d.id}/master`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ salt, hash, code: "secret42" }) });
+  await req(`/api/devices/${d.id}/unlock-code`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ salt, hash, code: "1234" }) });
+  let x = await device();
+  assert.equal(x.masterCode, "secret42");
+  assert.equal(x.unlockCodeShown, "1234");
+  const reply = await sync();
+  assert.equal(JSON.stringify(reply).includes("secret42"), false, "the code itself never goes to the phone");
+  assert.equal(JSON.stringify(reply).includes("\"1234\""), false);
+
+  // Chosen on the phone: shown too. A phone that does not send it: unknown (not the old one).
+  await sync({ masterRev: Date.now() + 1000, masterValue: { salt, hash: "e".repeat(64), iterations: 10000, code: "phonecode" } });
+  assert.equal((await device()).masterCode, "phonecode");
+  await sync({ masterRev: Date.now() + 5000, masterValue: { salt, hash: "f".repeat(64), iterations: 10000 } });
+  assert.equal((await device()).masterCode, null);
+
+  await req(`/api/devices/${d.id}/master`, { method: "DELETE", headers: { cookie } });
+  x = await device();
+  assert.equal(x.masterSet, false);
+  assert.equal(x.masterCode, null);
+});

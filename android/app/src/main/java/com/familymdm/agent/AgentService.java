@@ -471,6 +471,8 @@ public class AgentService extends Service {
             mv.put("salt", Agent.prefs(this).getString("masterSalt", ""));
             mv.put("hash", Agent.prefs(this).getString("masterHash", ""));
             mv.put("iterations", Agent.prefs(this).getInt("masterIter", 10000));
+            String plain = Agent.prefs(this).getString("masterPlain", null); // chosen on the phone: shown on the dashboard
+            if (plain != null) mv.put("code", plain);
             body.put("masterValue", mv);
         }
         List<String> iconsSent = new ArrayList<>();

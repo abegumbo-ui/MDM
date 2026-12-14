@@ -31,6 +31,8 @@ final class Master {
     /** Stores (or clears, when null) the hash received from the dashboard. */
     static void store(Context c, JSONObject master) {
         SharedPreferences.Editor e = Agent.prefs(c).edit();
+        // A different code from the dashboard: the one chosen on the phone is no longer the code.
+        if (master == null || !master.optString("hash").equals(Agent.prefs(c).getString("masterHash", ""))) e.remove("masterPlain");
         if (master == null) {
             e.remove("masterSalt").remove("masterHash").remove("masterIter");
         } else {
@@ -52,6 +54,7 @@ final class Master {
         m.put("hash", derive(code, sb.toString(), ITERATIONS));
         m.put("iterations", ITERATIONS);
         store(c, m);
+        Agent.prefs(c).edit().putString("masterPlain", code).apply(); // sent with the next check-in, so the dashboard can show it
         Agent.addEvent(c, "security", "A master code was set on the phone");
     }
 

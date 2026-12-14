@@ -1247,6 +1247,8 @@ async function adminApiInner(request, env, url, session) {
       // The browser derives the hash (PBKDF2), so the code itself never reaches the server.
       if (!/^[0-9a-f]{32}$/.test(body.salt || "") || !/^[0-9a-f]{64}$/.test(body.hash || "")) return json({ error: "Invalid master code data" }, 400);
       d.master = { salt: body.salt, hash: body.hash, iterations: MASTER_ITERATIONS };
+      // Kept so the dashboard can show it (asked for by the parent). Only the dashboard sees it; the phone still gets just the hash.
+      d.masterCode = shownCode(body.code);
       // Newer than whatever the phone itself might have set, same reasoning as every other
       // phone-settable value below: the most recent change, from either side, wins.
       d.masterRev = Date.now();
@@ -1257,16 +1259,19 @@ async function adminApiInner(request, env, url, session) {
       // The user's code (not the administrator's): opens only what the parent allows (Settings: unlockCodeRules). Hashed in the browser too.
       if (!/^[0-9a-f]{32}$/.test(body.salt || "") || !/^[0-9a-f]{64}$/.test(body.hash || "")) return json({ error: "Invalid code data" }, 400);
       d.unlockCode = { salt: body.salt, hash: body.hash, iterations: MASTER_ITERATIONS };
+      d.unlockCodeShown = shownCode(body.code);
       await putJSON(env, key, d);
       return json({ ok: true });
     }
     if (devConfig[2] === "unlock-code" && method === "DELETE") {
       d.unlockCode = null;
+      d.unlockCodeShown = null;
       await putJSON(env, key, d);
       return json({ ok: true });
     }
     if (devConfig[2] === "master" && method === "DELETE") {
       d.master = null;
+      d.masterCode = null;
       d.masterRev = Date.now();
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -1384,7 +1389,7 @@ async function adminApiInner(request, env, url, session) {
   }
   if (path === "/api/devices" && method === "GET") {
     await markAdminActive(env); // phones check in every 30 s for a while (see pollFor)
-    const devices = (await listDevices(env)).filter((d) => canSee(session, d.ownerId, d.id));
+    const devices = (await listDevices(env)).filter((d) => canSee(session, d.ownerId, d.id)); const showCodes = !session.helper && !session.phoneDevice; // the codes themselves: only the account holder, not helpers or the phone
     return json(
       await Promise.all(devices.map(async (d) => {
         const { cfg } = await configOf(env, d);
@@ -1392,7 +1397,9 @@ async function adminApiInner(request, env, url, session) {
           ...publicDevice(d),
           config: cfg,
           masterSet: !!d.master,
+          masterCode: showCodes && d.master ? d.masterCode || null : null,
           unlockCodeSet: !!d.unlockCode,
+          unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
           applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d) }),
         };
@@ -2158,6 +2165,8 @@ async function agentApi(request, env, url, ctx) {
       // card would otherwise silently overwrite back to whatever it last had.
       d.master = { salt: body.masterValue.salt, hash: body.masterValue.hash, iterations: Number(body.masterValue.iterations) || MASTER_ITERATIONS };
       d.masterRev = Number(body.masterRev);
+      // The code itself, when the phone knows it (chosen on the phone), so the dashboard can show it; otherwise unknown.
+      d.masterCode = shownCode(body.masterValue.code);
       dirty = true;
     }
     if (typeof body.appCode === "string") {
@@ -2459,6 +2468,11 @@ function minutesWords(m) {
   if (m >= 1440 && m % 1440 === 0) return m / 1440 + (m === 1440 ? " day" : " days");
   const h = Math.floor(m / 60), r = m % 60;
   return h ? h + " h" + (r ? " " + r + " min" : "") : r + " min";
+}
+
+/** A code typed on the dashboard (or chosen on the phone), kept to show it there: printable, 4 to 64 characters, else null. */
+function shownCode(v) {
+  return typeof v === "string" && /^[\x20-\x7e]{4,64}$/.test(v) ? v : null;
 }
 
 /** How long the child asked to have it for, in minutes (0 = no end asked, at most 30 days). */
