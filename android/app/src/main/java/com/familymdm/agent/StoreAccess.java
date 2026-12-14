@@ -44,6 +44,11 @@ final class StoreAccess {
     static void start(Context c, int minutes, String by) {
         long u = minutes <= 0 ? UNTIL_CLOSED : System.currentTimeMillis() + minutes * 60_000L;
         Agent.prefs(c).edit().putLong("storeUntil", u).putInt("storeGraceMin", 0).apply();
+        // Opened with a code (not by the parent): any app newly installed while it's open waits for the parent's OK,
+        // even when "New apps wait for your OK" is off.
+        boolean byCode = by != null && by.contains("code") && !by.contains("administrator");
+        Agent.prefs(c).edit().putLong("storeHoldFrom", byCode ? System.currentTimeMillis() : 0)
+                .putLong("storeHoldUntil", byCode ? (u == UNTIL_CLOSED ? Long.MAX_VALUE : u + 30 * 60_000L) : 0).apply();
         Agent.addEvent(c, "restriction", "Play Store opened " + (minutes <= 0 ? "until it is closed again" : "for " + minutes + " minutes") + " (" + by + ")");
         PolicyApplier.applyStored(c);
     }

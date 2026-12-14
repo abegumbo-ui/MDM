@@ -1409,7 +1409,7 @@ async function adminApiInner(request, env, url, session) {
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
-          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d) }),
+          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) }),
         };
       })),
     );
@@ -2452,7 +2452,7 @@ async function agentApi(request, env, url, ctx) {
     // A filter schedule swaps the level during its hours, in the phone's own time.
     const level = effectiveFilter(config, now, d.info && d.info.tz);
     const effective = level === config.browserFilter ? config : { ...config, browserFilter: level };
-    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d) });
+    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []) });
     policy.browserFilterBase = filterFor(env, effective).base;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;

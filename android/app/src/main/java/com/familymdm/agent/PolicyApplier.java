@@ -388,6 +388,19 @@ final class PolicyApplier {
 
         // Changes made on the phone with the master code win over the dashboard.
         JSONObject overrides = Agent.getOverrides(c);
+        // Installed while the Play Store was open with a code: hidden until the parent allows it.
+        Set<String> storeHeld = Agent.getSet(c, "storeHeld");
+        if (!storeHeld.isEmpty()) {
+            Set<String> still = new LinkedHashSet<>();
+            for (String pkg : storeHeld) {
+                boolean installed;
+                try { c.getPackageManager().getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES); installed = true; } catch (Exception e) { installed = false; }
+                if (!installed || showSet.contains(pkg) || "allow".equals(overrides.optString(pkg))) continue;
+                still.add(pkg);
+                hideSet.add(pkg);
+            }
+            if (still.size() != storeHeld.size()) Agent.putSet(c, "storeHeld", still);
+        }
         Iterator<String> oit = overrides.keys();
         while (oit.hasNext()) {
             String pkg = oit.next();
@@ -655,9 +668,12 @@ final class PolicyApplier {
             String stored = Agent.prefs(c).getString("policy", null);
             if (stored == null) return false;
             JSONObject policy = new JSONObject(stored);
-            if (!policy.optBoolean("approveNew")) return false;
+            long holdFrom = Agent.prefs(c).getLong("storeHoldFrom", 0), now = System.currentTimeMillis();
+            boolean storeHold = holdFrom > 0 && now < Agent.prefs(c).getLong("storeHoldUntil", 0)
+                    && c.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime >= holdFrom; // new since the code opened the store
+            if (!policy.optBoolean("approveNew") && !storeHold) return false;
             if (policy.optBoolean("homeScreen", false)) return false; // new apps are simply not allowed on the home screen
-            if (strings(policy.optJSONArray("known")).contains(pkg)) return false;
+            if (!storeHold && strings(policy.optJSONArray("known")).contains(pkg)) return false;
             if (strings(policy.optJSONArray("show")).contains(pkg)) return false;
             if ("allow".equals(Agent.getOverrides(c).optString(pkg))) return false;
             if (neverHide(c).contains(pkg)) return false;
@@ -670,6 +686,12 @@ final class PolicyApplier {
             Set<String> hidden = Agent.getSet(c, "hidden");
             hidden.add(pkg);
             Agent.putSet(c, "hidden", hidden);
+            if (storeHold && !policy.optBoolean("approveNew")) {
+                Set<String> held = Agent.getSet(c, "storeHeld");
+                held.add(pkg);
+                Agent.putSet(c, "storeHeld", held);
+                AgentService.requestSync(); // shows up on the dashboard for approval
+            }
             Agent.addEvent(c, "hide", "Held for your approval: " + nameOf(pkg));
             return true;
         } catch (Exception e) {

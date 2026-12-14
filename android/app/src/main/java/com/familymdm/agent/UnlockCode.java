@@ -42,6 +42,17 @@ final class UnlockCode {
         e.apply();
     }
 
+    /** Is this the user code? Doesn't count a wrong try (for boxes that take several kinds of code). */
+    static boolean matchesQuiet(Context c, String code) {
+        SharedPreferences p = Agent.prefs(c);
+        if (!isSet(c) || code == null || code.isEmpty() || p.getLong("unlockLockUntil", 0) > System.currentTimeMillis()) return false;
+        try {
+            return MessageDigest.isEqual(Master.derive(code, p.getString("unlockSalt", ""), p.getInt("unlockIter", 10000)).getBytes(), p.getString("unlockHash", "").getBytes());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Null if the code is right, otherwise what to tell the person. Counts wrong tries. */
     static String check(Context c, String code) {
         SharedPreferences p = Agent.prefs(c);

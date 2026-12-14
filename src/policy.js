@@ -1273,6 +1273,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
     }
   }
   const categories = opts.categories || {};
+  const heldNew = new Set(Array.isArray(opts.heldNew) ? opts.heldNew : []);
   const groupBlocked = { has: (pkg) => cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg])) };
   for (const pkg of reportedPackages) {
     const mode = apps[pkg]?.mode;
@@ -1281,7 +1282,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       hide.add(pkg); // its whole group is blocked and nothing was said about this app in particular
       continue;
     }
-    if (cfg.approveNew && known && !known.has(pkg) && !isProtected(pkg)) {
+    // heldNew: installed while the Play Store was open with a code; it waits for the parent whatever approveNew says.
+    if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg)) {
       hide.add(pkg);
       pending.push(pkg);
     } else if (cfg.blockUnlisted && !isProtected(pkg)) hide.add(pkg);

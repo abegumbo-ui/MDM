@@ -149,13 +149,32 @@ public class UserActivity extends Activity {
         }
         if (menuOn("message")) Ui.addCard(grid, Ui.actionCard(this, "Write a message", "With a photo if you like", R.drawable.ic_message_tile, true, v -> promptMessage(online)));
         if (online && Chores.any(this)) Ui.addCard(grid, Ui.actionCard(this, "I did a chore", "Earn screen time", R.drawable.ic_schedule_tile, false, v -> Chores.ask(this, false)));
-        if (UnlockCode.isSet(this) && (UnlockCode.may(this, "apps") || UnlockCode.may(this, "store") || UnlockCode.may(this, "sites"))) {
-            Ui.addCard(grid, Ui.actionCard(this, "I have a code", "Open something for a while", R.drawable.ic_lock_tile, false, v -> codeMenu()));
-        }
         if (grid.getChildCount() > 0) {
             Ui.add(root, Ui.sectionLabel(this, "Ask your parent"), 18);
             Ui.add(root, grid, 6);
         }
+
+        // Every kind of code in one place: the parent's (administrator) code, the user code, one-time codes from the dashboard.
+        Ui.add(root, Ui.sectionLabel(this, "I have a code"), 18);
+        if (StoreAccess.hidden(this) && !StoreAccess.open(this)) {
+            Ui.add(root, Ui.rowTile(this, "Open the Play Store", "Your parent's code, the user code, or a one-time code", R.drawable.ic_bag_tile,
+                    v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                            .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
+                            .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
+                            .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)), 8);
+        }
+        if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) {
+            Ui.add(root, Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()), 8);
+        }
+        if (UnlockCode.isSet(this) && UnlockCode.may(this, "sites")) {
+            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code, for a while", R.drawable.ic_browser_tile, v -> codeSite()), 8);
+        }
+        int held = HeldInstalls.list(this).length();
+        if (held > 0) {
+            Ui.add(root, Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()), 8);
+        }
+        Ui.add(root, Ui.rowTile(this, "Parent settings", "Your parent's administrator code", R.drawable.ic_shield,
+                v -> startActivity(new Intent(this, AdminCodeActivity.class))), 8);
 
         java.util.List<android.widget.Button> more = new java.util.ArrayList<>();
         if (online && menuOn("checkin")) more.add(Ui.button(this, "Check in", Ui.TONAL, v -> {
@@ -676,10 +695,32 @@ public class UserActivity extends Activity {
         super.onActivityResult(requestCode, resultCode, data);
         if (requestCode == REQUEST_STORE_CODE) {
             if (resultCode == RESULT_OK && data != null) {
-                String code = data.getStringExtra(CodeEntryActivity.EXTRA_CODE);
-                CodeRedeem.redeemTimed(this, "playstore", code == null ? "" : code.trim(), (err, minutes) -> {
+                String raw = data.getStringExtra(CodeEntryActivity.EXTRA_CODE);
+                final String code = raw == null ? "" : raw.trim();
+                // Any of the codes works here: the administrator (parent) code, the user code, or a one-time code from the dashboard.
+                if (Master.matches(this, code)) {
+                    StoreAccess.start(this, 60, "the administrator code");
+                    toast("The Play Store is open for 60 minutes.");
+                    build();
+                    StoreAccess.launch(this);
+                    return;
+                }
+                if (UnlockCode.matchesQuiet(this, code)) {
+                    String err = UnlockCode.openStore(this, code, 24 * 60); // limited to the longest time the parent allows
                     if (err != null) {
                         toast(err);
+                        return;
+                    }
+                    toast("The Play Store is open for " + Math.max(1, StoreAccess.minutesLeft(this)) + " minutes. New apps wait for your parent's OK.");
+                    build();
+                    StoreAccess.launch(this);
+                    return;
+                }
+                CodeRedeem.redeemTimed(this, "playstore", code, (err, minutes) -> {
+                    if (err != null) {
+                        toast(err.toLowerCase(java.util.Locale.ROOT).contains("wrong") || err.toLowerCase(java.util.Locale.ROOT).contains("invalid")
+                                ? "That code didn't work. Use your parent's code, the user code, or a one-time code from the dashboard."
+                                : err);
                         return;
                     }
                     final int mins = minutes;
