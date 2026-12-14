@@ -34,6 +34,7 @@ final class UpdateQueue {
         volatile long done, total;
         volatile String error;
         volatile boolean cancelled;
+        volatile String installError;
 
         Item(String pkg, String label) {
             this.pkg = pkg;
@@ -174,7 +175,8 @@ final class UpdateQueue {
             if (it.state == State.INSTALLING) {
                 // Wait for Android to finish (up to 3 minutes) so only two installs run at a time.
                 long until = System.currentTimeMillis() + 3 * 60_000L;
-                while (System.currentTimeMillis() < until && installedVersion(c, it.pkg) == before) Thread.sleep(1000);
+                while (System.currentTimeMillis() < until && installedVersion(c, it.pkg) == before && it.installError == null) Thread.sleep(500);
+                if (it.installError != null) throw new Exception(it.installError);
                 if (installedVersion(c, it.pkg) == before) throw new Exception("Android didn't finish installing it");
             }
             it.state = State.DONE;
@@ -193,6 +195,30 @@ final class UpdateQueue {
             Agent.addEvent(c, "error", "Couldn't update " + it.label + ": " + it.error);
         }
         changed(true);
+    }
+
+    /** Android turned an install down (from InstallReceiver): the waiting update ends at once with the reason in plain words. */
+    static void installFailed(Context c, String pkg, String androidMessage) {
+        Item it = get(pkg);
+        boolean otherKey = androidMessage.contains("UPDATE_INCOMPATIBLE") || androidMessage.contains("signatures do not match");
+        if (otherKey) {
+            // This copy wasn't installed from Google Play (a modded or other-store version): Google's update can never go
+            // over it. Remembered, so it isn't offered again until that app changes.
+            long v = installedVersion(c, pkg);
+            Agent.prefs(c).edit().putLong("updOtherKey." + pkg, v).apply();
+        }
+        if (it == null) return;
+        String label = it.label;
+        it.installError = otherKey
+                ? "This " + label + " wasn't installed from Google Play (it's signed by someone else), so Google's update can't go over it."
+                : androidMessage.contains("INSUFFICIENT_STORAGE") ? "Not enough free space on the phone."
+                : "Android didn't install it" + (androidMessage.isEmpty() ? "" : ": " + androidMessage);
+    }
+
+    /** Apps Google's update can't install over (see installFailed), as long as the same version is still installed. */
+    static boolean otherKey(Context c, String pkg) {
+        long v = Agent.prefs(c).getLong("updOtherKey." + pkg, Long.MIN_VALUE);
+        return v != Long.MIN_VALUE && v == installedVersion(c, pkg);
     }
 
     private static long installedVersion(Context c, String pkg) {

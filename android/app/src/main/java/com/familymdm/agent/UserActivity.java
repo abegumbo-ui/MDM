@@ -493,7 +493,7 @@ public class UserActivity extends Activity {
         }
         Ui.add(card, Ui.button(this, updatesChecking ? "Checking..." : "Check again", Ui.TONAL, v -> checkUpdatesNow()), 10);
         updateRows.clear();
-        if (updatesList != null) {
+        if (updatesList != null || !UpdateQueue.active().isEmpty()) {
             UpdateRows.Actions actions = new UpdateRows.Actions() {
                 @Override
                 public void update(String pkg, String label) {
@@ -505,7 +505,13 @@ public class UserActivity extends Activity {
                     UpdateQueue.cancel(pkg);
                 }
             };
-            for (PlayUpdates.UpdateInfo u : updatesList) {
+            java.util.Set<String> shown = new java.util.HashSet<>();
+            if (updatesList == null) for (UpdateQueue.Item q : UpdateQueue.active()) { // still running from before
+                LinearLayout row = UpdateRows.row(this, q.pkg, q.label, 0, actions);
+                updateRows.add(row);
+                Ui.add(root, row, 8);
+            }
+            if (updatesList != null) for (PlayUpdates.UpdateInfo u : updatesList) {
                 LinearLayout row = UpdateRows.row(this, u.getPkg(), u.getLabel(), u.getSize(), actions);
                 updateRows.add(row);
                 Ui.add(root, row, 8);
@@ -534,7 +540,7 @@ public class UserActivity extends Activity {
         updatesHeadTitle.setText(updatesList == null || updatesList.isEmpty() ? "App updates" : "Available updates (" + waiting + ")");
         boolean busy = UpdateQueue.busy();
         updatesAllButton.setText(busy ? "Cancel all" : "Update all");
-        updatesAllButton.setVisibility(busy || waiting > 1 ? android.view.View.VISIBLE : android.view.View.GONE);
+        updatesAllButton.setVisibility(!updateRows.isEmpty() && (busy || waiting > 1) ? android.view.View.VISIBLE : android.view.View.GONE);
     }
 
     private boolean updatesAutoChecked;
