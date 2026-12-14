@@ -139,6 +139,53 @@ test("knows what Android Auto needs, and sets it up the safe way", () => {
   assert.equal(say("keep whatsapp blocked").actions[0].mode, "block");
 });
 
+test("memory: what did I want for an app", () => {
+  const history = [{ at: NOW - 86400000, me: true, text: "allow whatsapp for 30 minutes" }, { at: NOW - 86400000, me: false, text: "Allowed WhatsApp for 30 minutes." }, { at: NOW - 3600000, me: true, text: "block tiktok" }];
+  const status = (q) => q.label + " is allowed.";
+  const r = say("do you remember what I wanted for whatsapp?", { history, status });
+  assert.match(r.say, /allow whatsapp for 30 minutes/);
+  assert.doesNotMatch(r.say, /tiktok/);
+  assert.match(r.say, /Right now: WhatsApp is allowed/);
+  assert.match(say("what did I set for waze", { history }).say, /haven’t asked me about Waze/);
+});
+
+test("weeks ahead: on and off every 30 minutes, from-to hours, until a date", () => {
+  const r = say("for the next week turn youtube... no: allow waze on and off every 30 minutes from 9 am to 9 pm for a week");
+  const p = r.actions[0].plan;
+  assert.equal(p.type, "allowApp");
+  assert.equal(p.every, 60);
+  assert.equal(p.seconds, 1800);
+  assert.equal(p.at, "09:00");
+  assert.equal(p.until, "21:00");
+  assert.equal(p.from, "2026-12-17");
+  assert.equal(p.to, "2026-12-23");
+  assert.equal(normalizePlans([p])[0].every, 60);
+  const s = say("open the play store every day at 4 pm for 20 minutes until january 5");
+  assert.equal(s.actions[0].plan.to, "2027-01-05");
+  assert.match(s.say, /until/);
+  const t = say("allow waze every 2 hours for 15 minutes for a month");
+  assert.equal(t.actions[0].plan.every, 120);
+});
+
+test("requests: look at the last one, say yes for 30 minutes", () => {
+  const requests = [
+    { kind: "site", host: "reddit.com", url: "https://reddit.com/", key: "s:1", at: NOW - 7200000 },
+    { kind: "app", pkg: "com.whatsapp", label: "WhatsApp", key: "a:2", rkey: "2", at: NOW - 600000, minutes: 60 },
+  ];
+  const status = (q) => (q.kind === "app" ? q.label + " is blocked." : q.host + " is on your blocked list.");
+  const r = say("look at the last request", { requests, status });
+  assert.match(r.say, /WhatsApp/);
+  assert.match(r.say, /Right now: WhatsApp is blocked/);
+  const y = say(r.ask.options[0].text, { requests, status, last: r.last });
+  assert.deepEqual([y.actions[0].type, y.actions[0].answer, y.actions[0].secs, y.actions[0].req.pkg], ["answerRequest", "yes", 1800, "com.whatsapp"]);
+  assert.match(y.say, /blocked again by itself/);
+  const s = say("go look at the last approval for reddit.com and just say yes for 30 minutes then put it back on the block list", { requests, status });
+  assert.equal(s.actions[0].req.host, "reddit.com");
+  assert.equal(s.actions[0].secs, 1800);
+  assert.equal(say("deny the whatsapp request", { requests }).actions[0].answer, "no");
+  assert.match(say("any requests?", { requests: [] }).say, /No requests/);
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");

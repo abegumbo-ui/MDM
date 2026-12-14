@@ -1189,6 +1189,8 @@ async function adminApiInner(request, env, url, session) {
       permGroups: PERM_GROUPS,
       // Which server is showing this page (the Raspberry Pi, or Cloudflare), for the badge at the top of the dashboard.
       server: await serverInfo(env),
+      // The assistant is on the Raspberry Pi and in the phone app's own copy only, never on Cloudflare (the parent's choice).
+      assistant: env.RUNTIME === "pi" || env.RUNTIME === "phone",
       // How fast a phone picks up a change, so the dashboard can say so truthfully: on the Raspberry Pi a waiting phone is woken at once.
       polling: {
         instant: env.RUNTIME === "pi",
@@ -1203,11 +1205,23 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|unlock-code|clone-from|owner|name)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     const key = `device:${devConfig[1]}`;
+    // The assistant's memory for this phone: what was asked and what it did (the last 120 lines), so it can
+    // answer "what did I want for WhatsApp?" another day. Kept apart from the settings: never sent to the phone.
+    if (devConfig[2] === "assistant") {
+      const akey = `assistant:${devConfig[1]}`;
+      if (method === "GET") return json({ log: await getJSON(env, akey, []) });
+      if (method !== "PUT") return json({ error: "Method not allowed" }, 405);
+      const log = (Array.isArray(body.log) ? body.log : []).slice(-120)
+        .filter((x) => x && typeof x.text === "string" && x.text.trim())
+        .map((x) => ({ at: Number.isFinite(Number(x.at)) ? Math.floor(Number(x.at)) : Date.now(), me: x.me === true, text: String(x.text).slice(0, 600) }));
+      await putJSON(env, akey, log);
+      return json({ ok: true });
+    }
     // A name you give a phone ("Dovid's phone"), so you can tell whose it is. Shown everywhere the phone's name is.
     if (devConfig[2] === "name") {
       if (method !== "PUT") return json({ error: "Method not allowed" }, 405);
