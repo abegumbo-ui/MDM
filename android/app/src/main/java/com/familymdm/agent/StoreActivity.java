@@ -257,11 +257,14 @@ public class StoreActivity extends Activity {
         int p = Ui.dp(this, 12);
         r.setPadding(p, p, p, p);
         r.setBackground(Ui.shape(th.surfaceHigh, Ui.dp(this, th.radius), 0, 0));
-        r.setClickable(true);
-        r.setOnClickListener(x -> {
-            open = a;
-            build();
-        });
+        // App pages (description, ratings) only when the parent turns them on; otherwise just the name and the button.
+        if (StoreRules.cfg(this).optBoolean("details", false)) {
+            r.setClickable(true);
+            r.setOnClickListener(x -> {
+                open = a;
+                build();
+            });
+        }
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
         WebImage.load(icon, a.iconUrl, Ui.dp(this, 52));

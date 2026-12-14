@@ -352,6 +352,8 @@ export function normalizeStore(v) {
     ask: o.ask === true,
     // Any app can be installed (searched, or from a pasted Play link); each one waits for the parent's OK before it opens.
     anyHeld: o.anyHeld === true,
+    // App pages (description, ratings) in the phone's store; off: only the app's name, icon and the Install/Update/Open button.
+    details: o.details === true,
   };
 }
 
