@@ -66,6 +66,9 @@ public class MainActivity extends Activity {
         if (Build.VERSION.SDK_INT >= 33) registerReceiver(receiver, f, Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(receiver, f);
         setButtons(true);
+        // Made while this screen is open, so Android 13+ asks right away to allow this app's notifications
+        // (the pairing code is typed into one of them); made later, from Settings, it would never ask.
+        channel();
         if (!getPackageManager().hasSystemFeature("android.hardware.usb.host"))
             log("This phone cannot act as a USB host, so the cable way does not work here. The Wi-Fi ways do.");
     }
@@ -99,7 +102,7 @@ public class MainActivity extends Activity {
         root.addView(title("Set up THIS phone (Wi-Fi, Android 11+)", 18));
         root.addView(text("1. This phone must be on Wi-Fi. Settings > About phone > tap Build number 7 times.\n"
                 + "2. Press the button below. Then in Settings > Developer options > Wireless debugging: switch it on, tap 'Pair device with pairing code'.\n"
-                + "3. Pull down the notification from this app and type the 6-digit code there (the pairing window must stay open)."));
+                + "3. Pull down the notification from this app and type the 6-digit code there, then tap Send (the pairing window must stay open)."));
         selfGo = button("Set up this phone", v -> startSelf("setup"));
         selfCheck = button("Only check this phone (change nothing)", v -> startSelf("check"));
         selfBack = button("Put things back on this phone", v -> startSelf("restore"));
@@ -266,6 +269,14 @@ public class MainActivity extends Activity {
 
     private void startSelf(String mode) {
         if (busy) return;
+        if (!((NotificationManager) getSystemService(NOTIFICATION_SERVICE)).areNotificationsEnabled()) {
+            log("This app's notifications are off, and the pairing code is typed into one. Allow them (opening the setting now), then press the button again.");
+            try {
+                startActivity(new Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, getPackageName()));
+            } catch (Exception ignored) {
+            }
+            return;
+        }
         final Context app = getApplicationContext();
         run(mode, log -> {
             // Already paired and Wireless debugging on: just connect.
@@ -279,7 +290,7 @@ public class MainActivity extends Activity {
                 }
             }
             log.line("Now open Settings > Developer options > Wireless debugging, switch it on and tap 'Pair device with pairing code'.");
-            log.line("Then pull down the notification 'Type the pairing code' and type the 6-digit code there.");
+            log.line("Then pull down the notification 'Type the pairing code', type the 6-digit code there and tap Send.");
             note("Type the 6-digit pairing code from Wireless debugging", true);
             try {
                 openWirelessDebugging();
@@ -311,10 +322,15 @@ public class MainActivity extends Activity {
         startActivity(i);
     }
 
-    private void note(String text, boolean askCode) {
+    private void channel() {
         NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
         if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null)
             nm.createNotificationChannel(new NotificationChannel(CHANNEL, "Pairing", NotificationManager.IMPORTANCE_HIGH));
+    }
+
+    private void note(String text, boolean askCode) {
+        NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+        channel();
         Notification.Builder b = Build.VERSION.SDK_INT >= 26 ? new Notification.Builder(this, CHANNEL) : new Notification.Builder(this);
         b.setSmallIcon(android.R.drawable.stat_sys_data_bluetooth).setContentTitle("Family MDM phone setup").setContentText(text).setOngoing(askCode);
         if (askCode) {
