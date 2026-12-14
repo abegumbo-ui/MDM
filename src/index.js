@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
+const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1596,9 +1596,10 @@ async function adminApiInner(request, env, url, session) {
         }
         if (given.grantAll === true) args.grantAll = true; // give the new app every permission it asks for
       }
-      if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp") {
+      if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp" || body.type === "installApp") {
         if (!(body.type === "updateApp" && given.packageName === "*") && !PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
+        if (body.type === "installApp" && typeof given.label === "string") args.label = given.label.replace(/\s+/g, " ").trim().slice(0, 80);
       }
       if (body.type === "release") args.uninstall = given.uninstall === true;
       // Deletes downloaded songs / videos from the phone: chosen ones, all of one kind, or everything.

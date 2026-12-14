@@ -742,10 +742,21 @@ function phoneLocalNote(m,text){
  m.append(h('div',{class:'card'},h('div',{class:'mute'},text)))}
 
 /* ---------- Apps hub: Regular Apps / Home Screen Mode / Blocking / System Apps ---------- */
-function buildAppsHub(m,dv){
+/** Paste a Google Play link (or an app id) and the phone installs that app by itself, in the background, already approved. */
+function playIdOf(s){s=String(s||'').trim();const m=s.match(/[?&]id=([A-Za-z0-9_.]+)/);const id=m?m[1]:s;return /^[A-Za-z][A-Za-z0-9_]*(\.[A-Za-z0-9_]+)+$/.test(id)?id:null}
+function renderPlayInstall(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const input=h('input',{type:'text',placeholder:'https://play.google.com/store/apps/details?id=…',style:'flex:1;min-width:220px'});
+ const out=h('div',{class:'mute small',style:'margin-top:6px'});
+ const go=async function(){const id=playIdOf(input.value);if(!id){out.textContent='That isn\'t a Google Play app link. Open the app on play.google.com and copy the address.';return}
+  try{await call('POST','/api/devices/'+dv.id+'/command',{type:'installApp',args:{packageName:id}});input.value='';out.textContent='Sent: the phone installs '+id+' in the background '+pickupNext()+'. It counts as approved by you, so it isn\'t held.';snack('Installing '+id+' on the phone.')}catch(e){out.textContent=e.message}};
+ input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
+ m.append(h('div',{class:'card'},h('h2',null,'Install from Google Play'),
+  h('div',{class:'mute'},'Paste an app\'s Google Play link and the phone installs it by itself, in the background, with no Play Store and no Google account needed on the phone. Needs the phone to be online. Only free apps.'),
+  h('div',{class:'row',style:'margin-top:8px;gap:8px;flex-wrap:wrap'},input,btn('Install on this phone','',go)),out))}function buildAppsHub(m,dv){
  const appsSub=getSub('apps');
  if(appsSub==='regular'){renderWhatsApp(m,dv);
-  renderAppRequests(m,dv);
+  renderAppRequests(m,dv);renderPlayInstall(m,dv);
   renderAppGroups(m,dv);
   // Same gating as the phone's own Regular Apps section (AdminActivity.buildAppsSection): while
   // Home screen mode is on, app allow/block decisions only come from the Allowed Apps editor in
@@ -849,10 +860,10 @@ function buildAppsHub(m,dv){
    renderSystemApps(sys,dv);
    m.append(sys)}
  } else if(appsSub==='store'){
-  renderAppRequests(m,dv);
+  renderAppRequests(m,dv);renderPlayInstall(m,dv);
   renderStore(m,dv);
  } else if(appsSub==='appstore'){
-  renderAppRequests(m,dv);
+  renderAppRequests(m,dv);renderPlayInstall(m,dv);
   renderAppStore(m,dv);
  } else if(appsSub==='updates'){
   renderUpdatesSection(m,dv);
