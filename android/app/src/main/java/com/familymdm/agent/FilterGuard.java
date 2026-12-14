@@ -34,7 +34,7 @@ final class FilterGuard {
                 Log.w(TAG, "check failed: " + t);
             }
             try {
-                AccessGate.check(app); Requests.checkAppsUntil(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
+                AccessGate.check(app); Requests.checkAppsUntil(app); Plans.check(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
             } catch (Throwable t) {
                 Log.w(TAG, "accessibility check failed: " + t);
             }

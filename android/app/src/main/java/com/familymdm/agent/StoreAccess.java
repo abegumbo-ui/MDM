@@ -42,14 +42,21 @@ final class StoreAccess {
 
     /** minutes <= 0 means "until it is closed again". Applies right away. */
     static void start(Context c, int minutes, String by) {
-        long u = minutes <= 0 ? UNTIL_CLOSED : System.currentTimeMillis() + minutes * 60_000L;
+        startMs(c, minutes <= 0 ? 0 : minutes * 60_000L, by);
+    }
+
+    /** Open for this long (to the second: "10 minutes and 30 seconds"); ms <= 0 means "until it is closed again". */
+    static void startMs(Context c, long ms, String by) {
+        int minutes = (int) Math.max(0, (ms + 59_999) / 60_000);
+        String howLong = ms <= 0 ? "until it is closed again" : ms % 60_000 == 0 ? "for " + minutes + " minutes" : "for " + (ms / 60_000) + " min " + (ms / 1000 % 60) + " s";
+        long u = ms <= 0 ? UNTIL_CLOSED : System.currentTimeMillis() + ms;
         Agent.prefs(c).edit().putLong("storeUntil", u).putInt("storeGraceMin", 0).apply();
         // Opened with a code (not by the parent): any app newly installed while it's open waits for the parent's OK,
         // even when "New apps wait for your OK" is off.
         boolean byCode = by != null && by.contains("code") && !by.contains("administrator");
         Agent.prefs(c).edit().putLong("storeHoldFrom", byCode ? System.currentTimeMillis() : 0)
                 .putLong("storeHoldUntil", byCode ? (u == UNTIL_CLOSED ? Long.MAX_VALUE : u + 30 * 60_000L) : 0).apply();
-        Agent.addEvent(c, "restriction", "Play Store opened " + (minutes <= 0 ? "until it is closed again" : "for " + minutes + " minutes") + " (" + by + ")");
+        Agent.addEvent(c, "restriction", "Play Store opened " + howLong + " (" + by + ")");
         PolicyApplier.applyStored(c);
     }
 
