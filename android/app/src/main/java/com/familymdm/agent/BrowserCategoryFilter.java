@@ -56,12 +56,38 @@ final class BrowserCategoryFilter {
         // A website's own address (phonearena.com, www.phonearena.com) that is on the ad list only, opened in a browser (or by an app the phone could not tell, as when the phone itself looks the name up for one): that
         // is the page itself, not an ad server, so it opens. Ad lists carry whole sites by mistake; ad servers are their
         // sub-addresses (ads.example.com, pagead2.googlesyndication.com) and those stay blocked.
-        if (core && (pkg == null || isBrowser(c, pkg)) && siteRoot(host) && WebFilter.blockedOnlyAsAd(c, host)) return false;
-        boolean social = !core && WebFilter.blocksSocial(c, host);
+        if (core && (pkg == null || isBrowser(c, pkg)) && WebFilter.blockedOnlyAsAd(c, host)) {
+            String root = rootOf(host);
+            long now = System.currentTimeMillis();
+            if (siteRoot(host)) {
+                if (root != null) OPENED.put(root, now);
+                return false;
+            }
+            // Its pictures, styles and scripts (i-cdn.site.com...) open too, for a while after the site itself was opened.
+            // Ad networks nobody opens as a page (doubleclick.net) never get here, so they stay blocked.
+            Long at = root == null ? null : OPENED.get(root);
+            if (at != null && now - at < 30 * 60 * 1000L) return false;
+        }        boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
         return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg));
     }
 
+    /** Sites on the ad list that a browser opened as a page, and when (see blocks()). */
+    private static final java.util.concurrent.ConcurrentHashMap<String, Long> OPENED = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** "i-cdn.site.com" -> "site.com", "a.b.site.co.uk" -> "site.co.uk"; null for something that is not a name. */
+    static String rootOf(String host) {
+        if (host == null) return null;
+        String h = host.toLowerCase(java.util.Locale.ROOT);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        String[] p = h.split("\\.");
+        if (p.length < 2) return null;
+        boolean twoPart = p.length >= 3 && p[p.length - 1].length() == 2 && p[p.length - 2].matches("co|com|org|net|gov|ac|edu|ne|or");
+        int keep = twoPart ? 3 : 2;
+        StringBuilder b = new StringBuilder();
+        for (int i = p.length - keep; i < p.length; i++) b.append(i > p.length - keep ? "." : "").append(p[i]);
+        return b.toString();
+    }
     /** A website's own address: "site.com", "www.site.com", "site.co.uk" or "www.site.co.uk" (not "ads.site.com"). */
     static boolean siteRoot(String host) {
         if (host == null) return false;
