@@ -1597,7 +1597,7 @@ async function adminApiInner(request, env, url, session) {
         if (given.grantAll === true) args.grantAll = true; // give the new app every permission it asks for
       }
       if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp") {
-        if (!PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
+        if (!(body.type === "updateApp" && given.packageName === "*") && !PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
       }
       if (body.type === "release") args.uninstall = given.uninstall === true;

@@ -453,6 +453,12 @@ public class UserActivity extends Activity {
             }
         }
 
+        if ("off".equals(AppUpdatePolicy.userMode(this))) {
+            LinearLayout off = Ui.card(this, root);
+            off.addView(Ui.titleText(this, "App updates"));
+            off.addView(Ui.body(this, "Your parent takes care of app updates on this phone.", true));
+            return;
+        }
         LinearLayout card = Ui.card(this, root);
         // "Available updates (60)" with Update all / Cancel all beside it, like the Play Store.
         LinearLayout head = new LinearLayout(this);
@@ -549,7 +555,12 @@ public class UserActivity extends Activity {
         PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
             updatesChecking = false;
             updatesError = error == null ? null : "Couldn't check for updates: " + error;
-            updatesList = result == null ? null : new java.util.ArrayList<>(result);
+            if (result != null) AppUpdatePolicy.record(this, result); // the dashboard sees the same list
+            updatesList = null;
+            if (result != null) {
+                updatesList = new java.util.ArrayList<>();
+                for (PlayUpdates.UpdateInfo u : result) if (AppUpdatePolicy.userMay(this, u.getPkg())) updatesList.add(u);
+            }
             build();
         }));
     }
