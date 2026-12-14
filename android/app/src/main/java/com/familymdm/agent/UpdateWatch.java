@@ -50,6 +50,8 @@ final class UpdateWatch {
                 String pkg = s.getAppPackageName();
                 if (pkg == null || pkg.equals(c.getPackageName())) continue;
                 if (!s.isActive() && s.getProgress() <= 0f) continue;
+                // LockGuard's own updates are shown from UpdateQueue (with download progress), not here.
+                if (c.getPackageName().equals(s.getInstallerPackageName())) continue;
                 String label = s.getAppLabel() != null ? s.getAppLabel().toString() : null;
                 Drawable icon = null;
                 try {
@@ -137,6 +139,13 @@ final class UpdateWatch {
     static void fill(Activity a, LinearLayout box) {
         box.removeAllViews();
         List<Running> now = running(a);
+        // Home also lists LockGuard's own updates; the Apps screen already shows them in its update list.
+        if (!(a instanceof UserActivity)) {
+            for (UpdateQueue.Item q : UpdateQueue.active()) {
+                float f = q.fraction();
+                now.add(new Running(q.pkg, q.label, UpdateRows.icon(a, q.pkg), f < 0 ? 0f : f, a.getPackageName()));
+            }
+        }
         if (now.isEmpty()) {
             box.setVisibility(View.GONE);
             return;

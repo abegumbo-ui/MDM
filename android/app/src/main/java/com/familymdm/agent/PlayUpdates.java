@@ -60,8 +60,11 @@ public final class PlayUpdates {
         private final String pkg, label;
         private final long installedVersion, availableVersion;
         final String source;
+        /** Download size, 0 when unknown. */
+        final long size;
 
-        UpdateInfo(String pkg, String label, long installedVersion, long availableVersion, String source) {
+        UpdateInfo(String pkg, String label, long installedVersion, long availableVersion, String source, long size) {
+            this.size = size;
             this.pkg = pkg;
             this.label = label;
             this.installedVersion = installedVersion;
@@ -73,6 +76,7 @@ public final class PlayUpdates {
         public String getLabel() { return label; }
         public long getInstalledVersion() { return installedVersion; }
         public long getAvailableVersion() { return availableVersion; }
+        public long getSize() { return size; }
     }
 
     public interface Callback<T> {
@@ -95,15 +99,12 @@ public final class PlayUpdates {
         }, "update-check").start();
     }
 
-    public static void updateOne(Context context, String pkg, Callback<String> callback) {
-        Context c = context.getApplicationContext();
-        new Thread(() -> {
-            try {
-                callback.onResult(update(c, pkg), null);
-            } catch (Exception e) {
-                callback.onResult(null, message(e));
-            }
-        }, "update-" + pkg).start();
+    /** How far one update has got (called from the update's own thread; see UpdateQueue). */
+    interface Progress {
+        /** Throws to stop the download (the user pressed X). */
+        void downloaded(long done, long total) throws IOException;
+
+        void installing();
     }
 
     // ----- checking -----
@@ -139,7 +140,7 @@ public final class PlayUpdates {
             PlayAnon.AppInfo a = onPlay.get(pkg);
             if (a == null) continue;
             if (a.versionCode > installed.get(pkg)) {
-                out.add(new UpdateInfo(pkg, labelOf(pm, pkg, a.name), installed.get(pkg), a.versionCode, "play"));
+                out.add(new UpdateInfo(pkg, labelOf(pm, pkg, a.name), installed.get(pkg), a.versionCode, "play", a.size));
             }
         }
         // F-Droid: apps installed from it, plus anything Google Play didn't know.
@@ -148,7 +149,7 @@ public final class PlayUpdates {
         for (String pkg : forFdroid) {
             try {
                 long vc = fdroidVersion(pkg);
-                if (vc > installed.get(pkg)) out.add(new UpdateInfo(pkg, labelOf(pm, pkg, null), installed.get(pkg), vc, "fdroid"));
+                if (vc > installed.get(pkg)) out.add(new UpdateInfo(pkg, labelOf(pm, pkg, null), installed.get(pkg), vc, "fdroid", 0));
             } catch (Exception ignored) {
                 // not on F-Droid either
             }
@@ -159,7 +160,8 @@ public final class PlayUpdates {
 
     // ----- updating one app -----
 
-    private static String update(Context c, String pkg) throws Exception {
+    /** Downloads and installs one app's update; runs on the caller's thread (see UpdateQueue). */
+    static String update(Context c, String pkg, Progress progress) throws Exception {
         PackageManager pm = c.getPackageManager();
         long mine;
         try {
@@ -183,7 +185,15 @@ public final class PlayUpdates {
                     for (PlayAnon.AppFile f : d.files) total += f.size;
                     needSpace(dir, total);
                     List<File> files = new ArrayList<>();
-                    for (PlayAnon.AppFile f : d.files) files.add(download(f.url, d.cookies, new File(dir, safeName(f.name)), f.size));
+                    long before = 0;
+                    final long all = total;
+                    for (PlayAnon.AppFile f : d.files) {
+                        final long base = before;
+                        files.add(download(f.url, d.cookies, new File(dir, safeName(f.name)), f.size,
+                                n -> progress.downloaded(base + n, all)));
+                        before += f.size;
+                    }
+                    progress.installing();
                     Installer.installMultiple(c, files);
                     return "Updating " + labelOf(pm, pkg, app.name) + " to " + (app.versionName.isEmpty() ? "build " + app.versionCode : app.versionName) + ".";
                 }
@@ -192,7 +202,8 @@ public final class PlayUpdates {
             if (vc <= mine) return labelOf(pm, pkg, null) + " is already up to date.";
             needSpace(dir, 0);
             File apk = download("https://f-droid.org/repo/" + pkg + "_" + vc + ".apk", Collections.emptyMap(),
-                    new File(dir, "base.apk"), -1);
+                    new File(dir, "base.apk"), -1, null);
+            progress.installing();
             Installer.installMultiple(c, Collections.singletonList(apk));
             return "Updating " + labelOf(pm, pkg, null) + " from F-Droid (build " + vc + ").";
         } finally {
@@ -220,6 +231,15 @@ public final class PlayUpdates {
             try {
                 return call.run(play, s);
             } catch (PlayAnon.PlayError e) {
+                if (e.status == 429) {
+                    // Google wants a short pause: wait once, then try the same request again.
+                    try {
+                        Thread.sleep(30_000);
+                    } catch (InterruptedException ie) {
+                        throw e;
+                    }
+                    return call.run(play, s);
+                }
                 if (e.status != 400 && e.status != 401 && e.status != 403) throw e;
                 // the saved registration went stale -- register again below
             }
@@ -334,7 +354,11 @@ public final class PlayUpdates {
 
     // ----- small helpers -----
 
-    private static File download(String url, Map<String, String> cookies, File out, long expected) throws IOException {
+    private interface Bytes {
+        void soFar(long n) throws IOException;
+    }
+
+    private static File download(String url, Map<String, String> cookies, File out, long expected, Bytes onBytes) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(60000);
@@ -356,6 +380,7 @@ public final class PlayUpdates {
                 while ((r = in.read(buf)) != -1) {
                     o.write(buf, 0, r);
                     n += r;
+                    if (onBytes != null) onBytes.soFar(n);
                 }
             }
             if (expected > 0 && n != expected) throw new IOException("the download of " + out.getName() + " was cut off");
@@ -423,7 +448,7 @@ public final class PlayUpdates {
         return s == null ? "" : s;
     }
 
-    private static String message(Exception e) {
+    static String message(Exception e) {
         if (e instanceof java.net.UnknownHostException || e instanceof java.net.SocketTimeoutException
                 || e instanceof java.net.ConnectException) {
             return "no internet connection to Google Play right now";

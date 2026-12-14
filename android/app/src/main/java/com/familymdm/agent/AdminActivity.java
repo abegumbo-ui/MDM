@@ -621,17 +621,8 @@ public class AdminActivity extends Activity {
                 Ui.add(root, Ui.rowTile(this, label + "\nbuild " + u.getInstalledVersion() + " -> " + u.getAvailableVersion(),
                         R.drawable.ic_update_tile, v -> {
                             if (!unlocked()) return;
-                            toast("Updating " + label + "...");
-                            PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
-                                if (error != null) {
-                                    toast(Updater.tryLater("couldn't update " + label, error));
-                                    return;
-                                }
-                                Agent.addEvent(this, "local", "Master code on phone: " + msg);
-                                toast(msg);
-                                updatesList = null;
-                                build();
-                            }));
+                            UpdateQueue.add(this, pkg, label);
+                            toast("Updating " + label + " in the background; progress is in your notifications.");
                         }), 8);
             }
         }
