@@ -45,7 +45,12 @@ test("sites visited: grouped by site, background services left out, two weeks ke
     { kind: "dns", host: "play.googleapis.com", time: t },
     { kind: "net", host: "1.2.3.4:443", time: t },
   ]);
-  assert.deepEqual(h, { "2026-11-09": { "youtube.com": [2, 0, "Chrome"], "bet365.com": [1, 1, "Chrome"] } });
+  // Two lookups of youtube.com at the same moment are one visit (the last number is when it was counted).
+  assert.deepEqual(h, { "2026-11-09": { "youtube.com": [1, 0, "Chrome", t], "bet365.com": [1, 1, "Chrome", t] } });
+  // A blocked site the browser keeps retrying: 50 tries within a minute count once; one two minutes later counts again.
+  let r = addSiteHistory({}, Array.from({ length: 50 }, (_, i) => ({ kind: "dns", host: "phonearena.com", time: t + i * 1000, blocked: true })));
+  r = addSiteHistory(r, [{ kind: "dns", host: "www.phonearena.com", time: t + 120000, blocked: true }]);
+  assert.deepEqual(r["2026-11-09"]["phonearena.com"].slice(0, 2), [2, 2]);
   for (let i = 1; i <= 20; i++) h = addSiteHistory(h, [{ kind: "dns", host: "a.com", time: t + i * 86400000 }]);
   assert.equal(Object.keys(h).length, 14);
   assert.ok(!h["2026-11-09"], "the oldest days are dropped");

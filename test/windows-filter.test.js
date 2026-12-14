@@ -62,7 +62,7 @@ test("a new PC gets the web filter: Moderate, SafeSearch, YouTube, no incognito,
   await sync({ trafficLog: [{ kind: "dns", host: "www.wikipedia.org", time: Date.now(), blocked: false }, { kind: "dns", host: "bet365.com", time: Date.now(), blocked: true }], events: [{ k: "security", m: "Closed a blocked program: tor.exe", at: 1 }] });
   const after = (await (await req("/api/windevices", { headers: { cookie } })).json())[0];
   const day = Object.keys(after.siteHistory)[0];
-  assert.deepEqual(after.siteHistory[day]["bet365.com"], [1, 1, ""]);
+  assert.deepEqual(after.siteHistory[day]["bet365.com"].slice(0, 3), [1, 1, ""]);
   assert.equal(after.events[0].m, "Closed a blocked program: tor.exe");
 
   // A computer that can update itself is told about a newer LockGuard; an up-to-date one is not.
