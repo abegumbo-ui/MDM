@@ -79,6 +79,43 @@ final class StoreClient {
         return out;
     }
 
+    private static final Pattern ANY_ID = Pattern.compile("[?&]id=([A-Za-z0-9_]+(?:\\.[A-Za-z0-9_]+)+)");
+    private static final Pattern BARE_ID = Pattern.compile("[A-Za-z][A-Za-z0-9_]*(?:\\.[A-Za-z0-9_]+)+");
+
+    /**
+     * The app in whatever Google Play link the parent pasted on the dashboard: a play.google.com page, a market:// link, a short
+     * share link (followed to the real page), or just the app id. Null when there is no app in it.
+     */
+    static String idFromLink(String link) throws IOException {
+        String s = link == null ? "" : link.trim();
+        if (BARE_ID.matcher(s).matches()) return s;
+        Matcher m = ANY_ID.matcher(s);
+        if (m.find()) return m.group(1);
+        if (!s.startsWith("http://") && !s.startsWith("https://")) return null;
+        // A short link (play.app.goo.gl, g.co, ...): follow it and look in where it ends up, then in the page itself.
+        HttpURLConnection con = (HttpURLConnection) new URL(s).openConnection(Proxy.NO_PROXY);
+        con.setInstanceFollowRedirects(true);
+        con.setConnectTimeout(15_000);
+        con.setReadTimeout(20_000);
+        con.setRequestProperty("User-Agent", "Mozilla/5.0 (Linux; Android " + android.os.Build.VERSION.RELEASE
+                + ") AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36");
+        try {
+            con.getResponseCode();
+            m = ANY_ID.matcher(con.getURL().toString());
+            if (m.find()) return m.group(1);
+            try (InputStream in = con.getInputStream()) {
+                byte[] buf = new byte[65536];
+                int n, total = 0;
+                ByteArrayOutputStream b = new ByteArrayOutputStream();
+                while (total < 512 * 1024 && (n = in.read(buf)) > 0) { b.write(buf, 0, n); total += n; }
+                m = APP_ID.matcher(new String(b.toByteArray(), StandardCharsets.UTF_8));
+                return m.find() ? m.group(1) : null;
+            }
+        } finally {
+            con.disconnect();
+        }
+    }
+
     private static String lang() {
         Locale l = Locale.getDefault();
         String gl = l.getCountry().isEmpty() ? "US" : l.getCountry();

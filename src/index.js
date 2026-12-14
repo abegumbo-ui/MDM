@@ -1596,7 +1596,11 @@ async function adminApiInner(request, env, url, session) {
         }
         if (given.grantAll === true) args.grantAll = true; // give the new app every permission it asks for
       }
-      if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp" || body.type === "installApp") {
+      // "Install from Google Play": the link goes to the phone as pasted; the phone finds the app in it.
+      if (body.type === "installApp" && typeof given.link === "string" && given.link.trim()) {
+        args.link = given.link.trim().slice(0, 500);
+        args.approve = given.approve === true;
+      } else if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp" || body.type === "installApp") {
         if (!(body.type === "updateApp" && given.packageName === "*") && !PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
         if (body.type === "installApp" && typeof given.label === "string") args.label = given.label.replace(/\s+/g, " ").trim().slice(0, 80);

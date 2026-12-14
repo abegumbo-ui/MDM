@@ -794,7 +794,14 @@ public class AgentService extends Service {
                 case "installApp": {
                     // Installed from the dashboard (a Play Store link). "approve": allowed at once; otherwise it is held
                     // like any new app, waiting for the parent's OK on the dashboard.
-                    String pkg = args.getString("packageName");
+                    // The dashboard sends the link as pasted; the phone finds the app in it and looks it up on Google Play.
+                    String pkg = args.optString("packageName", "");
+                    if (pkg.isEmpty()) pkg = StoreClient.idFromLink(args.optString("link", ""));
+                    if (pkg == null) throw new Exception("there is no Google Play app in that link");
+                    PlayAnon.StoreApp info = null;
+                    try { info = StoreClient.app(this, pkg); } catch (Exception ignored) { }
+                    if (info == null) throw new Exception("Google Play has no app " + pkg + " (check the link)");
+                    if (!info.free) throw new Exception(info.name + " is not free, so it can't be installed this way");
                     java.util.Set<String> dashHold = Agent.getSet(this, "dashHold");
                     if (args.optBoolean("approve")) {
                         StoreRules.markInstalled(this, pkg);
@@ -803,9 +810,9 @@ public class AgentService extends Service {
                         dashHold.add(pkg);
                     }
                     Agent.putSet(this, "dashHold", dashHold);
-                    String label = args.optString("label", pkg);
-                    UpdateQueue.add(this, pkg, label.isEmpty() ? pkg : label);
-                    msg = "installing " + (label.isEmpty() ? pkg : label) + " in the background";
+                    String label = info.name == null || info.name.isEmpty() ? pkg : info.name;
+                    UpdateQueue.add(this, pkg, label);
+                    msg = "installing " + label + " in the background" + (args.optBoolean("approve") ? " (approved)" : ", then it waits for your OK");
                     break;
                 }
                 default:
