@@ -16,10 +16,10 @@ const env = {
 const req = (path, init) => worker.fetch(new Request("https://x.test" + path, init), env);
 const J = { "content-type": "application/json" };
 
-test("every phone-menu button is shown unless switched off, and the phone is told", () => {
+test("every phone-menu button is shown unless switched off (I need help: hidden unless switched on), and the phone is told", () => {
   const all = normalizeConfig({}).userMenu;
   assert.deepEqual(Object.keys(all).sort(), Object.keys(USER_MENU).sort());
-  assert.ok(Object.values(all).every((v) => v === true));
+  assert.ok(Object.entries(all).every(([k, v]) => v === (k !== "help")));
   const some = normalizeConfig({ userMenu: { store: false, junk: false, site: "no" } }).userMenu;
   assert.equal(some.store, false);
   assert.equal(some.site, true, "only an exact false hides a button");

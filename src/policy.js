@@ -706,7 +706,7 @@ export const USER_MENU = {
   message: "Message the administrator",
   install: "Install an app from a file (with a code)",
   updates: "Check for app updates",
-  sos: "I need help (sends the phone's location)",
+  help: "I need help (sends the phone's location; off unless you switch it on)",
   checkin: "Check in (tells you where they are, not an emergency)",
 };
 
@@ -792,9 +792,12 @@ export function distanceMeters(lat1, lon1, lat2, lon2) {
 export function placesAt(places, fix) {
   return normalizePlaces(places).filter((p) => distanceMeters(p.lat, p.lon, fix.lat, fix.lon) <= p.r);
 }
+/** Phone-menu buttons that are hidden until the parent switches them on. */
+const MENU_OFF_BY_DEFAULT = new Set(["help"]);
 function normalizeUserMenu(m) {
   const out = {};
-  for (const k of Object.keys(USER_MENU)) out[k] = !(m && typeof m === "object" && m[k] === false); // shown unless switched off
+  const mm = m && typeof m === "object" ? m : {};
+  for (const k of Object.keys(USER_MENU)) out[k] = MENU_OFF_BY_DEFAULT.has(k) ? mm[k] === true : mm[k] !== false; // shown unless switched off ("help": hidden unless switched on)
   return out;
 }
 // YouTube in the browsers: "channels" = only allowed channels and videos open; "restricted" = YouTube
@@ -1435,7 +1438,7 @@ export function summarizeConfigChange(before, after) {
     if (a !== b) lines.push(info.label + ": " + (a ? "blocked" : "no longer blocked as a group"));
   }
   for (const [k, label] of Object.entries(USER_MENU)) {
-    const b = !before.userMenu || before.userMenu[k] !== false, a = !after.userMenu || after.userMenu[k] !== false;
+    const b = normalizeUserMenu(before.userMenu)[k], a = normalizeUserMenu(after.userMenu)[k];
     if (a !== b) lines.push('Phone menu "' + label + '": ' + (a ? "shown" : "hidden"));
   }
   if (!!before.blockAds !== !!after.blockAds) lines.push("Ads: " + (after.blockAds ? "blocked" : "allowed"));

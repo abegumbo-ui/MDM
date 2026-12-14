@@ -384,7 +384,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Message the administrator","device","usermenu","Phone menu."],
 ["Install an app from a file (with a code)","device","usermenu","Phone menu."],
 ["Check for app updates","device","usermenu","Phone menu."],
-["I need help (sends the phone's location)","device","usermenu","Phone menu."],
+["I need help (sends the phone's location; off unless you switch it on)","device","usermenu","Phone menu."],
 ["Check in (tells you where they are, not an emergency)","device","usermenu","Phone menu."],
 ["App updates","device","updates","Checks only the apps already on this phone that aren't blocked, plus whatever Waze, Google Maps and Android Auto need to keep working -- never the whole Play Store."],
 ["Agent updates","device","updates","The phone checks GitHub for a newer build every 6 hours and installs it itself. You can always update it yourself from Device → Controls, or from the phone's admin panel."],

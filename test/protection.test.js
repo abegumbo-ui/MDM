@@ -30,8 +30,10 @@ test("pause, internet-only apps, image search and location settings are cleaned 
   assert.equal(p.locationEvery, 30);
   const lines = summarizeConfigChange(normalizeConfig({}), c);
   for (const l of ["Image search: blocked", "Web filtering paused for a while", "Internet only for chosen apps: on (1 apps)", "Location history: every 30 minutes"]) assert.ok(lines.includes(l), l);
-  assert.ok(USER_MENU.sos, "the phone menu has the help button");
-  assert.equal(normalizeConfig({}).userMenu.sos, true, "shown unless switched off");
+  assert.ok(USER_MENU.help, "the phone menu has the help button");
+  assert.equal(normalizeConfig({}).userMenu.help, false, "hidden unless switched on");
+  assert.equal(normalizeConfig({ userMenu: { help: true } }).userMenu.help, true);
+  assert.equal(normalizeConfig({}).userMenu.site, true, "the others are shown unless switched off");
 });
 
 test("places: cleaned, measured in metres, and matched", () => {
