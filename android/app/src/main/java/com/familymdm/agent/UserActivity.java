@@ -618,7 +618,7 @@ public class UserActivity extends Activity {
         }
     }
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        Say.it(this, s, true);
     }
 
     private String heldPicked;

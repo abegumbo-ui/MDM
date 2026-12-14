@@ -96,7 +96,7 @@ public class AppBlockedActivity extends Activity {
                 Agent.addAppRequest(this, "app", pkg, label, 0);
                 Agent.prefs(this).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).apply();
                 AgentService.requestSync();
-                Toast.makeText(this, "Sent to your parent. You get a notification with the answer.", Toast.LENGTH_LONG).show();
+                Say.it(this, "Sent to your parent. You get a notification with the answer.", true);
                 finish();
             }), 8);
         }

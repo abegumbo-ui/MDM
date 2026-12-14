@@ -98,7 +98,7 @@ public class LockActivity extends Activity {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (Exception e) {
-                Toast.makeText(this, "No phone app available.", Toast.LENGTH_LONG).show();
+                Say.it(this, "No phone app available.", true);
             }
         }), 32);
         // A locked phone can still call the allowed numbers (the parents), up to three.
@@ -110,7 +110,7 @@ public class LockActivity extends Activity {
                 try {
                     startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + num)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Exception e) {
-                    Toast.makeText(this, "No phone app available.", Toast.LENGTH_LONG).show();
+                    Say.it(this, "No phone app available.", true);
                 }
             }), 8);
         }
@@ -122,7 +122,7 @@ public class LockActivity extends Activity {
                 }
                 Agent.addAppRequest(this, "time", null, null);
                 AgentService.requestSync();
-                Toast.makeText(this, "Sent. The phone opens if the administrator gives more time.", Toast.LENGTH_LONG).show();
+                Say.it(this, "Sent. The phone opens if the administrator gives more time.", true);
             }), 8);
         }
         Ui.add(root, Ui.button(this, "Administrator unlock", Ui.OUTLINED, v -> promptMaster()), 8);
@@ -172,7 +172,7 @@ public class LockActivity extends Activity {
                         final String err = Master.check(this, code);
                         runOnUiThread(() -> {
                             if (err != null) {
-                                Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                                Say.it(this, err, true);
                             } else {
                                 Agent.addEvent(this, "local", "Master code on phone: unlocked the timed lock");
                                 // A screen-time lock would come straight back, so the code also gives half an hour.

@@ -46,12 +46,12 @@ final class Chores {
                 .setItems(items, (d, which) -> {
                     if (withPlainAsk && which == 0) {
                         Agent.addAppRequest(a, "time", null, null);
-                        Toast.makeText(a, "Sent. The phone opens if the administrator gives more time.", Toast.LENGTH_LONG).show();
+                        Say.it(a, "Sent. The phone opens if the administrator gives more time.", true);
                     } else {
                         JSONObject ch = l.optJSONObject(which - extra);
                         if (ch == null) return;
                         Agent.addAppRequest(a, "chore", ch.optString("id"), ch.optString("name"));
-                        Toast.makeText(a, "Sent: " + ch.optString("name") + ". You get the time when it is approved.", Toast.LENGTH_LONG).show();
+                        Say.it(a, "Sent: " + ch.optString("name") + ". You get the time when it is approved.", true);
                     }
                     AgentService.requestSync();
                 })

@@ -503,7 +503,7 @@ final class PartBlocker {
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
                 Agent.addEvent(s, "restriction", "A protected Settings page opened (" + String.join(" › ", here.subList(0, Math.min(3, here.size()))) + ") -- closed instantly");
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                        android.widget.Toast.makeText(s.getApplicationContext(), "This setting is protected on this phone.", android.widget.Toast.LENGTH_SHORT).show());
+                        Say.it(s.getApplicationContext(), "This setting is protected on this phone.", false));
             }
             return true;
         }
@@ -521,7 +521,7 @@ final class PartBlocker {
                 s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
                 Agent.addEvent(s, "restriction", "Blocked screen opened (" + signatureLabel(sig) + ") -- backed out instantly");
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                        android.widget.Toast.makeText(s.getApplicationContext(), "This screen is not allowed on this phone.", android.widget.Toast.LENGTH_SHORT).show());
+                        Say.it(s.getApplicationContext(), "This screen is not allowed on this phone.", false));
             }
             return true;
         }

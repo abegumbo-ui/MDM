@@ -475,7 +475,7 @@ final class Monitor {
     }
 
     private static void tellChildBriefly(Context c, String text) {
-        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(c.getApplicationContext(), text, Toast.LENGTH_LONG).show());
+        new Handler(Looper.getMainLooper()).post(() -> Say.it(c.getApplicationContext(), text, true));
     }
 
     /** A plain notification on the child's phone, so monitoring is never secret. */

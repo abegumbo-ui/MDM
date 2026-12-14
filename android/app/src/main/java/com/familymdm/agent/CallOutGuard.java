@@ -30,6 +30,6 @@ public class CallOutGuard extends CallRedirectionService {
         Calls.noteBlocked(this, number, false);
         final android.content.Context app = getApplicationContext();
         new Handler(Looper.getMainLooper()).post(() ->
-                Toast.makeText(app, "Calls to this number are not allowed on this phone.", Toast.LENGTH_LONG).show());
+                Say.it(app, "Calls to this number are not allowed on this phone.", true));
     }
 }

@@ -127,7 +127,7 @@ public class DownloadService extends Service {
     }
 
     private void toast(final String s) {
-        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(getApplicationContext(), s, Toast.LENGTH_LONG).show());
+        new Handler(Looper.getMainLooper()).post(() -> Say.it(getApplicationContext(), s, true));
     }
 
     private Notification note(String text, int percent, String jobId) {

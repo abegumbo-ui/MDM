@@ -61,7 +61,7 @@ public class LocalSettingsActivity extends Activity {
     }
 
     private void toast(String s) {
-        Toast.makeText(this, s, Toast.LENGTH_LONG).show();
+        Say.it(this, s, true);
     }
 
     /** Saves the settings and applies them now (off the UI thread), then redraws without losing the scroll position. */

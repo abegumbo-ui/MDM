@@ -20,7 +20,7 @@ public class TimeUpActivity extends Activity {
             c.startActivity(new Intent(c, TimeUpActivity.class).putExtra("host", host)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
         } catch (Exception e) {
-            Toast.makeText(c.getApplicationContext(), "Your time is up for today. Please ask a parent to give more.", Toast.LENGTH_LONG).show();
+            Say.it(c.getApplicationContext(), "Your time is up for today. Please ask a parent to give more.", true);
         }
     }
 
@@ -71,7 +71,7 @@ public class TimeUpActivity extends Activity {
                 }
                 Agent.addAppRequest(this, "time", null, null);
                 AgentService.requestSync();
-                Toast.makeText(this, "Sent. " + what + " opens again if a parent gives more time.", Toast.LENGTH_LONG).show();
+                Say.it(this, "Sent. " + what + " opens again if a parent gives more time.", true);
                 finish();
             }), 28);
         }

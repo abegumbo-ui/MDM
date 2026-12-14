@@ -36,7 +36,7 @@ public class AdminCodeActivity extends Activity {
 
     private void submit(String code) {
         if (Agent.phoneAdminLocked(this)) {
-            Toast.makeText(this, "This phone is managed from the dashboard only -- the code isn't accepted here.", Toast.LENGTH_LONG).show();
+            Say.it(this, "This phone is managed from the dashboard only -- the code isn't accepted here.", true);
             finish();
             return;
         }
@@ -44,7 +44,7 @@ public class AdminCodeActivity extends Activity {
             final String err = Master.check(this, code == null ? "" : code);
             runOnUiThread(() -> {
                 if (err != null) {
-                    Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                    Say.it(this, err, true);
                     ask(); // try again
                 } else {
                     Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();

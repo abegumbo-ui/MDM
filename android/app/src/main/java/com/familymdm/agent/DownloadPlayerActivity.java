@@ -21,7 +21,7 @@ public class DownloadPlayerActivity extends Activity {
         super.onCreate(b);
         JSONObject o = Downloads.find(this, getIntent().getStringExtra("id"));
         if (o == null) {
-            Toast.makeText(this, "That video is no longer downloaded.", Toast.LENGTH_SHORT).show();
+            Say.it(this, "That video is no longer downloaded.", false);
             finish();
             return;
         }

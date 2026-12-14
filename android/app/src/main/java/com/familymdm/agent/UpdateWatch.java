@@ -164,7 +164,7 @@ final class UpdateWatch {
                 Ui.add(box, Ui.button(a, "Ask for more time to finish " + r.label, Ui.TONAL, v -> {
                     Agent.addAppRequest(a, "store", run.pkg, run.label, 15);
                     AgentService.requestSync();
-                    android.widget.Toast.makeText(a, "Asked for 15 more minutes for " + run.label + ".", android.widget.Toast.LENGTH_LONG).show();
+                    Say.it(a, "Asked for 15 more minutes for " + run.label + ".", true);
                 }), 8);
             }
         }

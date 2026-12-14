@@ -38,7 +38,7 @@ final class AutoShots {
         liveUntil = System.currentTimeMillis() + Math.min(300, Math.max(10, seconds)) * 1000L;
         start(c);
         final Context app = c.getApplicationContext();
-        new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(app, "Your parent is looking at this screen for a little while.", Toast.LENGTH_LONG).show());
+        new Handler(Looper.getMainLooper()).post(() -> Say.it(app, "Your parent is looking at this screen for a little while.", true));
         return "Live view started";
     }
 

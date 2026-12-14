@@ -554,18 +554,18 @@ public class YoutubeAddonActivity extends Activity {
         } else if ("moretime".equals(what)) {
             Agent.addAppRequest(this, "time", null, null); // shows on the dashboard as "More screen time" with 15 / 30 / 60 minute buttons
             AgentService.requestSync();
-            Toast.makeText(this, "Your parent was asked for more time.", Toast.LENGTH_LONG).show();
+            Say.it(this, "Your parent was asked for more time.", true);
         } else if ("request".equals(what)) {
             String target = u.getQueryParameter("u");
             if (target != null && !target.isEmpty()) {
                 Agent.addSiteRequest(this, target, u.getQueryParameter("note"));
                 AgentService.requestSync();
             }
-            if ("1".equals(u.getQueryParameter("stay"))) Toast.makeText(this, "Asked. Your parent gets it on the dashboard.", Toast.LENGTH_LONG).show(); // from a search result: stay on the page
+            if ("1".equals(u.getQueryParameter("stay"))) Say.it(this, "Asked. Your parent gets it on the dashboard.", true); // from a search result: stay on the page
             else show(page("Sent", "Your parent sees it on the dashboard. Once it is allowed, it opens here.", homeButton()));
         } else if ("download".equals(what)) {
             String why = Downloads.request(this, u.getQueryParameter("u"), music() || "music".equals(u.getQueryParameter("k")));
-            Toast.makeText(this, why == null ? "Downloading… see it under Downloads." : why, Toast.LENGTH_LONG).show();
+            Say.it(this, why == null ? "Downloading… see it under Downloads." : why, true);
         } else if ("delete".equals(what)) {
             final String delId = u.getQueryParameter("id");
             if (delId != null && delId.matches("[A-Za-z0-9_-]{11}")) {
@@ -573,7 +573,7 @@ public class YoutubeAddonActivity extends Activity {
                         .setMessage("Delete this download from the phone?")
                         .setPositiveButton("Delete", (d, w) -> {
                             Downloads.remove(this, delId);
-                            Toast.makeText(this, "Deleted from the phone.", Toast.LENGTH_SHORT).show();
+                            Say.it(this, "Deleted from the phone.", false);
                             open(home()); // the home page shows what is left
                         })
                         .setNegativeButton("Keep", null)

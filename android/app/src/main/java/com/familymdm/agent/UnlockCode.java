@@ -336,9 +336,9 @@ final class UnlockCode {
                             .setNegativeButton("Cancel", null)
                             .setPositiveButton("Open", (d2, w2) -> {
                                 String err = action.run(input.getText().toString(), minutes);
-                                if (err != null) android.widget.Toast.makeText(a, err, android.widget.Toast.LENGTH_LONG).show();
+                                if (err != null) Say.it(a, err, true);
                                 else {
-                                    android.widget.Toast.makeText(a, minutes > 0 ? "Open for " + Requests.words(minutes) + "." : "Open for good.", android.widget.Toast.LENGTH_LONG).show();
+                                    Say.it(a, minutes > 0 ? "Open for " + Requests.words(minutes) + "." : "Open for good.", true);
                                     if (done != null) done.ok();
                                 }
                             })
