@@ -1600,6 +1600,7 @@ async function adminApiInner(request, env, url, session) {
         if (!(body.type === "updateApp" && given.packageName === "*") && !PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
         if (body.type === "installApp" && typeof given.label === "string") args.label = given.label.replace(/\s+/g, " ").trim().slice(0, 80);
+        if (body.type === "installApp") args.approve = given.approve === true;
       }
       if (body.type === "release") args.uninstall = given.uninstall === true;
       // Deletes downloaded songs / videos from the phone: chosen ones, all of one kind, or everything.
