@@ -693,7 +693,9 @@ final class PolicyApplier {
             Set<String> hidden = Agent.getSet(c, "hidden");
             hidden.add(pkg);
             Agent.putSet(c, "hidden", hidden);
-            if (storeHold && !policy.optBoolean("approveNew")) {
+            // Always kept on the held list (also when "new apps wait" is on): a sync built before the dashboard heard of this
+            // app would otherwise show it again seconds later. Cleared once the parent allows it.
+            if (storeHold) {
                 Set<String> held = Agent.getSet(c, "storeHeld");
                 held.add(pkg);
                 Agent.putSet(c, "storeHeld", held);
