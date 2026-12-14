@@ -3,73 +3,49 @@ package com.familymdm.agent;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.text.InputType;
-import android.view.Gravity;
-import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 import android.widget.Toast;
 
-/** A proper full screen for the Administrator (master) code, instead of a plain dialog box. */
+/** The Administrator (master) code: the shared number-pad screen (CodeEntryActivity), then the dashboard for this phone. */
 public class AdminCodeActivity extends Activity {
-    private EditText input;
-    private android.widget.Button submit;
+    private static final int ASK = 1;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        int pad = Ui.dp(this, 32);
-        root.setPadding(pad, pad, pad, pad);
-
-        ImageView shield = new ImageView(this);
-        shield.setImageResource(R.drawable.ic_shield);
-        shield.setColorFilter(Ui.color(this, R.color.m3_primary));
-        Ui.add(root, shield, 0);
-        shield.getLayoutParams().width = Ui.dp(this, 72);
-        shield.getLayoutParams().height = Ui.dp(this, 72);
-
-        TextView title = Ui.headline(this, "Administrator");
-        title.setGravity(Gravity.CENTER);
-        Ui.add(root, title, 16);
-
-        TextView sub = Ui.body(this, "Enter the master code to continue.", true);
-        sub.setGravity(Gravity.CENTER);
-        Ui.add(root, sub, 4);
-
-        input = Ui.field(this, "Code");
-        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams inputLp = new LinearLayout.LayoutParams(
-                Ui.dp(this, 260), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        inputLp.topMargin = Ui.dp(this, 28);
-        root.addView(input, inputLp);
-
-        submit = Ui.button(this, "Unlock", Ui.FILLED, v -> submit());
-        LinearLayout.LayoutParams submitLp = new LinearLayout.LayoutParams(
-                Ui.dp(this, 260), android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
-        submitLp.topMargin = Ui.dp(this, 16);
-        root.addView(submit, submitLp);
-
-        setContentView(root);
+        if (savedInstanceState == null) ask();
     }
 
-    private void submit() {
-        if (Agent.phoneAdminLocked(this)) {
-            Toast.makeText(this, "This phone is managed from the dashboard only -- the code isn't accepted here.", Toast.LENGTH_LONG).show();
+    private void ask() {
+        startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Administrator")
+                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the administrator code to continue.")
+                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), ASK);
+        overridePendingTransition(0, 0);
+    }
+
+    @Override
+    protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode != ASK) return;
+        if (resultCode != RESULT_OK || data == null) {
+            finish();
             return;
         }
-        final String code = input.getText().toString();
-        submit.setEnabled(false);
+        submit(data.getStringExtra(CodeEntryActivity.EXTRA_CODE));
+    }
+
+    private void submit(String code) {
+        if (Agent.phoneAdminLocked(this)) {
+            Toast.makeText(this, "This phone is managed from the dashboard only -- the code isn't accepted here.", Toast.LENGTH_LONG).show();
+            finish();
+            return;
+        }
         new Thread(() -> {
-            final String err = Master.check(this, code);
+            final String err = Master.check(this, code == null ? "" : code);
             runOnUiThread(() -> {
-                submit.setEnabled(true);
                 if (err != null) {
                     Toast.makeText(this, err, Toast.LENGTH_LONG).show();
+                    ask(); // try again
                 } else {
                     Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();
                     // The dashboard itself, for this phone (PanelActivity); it falls back to the phone's own screen when offline.

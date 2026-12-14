@@ -27,18 +27,33 @@ public class UserActivity extends Activity {
     private String updatesError;
     private java.util.List<PlayUpdates.UpdateInfo> updatesList;
 
+    static final String EXTRA_TAB = "tab";
+    static final String EXTRA_DO = "do";
+    /** "ask" (requests and help) or "apps" (updates and installing). */
+    private String tab = "ask";
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        if ("apps".equals(getIntent().getStringExtra(EXTRA_TAB))) {
+            tab = "apps";
+            showingUpdates = true;
+        }
         build();
+        // Started from a card on the Home screen: go straight to that action.
+        String act = getIntent().getStringExtra(EXTRA_DO);
+        if ("site".equals(act)) promptSiteRequest();
+        else if ("app".equals(act)) promptAppRequest();
+        else if ("code".equals(act)) codeMenu();
+        else if ("message".equals(act)) promptMessage(!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null);
     }
 
     private void build() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 16);
-        root.setPadding(pad, pad, pad, pad);
-        Ui.add(root, Ui.banner(this, "User"), 0);
+        int pad = Ui.dp(this, 20);
+        root.setPadding(pad, Ui.dp(this, 12), pad, pad);
+        Ui.add(root, Ui.banner(this, "apps".equals(tab) ? "Apps" : "Ask"), 0);
 
         if (showingUpdates) {
             buildUpdatesSection(root);
@@ -46,22 +61,23 @@ public class UserActivity extends Activity {
             buildMenu(root);
             buildWhatParentSees(root);
         }
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(root);
-        setContentView(scroll);
+        Ui.setScreen(this, root, "apps".equals(tab) ? Ui.NAV_APPS : Ui.NAV_ASK);
     }
 
-    /** Whether the administrator left this button on (see the dashboard's "Phone menu" switches). Shown unless switched off. */
-    private boolean menuOn(String key) {
+    /** Whether the administrator left this button on (see the dashboard's "Phone menu" switches). "help" is off unless switched on. */
+    static boolean menuOn(android.content.Context c, String key) {
+        boolean byDefault = !"help".equals(key);
         try {
-            org.json.JSONObject menu = new org.json.JSONObject(Agent.prefs(this).getString("policy", "{}")).optJSONObject("userMenu");
-            return menu == null || menu.optBoolean(key, true);
+            org.json.JSONObject menu = new org.json.JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("userMenu");
+            return menu == null ? byDefault : menu.optBoolean(key, byDefault);
         } catch (Exception e) {
-            return true;
+            return byDefault;
         }
     }
 
+    private boolean menuOn(String key) {
+        return menuOn(this, key);
+    }
     /**
      * "What your parent can see": every kind of monitoring that is on, in plain words, so nothing is
      * secret from the person holding the phone (read from the phone's own settings).
@@ -91,81 +107,63 @@ public class UserActivity extends Activity {
         for (String l : lines) Ui.add(card, Ui.body(this, "•  " + l, false), 6);
     }
 
-    /** The list of things the person holding the phone can do or ask for, without any code. */
+    /** The things the person holding the phone can do or ask for, without any code: big cards two to a row, the rest as buttons. */
     private void buildMenu(LinearLayout root) {
         boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
-        int n = 0;
-        if (online && menuOn("sos")) {
-            Ui.add(root, Ui.rowTile(this, "I need help", "Tell the administrator right away", R.drawable.ic_bell_tile, v -> Ui.alertDialog(this)
+        if (online && menuOn("help")) {
+            Ui.add(root, Ui.alertRow(this, "I need help", "Tells your parent now, with where you are", R.drawable.ic_bell_tile, v -> Ui.alertDialog(this)
                     .setTitle("Ask for help?")
-                    .setMessage("This tells the administrator right away and sends where the phone is. In an emergency, call the emergency number.")
+                    .setMessage("This tells your parent right away and sends where the phone is. In an emergency, call the emergency number.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Send", (d, w) -> {
                         Whereabouts.sos(this);
                         toast("Sent. Your location follows as soon as the phone finds it.");
                     })
-                    .show()), n++ == 0 ? 16 : 8);
+                    .show()), 12);
         }
-        if (online && menuOn("checkin")) {
-            Ui.add(root, Ui.rowTile(this, "Check in", "Tell them where I am", R.drawable.ic_pin_tile, v -> {
-                Whereabouts.checkIn(this);
-                toast("Checking in. Your location is on its way.");
-            }), n++ == 0 ? 16 : 8);
-        }
-        if (online && menuOn("site")) {
-            Ui.add(root, Ui.rowTile(this, "Request a site or video", "Ask to open a website or a video", R.drawable.ic_browser_tile, v -> promptSiteRequest()), n++ == 0 ? 16 : 8);
-        }
-        if (online && Chores.any(this)) {
-            Ui.add(root, Ui.rowTile(this, "I did a chore", "Earn extra screen time", R.drawable.ic_apps_tile, v -> Chores.ask(this, false)), n++ == 0 ? 16 : 8);
-        }
-        if (online && menuOn("app")) {
-            Ui.add(root, Ui.rowTile(this, "Request a blocked app", "Ask to use an app that is blocked", R.drawable.ic_apps_tile, v -> promptAppRequest()), n++ == 0 ? 16 : 8);
-        }
+        android.widget.GridLayout grid = Ui.cardGrid(this);
+        if (online && menuOn("site")) Ui.addCard(grid, Ui.actionCard(this, "A site or video", "For a set time", R.drawable.ic_browser_tile, true, v -> promptSiteRequest()));
+        if (online && menuOn("app")) Ui.addCard(grid, Ui.actionCard(this, "A blocked app", "For a set time", R.drawable.ic_apps_tile, true, v -> promptAppRequest()));
         if (menuOn("store")) {
-            String hint = "Ask to open it for a while";
+            String hint = "Open it for a while";
             if (StoreAccess.open(this)) {
                 int left = StoreAccess.minutesLeft(this);
-                hint = left < 0 ? "Open for now" : "Open for " + left + " more min";
+                hint = left < 0 ? "Open now" : "Open " + left + " more min";
             }
-            Ui.add(root, Ui.rowTile(this, "Open Google Play Store", hint, R.drawable.ic_bag_tile, v -> openStore(online)), n++ == 0 ? 16 : 8);
+            Ui.addCard(grid, Ui.actionCard(this, "Play Store", hint, R.drawable.ic_bag_tile, true, v -> openStore(online)));
         }
-        if (menuOn("message")) {
-            Ui.add(root, Ui.rowTile(this, "Message the administrator", "Write to them", R.drawable.ic_message_tile, v -> promptMessage(online)), n++ == 0 ? 16 : 8);
-        }
-        if (menuOn("install")) {
-            Ui.add(root, Ui.rowTile(this, "Install an app from a file", "Needs a code from the administrator", R.drawable.ic_device_tile, v -> promptInstallCode()), n++ == 0 ? 16 : 8);
-        }
-        // App files LockGuard caught when an app tried to install them: each one can be installed with a one-time code.
-        int heldCount = HeldInstalls.list(this).length();
-        if (heldCount > 0) {
-            Ui.add(root, Ui.rowTile(this, "Apps waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_device_tile, v -> showHeld()), n++ == 0 ? 16 : 8);
-        }
-        if (menuOn("updates")) {
-            Ui.add(root, Ui.rowTile(this, "App updates", "Update the apps on this phone", R.drawable.ic_update_tile, v -> {
-                showingUpdates = true;
-                build();
-            }), n++ == 0 ? 16 : 8);
-        }
+        if (menuOn("message")) Ui.addCard(grid, Ui.actionCard(this, "Write a message", "With a photo if you like", R.drawable.ic_message_tile, true, v -> promptMessage(online)));
+        if (online && Chores.any(this)) Ui.addCard(grid, Ui.actionCard(this, "I did a chore", "Earn screen time", R.drawable.ic_schedule_tile, false, v -> Chores.ask(this, false)));
         if (UnlockCode.isSet(this) && (UnlockCode.may(this, "apps") || UnlockCode.may(this, "store") || UnlockCode.may(this, "sites"))) {
-            Ui.add(root, Ui.rowTile(this, "I have a code", "Open a blocked app, site or the Play Store for a while", R.drawable.ic_lock_tile, v -> codeMenu()), n++ == 0 ? 16 : 8);
-        }        if (FilterGuard.wanted(this)) {
-            Ui.add(root, Ui.rowTile(this, "Fix my internet", "Sites or apps not loading? Restart the filter", R.drawable.ic_wifi_tile, v -> {
-                FilterGuard.restart(this);
-                toast("Restarting the filter. Try again in a few seconds.");
-            }), n++ == 0 ? 16 : 8);
+            Ui.addCard(grid, Ui.actionCard(this, "I have a code", "Open something for a while", R.drawable.ic_lock_tile, false, v -> codeMenu()));
         }
-        if (online) {
-            Ui.add(root, Ui.rowTile(this, "Refresh", "Check in with the dashboard now", R.drawable.ic_wifi_tile, v -> {
-                AgentService.requestSync();
-                toast("Checking in...");
-            }), n++ == 0 ? 16 : 8);
+        if (grid.getChildCount() > 0) {
+            Ui.add(root, Ui.sectionLabel(this, "Ask your parent"), 18);
+            Ui.add(root, grid, 6);
         }
-        if (n == 0) {
+
+        java.util.List<android.widget.Button> more = new java.util.ArrayList<>();
+        if (online && menuOn("checkin")) more.add(Ui.button(this, "Check in", Ui.TONAL, v -> {
+            Whereabouts.checkIn(this);
+            toast("Checking in. Your location is on its way.");
+        }));
+        if (FilterGuard.wanted(this)) more.add(Ui.button(this, "Fix my internet", Ui.TONAL, v -> {
+            FilterGuard.restart(this);
+            toast("Restarting the filter. Try again in a few seconds.");
+        }));
+        if (online) more.add(Ui.button(this, "Refresh", Ui.TONAL, v -> {
+            AgentService.requestSync();
+            toast("Checking in...");
+        }));
+        if (!more.isEmpty()) {
+            Ui.add(root, Ui.sectionLabel(this, "More"), 18);
+            Ui.add(root, Ui.buttonPairs(this, more), 10);
+        }
+        if (grid.getChildCount() == 0 && more.isEmpty()) {
             LinearLayout card = Ui.card(this, root);
             card.addView(Ui.body(this, "Nothing to do here right now.", true));
         }
     }
-
     /** "I have a code" (the user code, not the administrator's): what to open, then how long, then the code. */
     private void codeMenu() {
         java.util.List<String> labels = new java.util.ArrayList<>();
@@ -338,7 +336,7 @@ public class UserActivity extends Activity {
     private void promptMessage(final boolean online) {
         final android.widget.EditText input = Ui.field(this, "Message");
         Ui.alertDialog(this)
-                .setTitle("Message the administrator")
+                .setTitle("Message your parent")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Send", (d, w) -> {
@@ -361,10 +359,22 @@ public class UserActivity extends Activity {
     }
 
     private void buildUpdatesSection(LinearLayout root) {
-        Ui.add(root, Ui.rowTile(this, "Back", R.drawable.ic_apps_tile, v -> {
-            showingUpdates = false;
-            build();
-        }), 0);
+        if (!"apps".equals(tab)) {
+            Ui.add(root, Ui.rowTile(this, "Back", R.drawable.ic_apps_tile, v -> {
+                showingUpdates = false;
+                build();
+            }), 0);
+        } else {
+            android.widget.GridLayout grid = Ui.cardGrid(this);
+            if (menuOn("install")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
+            int heldCount = HeldInstalls.list(this).length();
+            if (heldCount > 0) Ui.addCard(grid, Ui.actionCard(this, "Waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_lock_tile, false, v -> showHeld()));
+            if (grid.getChildCount() > 0) Ui.add(root, grid, 12);
+            if (!menuOn("updates")) {
+                if (grid.getChildCount() == 0) Ui.card(this, root).addView(Ui.body(this, "Nothing here right now.", true));
+                return;
+            }
+        }
 
         LinearLayout card = Ui.card(this, root);
         card.addView(Ui.titleText(this, "Updates"));

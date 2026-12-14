@@ -59,6 +59,12 @@ public class MainActivity extends Activity {
     private android.widget.Button enrollButton;
     private android.widget.Button updateButton;
     private android.widget.Button refreshButton;
+    private LinearLayout statusIconBox;
+    private android.widget.ImageView statusIcon;
+    private android.widget.GridLayout quickGrid;
+    private LinearLayout homeRoot;
+    /** Whether the bottom bar is shown (only once the phone is set up); changes rebuild the screen frame. */
+    private Boolean navShown;
     private final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
 
     @Override
@@ -74,27 +80,59 @@ public class MainActivity extends Activity {
         seedDnsDefaultsIfNeeded();
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 16);
-        root.setPadding(pad, pad, pad, pad);
+        int pad = Ui.dp(this, 20);
+        root.setPadding(pad, Ui.dp(this, 12), pad, pad);
 
-        Ui.add(root, Ui.banner(this, "LockGuard"), 0);
+        // The header: the shield and the name.
+        LinearLayout header = new LinearLayout(this);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        android.widget.ImageView mark = new android.widget.ImageView(this);
+        mark.setImageResource(R.drawable.ic_shield);
+        mark.setColorFilter(Ui.color(this, R.color.m3_primary));
+        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
+        TextView name = Ui.banner(this, "LockGuard");
+        name.setTextSize(22);
+        name.setPadding(Ui.dp(this, 10), Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        header.addView(name);
+        Ui.add(root, header, 0);
         logoHolder = new LinearLayout(this);
         logoHolder.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, logoHolder, 12);
 
+        // The status card: a green (or amber) shield, how the phone is, and two small buttons.
         statusCard = Ui.card(this, root);
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        statusIconBox = new LinearLayout(this);
+        statusIconBox.setGravity(android.view.Gravity.CENTER);
+        statusIcon = new android.widget.ImageView(this);
+        statusIcon.setImageResource(R.drawable.ic_shield);
+        statusIconBox.addView(statusIcon, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
+        statusRow.addView(statusIconBox, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        LinearLayout statusWords = new LinearLayout(this);
+        statusWords.setOrientation(LinearLayout.VERTICAL);
         status = Ui.body(this, "", false);
-        statusCard.addView(status);
+        status.setTextSize(18);
+        status.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        statusWords.addView(status);
         updateText = Ui.body(this, "", true);
-        Ui.add(statusCard, updateText, 6);
-        refreshButton = Ui.button(this, "Refresh", Ui.OUTLINED, v -> {
+        statusWords.addView(updateText);
+        LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        swl.leftMargin = Ui.dp(this, 14);
+        statusRow.addView(statusWords, swl);
+        statusCard.addView(statusRow);
+        refreshButton = Ui.button(this, "Refresh", Ui.TONAL, v -> {
             AgentService.requestSync();
             toast("Checking in with the dashboard…");
             refreshHandler.postDelayed(this::refresh, 2500);
         });
-        Ui.add(statusCard, refreshButton, 8);
-        updateButton = Ui.button(this, "Check for an update", Ui.OUTLINED, v -> checkUpdate(true));
-        Ui.add(statusCard, updateButton, 8);
+        updateButton = Ui.button(this, "Check for update", Ui.TONAL, v -> checkUpdate(true));
+        java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
+        statusButtons.add(refreshButton);
+        statusButtons.add(updateButton);
+        Ui.add(statusCard, Ui.buttonPairs(this, statusButtons), 14);
 
         // ---- step 1: device owner (shown until the adb command has been run) ----
         ownerBox = Ui.card(this, root);
@@ -150,15 +188,17 @@ public class MainActivity extends Activity {
         actionsBox.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, actionsBox, 0);
 
-        android.widget.GridLayout grid = Ui.tileGrid(this);
-        Ui.addTile(grid, Ui.tile(this, "User", R.drawable.ic_person, 96,
-                v -> startActivity(new Intent(this, UserActivity.class))));
-        Ui.addTile(grid, Ui.tile(this, "Administrator", R.drawable.ic_shield, 96,
-                v -> startActivity(new Intent(this, AdminCodeActivity.class))));
-        Ui.addTile(grid, Ui.tile(this, "Message the\nAdministrator", R.drawable.ic_message_tile, 96, v -> promptMessage()));
-        Ui.addTile(grid, Ui.tile(this, "Remove\nLockGuard", R.drawable.ic_remove_tile, 96, v -> promptCode("uninstall")));
-        Ui.add(actionsBox, grid, 16);
-
+        quickGrid = Ui.cardGrid(this);
+        Ui.add(actionsBox, Ui.sectionLabel(this, "Quick"), 20);
+        Ui.add(actionsBox, quickGrid, 6);
+        Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 10);
+        // Removing LockGuard stays possible, with the administrator code, but quietly at the bottom.
+        TextView remove = Ui.body(this, "Remove LockGuard (administrator code)", true);
+        remove.setTextSize(13);
+        remove.setGravity(android.view.Gravity.CENTER);
+        remove.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        remove.setOnClickListener(v -> promptCode("uninstall"));
+        Ui.add(actionsBox, remove, 18);
         switchBox = Ui.card(this, actionsBox);
         switchBox.addView(Ui.titleText(this, "Dashboard"));
         switchBox.addView(Ui.body(this, "Want to control this phone from a dashboard website instead?", true));
@@ -167,10 +207,7 @@ public class MainActivity extends Activity {
             refresh();
         }), 12);
 
-        ScrollView scroll = new ScrollView(this);
-        scroll.addView(root);
-        setContentView(scroll);
-
+        homeRoot = root;
         String server = getIntent().getStringExtra("server");
         String code = getIntent().getStringExtra("code");
         if (server != null) serverField.setText(server);
@@ -295,7 +332,7 @@ public class MainActivity extends Activity {
         hlp.bottomMargin = Ui.dp(this, 14);
         box.addView(handle, hlp);
 
-        TextView title = Ui.titleText(this, "Message the administrator");
+        TextView title = Ui.titleText(this, "Message your parent");
         title.setTextSize(21);
         box.addView(title);
         Ui.add(box, Ui.body(this, "It shows on their dashboard the next time this phone checks in, usually within a minute.", true), 6);
@@ -312,10 +349,7 @@ public class MainActivity extends Activity {
 
         // Quick picks: one tap writes the message.
         Ui.add(box, Ui.body(this, "Quick messages", false), 16);
-        android.widget.HorizontalScrollView picksScroll = new android.widget.HorizontalScrollView(this);
-        picksScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout picks = new LinearLayout(this);
-        picks.setOrientation(LinearLayout.HORIZONTAL);
+        java.util.List<View> chips = new java.util.ArrayList<>();
         for (String q : new String[]{"Can I have more time?", "Please allow an app", "Please allow a website", "Please call me", "I'm OK"}) {
             TextView chip = Ui.chip(this, q);
             chip.setTextSize(14);
@@ -325,12 +359,9 @@ public class MainActivity extends Activity {
                 input.setText(q);
                 input.setSelection(q.length());
             });
-            LinearLayout.LayoutParams clp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            clp.rightMargin = Ui.dp(this, 8);
-            picks.addView(chip, clp);
+            chips.add(chip);
         }
-        picksScroll.addView(picks);
-        Ui.add(box, picksScroll, 8);
+        Ui.add(box, Ui.wrapRow(this, chips), 8);
         Ui.add(box, input, 14);
 
         // The photo: attach, or show that one is attached.
@@ -512,29 +543,33 @@ public class MainActivity extends Activity {
         boolean enrolled = Agent.enrolled(this);
         boolean standalone = Agent.standalone(this);
         boolean active = enrolled || standalone;
-        StringBuilder sb = new StringBuilder();
         boolean fresh = false;
+        String title;
+        String sub;
+        long last = Agent.prefs(this).getLong("lastSync", 0);
+        String lastText = last == 0 ? "not yet" : DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(last));
         if (enrolled) {
-            long last = Agent.prefs(this).getLong("lastSync", 0);
             fresh = last != 0 && System.currentTimeMillis() - last < 20 * 60 * 1000L;
-            sb.append(fresh ? "\u25CF Connected" : "\u25CB Not checked in lately");
-            sb.append("\nLast check-in: ").append(last == 0 ? "not yet"
-                    : DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(last)));
+            title = fresh ? "You're protected" : "Not checked in lately";
+            sub = (FilterGuard.wanted(this) ? "Filter on · " : "") + "checked in " + lastText;
         } else if (standalone) {
-            sb.append("\u25CF Offline mode (this phone only)");
+            fresh = true;
+            title = "You're protected";
+            sub = "Offline mode (this phone only)";
         } else {
-            sb.append("\u25CB Not set up yet");
+            title = "Not set up yet";
+            sub = "Finish the steps below";
         }
-        sb.append("\nAgent build ").append(Updater.currentBuild(this));
-        sb.append(owner ? " \u00B7 device owner" : previewSkip ? " \u00B7 preview without device owner (nothing is enforced)" : " \u00B7 NOT device owner (do step 1 below)");
-        android.text.SpannableStringBuilder shown = new android.text.SpannableStringBuilder(sb.toString());
-        int firstLine = sb.indexOf("\n");
-        if (firstLine < 0) firstLine = sb.length();
-        shown.setSpan(new android.text.style.StyleSpan(android.graphics.Typeface.BOLD), 0, firstLine, 0);
-        shown.setSpan(new android.text.style.RelativeSizeSpan(1.2f), 0, firstLine, 0);
-        shown.setSpan(new android.text.style.ForegroundColorSpan(enrolled && !fresh ? 0xFFFDB022 : 0xFF47CD89), 0, 1, 0);
-        status.setText(shown);
-        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
+        sub += "\nBuild " + Updater.currentBuild(this) + (owner ? "" : previewSkip ? " · preview only, nothing is enforced" : " · not device owner yet");
+        status.setText(title);
+        updateText.setText(sub);
+        boolean good = active && fresh && pastStep1;
+        statusIcon.setColorFilter(good ? 0xFF4ADE80 : 0xFFFDB022);
+        android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
+        ib.setColor(good ? 0xFF13301F : 0xFF33290F);
+        ib.setCornerRadius(Ui.dp(this, 16));
+        statusIconBox.setBackground(ib);
+        fillQuick(enrolled);        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         logoHolder.removeAllViews();
         android.widget.ImageView logo = Ui.logoView(this);
         if (logo != null) Ui.add(logoHolder, logo, 8);
@@ -544,9 +579,33 @@ public class MainActivity extends Activity {
         enrollBox.setVisibility(!enrolled && showEnroll ? View.VISIBLE : View.GONE);
         actionsBox.setVisibility(active ? View.VISIBLE : View.GONE);
         switchBox.setVisibility(standalone && !showEnroll ? View.VISIBLE : View.GONE);
-        updateText.setText("This agent is build " + Updater.currentBuild(this) + ".");
+        if (navShown == null || navShown != active) {
+            navShown = active;
+            if (homeRoot.getParent() != null) ((ViewGroup) homeRoot.getParent()).removeView(homeRoot);
+            if (active) Ui.setScreen(this, homeRoot, Ui.NAV_HOME);
+            else {
+                ScrollView scroll = new ScrollView(this);
+                scroll.addView(homeRoot);
+                setContentView(scroll);
+            }
+        }
     }
 
+    /** The Quick cards on Home: what the person holding the phone uses most, each opening the Ask screen at that action. */
+    private void fillQuick(boolean online) {
+        quickGrid.removeAllViews();
+        if (online && UserActivity.menuOn(this, "site")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for a site", null, R.drawable.ic_browser_tile, true, v -> openAsk("site")));
+        if (online && UserActivity.menuOn(this, "app")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for an app", null, R.drawable.ic_apps_tile, true, v -> openAsk("app")));
+        if (UnlockCode.isSet(this)) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
+        Ui.addCard(quickGrid, Ui.actionCard(this, "Apps and updates", null, R.drawable.ic_bag_tile, false,
+                v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps"))));
+        if (quickGrid.getChildCount() % 2 == 1) Ui.addCard(quickGrid, Ui.actionCard(this, "Administrator", null, R.drawable.ic_shield, false,
+                v -> startActivity(new Intent(this, AdminCodeActivity.class))));
+    }
+
+    private void openAsk(String what) {
+        startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, what));
+    }
     // ---------- offline mode setup ----------
     private void startStandaloneSetup() {
         if (!Agent.isOwner(this) && !Agent.prefs(this).getBoolean("previewSkip", false)) {
