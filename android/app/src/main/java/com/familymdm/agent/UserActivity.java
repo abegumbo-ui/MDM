@@ -146,6 +146,12 @@ public class UserActivity extends Activity {
                 build();
             }), n++ == 0 ? 16 : 8);
         }
+        if (FilterGuard.wanted(this)) {
+            Ui.add(root, Ui.rowTile(this, "Fix my internet", "Sites or apps not loading? Restart the filter", R.drawable.ic_wifi_tile, v -> {
+                FilterGuard.restart(this);
+                toast("Restarting the filter. Try again in a few seconds.");
+            }), n++ == 0 ? 16 : 8);
+        }
         if (online) {
             Ui.add(root, Ui.rowTile(this, "Refresh", "Check in with the dashboard now", R.drawable.ic_wifi_tile, v -> {
                 AgentService.requestSync();
@@ -171,9 +177,11 @@ public class UserActivity extends Activity {
                         toast("That does not look like a site address.");
                         return;
                     }
-                    Agent.addSiteRequest(this, site.contains("://") ? site : "https://" + site);
-                    AgentService.requestSync();
-                    toast("Sent. You will be able to open it once it is approved.");
+                    Requests.pickTime(this, site, minutes -> {
+                        Agent.addSiteRequest(this, site.contains("://") ? site : "https://" + site, null, minutes);
+                        AgentService.requestSync();
+                        toast("Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". You get a notification when your parent answers.");
+                    });
                 })
                 .show();
     }
@@ -209,9 +217,11 @@ public class UserActivity extends Activity {
             final int which = i;
             Ui.addTile(grid, Ui.appTile(this, labels.get(i), icons.get(i), 64, v -> {
                 dialog[0].dismiss();
-                Agent.addAppRequest(this, "app", pkgs.get(which), labels.get(which));
-                AgentService.requestSync();
-                toast("Sent. " + labels.get(which) + " will appear once it is approved.");
+                Requests.pickTime(this, labels.get(which), minutes -> {
+                    Agent.addAppRequest(this, "app", pkgs.get(which), labels.get(which), minutes);
+                    AgentService.requestSync();
+                    toast("Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". " + labels.get(which) + " appears once it is approved; you get a notification.");
+                });
             }));
         }
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);

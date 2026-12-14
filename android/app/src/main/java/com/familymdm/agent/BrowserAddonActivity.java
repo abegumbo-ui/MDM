@@ -480,14 +480,20 @@ public class BrowserAddonActivity extends Activity {
         if (!com.familymdm.agent.sitepolicy.SiteCategory.MISC.equals(kindOfSite)) overlay.addView(Ui.body(this, "Kind of site: " + kindOfSite, true));
         overlay.addView(Ui.body(this, url, true));
         overlay.addView(Ui.button(this, "Ask for just this page", Ui.TONAL, v -> {
-            Agent.addSiteRequest(this, url);
-            toast("Sent. Ask the administrator to approve it.");
+            Requests.pickTime(this, url, minutes -> {
+                Agent.addSiteRequest(this, url, null, minutes);
+                AgentService.requestSync();
+                toast("Sent. You get a notification when your parent answers.");
+            });
         }));
         final String siteHost = SitePolicy.hostOf(url);
         if (siteHost != null && !SitePolicy.isYoutubeHost(siteHost)) {
             overlay.addView(Ui.button(this, "Ask for the whole site (" + siteHost + ")", Ui.TONAL, v -> {
-                Agent.addSiteRequest(this, "https://" + siteHost + "/", "Wants the whole site.");
-                toast("Sent. Ask the administrator to approve it.");
+                Requests.pickTime(this, siteHost, minutes -> {
+                    Agent.addSiteRequest(this, "https://" + siteHost + "/", "Wants the whole site.", minutes);
+                    AgentService.requestSync();
+                    toast("Sent. You get a notification when your parent answers.");
+                });
             }));
         }
         overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));

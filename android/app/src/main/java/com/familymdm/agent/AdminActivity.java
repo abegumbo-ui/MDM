@@ -2320,14 +2320,26 @@ public class AdminActivity extends Activity {
                 // context now, same as hiding it in the first place only ever required Home screen
                 // mode: that asymmetry was the actual bug, not a missing confirmation step.
                 if (hardBlocked) WholeAppBlocklist.remove(this, pkg);
+                Requests.clearLocal(this, pkg);
                 setApp(gridHolder, pkg, "allow");
             }), 0);
+            // Allowed for a while, then blocked again by the phone itself (Requests.checkAppsUntil), even with no internet.
+            Ui.add(box, Ui.rowTile(this, "Allow for a while", R.drawable.ic_schedule_tile, v -> {
+                dialog.dismiss();
+                Requests.pickTimeNoAlways(this, minutes -> {
+                    if (hardBlocked) WholeAppBlocklist.remove(this, pkg);
+                    setApp(gridHolder, pkg, "allow");
+                    Requests.allowLocallyFor(this, pkg, minutes);
+                    toast("\"" + label + "\" is allowed for " + Requests.words(minutes) + ", then blocked again.");
+                });
+            }), 8);
         }
         Ui.add(box, Ui.rowTile(this, "Block", R.drawable.ic_remove_tile, v -> {
             dialog.dismiss();
             // The plain (soft) block always happens -- still installed, can keep running in the
             // background. Home screen mode is the only context where going further (hiding the
             // whole app so it can't run at all) is worth asking about separately.
+            Requests.clearLocal(this, pkg);
             setApp(gridHolder, pkg, "block");
             if (appsPickerKioskContext) promptHardBlockUpgrade(gridHolder, pkg, label);
         }), alreadyAllowed ? 0 : 8);

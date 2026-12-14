@@ -163,6 +163,7 @@ final class PhoneRules {
             }
         }
         e.apply();
+        Requests.showAnswers(c, reply); // "Request approved" / "not approved", once each
     }
 
     /** Offline mode: the Rules settings that work with no dashboard go straight into the policy. */

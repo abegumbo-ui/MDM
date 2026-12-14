@@ -850,6 +850,12 @@ export function normalizeConfig(input) {
       const entry = { mode: a.mode, label: a.label };
       const schedule = normalizeSchedule(a.schedule);
       if (schedule && a.mode !== "block" && a.mode !== "soft" && a.mode !== "broken") entry.schedule = schedule;
+      // "Allow for a while" (1 hour, the time the child asked for...): after this time the app is blocked again.
+      const until = Number(a.until);
+      if (a.mode === "allow" && Number.isFinite(until) && until > 0) {
+        if (until > Date.now()) entry.until = Math.floor(until);
+        else entry.mode = "block"; // its time is up: the dashboard shows it blocked again
+      }
       apps[pkg] = entry;
     }
   }
@@ -1209,6 +1215,15 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // silently drop out of `allowed`/`show` the moment one sync's package list happens to omit it,
   // and fall through to blockUnlisted's default of hiding it instead, with no visible sign on the
   // dashboard that anything changed (the admin still sees "Allow" selected).
+  // An app allowed for a while is blocked once its time is up (the phone also blocks it on time by itself: appsUntil below).
+  const now = opts.now || Date.now();
+  const appsUntil = {};
+  for (const [pkg, a] of Object.entries(apps)) {
+    if (a.mode === "allow" && a.until) {
+      if (a.until <= now) apps[pkg] = { ...a, mode: "block" };
+      else appsUntil[pkg] = a.until;
+    }
+  }
   for (const [pkg, a] of Object.entries(apps)) {
     if (a.mode === "broken") {
       show.add(pkg);
@@ -1248,7 +1263,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
   out.filterExtras = cfg.browserFilter === "custom"
     ? cfg.filterKinds
