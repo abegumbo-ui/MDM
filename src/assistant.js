@@ -202,8 +202,8 @@ export function assistantReply(input, ctx) {
     return null;
   }
 
-  const OPEN = /\b(open|allow|unblock|let|give|enable|unlock|access|turn on|show|unhide|start)\b/;
-  const CLOSE = /\b(close|block|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
+  const OPEN = /\b(open|opened|allow|allowed|unblock|unblocked|let|give|enable|unlock|access|turn on|show|unhide|start)\b/;
+  const CLOSE = /\b(close|closed|block|blocked|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
 
   /** A question about a setting ("what does SafeSearch mean", "where is bedtime"): found in the list of every setting
    * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
@@ -222,7 +222,41 @@ export function assistantReply(input, ctx) {
     return { say: asked ? "" : "I don’t know that as something to do, but it may be a setting.", ask: { question: "Did you mean one of these settings?", options: hits.map((h) => ({ label: h.t + (h.where ? " (" + h.where + ")" : ""), go: { g: h.g, s: h.s, t: h.t }, info: h.d || "" })) }, actions: [] };
   }
 
+  // What some apps need to work, and the safe way to set them up (keep what they need, but closed off).
+  const KNOW = [
+    {
+      re: /\b(android ?auto|the car|car ?play|car screen)\b/, pkg: "com.google.android.projection.gearhead", label: "Android Auto",
+      say: "Android Auto needs:\n• Google Play services: must stay on (almost every app needs it).\n• The Google app: Android Auto won’t start without it. It doesn’t have to be usable, though: keep it “looks broken” (it can’t be opened) and block its internet (no searching). The only loss: voice commands (“Hey Google”) in the car stop working.\n• Google Maps or Waze: for directions. Allow one of them.\n• Speech Services by Google: reads messages aloud in the car. Harmless; keep it.",
+      setup: (has) => {
+        const acts = [{ type: "app", pkg: "com.google.android.projection.gearhead", label: "Android Auto", mode: "allow" },
+          { type: "app", pkg: "com.google.android.gms", label: "Google Play services", mode: "allow" },
+          { type: "app", pkg: "com.google.android.googlequicksearchbox", label: "Google", mode: "broken" },
+          { type: "noInternet", pkg: "com.google.android.googlequicksearchbox", label: "Google" },
+          { type: "app", pkg: "com.google.android.tts", label: "Speech Services by Google", mode: "allow" }];
+        const nav = has("com.waze") ? ["com.waze", "Waze"] : has("com.google.android.apps.maps") ? ["com.google.android.apps.maps", "Google Maps"] : null;
+        if (nav) acts.push({ type: "app", pkg: nav[0], label: nav[1], mode: "allow" });
+        return { acts, say: "Done: Android Auto and Google Play services allowed, the Google app “looks broken” with no internet, Speech Services allowed" + (nav ? ", " + nav[1] + " allowed for directions." : ". No Waze or Google Maps on the phone: install one for directions.") };
+      },
+    },
+    {
+      re: /\bwhatsapp\b/, pkg: "com.whatsapp", label: "WhatsApp",
+      say: "WhatsApp needs Google Play services (for new-message notifications) and Contacts. Nothing to block for it. To keep it safe: “WhatsApp text only” and blocking Status and Channels are under Apps.",
+    },
+    {
+      re: /\b(waze|google maps|maps)\b/, pkg: "com.waze", label: "Waze / Google Maps",
+      say: "Waze and Google Maps need Google Play services and location turned on. They work with the web filter on.",
+    },
+  ];
+  function knowledge(s) {
+    if (!/\b(need|needs|essential|essentials|require|requires|required|depend|depends|work|works|working|set ?up|safe to block|can i block)\b/.test(s)) return null;
+    const k = KNOW.find((x) => x.re.test(s));
+    if (!k) return null;
+    return { kind: "know", k, doIt: !!k.setup && /\b(set ?up|make (it )?work|do it|the safe way)\b/.test(s) };
+  }
+
   function understand(s) {
+    const kn = knowledge(s);
+    if (kn) return kn;
     if (/^\s*(help|\?|what can you do|commands|how does this work)\s*$/.test(s)) return { kind: "help" };
     const dur = duration(s);
     const w = when(s);
@@ -267,7 +301,7 @@ export function assistantReply(input, ctx) {
 
     if (target) {
       const verbs = s.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
-      const closing = CLOSE.test(verbs) && !/\bunblock\b/.test(verbs);
+      const closing = CLOSE.test(verbs) && !/\bunblock(ed)?\b/.test(verbs);
       const opening = OPEN.test(s) || (!closing && (dur.found || w.found));
       if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w };
       if (opening) return { kind: target.kind === "store" ? "openStore" : target.kind === "site" ? "allowSite" : "allowApp", target, dur, w };
@@ -300,6 +334,13 @@ export function assistantReply(input, ctx) {
     if (timed && w.found && w.needTime) return { say: "At what time? For example: “" + text.trim() + " at 2 PM”.", actions: [] };
     const planned = w.found && w.at;
     switch (r.kind) {
+      case "know": {
+        if (r.doIt) {
+          const out = r.k.setup((pkg) => apps.some((a) => a.p === pkg));
+          return { say: out.say, actions: out.acts };
+        }
+        return { say: r.k.say, ask: r.k.setup ? { question: "Set it up like that?", options: [{ label: "Yes, set it up", text: "set up " + r.k.label.toLowerCase() + " the safe way" }, { label: "No", text: "help" }] } : null, actions: [] };
+      }
       case "explain":
         return settingsAnswer(text, true) || { say: "I didn’t find a setting like that. Try other words, or type help.", actions: [] };
       case "help":

@@ -128,6 +128,17 @@ test("questions about how things are now, and websites", () => {
   assert.deepEqual(say("block example.org").actions[0], { type: "site", host: "example.org", mode: "block" });
 });
 
+test("knows what Android Auto needs, and sets it up the safe way", () => {
+  const q = say("what's essential for android auto?");
+  assert.match(q.say, /Google app/);
+  assert.match(q.say, /looks broken/);
+  const yes = say(q.ask.options[0].text);
+  const google = yes.actions.filter((a) => a.pkg === "com.google.android.googlequicksearchbox");
+  assert.deepEqual(google.map((a) => a.mode || a.type), ["broken", "noInternet"]);
+  assert.ok(yes.actions.some((a) => a.pkg === "com.waze" && a.mode === "allow"));
+  assert.equal(say("keep whatsapp blocked").actions[0].mode, "block");
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");
