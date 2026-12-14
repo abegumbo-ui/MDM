@@ -584,6 +584,7 @@ public class MainActivity extends Activity {
         updateText.setText(sub);
         boolean good = active && fresh && pastStep1;
         Theme look = Theme.get(this);
+        statusIcon.setColorFilter(good ? look.good : look.warn);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
         ib.setColor(good ? look.goodContainer : look.warnContainer);
         ib.setCornerRadius(Ui.dp(this, 16));
