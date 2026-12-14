@@ -72,8 +72,7 @@ public class UserActivity extends Activity {
             buildUpdatesSection(root);
         } else {
             buildMenu(root);
-            buildWhatParentSees(root);
-        }
+            }
         Ui.setScreen(this, root, "apps".equals(tab) ? Ui.NAV_APPS : Ui.NAV_ASK);
     }
 
@@ -95,6 +94,7 @@ public class UserActivity extends Activity {
      * "What your parent can see": every kind of monitoring that is on, in plain words, so nothing is
      * secret from the person holding the phone (read from the phone's own settings).
      */
+    @SuppressWarnings("unused") // taken off the Ask screen 2026-12-14 at the user's request; kept in case it comes back
     private void buildWhatParentSees(LinearLayout root) {
         java.util.List<String> lines = new java.util.ArrayList<>();
         android.content.SharedPreferences p = Agent.prefs(this);
@@ -344,7 +344,7 @@ public class UserActivity extends Activity {
         }
         Sheet.Builder b = Ui.alertDialog(this)
                 .setTitle("The Play Store is closed")
-                .setMessage(online ? "Ask the administrator to open it for a while, or enter a code if you were given one." : "Enter the code to open it for a while.")
+                .setMessage(online ? "Ask your parent to open it for a while, or enter a code if you were given one." : "Enter the code to open it for a while.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("I have a code", (d, w) -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
                         .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
