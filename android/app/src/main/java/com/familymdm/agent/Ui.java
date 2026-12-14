@@ -17,7 +17,9 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Material 3 look (colors, shapes, type) built by hand, so the agent needs no extra libraries. */
+/** Material 3 look (colors, shapes, type) built by hand, so the agent needs no extra libraries.
+ * RULE: the phone can switch between several looks (Theme.java, "Change the look" on Home). Build every new screen and
+ * feature from these helpers, or take colors from Ui.color()/Ui.th(); never a fixed color, so it works in every look. */
 final class Ui {
     static final int FILLED = 0;
     static final int TONAL = 1;
@@ -31,15 +33,49 @@ final class Ui {
      * android:alertDialogTheme attribute being picked up, is what actually gets the dark/red look on
      * every device (see AppAlertDialogTheme's own comment in themes.xml for why). */
     static android.app.AlertDialog.Builder alertDialog(Context c) {
-        return new android.app.AlertDialog.Builder(c, R.style.AppAlertDialogTheme);
+        return new android.app.AlertDialog.Builder(c, Theme.get(c).dialogStyle);
     }
 
     static int dp(Context c, int v) {
         return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
     }
 
+    /** The color for one of the app's color names, in the look chosen on this phone (Theme). Every screen gets its colors
+     * from here or from Theme directly, so all of them follow the look, including screens added later. */
     static int color(Context c, int res) {
+        Theme t = Theme.get(c);
+        if (t == Theme.CLASSIC) return c.getColor(res);
+        if (res == R.color.m3_primary) return t.accent;
+        if (res == R.color.m3_on_primary) return t.onAccent;
+        if (res == R.color.m3_primary_container) return t.accentContainer;
+        if (res == R.color.m3_on_primary_container) return t.onAccentContainer;
+        if (res == R.color.m3_secondary_container) return t.surfaceHigh;
+        if (res == R.color.m3_on_secondary_container) return t.text;
+        if (res == R.color.m3_surface) return t.bg;
+        if (res == R.color.m3_surface_container) return t.surface;
+        if (res == R.color.m3_surface_container_high) return t.surfaceHigh;
+        if (res == R.color.m3_on_surface) return t.text;
+        if (res == R.color.m3_on_surface_variant) return t.muted;
+        if (res == R.color.m3_outline || res == R.color.m3_outline_variant) return t.outline;
+        if (res == R.color.m3_error) return t.error;
         return c.getColor(res);
+    }
+
+    static Theme th(Context c) {
+        return Theme.get(c);
+    }
+
+    /** Touch ripple: light on dark looks, dark on light looks. */
+    static int ripple(Context c) {
+        return th(c).light ? 0x1A000000 : 0x22FFFFFF;
+    }
+
+    /** The small square behind a row's icon: {square color, icon color}. */
+    static int[] iconColors(Context c, String key) {
+        Theme t = th(c);
+        if (t.colorfulCards) return Theme.pastel(key);
+        if (t.light) return new int[]{t.accentContainer, t.onAccentContainer};
+        return new int[]{t.accent, t.onAccent};
     }
 
     private static GradientDrawable shape(int fill, int radiusPx, int strokeColor, int strokePx) {
@@ -80,7 +116,7 @@ final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(c, 18);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(shape(0xFF151922, dp(c, 24), 0, 0));
+        box.setBackground(shape(th(c).surface, dp(c, th(c).radius + 4), th(c).light ? th(c).outline : 0, th(c).light ? 1 : 0));
         add(parent, box, 14);
         return box;
     }
@@ -89,6 +125,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(28);
+        t.setTypeface(th(c).heading);
         t.setTextColor(color(c, R.color.m3_on_surface));
         return t;
     }
@@ -97,7 +134,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(18);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(th(c).heading);
         t.setTextColor(color(c, R.color.m3_on_surface));
         return t;
     }
@@ -155,8 +192,8 @@ final class Ui {
                 strokeColor = color(c, R.color.m3_outline);
                 textColor = color(c, R.color.m3_primary);
         }
-        Drawable bg = new RippleDrawable(ColorStateList.valueOf(0x22000000),
-                shape(fill, dp(c, 18), strokeColor, stroke), null);
+        Drawable bg = new RippleDrawable(ColorStateList.valueOf(ripple(c)),
+                shape(fill, dp(c, th(c).buttonRadius), strokeColor, stroke), null);
         b.setBackground(bg);
         b.setTextColor(textColor);
         b.setOnClickListener(l);
@@ -175,7 +212,7 @@ final class Ui {
         e.setTextColor(color(c, R.color.m3_on_surface));
         e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
         e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        e.setBackground(shape(0xFF151922, dp(c, 14), color(c, R.color.m3_outline), dp(c, 1)));
+        e.setBackground(shape(th(c).surface, dp(c, Math.min(th(c).buttonRadius, 16)), color(c, R.color.m3_outline), dp(c, 1)));
         return e;
     }
 
@@ -192,10 +229,11 @@ final class Ui {
 
         LinearLayout square = new LinearLayout(c);
         square.setGravity(android.view.Gravity.CENTER);
-        square.setBackground(shape(color(c, R.color.m3_primary), dp(c, 20), 0, 0));
+        int[] ic = iconColors(c, label);
+        square.setBackground(shape(ic[0], dp(c, 20), 0, 0));
         ImageView icon = new ImageView(c);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(0xFFFFFFFF);
+        icon.setColorFilter(ic[1]);
         int iconSize = dp(c, (int) (squareSizeDp * 0.42));
         square.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
         int squareSize = dp(c, squareSizeDp);
@@ -268,16 +306,17 @@ final class Ui {
         t.setFocusable(true);
         int pad = dp(c, 14);
         t.setPadding(pad, pad, dp(c, 16), pad);
-        Drawable bg = new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF),
-                shape(0xFF151922, dp(c, 20), 0, 0), null);
+        Drawable bg = new RippleDrawable(ColorStateList.valueOf(ripple(c)),
+                shape(th(c).surface, dp(c, th(c).radius), th(c).light ? th(c).outline : 0, th(c).light ? 1 : 0), null);
         t.setBackground(bg);
 
+        int[] ic = iconColors(c, label);
         LinearLayout square = new LinearLayout(c);
         square.setGravity(android.view.Gravity.CENTER);
-        square.setBackground(shape(color(c, R.color.m3_primary), dp(c, 12), 0, 0));
+        square.setBackground(shape(ic[0], dp(c, 12), 0, 0));
         ImageView icon = new ImageView(c);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(0xFFFFFFFF);
+        icon.setColorFilter(ic[1]);
         int iconSize = dp(c, 20);
         square.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
         int squareSize = dp(c, 40);
@@ -375,7 +414,7 @@ final class Ui {
         TextView t = new TextView(c);
         t.setText(text);
         t.setTextSize(26);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
+        t.setTypeface(th(c).heading);
         t.setTextColor(color(c, R.color.m3_on_surface));
         t.setPadding(dp(c, 6), dp(c, 14), dp(c, 6), dp(c, 6));
         return t;
@@ -404,24 +443,34 @@ final class Ui {
         int pad = dp(c, 16);
         t.setPadding(pad, pad, pad, pad);
         t.setMinimumHeight(dp(c, 116));
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), shape(0xFF151922, dp(c, 20), 0, 0), null));
+        Theme th = th(c);
+        int[] pastel = th.colorfulCards ? Theme.pastel(label) : null;
+        int cardFill = pastel != null ? pastel[0] : th.surface;
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)),
+                shape(cardFill, dp(c, th.radius), th.light && pastel == null ? th.outline : 0, th.light && pastel == null ? 1 : 0), null));
         LinearLayout square = new LinearLayout(c);
         square.setGravity(android.view.Gravity.CENTER);
-        square.setBackground(shape(accent ? color(c, R.color.m3_primary) : 0xFF2A2F3D, dp(c, 12), 0, 0));
+        int sqFill, icTint;
+        if (pastel != null) { sqFill = 0xCCFFFFFF; icTint = pastel[1]; }
+        else if (accent) { sqFill = th.light ? th.accentContainer : th.accent; icTint = th.light ? th.onAccentContainer : th.onAccent; }
+        else { sqFill = th == Theme.CLASSIC ? 0xFF2A2F3D : th.surfaceHigh; icTint = th == Theme.CLASSIC ? 0xFFFFFFFF : th.text; }
+        square.setBackground(shape(sqFill, dp(c, 12), 0, 0));
         ImageView icon = new ImageView(c);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(0xFFFFFFFF);
+        icon.setColorFilter(icTint);
         square.addView(icon, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
         t.addView(square, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
         TextView name = body(c, label, false);
         name.setTextSize(15);
         name.setTypeface(Typeface.DEFAULT_BOLD);
+        if (pastel != null) name.setTextColor(pastel[1]);
         LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         nlp.topMargin = dp(c, 12);
         t.addView(name, nlp);
         if (hint != null && !hint.isEmpty()) {
             TextView sub = body(c, hint, true);
             sub.setTextSize(12);
+            if (pastel != null) sub.setTextColor((pastel[1] & 0x00FFFFFF) | 0xB3000000);
             sub.setMaxLines(2);
             sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
             t.addView(sub);
@@ -453,9 +502,10 @@ final class Ui {
     /** The red row for "I need help". */
     static LinearLayout alertRow(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
         LinearLayout t = rowTile(c, label, hint, iconRes, l);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22FFFFFF), shape(0xFF3A1518, dp(c, 20), 0, 0), null));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).dangerContainer, dp(c, th(c).radius), 0, 0), null));
         View square = t.getChildAt(0);
         square.setBackground(shape(0xFFDC2626, dp(c, 12), 0, 0));
+        ((ImageView) ((LinearLayout) square).getChildAt(0)).setColorFilter(0xFFFFFFFF);
         return t;
     }
 
@@ -528,7 +578,8 @@ final class Ui {
     static View bottomNav(android.app.Activity a, int selected) {
         LinearLayout bar = new LinearLayout(a);
         bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setBackgroundColor(0xFF0F1219);
+        Theme th = th(a);
+        bar.setBackgroundColor(th.navBg);
         bar.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 12));
         String[] labels = {"Home", "Ask", "Apps", "Parent"};
         int[] icons = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_bag_tile, R.drawable.ic_shield};
@@ -543,16 +594,16 @@ final class Ui {
             cell.setContentDescription(labels[i]);
             LinearLayout pill = new LinearLayout(a);
             pill.setGravity(android.view.Gravity.CENTER);
-            if (on) pill.setBackground(shape(0xFF2B2D5C, dp(a, 14), 0, 0));
+            if (on) pill.setBackground(shape(th == Theme.CLASSIC ? 0xFF2B2D5C : th.accentContainer, dp(a, 14), 0, 0));
             ImageView icon = new ImageView(a);
             icon.setImageResource(icons[i]);
-            icon.setColorFilter(on ? 0xFFF2F3F7 : 0xFF9AA0AE);
+            icon.setColorFilter(on ? (th == Theme.CLASSIC ? 0xFFF2F3F7 : th.onAccentContainer) : th.muted);
             pill.addView(icon, new LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)));
             cell.addView(pill, new LinearLayout.LayoutParams(dp(a, 60), dp(a, 30)));
             TextView name = new TextView(a);
             name.setText(labels[i]);
             name.setTextSize(12);
-            name.setTextColor(on ? 0xFFF2F3F7 : 0xFF9AA0AE);
+            name.setTextColor(on ? th.text : th.muted);
             if (on) name.setTypeface(Typeface.DEFAULT_BOLD);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = dp(a, 4);
@@ -581,7 +632,7 @@ final class Ui {
         scroll.addView(content);
         frame.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         View line = new View(a);
-        line.setBackgroundColor(0xFF1E2330);
+        line.setBackgroundColor(th(a) == Theme.CLASSIC ? 0xFF1E2330 : th(a).outline);
         frame.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 1)));
         frame.addView(bottomNav(a, navSelected), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         a.setContentView(frame);
@@ -596,7 +647,7 @@ final class Ui {
         e.setTextColor(color(c, R.color.m3_on_surface));
         e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
         e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        e.setBackground(shape(0xFF151922, dp(c, 14), color(c, R.color.m3_outline), dp(c, 1)));
+        e.setBackground(shape(th(c).surface, dp(c, Math.min(th(c).buttonRadius, 16)), color(c, R.color.m3_outline), dp(c, 1)));
         e.setThreshold(1);
         return e;
     }
