@@ -4,6 +4,7 @@ import android.app.Activity;
 import android.app.Notification;
 import android.app.NotificationManager;
 import android.content.Context;
+import android.widget.LinearLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -39,6 +40,58 @@ final class Requests {
     }
 
     /** "For how long?" then picked.minutes(0 = always, or the minutes). Cancel sends nothing. */
+    private static final String[] CHIP_LABELS = {"Always", "15 min", "30 min", "1 hour", "2 hours", "Today"};
+
+    /**
+     * "For how long?" as a row of chips inside the same sheet (instead of a second pop-up). chosen[0] holds the minutes
+     * picked (0 = always, -1 = rest of today); use minutesOf(chosen[0]) when sending.
+     */
+    static android.view.View timeChips(Activity a, int[] chosen) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        android.widget.TextView label = Ui.body(a, "For how long?", true);
+        label.setTextSize(13);
+        box.addView(label);
+        java.util.List<android.view.View> chips = new java.util.ArrayList<>();
+        java.util.List<android.widget.TextView> all = new java.util.ArrayList<>();
+        Runnable paint = () -> {
+            Theme t = Theme.get(a);
+            for (int i = 0; i < all.size(); i++) {
+                boolean on = MINUTES[i] == chosen[0];
+                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
+                g.setColor(on ? t.accent : t.surfaceHigh);
+                g.setCornerRadius(Ui.dp(a, 18));
+                all.get(i).setBackground(g);
+                all.get(i).setTextColor(on ? t.onAccent : t.text);
+            }
+        };
+        for (int i = 0; i < CHIP_LABELS.length; i++) {
+            final int m = MINUTES[i];
+            android.widget.TextView chip = new android.widget.TextView(a);
+            chip.setText(CHIP_LABELS[i]);
+            chip.setTextSize(14);
+            chip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            chip.setPadding(Ui.dp(a, 16), Ui.dp(a, 10), Ui.dp(a, 16), Ui.dp(a, 10));
+            chip.setOnClickListener(v -> {
+                chosen[0] = m;
+                paint.run();
+            });
+            all.add(chip);
+            chips.add(chip);
+        }
+        paint.run();
+        android.view.View row = Ui.wrapRow(a, chips);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(a, 8);
+        box.addView(row, lp);
+        return box;
+    }
+
+    /** A chip's value as minutes to send: rest of today becomes the minutes left until midnight. */
+    static int minutesOf(int chip) {
+        return chip < 0 ? restOfToday() : chip;
+    }
+
     static void pickTime(Activity a, String what, Picked picked) {
         Ui.alertDialog(a)
                 .setTitle("For how long?")

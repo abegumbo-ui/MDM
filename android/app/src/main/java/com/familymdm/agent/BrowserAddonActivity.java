@@ -533,7 +533,7 @@ public class BrowserAddonActivity extends Activity {
     private void promptApprove(final String url, final String type) {
         final EditText input = Ui.field(this, "Master code");
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle("Master code")
                 .setView(input)
                 .setNegativeButton("Cancel", null)

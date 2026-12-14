@@ -569,7 +569,7 @@ final class PhoneRules {
         Ui.add(card, Ui.button(a, "Add a site", Ui.OUTLINED, v -> {
             final EditText f = new EditText(a);
             f.setHint("youtube.com");
-            new AlertDialog.Builder(a).setTitle("Which site?").setView(f).setPositiveButton("Next", (d, w) -> {
+            Ui.alertDialog(a).setTitle("Which site?").setView(f).setPositiveButton("Next", (d, w) -> {
                 final String host = cleanSiteName(f.getText().toString());
                 if (host == null) {
                     Toast(a, "Type a site name like youtube.com.");
@@ -648,7 +648,7 @@ final class PhoneRules {
             EditText f = new EditText(a);
             f.setMinLines(5);
             f.setText(sb.toString());
-            new AlertDialog.Builder(a).setTitle("Allowed numbers").setView(f).setPositiveButton("Save", (d, w) -> {
+            Ui.alertDialog(a).setTitle("Allowed numbers").setView(f).setPositiveButton("Save", (d, w) -> {
                 JSONArray out = new JSONArray();
                 for (String line : f.getText().toString().split("\n")) {
                     String l = line.trim();
@@ -851,7 +851,7 @@ final class PhoneRules {
         Ui.add(loc, Ui.button(a, "Save where the phone is now as a place", Ui.TONAL, v -> {
             EditText name = new EditText(a);
             name.setHint("Name, for example Home or School");
-            new AlertDialog.Builder(a).setTitle("Save this place").setView(name).setPositiveButton("Save", (d, w) -> {
+            Ui.alertDialog(a).setTitle("Save this place").setView(name).setPositiveButton("Save", (d, w) -> {
                 String n = name.getText().toString().trim();
                 if (n.isEmpty()) return;
                 Toast(a, "Finding where the phone is...");
@@ -1008,7 +1008,7 @@ final class PhoneRules {
         for (boolean b : on) if (b) n++;
         row(a, card, "Kinds of site that are closed", "Everything not ticked stays open (Facebook, YouTube, news...).", n == 0 ? "None" : n + " closed", v -> {
             final boolean[] chosen = on.clone();
-            new AlertDialog.Builder(a).setTitle("Close these kinds of site")
+            Ui.alertDialog(a).setTitle("Close these kinds of site")
                     .setMultiChoiceItems(KIND_NAMES, chosen, (d, w, ck) -> chosen[w] = ck)
                     .setPositiveButton("Save", (d, w) -> {
                         JSONArray out = new JSONArray();
@@ -1028,7 +1028,7 @@ final class PhoneRules {
             EditText f = new EditText(a);
             f.setMinLines(4);
             f.setText(sb.toString());
-            new AlertDialog.Builder(a).setTitle(title).setView(f).setPositiveButton("Save", (d, w) -> {
+            Ui.alertDialog(a).setTitle(title).setView(f).setPositiveButton("Save", (d, w) -> {
                 JSONArray out = new JSONArray();
                 for (String line : f.getText().toString().split("[\\n,]")) {
                     String s = line.trim().toLowerCase(Locale.ROOT);
@@ -1112,7 +1112,7 @@ final class PhoneRules {
                     EditText f = new EditText(a);
                     f.setMinLines(5);
                     f.setText(sb.toString());
-                    new AlertDialog.Builder(a).setTitle("Approved sites").setView(f).setPositiveButton("Save", (d, w) -> {
+                    Ui.alertDialog(a).setTitle("Approved sites").setView(f).setPositiveButton("Save", (d, w) -> {
                         try {
                             JSONObject next = new JSONObject();
                             JSONObject cur = current(a).optJSONObject("sites");

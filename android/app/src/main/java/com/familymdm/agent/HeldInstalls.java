@@ -128,6 +128,22 @@ final class HeldInstalls {
     }
 
     /** What the dashboard is told: "Foo 2.1 (update) · from Bar". */
+    /** The held app's own icon, read from its file (or the installed copy if it is an update); null if neither works. */
+    static android.graphics.drawable.Drawable icon(Context c, JSONObject o) {
+        PackageManager pm = c.getPackageManager();
+        try {
+            String path = new File(dir(c), o.optString("id") + ".apk").getPath();
+            android.content.pm.PackageInfo pi = pm.getPackageArchiveInfo(path, 0);
+            if (pi != null && pi.applicationInfo != null) {
+                pi.applicationInfo.sourceDir = path;
+                pi.applicationInfo.publicSourceDir = path;
+                return pi.applicationInfo.loadIcon(pm);
+            }
+        } catch (Throwable ignored) {
+        }
+        return UpdateWatch.iconOf(c, o.optString("pkg"));
+    }
+
     static String describe(JSONObject o) {
         String v = o.optString("version");
         String from = o.optString("from");

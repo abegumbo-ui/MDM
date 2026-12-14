@@ -28,6 +28,7 @@ public class AdminActivity extends Activity {
     private static final int PICK_APK = 1;
     private static final int CONFIRM_CREDENTIAL = 2;
     private static final int REQUEST_ADD_ADMIN = 3;
+    private static final int REQUEST_PLAY_SIGN_IN = 41;
     private android.content.ComponentName pendingTransferTarget;
 
     private LinearLayout root;
@@ -591,6 +592,31 @@ public class AdminActivity extends Activity {
                 + "plus whatever Waze, Google Maps, and Android Auto need to keep working -- never "
                 + "the whole Play Store. Nothing else becomes installable.", true));
         if (updatesError != null) card.addView(Ui.body(this, updatesError, true));
+
+        // The one-time Google sign-in that lets this phone update its allowed apps by itself.
+        if (PlayUpdates.hasAccount(this)) {
+            Ui.add(card, Ui.body(this, "Signed in for updates as " + PlayUpdates.accountEmail(this) + ".", false), 10);
+            action(card, "Sign out of Google (updates)", Ui.OUTLINED, v -> {
+                if (!unlocked()) return;
+                Ui.alertDialog(this)
+                        .setTitle("Sign out?")
+                        .setMessage("App updates stop until someone signs in again here.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Sign out", (d, w) -> {
+                            PlayUpdates.signOut(this);
+                            Agent.addEvent(this, "local", "Master code on phone: signed out of Google for app updates");
+                            build();
+                        })
+                        .show();
+            });
+        } else {
+            Ui.add(card, Ui.body(this, "Updates need a Google account, once: sign in on Google's own page (the phone's account or a spare one). "
+                    + "LockGuard never sees the password.", false), 10);
+            action(card, "Sign in to Google (once)", Ui.FILLED, v -> {
+                if (!unlocked()) return;
+                startActivityForResult(new Intent(this, PlaySignInActivity.class), REQUEST_PLAY_SIGN_IN);
+            });
+        }
 
         action(card, updatesChecking ? "Checking..." : "Check for updates", Ui.TONAL, v -> {
             if (!unlocked() || updatesChecking) return;
@@ -1769,7 +1795,7 @@ public class AdminActivity extends Activity {
         final EditText input = Ui.field(this, "New master code (6 or more characters)");
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         LinearLayout box = form(input);
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle("Change master code")
                 .setView(box)
                 .create();
@@ -2146,7 +2172,7 @@ public class AdminActivity extends Activity {
     private void promptWipe() {
         final EditText input = Ui.field(this, "Type ERASE to confirm");
         LinearLayout box = form(input);
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle("Erase everything?")
                 .setMessage("This factory-resets the phone and cannot be undone.")
                 .setView(box)
@@ -2302,7 +2328,7 @@ public class AdminActivity extends Activity {
         int sidePad = Ui.dp(this, 4);
         box.setPadding(sidePad, Ui.dp(this, 8), sidePad, 0);
 
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle(label)
                 .setMessage(pkg)
                 .setView(box)
@@ -2367,7 +2393,7 @@ public class AdminActivity extends Activity {
         int sidePad = Ui.dp(this, 4);
         box.setPadding(sidePad, Ui.dp(this, 8), sidePad, 0);
 
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle("Hard block \"" + label + "\" too?")
                 .setMessage("It's already blocked from Home screen mode and can still run in the background, like "
                         + "any other not-allowed app. Hard Block goes further: hides the whole app at the Android "
@@ -2415,7 +2441,7 @@ public class AdminActivity extends Activity {
         final EditText from = Ui.field(this, "Allowed from (HH:MM, 24h)");
         final EditText to = Ui.field(this, "Allowed until (HH:MM, 24h)");
         LinearLayout box = form(from, to);
-        android.app.AlertDialog dialog = Ui.alertDialog(this)
+        Sheet dialog = Ui.alertDialog(this)
                 .setTitle("Schedule \"" + label + "\"")
                 .setMessage("Only allowed to open during this window, every day. Outside it, this behaves the same as a plain block.")
                 .setView(box)
@@ -2483,6 +2509,10 @@ public class AdminActivity extends Activity {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
+        if (requestCode == REQUEST_PLAY_SIGN_IN) {
+            build();
+            return;
+        }
         if (requestCode == CONFIRM_CREDENTIAL) {
             toast(resultCode == RESULT_OK ? "PIN control activated." : "Not confirmed.");
             refreshStatus();

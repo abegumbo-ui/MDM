@@ -128,15 +128,73 @@ object PlayUpdates {
      * long-lived credential; the phone never does) and wraps it the same way Aurora Store's own
      * "anonymous" mode wraps a dispenser-issued token. */
     private fun fetchAuthData(context: Context): AuthData {
-        val server = Agent.prefs(context).getString("server", null) ?: throw Exception("no dashboard configured on this phone")
-        val token = Agent.prefs(context).getString("token", null) ?: throw Exception("this phone is not enrolled")
+        // 1. The Google account signed in on this phone (PlaySignInActivity), if any.
+        if (hasAccount(context)) return accountAuth(context)
+        // 2. The dashboard's own account (tools/get-play-token.py), if it was set up there.
+        val server = Agent.prefs(context).getString("server", null) ?: throw Exception(NOT_SET_UP)
+        val token = Agent.prefs(context).getString("token", null) ?: throw Exception(NOT_SET_UP)
         val response = Api.post("$server/agent/play-token", JSONObject(), token)
-        if (response.has("error")) throw Exception(response.getString("error"))
+        if (response.has("error")) {
+            val e = response.getString("error")
+            throw Exception(if (e.contains("not set up")) NOT_SET_UP else e)
+        }
         return AuthHelper.build(
             email = response.getString("email"),
             token = response.getString("auth"),
             tokenType = AuthHelper.Token.AUTH,
             isAnonymous = true,
         )
+    }
+
+    /** Shown when neither the phone nor the dashboard has a Google account for updates. */
+    const val NOT_SET_UP = "app updates aren't switched on yet (Parent → Updates → Sign in to Google, once)"
+
+    @Volatile private var cached: AuthData? = null
+    @Volatile private var cachedAt = 0L
+
+    /** The phone's own Google account: the long-lived token from the one-time sign-in, turned into a fresh Play session
+     * (kept for 40 minutes so a check followed by several updates signs in once). */
+    @Synchronized
+    private fun accountAuth(context: Context): AuthData {
+        val now = System.currentTimeMillis()
+        cached?.let { if (now - cachedAt < 40 * 60_000L) return it }
+        val p = Agent.prefs(context)
+        val auth = AuthHelper.build(
+            email = p.getString("playEmail", "")!!,
+            token = p.getString("playAas", "")!!,
+            tokenType = AuthHelper.Token.AAS,
+            isAnonymous = false,
+        )
+        cached = auth
+        cachedAt = now
+        return auth
+    }
+
+    @JvmStatic
+    fun hasAccount(context: Context): Boolean {
+        val p = Agent.prefs(context)
+        return !p.getString("playEmail", null).isNullOrEmpty() && !p.getString("playAas", null).isNullOrEmpty()
+    }
+
+    @JvmStatic
+    fun accountEmail(context: Context): String? = Agent.prefs(context).getString("playEmail", null)
+
+    @JvmStatic
+    fun saveAccount(context: Context, email: String, aasToken: String) {
+        Agent.prefs(context).edit().putString("playEmail", email).putString("playAas", aasToken).apply()
+        cached = null
+    }
+
+    /** Signs in once right away so a bad token shows up during setup, not at the first update. Throws on failure. */
+    @JvmStatic
+    fun testAccount(context: Context) {
+        cached = null
+        accountAuth(context)
+    }
+
+    @JvmStatic
+    fun signOut(context: Context) {
+        Agent.prefs(context).edit().remove("playEmail").remove("playAas").apply()
+        cached = null
     }
 }

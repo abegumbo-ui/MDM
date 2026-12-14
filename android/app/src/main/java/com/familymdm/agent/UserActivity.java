@@ -253,23 +253,37 @@ public class UserActivity extends Activity {
                 .show();
     }
     private void promptSiteRequest() {
-        final android.widget.EditText input = Ui.field(this, "Site or YouTube link");
+        LinearLayout form = new LinearLayout(this);
+        form.setOrientation(LinearLayout.VERTICAL);
+        final android.widget.EditText input = Ui.field(this, "e.g. wikipedia.org or a YouTube link");
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_VARIATION_URI);
+        form.addView(input);
+        final android.widget.TextView error = Ui.body(this, "", false);
+        error.setTextColor(Ui.th(this).error);
+        error.setTextSize(13);
+        error.setVisibility(android.view.View.GONE);
+        Ui.add(form, error, 6);
+        final int[] chosen = {60};
+        Ui.add(form, Requests.timeChips(this, chosen), 16);
         Ui.alertDialog(this)
-                .setTitle("Request a site or video")
-                .setMessage("Type the site you would like. The administrator sees your request and decides.")
-                .setView(input)
+                .setIcon(R.drawable.ic_browser_tile)
+                .setTitle("Ask for a site or video")
+                .setMessage("Your parent gets your request and you get a notification with the answer.")
+                .setView(form)
+                .setAutoDismiss(false)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Send", (d, w) -> {
+                .setPositiveButton("Send request", (d, w) -> {
                     String site = input.getText().toString().trim();
                     if (site.isEmpty() || site.contains(" ") || !site.contains(".")) {
-                        toast("That does not look like a site address.");
+                        error.setText(site.isEmpty() ? "Type the address first." : "That doesn't look like a site address.");
+                        error.setVisibility(android.view.View.VISIBLE);
                         return;
                     }
-                    Requests.pickTime(this, site, minutes -> {
-                        Agent.addSiteRequest(this, site.contains("://") ? site : "https://" + site, null, minutes);
-                        AgentService.requestSync();
-                        toast("Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". You get a notification when your parent answers.");
-                    });
+                    int minutes = Requests.minutesOf(chosen[0]);
+                    Agent.addSiteRequest(this, site.contains("://") ? site : "https://" + site, null, minutes);
+                    AgentService.requestSync();
+                    d.dismiss();
+                    toast("Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". You get a notification when your parent answers.");
                 })
                 .show();
     }
@@ -298,7 +312,7 @@ public class UserActivity extends Activity {
             toast("No apps are blocked on this phone.");
             return;
         }
-        final android.app.AlertDialog[] dialog = new android.app.AlertDialog[1];
+        final Sheet[] dialog = new Sheet[1];
         android.widget.GridLayout grid = Ui.tileGrid(this);
         grid.setColumnCount(3);
         for (int i = 0; i < pkgs.size(); i++) {
@@ -328,7 +342,7 @@ public class UserActivity extends Activity {
             if (!StoreAccess.launch(this)) toast("The Play Store is not available on this phone.");
             return;
         }
-        android.app.AlertDialog.Builder b = Ui.alertDialog(this)
+        Sheet.Builder b = Ui.alertDialog(this)
                 .setTitle("The Play Store is closed")
                 .setMessage(online ? "Ask the administrator to open it for a while, or enter a code if you were given one." : "Enter the code to open it for a while.")
                 .setNegativeButton("Cancel", null)
@@ -435,60 +449,91 @@ public class UserActivity extends Activity {
         }
 
         LinearLayout card = Ui.card(this, root);
-        card.addView(Ui.titleText(this, "Updates"));
-        card.addView(Ui.body(this, "Checks only the apps already on this phone that aren't blocked, "
-                + "plus whatever Waze, Google Maps, and Android Auto need to keep working -- never "
-                + "the whole Play Store. Nothing else becomes installable.", true));
-        if (updatesError != null) card.addView(Ui.body(this, updatesError, true));
+        card.addView(Ui.titleText(this, "App updates"));
+        card.addView(Ui.body(this, updatesChecking ? "Looking for updates…"
+                : updatesList == null ? "New versions of the apps you're allowed to use. They install in the background."
+                : updatesList.isEmpty() ? "Everything is up to date."
+                : updatesList.size() + (updatesList.size() == 1 ? " app has" : " apps have") + " a new version. Tap one, or update them all.", true));
+        if (updatesError != null) {
+            android.widget.TextView err = Ui.body(this, updatesError, false);
+            err.setTextColor(Ui.th(this).warn);
+            Ui.add(card, err, 8);
+        }
+        // Look as soon as the Apps screen opens (once per visit), so the list is simply there.
+        if ("apps".equals(tab) && !updatesAutoChecked && !updatesChecking && updatesList == null && updatesError == null) {
+            updatesAutoChecked = true;
+            card.post(this::checkUpdatesNow);
+        }
+        if (updatesList != null && updatesList.size() > 1) {
+            Ui.add(card, Ui.button(this, "Update all (" + updatesList.size() + ")", Ui.FILLED, v -> updateAll()), 12);
+        }
 
-        Ui.add(card, Ui.button(this, updatesChecking ? "Checking..." : "Check for updates", Ui.TONAL, v -> {
-            if (updatesChecking) return;
-            updatesChecking = true;
-            updatesError = null;
-            updatesList = null;
-            build();
-            java.util.List<String> eligible;
-            try {
-                eligible = PolicyApplier.eligiblePackagesForUpdates(this);
-            } catch (Exception e) {
-                eligible = PlayUpdates.CANDIDATE_PACKAGES;
-            }
-            PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
-                updatesChecking = false;
-                updatesError = error == null ? null : error.contains("not set up") ? "Updating apps from here isn't switched on yet. Ask your parent, or ask for the Play Store for the app you want to update." : Updater.tryLater("couldn't check for updates", error);
-                updatesList = result;
-                build();
-            }));
-        }), 8);
-
+        Ui.add(card, Ui.button(this, updatesChecking ? "Checking..." : "Check again", Ui.TONAL, v -> checkUpdatesNow()), 10);
         if (updatesList != null) {
-            if (updatesList.isEmpty()) card.addView(Ui.body(this, "Everything checked is already up to date.", true));
             for (PlayUpdates.UpdateInfo u : updatesList) {
                 final String pkg = u.getPkg();
                 final String label = u.getLabel();
                 boolean busy = updatingNow.contains(pkg);
                 Ui.add(root, UpdateWatch.appRow(this, UpdateWatch.iconOf(this, pkg), label,
-                        busy ? "Updating…" : "New version ready · tap to update", busy ? 0f : -1f, v -> {
-                            if (updatingNow.contains(pkg)) return;
-                            updatingNow.add(pkg);
-                            build();
-                            PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
-                                updatingNow.remove(pkg);
-                                if (error != null) {
-                                    toast(Updater.tryLater("couldn't update " + label, error));
-                                    build();
-                                    return;
-                                }
-                                Agent.addEvent(this, "local", msg);
-                                toast(msg);
-                                updatesList = null;
-                                build();
-                            }));
-                        }), 8);
+                        busy ? "Updating in the background…" : "New version ready · tap to update", busy ? 0f : -1f,
+                        v -> updateOneNow(pkg, label)), 8);
             }
         }
     }
 
+    private boolean updatesAutoChecked;
+
+    /** Asks Google Play which allowed apps have a newer version. */
+    private void checkUpdatesNow() {
+        if (updatesChecking) return;
+        updatesChecking = true;
+        updatesError = null;
+        updatesList = null;
+        build();
+        java.util.List<String> eligible;
+        try {
+            eligible = PolicyApplier.eligiblePackagesForUpdates(this);
+        } catch (Exception e) {
+            eligible = PlayUpdates.CANDIDATE_PACKAGES;
+        }
+        PlayUpdates.checkForUpdates(this, eligible, (result, error) -> runOnUiThread(() -> {
+            updatesChecking = false;
+            updatesError = error == null ? null : error.contains("switched on") || error.contains("not set up")
+                    ? "App updates aren't switched on yet. Your parent turns them on once (Parent → Updates). Until then, ask for the Play Store for the app you want to update."
+                    : Updater.tryLater("couldn't check for updates", error);
+            updatesList = result == null ? null : new java.util.ArrayList<>(result);
+            build();
+        }));
+    }
+
+    /** Downloads and installs one app's update in the background; its row shows a moving bar until it is done. */
+    private void updateOneNow(String pkg, String label) {
+        if (updatingNow.contains(pkg)) return;
+        updatingNow.add(pkg);
+        build();
+        PlayUpdates.updateOne(this, pkg, (msg, error) -> runOnUiThread(() -> {
+            updatingNow.remove(pkg);
+            if (error != null) {
+                toast(Updater.tryLater("couldn't update " + label, error));
+                build();
+                return;
+            }
+            Agent.addEvent(this, "local", msg);
+            if (updatesList != null) {
+                for (java.util.Iterator<PlayUpdates.UpdateInfo> it = updatesList.iterator(); it.hasNext(); ) {
+                    if (it.next().getPkg().equals(pkg)) it.remove();
+                }
+            }
+            toast(label + " is updated.");
+            build();
+        }));
+    }
+
+    /** Every app in the list, one after another (each one in the background). */
+    private void updateAll() {
+        if (updatesList == null) return;
+        for (PlayUpdates.UpdateInfo u : new java.util.ArrayList<>(updatesList)) updateOneNow(u.getPkg(), u.getLabel());
+    }
     private void toast(String s) {
         Toast.makeText(this, s, Toast.LENGTH_LONG).show();
     }
@@ -502,32 +547,57 @@ public class UserActivity extends Activity {
             toast("No apps are waiting.");
             return;
         }
-        String[] items = new String[l.length()];
-        for (int i = 0; i < l.length(); i++) items[i] = HeldInstalls.describe(l.optJSONObject(i));
-        new android.app.AlertDialog.Builder(this)
-                .setTitle("Apps waiting for a code")
-                .setItems(items, (d, which) -> {
-                    final org.json.JSONObject o = l.optJSONObject(which);
-                    new android.app.AlertDialog.Builder(this)
-                            .setTitle(o.optString("label"))
-                            .setMessage(HeldInstalls.describe(o) + "\n\nYour parent was asked and can approve it from their dashboard. Or enter a one-time install code from a parent or the administrator.")
-                            .setPositiveButton("Enter code", (d2, w) -> {
+        if (l.length() == 1) {
+            showHeldOne(l.optJSONObject(0));
+            return;
+        }
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        final Sheet[] list = new Sheet[1];
+        for (int i = 0; i < l.length(); i++) {
+            final org.json.JSONObject o = l.optJSONObject(i);
+            Ui.add(rows, UpdateWatch.appRow(this, HeldInstalls.icon(this, o), o.optString("label"), heldSub(o), -1f, v -> {
+                if (list[0] != null) list[0].dismiss();
+                showHeldOne(o);
+            }), i == 0 ? 0 : 8);
+        }
+        list[0] = Ui.alertDialog(this)
+                .setTitle("Waiting for your parent")
+                .setMessage(l.length() + " apps were stopped from installing. Tap one to see your options.")
+                .setView(rows)
+                .setNegativeButton("Close", null)
+                .show();
+    }
+
+    /** "Version 26.1 · update · from Chrome" */
+    private static String heldSub(org.json.JSONObject o) {
+        String v = o.optString("version"), from = o.optString("from");
+        StringBuilder s = new StringBuilder(v.isEmpty() ? "New app" : "Version " + v);
+        if (o.optBoolean("update")) s.append(" · update");
+        if (!from.isEmpty()) s.append(" · from ").append(from);
+        return s.toString();
+    }
+
+    /** One held app: its icon and name, what happens next, and the choices. */
+    private void showHeldOne(org.json.JSONObject o) {
+                    Ui.alertDialog(this)
+                            .setIcon(HeldInstalls.icon(this, o))
+                            .setTitle(o.optString("label") + " is waiting")
+                            .setMessage(heldSub(o) + "\n\nIt was stopped from installing and your parent was asked. When they approve it on their dashboard it installs by itself. If they gave you a one-time install code, you can enter it now.")
+                            .setPositiveButton("Enter install code", (d2, w) -> {
                                 heldPicked = o.optString("id");
                                 startActivityForResult(new Intent(this, CodeEntryActivity.class)
                                         .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install " + o.optString("label"))
                                         .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the one-time install code you were given.")
                                         .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Install"), REQUEST_HELD_CODE);
                             })
-                            .setNeutralButton("Remove", (d2, w) -> {
+                            .setNeutralButton("Remove it", (d2, w) -> {
                                 HeldInstalls.drop(this, o.optString("id"));
                                 toast("Removed.");
                                 build();
                             })
-                            .setNegativeButton("Cancel", null)
+                            .setNegativeButton("Close", null)
                             .show();
-                })
-                .setNegativeButton("Close", null)
-                .show();
     }
 
     private void promptInstallCode() {

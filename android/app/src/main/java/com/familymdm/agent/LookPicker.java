@@ -21,7 +21,7 @@ final class LookPicker {
         list.setPadding(pad, Ui.dp(a, 4), pad, Ui.dp(a, 8));
         ScrollView scroll = new ScrollView(a);
         scroll.addView(list);
-        AlertDialog dialog = Ui.alertDialog(a).setTitle("Change the look").setView(scroll).setNegativeButton("Close", null).create();
+        Sheet dialog = Ui.alertDialog(a).setTitle("Change the look").setView(scroll).setNegativeButton("Close", null).create();
         for (Theme t : Theme.ALL) {
             View card = preview(a, t, t == current);
             card.setOnClickListener(v -> {
