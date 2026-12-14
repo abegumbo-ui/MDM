@@ -1015,6 +1015,7 @@ function renderDeviceDetail(m,d){
  } else if(lockSub==='admincode'){
   const mc=h('div',{class:'card'},h('h2',null,'Administrator code (master code)'),
    h('div',{class:'mute'},'Works on this phone with no internet (Agent → Administrator): lock, set PIN, install APKs, show/hide apps, release, erase. The phone only stores a scrambled version. Status: '+(d.masterSet?'set':'not set')+'.'));
+  mc.append(shownCodeRow(d.masterSet,d.masterCode));
   const code=h('input',{type:'password',placeholder:'New administrator code (6+ characters, letters/numbers/symbols)',style:'width:100%;margin-top:8px'});
   mc.append(code,h('div',{class:'row',style:'margin-top:8px'},
    btn(d.masterSet?'Change administrator code':'Set administrator code','',async function(){
@@ -1023,12 +1024,13 @@ function renderDeviceDetail(m,d){
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(v),'PBKDF2',false,['deriveBits']);
     const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:state.masterIterations},key,256));
     const hex=function(a){return [...a].map(function(b){return b.toString(16).padStart(2,'0')}).join('')};
-    await call('PUT','/api/devices/'+d.id+'/master',{salt:hex(salt),hash:hex(bits)});code.value='';d.masterSet=true;snack('Administrator code saved. The phone receives it at its next check-in.');render()}),
+    await call('PUT','/api/devices/'+d.id+'/master',{salt:hex(salt),hash:hex(bits),code:v});code.value='';d.masterSet=true;d.masterCode=v;snack('Administrator code saved. The phone receives it at its next check-in.');render()}),
    d.masterSet?btn('Remove','outline',async function(){if(!confirm('Remove this phone\'s administrator code? Its on-phone admin panel stops working.'))return;await call('DELETE','/api/devices/'+d.id+'/master');d.masterSet=false;snack('Administrator code removed.');render()}):null));
   lk.append(mc);
   // The user's code: not the administrator. Opens only what is allowed below, for a while, never adult sites.
   const uc=h('div',{class:'card'},h('h2',null,'User code (opens things for a while)'),
    h('div',{class:'mute'},'A second code, for the person using the phone or someone you trust. It is NOT the administrator code: it cannot change settings or remove LockGuard. Typed on a blocked page or on the phone\'s User screen, it opens what you allow here, for a while, then it closes again by itself. Adult sites never open with it. Status: '+(d.unlockCodeSet?'set':'not set')+'.'));
+  uc.append(shownCodeRow(d.unlockCodeSet,d.unlockCodeShown));
   const ucode=h('input',{type:'password',placeholder:'New user code (4+ characters)',style:'width:100%;margin-top:8px'});
   uc.append(ucode,h('div',{class:'row',style:'margin-top:8px'},
    btn(d.unlockCodeSet?'Change user code':'Set user code','',async function(){
@@ -1037,7 +1039,7 @@ function renderDeviceDetail(m,d){
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(v),'PBKDF2',false,['deriveBits']);
     const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:state.masterIterations},key,256));
     const hex=function(a){return [...a].map(function(b){return b.toString(16).padStart(2,'0')}).join('')};
-    await call('PUT','/api/devices/'+d.id+'/unlock-code',{salt:hex(salt),hash:hex(bits)});ucode.value='';d.unlockCodeSet=true;snack('User code saved. The phone receives it at its next check-in.');render()}),
+    await call('PUT','/api/devices/'+d.id+'/unlock-code',{salt:hex(salt),hash:hex(bits),code:v});ucode.value='';d.unlockCodeSet=true;d.unlockCodeShown=v;snack('User code saved. The phone receives it at its next check-in.');render()}),
    d.unlockCodeSet?btn('Remove','outline',async function(){if(!confirm('Remove the user code? It stops working on the phone.'))return;await call('DELETE','/api/devices/'+d.id+'/unlock-code');d.unlockCodeSet=false;snack('User code removed.');render()}):null));
   const ur=Object.assign({sites:true,apps:true,store:true,maxMinutes:60,lockedKinds:['gambling','drugs','scams']},d.config.unlockCodeRules||{});
   const saveRules=async function(msg){d.config.unlockCodeRules=ur;try{await saveConfigFor(d,msg+' Applies '+pickup()+'.')}catch(e){snack(e.message,1)}render()};
@@ -1446,6 +1448,13 @@ function isMusicUrl(u){return ytHostOf(u)==='music.youtube.com'}
 function ytVideoIdOf(u){try{const x=new URL(u.includes('://')?u:'https://'+u);const h=x.hostname.toLowerCase().replace(/^www\./,'');let id=null;if(h==='youtu.be')id=x.pathname.split('/')[1]||null;else if(h==='youtube.com'||h==='m.youtube.com'||h==='music.youtube.com'||h==='youtube-nocookie.com'){if(x.pathname==='/watch')id=x.searchParams.get('v');else{const m=/^\/(?:shorts|embed|live|v)\/([^/?#]+)/.exec(x.pathname);if(m)id=m[1]}}return id&&/^[A-Za-z0-9_-]{11}$/.test(id)?id:null}catch(e){return null}}
 function ytChannelOf(u){try{const x=new URL(u.includes('://')?u:'https://'+u);const h=x.hostname.toLowerCase().replace(/^www\./,'');if(h!=='youtube.com'&&h!=='m.youtube.com')return null;const m=/^\/(@[A-Za-z0-9._-]{3,30})(?:\/|$)/.exec(x.pathname);return m?m[1].toLowerCase():null}catch(e){return null}}
 function hostOfUrl(u){try{return new URL(u.includes('://')?u:'https://'+u).hostname.replace(/^www\./,'')}catch(e){return u}}
+/** The code as it is now, hidden until "Show" is pressed; or why it can't be shown. */
+function shownCodeRow(isSet,value){
+ if(!isSet)return h('div',{class:'mute small',style:'margin-top:8px'},'No code set yet.');
+ if(!value)return h('div',{class:'mute small',style:'margin-top:8px'},'This code was set before codes were kept here, so it can\'t be shown. Set it again below (it can be the same code) and it shows here from then on.');
+ const box=h('div',{class:'code',style:'font-size:22px;letter-spacing:2px'},'••••••');let shown=false;
+ const b=btn('Show','outline',function(){shown=!shown;box.textContent=shown?value:'••••••';b.textContent=shown?'Hide':'Show'});
+ return h('div',{class:'row',style:'margin-top:8px;gap:12px;align-items:center'},h('span',null,'Current code:'),box,b)}
 function renderRequestsCard(m,reqs,dv,title,help){
  if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),
