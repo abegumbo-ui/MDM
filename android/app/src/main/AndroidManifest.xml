@@ -105,6 +105,18 @@
             android:exported="false" />
 
         <activity
+            android:name=".MyAppsActivity"
+            android:exported="false" />
+
+        <activity
+            android:name=".AppBlockedActivity"
+            android:excludeFromRecents="true"
+            android:launchMode="singleTop"
+            android:taskAffinity="com.familymdm.agent.blocked"
+            android:windowSoftInputMode="adjustResize"
+            android:exported="false" />
+
+        <activity
             android:name=".StoreActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />

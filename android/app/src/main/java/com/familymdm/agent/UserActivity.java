@@ -469,6 +469,7 @@ public class UserActivity extends Activity {
             Ui.add(root, updatingBox, 12);
             UpdateWatch.fill(this, updatingBox);
             android.widget.GridLayout grid = Ui.cardGrid(this);
+            Ui.addCard(grid, Ui.actionCard(this, "My apps", "Blocked, waiting and time limits", R.drawable.ic_apps_tile, true, v -> startActivity(MyAppsActivity.open(this))));
             if (StoreRules.on(this)) Ui.addCard(grid, Ui.actionCard(this, "App store", "Find and install apps", R.drawable.ic_bag_tile, true, v -> startActivity(new Intent(this, StoreActivity.class))));
             if (menuOn("install")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
             int heldCount = HeldInstalls.list(this).length();

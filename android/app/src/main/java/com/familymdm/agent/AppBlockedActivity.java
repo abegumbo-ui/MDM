@@ -1,0 +1,112 @@
+package com.familymdm.agent;
+
+import android.app.Activity;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.drawable.Drawable;
+import android.os.Bundle;
+import android.view.Gravity;
+import android.widget.EditText;
+import android.widget.ImageView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONObject;
+
+/**
+ * Shown full screen, in LockGuard's look, when a closed app is opened: "X is blocked", with an appeal: ask to open it,
+ * send a message saying why, or use a code. The parent can switch the appeal off on the dashboard (policy blockAppeal);
+ * then the old short "keeps stopping" box is shown instead.
+ */
+public class AppBlockedActivity extends Activity {
+    static boolean appealOn(Context c) {
+        try {
+            return new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("blockAppeal", true);
+        } catch (Exception e) {
+            return true;
+        }
+    }
+
+    static boolean show(Context c, String pkg) {
+        try {
+            c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    @Override
+    protected void onCreate(Bundle savedInstanceState) {
+        super.onCreate(savedInstanceState);
+        build();
+    }
+
+    @Override
+    protected void onNewIntent(Intent intent) {
+        super.onNewIntent(intent);
+        setIntent(intent);
+        build();
+    }
+
+    private void build() {
+        final String pkg = getIntent().getStringExtra("pkg");
+        String l = pkg == null ? null : MyAppsActivity.labelOf(getPackageManager(), pkg);
+        final String label = l == null ? "This app" : l;
+        boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
+
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        int pad = Ui.dp(this, 28);
+        root.setPadding(pad, Ui.dp(this, 48), pad, pad);
+
+        Drawable d = pkg == null ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
+        if (d != null) {
+            ImageView icon = new ImageView(this);
+            icon.setImageDrawable(d);
+            icon.setAlpha(0.6f);
+            root.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
+        }
+        TextView title = Ui.headline(this, label + " is blocked");
+        title.setGravity(Gravity.CENTER);
+        Ui.add(root, title, 16);
+        TextView sub = Ui.body(this, "Your parent closed this app on this phone. If you need it, you can ask them.", true);
+        sub.setGravity(Gravity.CENTER);
+        Ui.add(root, sub, 8);
+
+        if (online && pkg != null) {
+            Ui.add(root, Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Asked. Ask again" : "Ask to open it", Ui.FILLED,
+                    v -> MyAppsActivity.ask(this, pkg, label, this::finish)), 28);
+            // The appeal: a few words to the parent about why
+            EditText why = Ui.field(this, "Why do you need it? (sent to your parent)");
+            why.setMinLines(2);
+            Ui.add(root, why, 16);
+            Ui.add(root, Ui.button(this, "Send message", Ui.TONAL, v -> {
+                String text = why.getText().toString().trim();
+                if (text.isEmpty()) {
+                    why.setError("Write a few words first");
+                    return;
+                }
+                String msg = "About " + label + ": " + text;
+                AdminMessages.add(this, msg, null);
+                Agent.addMessage(this, msg);
+                Agent.addAppRequest(this, "app", pkg, label, 0);
+                Agent.prefs(this).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).apply();
+                AgentService.requestSync();
+                Toast.makeText(this, "Sent to your parent. You get a notification with the answer.", Toast.LENGTH_LONG).show();
+                finish();
+            }), 8);
+        }
+        if (pkg != null) Ui.add(root, Ui.button(this, "I have a code", Ui.OUTLINED, v -> MyAppsActivity.code(this, pkg, label, this::finish)), online ? 8 : 28);
+        Ui.add(root, Ui.button(this, "OK", Ui.OUTLINED, v -> finish()), 8);
+
+        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        scroll.setFillViewport(true);
+        scroll.addView(root);
+        scroll.setBackgroundColor(Ui.th(this).surface);
+        setContentView(scroll);
+    }
+}
