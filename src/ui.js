@@ -561,6 +561,7 @@ function render(){
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}
+ if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','Everything the phones asked for, by phone. Unanswered requests go away by themselves after a week.');renderRequestsPage(m);return}
  if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'||tab==='deleted'){
   const T={codes:'Add a device',clients:'Clients',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
   setCrumbs([['Devices','devices'],[T]]);
@@ -652,7 +653,7 @@ function renderDevices(m){
   m.append(h('div',{class:'card empty'},h('h2',null,'No devices yet'),h('p',{class:'mute'},'Press "Add device" to get a code for a phone or a Browser.')));
   return}
 
- renderInbox(m);
+ renderInboxLink(m);
  // search + filter (filters rows in place, so typing never loses its place)
  const q=h('input',{type:'text',placeholder:'Search devices…',value:devSearch});
  const f=h('select');
@@ -5232,10 +5233,11 @@ function deviceCardNew(icon,name,sub,hash,chips,lines){
  * Play Store, messages, calls for help) have their own Approve / Dismiss buttons right here; below them, what needs your attention
  * (the last two days of tamper alerts and the phone problems that are still open). Nothing waiting shows one calm line.
  */
-function renderInbox(m){
+function renderInbox(m,only){
  const when=Date.now(),many=devices.length+browsers.length>1,groups=[];
  let nReq=0;
  for(const d of devices){
+  if(only&&d.id!==only)continue;
   const col=h('div'),nMsg=(d.messages||[]).length;
   nReq+=(d.appRequests||[]).length+(d.siteRequests||[]).length+nMsg;
   renderSos(col,d);renderAppRequests(col,d);siteRequestsCard(col,d);
@@ -5246,11 +5248,13 @@ function renderInbox(m){
    col.append(mc)}
   if(col.children.length)groups.push([d.name,col])}
  for(const b of browsers){
+  if(only&&b.id!==only)continue;
   const col=h('div');nReq+=(b.siteRequests||[]).length;
   renderRequestsCard(col,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),b);
   if(col.children.length)groups.push([b.name,col])}
  const notes=[];
  for(const d of devices){
+  if(only&&d.id!==only)continue;
   for(const e of (d.events||[]))if((e.k==='security'||e.k==='watchdog')&&when-e.at<48*3600000)notes.push({d:d,at:e.at,text:String(e.m||'')});
   for(const p of healthProblems(d))if(p.level==='bad')notes.push({d:d,at:when,text:p.what})}
  notes.sort(function(a,b){return b.at-a.at});
@@ -5267,6 +5271,30 @@ function renderInbox(m){
   if(notes.length>8)nc.append(h('div',{class:'mute small',style:'margin-top:6px'},'and '+(notes.length-8)+' more, on each phone\'s page.'));
   wrap.append(nc)}
  m.append(wrap)}
+/** How many things one phone (or Browser) has waiting: its requests and messages, plus its alerts from the last two days. */
+function waitingFor(x){
+ const when=Date.now();let n=(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length;
+ if(x.events)for(const e of x.events)if((e.k==='security'||e.k==='watchdog')&&when-e.at<48*3600000)n++;
+ if(x.events)for(const p of healthProblems(x))if(p.level==='bad')n++;
+ return n}
+/** Top of the Devices page: one short line to the Requests tab, instead of every request piled up above the phones. */
+function renderInboxLink(m){
+ let n=0;for(const d of devices)n+=waitingFor(d);for(const b of browsers)n+=(b.siteRequests||[]).length;
+ const open=btn(n?'Open requests':'Open','tonal',function(){location.hash='requests'});
+ m.append(h('div',{class:'card',style:(n?'border-color:var(--primary);':'')+'display:flex;align-items:center;gap:12px;margin-bottom:14px'},
+  h('div',{class:'grow'},h('h2',{style:'margin:0'},'Requests'+(n?' ('+n+')':'')),h('div',{class:'mute small'},n?'Websites, apps, more time and messages waiting for you, by phone.':'Nothing is waiting for you.')),open))}
+/** The Requests tab: a row of phones to pick from (with how many each has waiting), then that phone's requests, or all of them. */
+let reqOnly=null;
+function renderRequestsPage(m){
+ const seg=h('div',{class:'seg',style:'margin:0 0 14px'});let all=0;const rows=[];
+ for(const d of devices){const k=waitingFor(d);all+=k;if(k)rows.push([d.id,d.name,k])}
+ for(const b of browsers){const k=(b.siteRequests||[]).length;all+=k;if(k)rows.push([b.id,b.name,k])}
+ if(reqOnly&&!rows.some(function(r){return r[0]===reqOnly}))reqOnly=null;
+ const pick=function(id,label){const b=h('button',{class:reqOnly===id?'on':''},label);b.onclick=function(){reqOnly=id;render()};seg.append(b)};
+ pick(null,'All phones ('+all+')');
+ for(const r of rows)pick(r[0],r[1]+' ('+r[2]+')');
+ m.append(seg);
+ renderInbox(m,reqOnly)}
 function renderDevicesNew(m){
  const total=devices.length+browsers.length+windevices.length;
  const head=h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,'Devices'),h('div',{class:'sub'},total+(total===1?' device':' devices'))));
@@ -5274,7 +5302,7 @@ function renderDevicesNew(m){
  const add=h('button',{class:'btn'},'Add device');add.onclick=function(){location.hash='codes'};
  bar.append(add,btn('Refresh','tonal',load),btn('Downloads','tonal',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}),btn('Recently deleted','tonal',function(){location.hash='deleted'}));head.append(bar);m.append(head);
  if(!total){m.append(h('div',{class:'card empty'},h('h2',null,'No devices yet'),h('p',{class:'mute'},'Press "Add device" to get a code for a phone or a Browser.')));return}
- renderInbox(m);
+ renderInboxLink(m);
  const grid=h('div',{class:'dcards'});
  for(const d of devices){
   const reqs=(d.appRequests||[]).length+(d.siteRequests||[]).length;

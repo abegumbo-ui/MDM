@@ -203,10 +203,14 @@ test("every dashboard page, group and tab opens without an error", async () => {
     vm.runInContext("globalThis.__keep=JSON.stringify([devices[0].siteRequests||[],devices[0].appRequests||[],devices[0].messages||[]])", ctx);
     for (const look of ["new", "legacy"]) {
       const calm = tryRender("devices page, nothing waiting, " + look, "uiMode='" + look + "';tab='devices';openId=null;openBrowserId=null;openWinId=null;devices[0].siteRequests=[];devices[0].appRequests=[];devices[0].messages=[];render()");
-      assert.ok(calm.includes("Requests and notifications"), look + ": the Devices page starts with Requests and notifications");
+      assert.ok(calm.includes("Nothing is waiting for you"), look + ": the Devices page starts with one calm Requests line");
       const busy = tryRender("devices page, something waiting, " + look, "devices[0].siteRequests=[{url:'https://asked.example/page',at:Date.now(),note:'for school'}];devices[0].messages=[{id:'m1',msg:'Hello from the phone',at:Date.now()}];render()");
-      assert.ok(busy.includes("Requests and notifications (") && busy.includes("asked.example") && busy.includes("Hello from the phone"), look + ": a site request and a message show at the top, with their buttons");
-      assert.ok(busy.indexOf("Requests and notifications") < busy.indexOf("Add device") + 4000, look + ": and they come before the list of devices");
+      assert.ok(busy.includes("Requests (2)") && !busy.includes("asked.example"), look + ": the Devices page only links to the Requests tab, it does not list them");
+      const tabPage = tryRender("requests tab, " + look, "tab='requests';reqOnly=null;render()");
+      assert.ok(tabPage.includes("All phones (2)") && tabPage.includes("asked.example") && tabPage.includes("Hello from the phone"), look + ": the Requests tab lists them, by phone");
+      const onePhone = tryRender("requests tab, one phone, " + look, "reqOnly=devices[0].id;render()");
+      assert.ok(onePhone.includes("asked.example"), look + ": picking the phone still shows its requests");
+      vm.runInContext("reqOnly=null;tab='devices'", ctx);
     }
     vm.runInContext("(function(){var k=JSON.parse(globalThis.__keep);devices[0].siteRequests=k[0];devices[0].appRequests=k[1];devices[0].messages=k[2];uiMode='new'})()", ctx);
   }

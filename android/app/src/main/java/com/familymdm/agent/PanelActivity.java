@@ -69,22 +69,25 @@ public class PanelActivity extends Activity {
         }, "panel-ticket").start();
     }
 
-    /** The phone's own font-size setting made every word in here about a third bigger than in Chrome, so the
-     *  dashboard got crushed into thin columns. This screen keeps the page's own text size, and on top adds a few
-     *  phone-width layout rules (inside the app only; the dashboard itself is not changed). */
-    private static final String FIT_CSS = "@media (max-width:600px){"
-            + ".pagehead>.grow{flex:1 1 calc(100% - 60px)}"
-            + ".pagehead>.btn,.pagehead>button{flex:1 1 0}"
-            + ".pagehead h1{overflow-wrap:break-word;word-break:normal}"
-            + ".chip{white-space:nowrap}"
-            + "#tools{order:10;flex:1 1 200px}"
-            + ".bar .who{order:11}}";
+    /** This screen shows the dashboard the way the phone's browser does in "desktop site" mode: the full page laid out
+     *  at computer width and zoomed out to fit (pinch to zoom in), with the page's own text size whatever the phone's
+     *  font setting is. The dashboard itself is not changed; this only tells the page how wide to lay itself out. */
+    private static final int DESKTOP_WIDTH = 1000;
 
     private static void fit(WebView view) {
-        view.evaluateJavascript("(function(){if(document.getElementById('lgfit'))return;var s=document.createElement('style');"
-                + "s.id='lgfit';s.textContent=" + JSONObject.quote(FIT_CSS) + ";(document.head||document.documentElement).appendChild(s);})()", null);
+        view.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');"
+                + "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
+                + "var c='width=" + DESKTOP_WIDTH + "';if(m.content!==c)m.content=c;})()", null);
     }
 
+    private static void desktop(WebSettings s) {
+        s.setTextZoom(100);
+        s.setUseWideViewPort(true);
+        s.setLoadWithOverviewMode(true);
+        s.setSupportZoom(true);
+        s.setBuiltInZoomControls(true);
+        s.setDisplayZoomControls(false);
+    }
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void open(String url) {
         if (isFinishing() || !url.startsWith("https://")) return;
@@ -100,7 +103,7 @@ public class PanelActivity extends Activity {
         s.setSupportMultipleWindows(false);
         s.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         s.setUserAgentString(s.getUserAgentString() + " LGPanel/" + key);
-        s.setTextZoom(100);
+        desktop(s);
         web.addJavascriptInterface(new Bridge(), "LockGuardApp");
         web.setWebChromeClient(new WebChromeClient()); // the dashboard's confirm() and prompt() boxes
         web.setWebViewClient(new WebViewClient() {
@@ -109,6 +112,11 @@ public class PanelActivity extends Activity {
                 Uri to = req.getUrl();
                 // Stays on the dashboard; nothing else opens in here.
                 return !(origin.equals(to.getScheme() + "://" + to.getAuthority()));
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
+                fit(view);
             }
 
             @Override
@@ -147,7 +155,7 @@ public class PanelActivity extends Activity {
         s.setAllowContentAccess(false);
         s.setSupportMultipleWindows(false);
         s.setUserAgentString(s.getUserAgentString() + " LGPanel/" + key);
-        s.setTextZoom(100);
+        desktop(s);
         web.addJavascriptInterface(new Bridge(), "LockGuardApp");
         web.addJavascriptInterface(new LocalBridge(this, new LocalBridge.Events() {
             @Override
@@ -170,6 +178,11 @@ public class PanelActivity extends Activity {
             @Override
             public android.webkit.WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest req) {
                 return WebAssets.answer(app, req);
+            }
+
+            @Override
+            public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
+                fit(view);
             }
 
             @Override
