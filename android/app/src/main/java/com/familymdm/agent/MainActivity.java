@@ -643,7 +643,7 @@ public class MainActivity extends Activity {
         quickGrid.removeAllViews();
         if (online && UserActivity.menuOn(this, "site")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for a site", null, R.drawable.ic_browser_tile, true, v -> openAsk("site")));
         if (online && UserActivity.menuOn(this, "app")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for an app", null, R.drawable.ic_apps_tile, true, v -> openAsk("app")));
-        if (UnlockCode.isSet(this)) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
+        if (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this)) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
         Ui.addCard(quickGrid, Ui.actionCard(this, "Apps and updates", null, R.drawable.ic_bag_tile, false,
                 v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps"))));
         if (quickGrid.getChildCount() % 2 == 1) Ui.addCard(quickGrid, Ui.actionCard(this, "Administrator", null, R.drawable.ic_shield, false,

@@ -497,10 +497,10 @@ public class BrowserAddonActivity extends Activity {
             }));
         }
         // The user code (not the administrator's): opens the whole site (or, on YouTube, this page) for a while, if the parent allows it.
-        if (UnlockCode.may(this, "sites")) {
+        if (UnlockCode.siteCodesPossible(this)) {
             final String codeType = siteHost != null && !SitePolicy.isYoutubeHost(siteHost) ? "domain" : "exact";
             overlay.addView(Ui.button(this, "I have a code", Ui.TONAL, v -> {
-                String why = UnlockCode.siteRefusal(this, url);
+                String why = UnlockCode.adultRefusal(this, url);
                 if (why != null) {
                     toast(why);
                     return;

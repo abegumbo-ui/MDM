@@ -275,7 +275,7 @@ test("freebrowse code: carries a chosen duration through to the redeem reply", a
   assert.equal((await post("/agent/redeem", { type: "freebrowse", code }, auth)).status, 403, "single use");
 
   const clamped = await (await post("/api/codes", { type: "freebrowse", minutes: 9999 }, { cookie })).json();
-  assert.equal(clamped.minutes, 240, "an out-of-range duration is clamped, not rejected");
+  assert.equal(clamped.minutes, 1440, "an out-of-range duration is clamped (to a whole day), not rejected");
 });
 
 test("a code generated for one device cannot be redeemed by a different device", async () => {

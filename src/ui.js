@@ -801,7 +801,7 @@ function buildAppsHub(m,dv){
   const out=h('div',{style:'margin-top:10px'});
   const paintCode=function(c){out.textContent='';if(!c||c.at+3600e3<Date.now())return;
    out.append(h('div',{class:'code'},c.code),
-    h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens any site on this phone\'s Browser for '+c.minutes+' minutes once it is typed in.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove agent.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
+    h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens one blocked website for '+c.minutes+' minutes: typed in "I have a code" on the blocked page.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove agent.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
   const genCode=async function(type,minutes){
    const r=await call('POST','/api/codes',{type:type,deviceId:dv.id,minutes:minutes});
    const c={type:type,code:r.code,minutes:r.minutes,at:Date.now()};rememberCode(dv.id,c);paintCode(c)};
@@ -809,8 +809,8 @@ function buildAppsHub(m,dv){
   codeBox.append(h('div',{class:'row',style:'margin-top:8px'},
    btn('Install code','',function(){genCode('install')}),
    btn('Removal code','outline',function(){genCode('uninstall')}),
-   btn('Browse-freely code','outline',async function(){
-    const v=await ask('Browse freely for how long?',[{key:'minutes',label:'Duration',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours']],value:'60'}],'Generate');
+   btn('Website code','outline',async function(){
+    const v=await ask('Open one website for how long?',[{key:'minutes',label:'Duration',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours']],value:'60'}],'Generate');
     if(!v)return;genCode('freebrowse',parseInt(v.minutes,10))})),out);
   m.append(codeBox);
  } else if(appsSub==='addons'){renderAddons(m,dv);
@@ -2945,8 +2945,20 @@ function renderSites(m,dv,part){
  if(part==='apps'){renderChromeLock(m,dv);return}
  renderSitesPart(m,dv);
 }
+/** A one-time code that opens one blocked website for a while, typed in "I have a code" on the phone's blocked page. */
+function renderSiteCode(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const out=h('div',{style:'margin-top:10px'});
+ const mins=h('select',null,...[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['1440','A whole day']].map(function(o){return h('option',{value:o[0],selected:o[0]==='60'},o[1])}));
+ m.append(h('div',{class:'card'},h('h2',null,'Website code'),
+  h('div',{class:'mute'},'Make a code that opens one blocked website for a while. On the phone they tap "I have a code" on the blocked page (or Ask → I have a code → Open a website) and type it. Works once, only on this phone, for one hour after you make it. Adult sites never open with a code.'),
+  h('div',{class:'row',style:'margin-top:8px;align-items:center;gap:8px'},h('span',null,'Open for'),mins,
+   btn('Make a website code','',async function(){
+    try{const r=await call('POST','/api/codes',{type:'freebrowse',deviceId:dv.id,minutes:parseInt(mins.value,10)});
+     out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens one site for '+mins.options[mins.selectedIndex].text+'. Good for one hour, one use.'))}catch(e){snack(e.message,1)}})),out))}
 function renderSitesPart(m,dv){
  renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),dv);
+ renderSiteCode(m,dv);
  renderCloneCard(m,dv);
  renderSitesEditor(m,dv);
 }

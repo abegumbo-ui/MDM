@@ -166,8 +166,8 @@ public class UserActivity extends Activity {
         if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) {
             Ui.add(root, Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()), 8);
         }
-        if (UnlockCode.isSet(this) && UnlockCode.may(this, "sites")) {
-            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code, for a while", R.drawable.ic_browser_tile, v -> codeSite()), 8);
+        if (UnlockCode.siteCodesPossible(this)) {
+            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()), 8);
         }
         int held = HeldInstalls.list(this).length();
         if (held > 0) {
@@ -213,7 +213,7 @@ public class UserActivity extends Activity {
             labels.add("A blocked app");
             acts.add(this::codeApp);
         }
-        if (UnlockCode.may(this, "sites")) {
+        if (UnlockCode.siteCodesPossible(this)) {
             labels.add("A website");
             acts.add(this::codeSite);
         }
@@ -245,7 +245,7 @@ public class UserActivity extends Activity {
                         return;
                     }
                     String url = site.contains("://") ? site : "https://" + site;
-                    String why = UnlockCode.siteRefusal(this, url);
+                    String why = UnlockCode.adultRefusal(this, url);
                     if (why != null) {
                         toast(why);
                         return;
@@ -345,11 +345,16 @@ public class UserActivity extends Activity {
         grid.setColumnCount(3);
         for (int i = 0; i < pkgs.size(); i++) {
             final int which = i;
-            Ui.addTile(grid, Ui.appTile(this, labels.get(i), icons.get(i), 64, v -> {
+            Ui.addTile(grid, Ui.appTile(this, labels.get(i) + (MyAppsActivity.asked(this, pkgs.get(i)) ? " (asked)" : ""), icons.get(i), 64, v -> {
                 dialog[0].dismiss();
+                if (MyAppsActivity.asked(this, pkgs.get(which))) {
+                    toast("You already asked for " + labels.get(which) + ". Waiting for your parent's answer.");
+                    return;
+                }
                 Requests.pickTime(this, labels.get(which), minutes -> {
                     Agent.addAppRequest(this, "app", pkgs.get(which), labels.get(which), minutes);
                     AgentService.requestSync();
+                    Agent.prefs(this).edit().putLong("askedApp." + pkgs.get(which), System.currentTimeMillis()).apply();
                     toast("Sent" + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + ". " + labels.get(which) + " appears once it is approved; you get a notification.");
                 });
             }));
