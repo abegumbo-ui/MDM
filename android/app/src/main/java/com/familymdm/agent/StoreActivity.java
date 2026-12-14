@@ -331,9 +331,11 @@ public class StoreActivity extends Activity {
 
         Button b = actionButton(a, v, false);
         if (b != null) Ui.add(root, b, 14);
-        if (v.why != null && v.kind != StoreRules.Kind.OK) Ui.add(root, Ui.body(this, v.why, true), 8);
+        if (v.why != null && v.kind != StoreRules.Kind.OK && !installed(a.pkg) && !held(a.pkg)) Ui.add(root, Ui.body(this, v.why, true), 8);
+        if (held(a.pkg)) Ui.add(root, Ui.body(this, "It is on the phone, but stays closed until your parent says yes.", true), 8);
 
-        if (!a.screenshots.isEmpty()) {
+        // No screenshots: just the app's icon (no pictures from apps that aren't allowed yet).
+        if (false) {
             HorizontalScrollView hs = new HorizontalScrollView(this);
             hs.setHorizontalScrollBarEnabled(false);
             LinearLayout shots = new LinearLayout(this);
@@ -380,6 +382,9 @@ public class StoreActivity extends Activity {
         } else if (it != null && it.state == UpdateQueue.State.INSTALLING) {
             text = "Installing…";
             enabled = false;
+        } else if (held(a.pkg)) {
+            text = "Waiting for your parent's OK";
+            enabled = false;
         } else if (installed) {
             text = getPackageManager().getLaunchIntentForPackage(a.pkg) != null ? "Open" : "Installed";
             enabled = !"Installed".equals(text);
@@ -420,6 +425,7 @@ public class StoreActivity extends Activity {
     private String shownError;
 
     private void act(PlayAnon.StoreApp a) {
+        if (held(a.pkg)) return;
         if (installed(a.pkg)) {
             Intent i = getPackageManager().getLaunchIntentForPackage(a.pkg);
             if (i != null) startActivity(i);
@@ -460,6 +466,17 @@ public class StoreActivity extends Activity {
         JSONArray l = askedList();
         for (int i = 0; i < l.length(); i++) if (pkg.equals(l.optString(i))) return true;
         return false;
+    }
+
+    /** Installed but held (hidden) until the parent approves it. Android treats a hidden app as not installed. */
+    private boolean held(String pkg) {
+        if (Agent.getSet(this, "storeHeld").contains(pkg) || Agent.getSet(this, "dashHold").contains(pkg)) return true;
+        try {
+            getPackageManager().getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            return !installed(pkg) && Agent.getSet(this, "hidden").contains(pkg);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private boolean installed(String pkg) {
