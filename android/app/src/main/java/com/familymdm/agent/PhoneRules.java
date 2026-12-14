@@ -163,6 +163,7 @@ final class PhoneRules {
             }
         }
         e.apply();
+        if (reply.has("unlockCode")) UnlockCode.store(c, reply.optJSONObject("unlockCode")); // the user code (not the administrator's)
         Requests.showAnswers(c, reply); // "Request approved" / "not approved", once each
     }
 

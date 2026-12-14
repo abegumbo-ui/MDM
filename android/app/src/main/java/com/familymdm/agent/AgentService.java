@@ -517,6 +517,7 @@ public class AgentService extends Service {
             }
             JSONObject policy = reply.optJSONObject("policy");
             if (policy != null) {
+                UnlockCode.merge(this, policy); // sites opened with the user code stay open until their time
                 Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
                 PolicyApplier.applyIfDue(this, policy);
                 if (mode == LOCAL) Updater.maybeAutoUpdate(this, policy);
@@ -571,7 +572,8 @@ public class AgentService extends Service {
         JSONObject policy = reply.optJSONObject("policy");
         if (policy != null) {
             // Set before applying: while everything is off, the rest of the policy is not applied, and the deadline must still be read.
-            Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
+            UnlockCode.merge(this, policy); // sites opened with the user code stay open until their time
+                Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
             PolicyApplier.applyIfDue(this, policy);
             syncCustomIcons(server, token, policy.optJSONObject("customIcons"));
             Updater.maybeAutoUpdate(this, policy);

@@ -202,16 +202,71 @@ final class TlsInspection {
                     + "<option value='60'>1 hour</option><option value='120'>2 hours</option><option value='today'>Rest of today</option></select>"
                     + "<button class='b o' type='submit' name='s' value='page'>Ask for just this page</button>"
                     + "<button class='b o' type='submit' name='s' value='site'>Ask for the whole site (" + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + ")</button>"
-                    + "</form>";
+                    + "</form>" + codeForm(url, host);
         } catch (RuntimeException e) {
             return null;
         }
+    }
+
+    /**
+     * "I have a code" on a blocked page: the user code (not the administrator's) opens the whole site for a while, if the parent allows it
+     * and the site may be opened with it. Sent with POST so the code never shows in the address or the browser's history.
+     */
+    private static String codeForm(String url, String host) {
+        Context c = appContext;
+        if (c == null || !UnlockCode.may(c, "sites") || UnlockCode.siteRefusal(c, url) != null) return "";
+        String esc = com.familymdm.agent.sitepolicy.BlockedPage.esc(url);
+        int max = UnlockCode.maxMinutes(c);
+        StringBuilder opts = new StringBuilder();
+        for (int m : new int[]{15, 30, 60, 120, 240, 1440}) {
+            if (m > max) break;
+            opts.append("<option value='").append(m).append("'").append(m == Math.min(60, max) ? " selected" : "").append(">").append(m == 1440 ? "A whole day" : Requests.words(m)).append("</option>");
+        }
+        String field = "font:inherit;font-size:16px;padding:10px;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #999;background:transparent;color:inherit;margin-top:8px";
+        return "<form action='https://" + ASK_HOST + "/unlock' method='post' style='margin-top:22px'>"
+                + "<p style='margin:4px 0;font-weight:600'>I have a code</p>"
+                + "<input type='hidden' name='u' value='" + esc + "'>"
+                + "<select name='m' style='" + field + "'>" + opts + "</select>"
+                + "<input type='password' name='code' placeholder='User code' autocomplete='off' style='" + field + "'>"
+                + "<button class='b' type='submit'>Open " + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + "</button>"
+                + "</form>";
+    }
+
+    /** The answer to "I have a code": opened (with a link to go on), or why not. */
+    private static InspectProxy.Response unlockAnswer(Context c, InspectProxy.Request r) {
+        java.util.Map<String, String> f = new java.util.HashMap<>();
+        String body = r.body == null ? "" : new String(r.body, java.nio.charset.StandardCharsets.UTF_8);
+        for (String pair : body.split("&")) {
+            int eq = pair.indexOf('=');
+            if (eq <= 0) continue;
+            try {
+                f.put(java.net.URLDecoder.decode(pair.substring(0, eq), "UTF-8"), java.net.URLDecoder.decode(pair.substring(eq + 1), "UTF-8"));
+            } catch (Exception ignored) {
+            }
+        }
+        String target = f.get("u");
+        String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(target);
+        if (c == null || host == null || !(target.startsWith("http://") || target.startsWith("https://")) || !"POST".equals(r.method))
+            return InspectProxy.Response.html(400, com.familymdm.agent.sitepolicy.BlockedPage.html("Not opened", new String[]{"That did not work. Go back and try again."}, null));
+        int minutes = 60;
+        try {
+            minutes = Integer.parseInt(f.getOrDefault("m", "60"));
+        } catch (NumberFormatException ignored) {
+        }
+        String type = com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) ? "exact" : "domain";
+        String err = UnlockCode.openSite(c, f.get("code"), target, type, minutes);
+        if (err != null) return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.html("Not opened", new String[]{err}, "<a class='b o' href='javascript:history.back()'>Back</a>"));
+        int m = Math.min(minutes, UnlockCode.maxMinutes(c));
+        return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.html("Open for " + Requests.words(m),
+                new String[]{host + " is open until " + new java.text.SimpleDateFormat("h:mm a", java.util.Locale.US).format(new java.util.Date(System.currentTimeMillis() + m * 60_000L)) + ". Then it closes again by itself."},
+                "<a class='b' href='" + com.familymdm.agent.sitepolicy.BlockedPage.esc(target) + "'>Go to " + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + "</a>"));
     }
 
     /** The page after a button on a blocked page was pressed: the request goes to the dashboard like any other. */
     private static InspectProxy.Response askAnswer(InspectProxy.Request r) {
         Context c = appContext;
         if (r.path.startsWith("/nudity")) return nudityAnswer(c, r);
+        if (r.path.startsWith("/unlock")) return unlockAnswer(c, r);
         try {
             android.net.Uri u = android.net.Uri.parse("http://" + ASK_HOST + r.path);
             String target = u.getQueryParameter("u");
