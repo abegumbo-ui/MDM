@@ -3,8 +3,12 @@
 
     <!-- Downloads the newest Family MDM app (from this project's GitHub release) to put on the other phone. -->
     <uses-permission android:name="android.permission.INTERNET" />
-    <!-- This phone has to be able to act as the USB "computer" (host): that is what the cable adapter (OTG) needs. -->
-    <uses-feature android:name="android.hardware.usb.host" android:required="true" />
+    <!-- Wireless debugging: finding the phone's ports on the Wi-Fi, and the notification the pairing code is typed into. -->
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+    <uses-permission android:name="android.permission.CHANGE_WIFI_MULTICAST_STATE" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- The cable way needs this phone to act as the USB "computer" (host); the Wi-Fi ways do not, so it is not required. -->
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
 
     <application
         android:icon="@mipmap/ic_launcher"

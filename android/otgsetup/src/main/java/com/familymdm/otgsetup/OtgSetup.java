@@ -2,14 +2,6 @@ package com.familymdm.otgsetup;
 
 import android.content.Context;
 import android.content.SharedPreferences;
-import android.hardware.usb.UsbDevice;
-import android.hardware.usb.UsbManager;
-import android.util.Base64;
-
-import com.cgutman.adblib.AdbBase64;
-import com.cgutman.adblib.AdbConnection;
-import com.cgutman.adblib.AdbCrypto;
-import com.cgutman.adblib.AdbStream;
 
 import java.io.ByteArrayOutputStream;
 import java.io.File;
@@ -35,7 +27,8 @@ import java.util.regex.Pattern;
  * device owner, and switch the account services back on. What was switched off is written down BEFORE it is touched and put
  * back in every case; "Put things back" does it again by hand.
  *
- * It talks to the other phone with the ADB protocol (the library in com.cgutman.adblib) over this phone's USB host port.
+ * It talks to the phone through a Link: the ADB protocol over this phone's USB host port (UsbLink), or wireless debugging
+ * over Wi-Fi (WifiLink), to another phone or to this very phone. The steps are the same either way.
  */
 final class OtgSetup {
     interface Log {
@@ -49,8 +42,7 @@ final class OtgSetup {
 
     private final Context ctx;
     private final Log log;
-    private AdbConnection adb;
-    private UsbTransport usb;
+    private volatile Link link;
 
     OtgSetup(Context ctx, Log log) {
         this.ctx = ctx.getApplicationContext();
@@ -63,66 +55,23 @@ final class OtgSetup {
 
     // ---------------- the connection ----------------
 
-    private boolean connect(UsbManager manager, UsbDevice device) throws Exception {
-        usb = UsbTransport.open(manager, device);
-        File priv = new File(ctx.getFilesDir(), "adbkey"), pub = new File(ctx.getFilesDir(), "adbkey.pub");
-        AdbBase64 b64 = data -> Base64.encodeToString(data, Base64.NO_WRAP);
-        AdbCrypto crypto;
-        if (priv.exists() && pub.exists()) {
-            crypto = AdbCrypto.loadAdbKeyPair(b64, priv, pub);
-        } else {
-            log.line("Making this phone's own key for talking to the other phone (once)...");
-            crypto = AdbCrypto.generateAdbKeyPair(b64);
-            crypto.saveAdbKeyPair(priv, pub);
-        }
-        adb = AdbConnection.create(usb.input(), usb.output(), usb, crypto);
-        log.line("Look at the OTHER phone's screen: tap Allow on 'Allow USB debugging?' (tick 'Always allow from this computer').");
-        adb.connect();
-        return true;
-    }
-
     /** The cable was pulled or the person pressed Cancel: ends whatever is waiting on the other phone. */
     void abort() {
         disconnect();
     }
 
     private void disconnect() {
-        try {
-            if (adb != null) adb.close();
-        } catch (Exception ignored) {
-        }
-        if (usb != null) usb.close();
-        adb = null;
-        usb = null;
+        Link l = link;
+        link = null;
+        if (l != null) l.close();
     }
 
     /** Runs a shell command on the other phone and returns what it printed. */
     private String shell(String cmd) throws Exception {
-        AdbStream s = adb.open("shell:" + cmd);
-        return readAll(s);
-    }
-
-    private static String readAll(AdbStream s) throws Exception {
-        ByteArrayOutputStream out = new ByteArrayOutputStream();
-        try {
-            // read() hands over everything that arrived, and throws once the stream is closed AND empty: that is how a command ends.
-            while (true) {
-                byte[] d = s.read();
-                if (d == null) break;
-                out.write(d);
-            }
-        } catch (IOException closed) {
-            // finished
-        }
-        return out.toString("UTF-8");
+        return link.shell(cmd);
     }
 
     // ---------------- what was switched off ----------------
-
-    private String key(UsbDevice d) {
-        return d.getVendorId() + ":" + d.getProductId();
-    }
-
     private List<String> readState(String key) {
         List<String> out = new ArrayList<>();
         String s = prefs().getString("off:" + key, "");
@@ -154,20 +103,21 @@ final class OtgSetup {
             log.line("OK  Everything is back on.");
             return true;
         }
-        log.line("PROBLEM: still switched off: " + String.join(", ", left) + ". Plug the phone in and press 'Put things back' again.");
+        log.line("PROBLEM: still switched off: " + String.join(", ", left) + ". Connect the phone again and press 'Put things back'.");
         return false;
     }
 
     /** "Put things back" by hand. */
-    boolean restore(UsbManager manager, UsbDevice device) {
+    boolean restore(Link.Opener opener) {
         try {
-            connect(manager, device);
-            if (readState(key(device)).isEmpty()) {
+            link = opener.open(log);
+            String key = link.key();
+            if (readState(key).isEmpty()) {
                 log.line("OK  Nothing is switched off on that phone.");
                 return true;
             }
-            prefs().edit().remove("retry:" + key(device)).commit();
-            return putBack(key(device));
+            prefs().edit().remove("retry:" + key).commit();
+            return putBack(key);
         } catch (Exception e) {
             log.line("PROBLEM: " + e.getMessage());
             return false;
@@ -175,7 +125,6 @@ final class OtgSetup {
             disconnect();
         }
     }
-
     // ---------------- the app file ----------------
 
     private File getApk() throws Exception {
@@ -229,30 +178,18 @@ final class OtgSetup {
 
     /** Installs the app on the other phone by streaming the file (Android 7 and newer). */
     private String install(File apk) throws Exception {
-        long size = apk.length();
-        AdbStream s = adb.open("exec:cmd package install -S " + size + " -r");
-        int chunk = Math.max(1024, Math.min(16384, adb.getMaxData()));
-        byte[] buf = new byte[chunk];
-        try (InputStream in = new FileInputStream(apk)) {
-            int n;
-            long sent = 0;
-            while ((n = in.read(buf)) > 0) {
-                s.write(n == buf.length ? buf : java.util.Arrays.copyOf(buf, n));
-                sent += n;
-            }
-        }
-        return readAll(s);
+        return link.install(apk);
     }
-
     // ---------------- the whole thing ----------------
 
-    boolean run(UsbManager manager, UsbDevice device, String code, String server, boolean dryRun) {
-        String key = key(device);
+    boolean run(Link.Opener opener, String code, String server, boolean dryRun) {
+        String key = null;
         log.line("---- Family MDM phone setup " + (dryRun ? "(only checking, nothing will be changed)" : "") + " ----");
         boolean connected = false;
         boolean keepOff = false;
         try {
-            connect(manager, device);
+            link = opener.open(log);
+            key = link.key();
             connected = true;
             String model = shell("getprop ro.product.model").trim(), release = shell("getprop ro.build.version.release").trim();
             int sdk = 0;
@@ -307,7 +244,7 @@ final class OtgSetup {
 
             if (!retry) {
                 File apk = getApk();
-                log.line("Installing the app on that phone (" + (apk.length() / 1024 / 1024) + " MB, over the cable)...");
+                log.line("Installing the app on that phone (" + (apk.length() / 1024 / 1024) + " MB, over " + link.how() + ")...");
                 String res = install(apk);
                 if (!res.toLowerCase().contains("success")) {
                     log.line("PROBLEM: that phone refused the app: " + res.trim());
@@ -321,7 +258,7 @@ final class OtgSetup {
             if (!ownerIsUs) {
                 if (!retry && !toSwitchOff.isEmpty()) {
                     writeState(key, toSwitchOff); // written BEFORE anything is touched
-                    log.line("Switching off the account services for a moment. Do not unplug the phone.");
+                    log.line("Switching off the account services for a moment. Do not unplug the phone or switch off Wi-Fi.");
                     for (String p : toSwitchOff) shell("pm disable-user --user 0 " + p);
                 }
                 log.line("Making Family MDM the manager of that phone...");
@@ -332,7 +269,7 @@ final class OtgSetup {
                         // Android 14 and newer sometimes need a restart before they notice the accounts are gone.
                         keepOff = true;
                         prefs().edit().putBoolean("retry:" + key, true).commit();
-                        log.line("NEXT: restart the OTHER phone now (hold its power button > Restart), unlock it, plug it in again and press the button once more. The account services stay off until then, and are switched back on at the end.");
+                        log.line("NEXT: restart the OTHER phone now (hold its power button > Restart), unlock it, connect it again (cable, or Wi-Fi with Wireless debugging on) and press the button once more. The account services stay off until then, and are switched back on at the end.");
                         return false;
                     }
                     prefs().edit().remove("retry:" + key).commit();
@@ -355,7 +292,7 @@ final class OtgSetup {
             log.line("PROBLEM: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             return false;
         } finally {
-            if (connected && !dryRun && !keepOff) {
+            if (connected && key != null && !dryRun && !keepOff) {
                 try {
                     putBack(key);
                 } catch (Exception ignored) {
