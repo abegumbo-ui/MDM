@@ -304,6 +304,8 @@ public class AgentService extends Service {
         if (battery != null) o.put("battery", battery);
         o.put("callControl", Calls.status(this));
         o.put("accessibility", Agent.accessibilityServiceOn(this));
+        JSONObject upd = AppUpdatePolicy.report(this);
+        if (upd != null) o.put("appUpdates", upd);
         // For the dashboard's health check: is each part actually working on the phone?
         o.put("filterRunning", DnsFilterVpnService.filterRunning);
         o.put("proxyRunning", TlsInspection.running());
@@ -522,7 +524,7 @@ public class AgentService extends Service {
                 UnlockCode.merge(this, policy); // sites opened with the user code stay open until their time
                 Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
                 PolicyApplier.applyIfDue(this, policy);
-                if (mode == LOCAL) Updater.maybeAutoUpdate(this, policy);
+                if (mode == LOCAL) Updater.maybeAutoUpdate(this, policy); AppUpdatePolicy.maybeRun(this);
             }
             JSONArray commands = reply.optJSONArray("commands");
             ranCommands = commands != null && commands.length() > 0;
@@ -578,7 +580,7 @@ public class AgentService extends Service {
                 Agent.prefs(this).edit().putString("policy", policy.toString()).putLong("restrictionsOffUntil", policy.optLong("restrictionsOffUntil", 0)).apply();
             PolicyApplier.applyIfDue(this, policy);
             syncCustomIcons(server, token, policy.optJSONObject("customIcons"));
-            Updater.maybeAutoUpdate(this, policy);
+            Updater.maybeAutoUpdate(this, policy); AppUpdatePolicy.maybeRun(this);
         }
 
         syncLogo(server, token, reply.optLong("logoRev", 0));
@@ -819,6 +821,7 @@ public class AgentService extends Service {
             } else {
                 JSONArray arr = new JSONArray();
                 try {
+                    AppUpdatePolicy.record(this, result);
                     for (PlayUpdates.UpdateInfo u : result) {
                         JSONObject o = new JSONObject();
                         o.put("p", u.getPkg());
@@ -841,6 +844,11 @@ public class AgentService extends Service {
     /** Big apps take minutes to download, so this starts the update in the background and answers
      * right away; how it ends shows up in the phone's activity log. */
     private String updateApp(String pkg) {
+        if ("*".equals(pkg)) { // "Update all" on the dashboard: everything waiting, except apps set to never update
+            List<String[]> all = AppUpdatePolicy.waiting(this, true);
+            for (String[] a : all) UpdateQueue.add(this, a[0], a[1]);
+            return all.isEmpty() ? "no updates waiting" : "updating " + all.size() + (all.size() == 1 ? " app" : " apps") + " in the background";
+        }
         String label = pkg;
         try {
             label = getPackageManager().getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0)).toString();

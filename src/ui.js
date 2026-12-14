@@ -4319,24 +4319,64 @@ function renderNetworkSection(m,dv){
  m.append(wl);
 }
 function renderUpdatesSection(m,dv){
- const card=h('div',{class:'card'},h('h2',null,'App updates'),
-  h('div',{class:'mute'},'Checks only the apps already on this phone that aren\'t blocked, plus whatever Waze, Google Maps and Android Auto need to keep working -- never the whole Play Store.'));
- card.append(h('div',{style:'margin-top:8px'},btn('Check for updates','tonal',async function(){
-  await call('POST','/api/devices/'+dv.id+'/command',{type:'checkUpdates',args:{}});
-  snack('Checking. The phone reports back '+pickupNext()+' -- tap Refresh after a moment.');load()})));
+ const c=dv.config,au=Object.assign({user:'all',userApps:[],never:[],auto:'off'},c.appUpdates||{});
+ const save=async function(msg){c.appUpdates=au;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const userApps=(dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!x.s}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
+ // An editable list of apps: chips with × plus a picker.
+ const appList=function(key,title,help,addLabel,addedMsg,removedMsg){
+  const list=au[key]||[];
+  const box=h('div',{class:'setting',style:'flex-wrap:wrap'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},help)));
+  const chips=h('div',{style:'flex:1 1 100%;display:flex;flex-wrap:wrap;gap:6px'});
+  if(!list.length)chips.append(h('span',{class:'mute small'},'None yet.'));
+  for(const p of list)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Remove',onclick:function(){au[key]=list.filter(function(x){return x!==p});save(labelOf(p)+removedMsg)}},'×')));
+  const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
+  for(const a of userApps.filter(function(x){return !list.includes(x.p)}))pick.append(new Option(a.l||a.p,a.p));
+  box.append(chips,h('div',{class:'row',style:'flex:1 1 100%;margin-top:6px'},pick,btn(addLabel,'tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}au[key]=[...list,pick.value];save(labelOf(pick.value)+addedMsg)})));
+  return box};
+
+ // 1. What the person may update themselves.
+ const rules=h('div',{class:'card'},h('h2',null,'App updates: who may update'),
+  h('div',{class:'mute'},'What this phone\'s user may update themselves on the Apps screen in LockGuard. You can always update any app from here, whatever is chosen.'));
+ const modes=[['all','Every app','They can update any of their apps.'],['chosen','Only chosen apps','Only the apps you pick below show on their Apps screen.'],['off','Nothing','Updates are hidden on the phone; only you update, from here.']];
+ const seg=h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'});
+ for(const md of modes)seg.append(btn(md[1],au.user===md[0]?'':'outline',function(){if(au.user===md[0])return;au.user=md[0];save(md[0]==='all'?'They can update every app now.':md[0]==='chosen'?'They can update only the apps you choose.':'Updates are hidden on the phone; you update from here.')}));
+ rules.append(seg,h('div',{class:'mute small',style:'margin-top:6px'},(modes.find(function(x){return x[0]===au.user})||modes[0])[2]));
+ if(au.user==='chosen')rules.append(appList('userApps','Apps they may update','Only these show on their Apps screen.','Let them update it',' can be updated on the phone now.',' is no longer updated on the phone.'));
+ rules.append(appList('never','Never update','These stay on the version they have now: hidden from their list and skipped by overnight updates. You can still update one by hand below.','Keep it as it is',' stays on its current version.',' updates normally again.'));
+ rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update overnight by themselves'),
+  h('div',{class:'mute'},'Between 1 and 5 AM, while the phone is charging and on Wi-Fi, every app with an update installs by itself (except the "Never update" ones). Nobody has to tap anything.')),
+  sw(au.auto==='night',function(on){au.auto=on?'night':'off';save(on?'Apps update by themselves overnight.':'Overnight updates are off.')})));
+ m.append(rules);
+
+ // 2. What is waiting on the phone (it checks by itself every 12 hours and reports here).
+ const card=h('div',{class:'card'},h('h2',null,'Updates waiting on the phone'));
+ const rep=(dv.info&&dv.info.appUpdates)||null;
+ let list=rep&&Array.isArray(rep.list)?rep.list.slice():null,at=rep?rep.at:0;
  const lastCheck=dv.results.slice().reverse().find(function(r){return r.type==='checkUpdates'});
- if(!lastCheck)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Not checked yet.'));
- else if(!lastCheck.ok)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Last check failed: '+lastCheck.msg));
+ if(!list&&lastCheck&&lastCheck.ok){try{list=JSON.parse(lastCheck.msg).map(function(u){return {p:u.p,l:u.l,i:u.installed,a:u.available}});at=lastCheck.at}catch(e){}}
+ const top=h('div',{class:'row',style:'margin-top:4px;flex-wrap:wrap'});
+ top.append(btn('Check now','tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'checkUpdates',args:{}});snack('Checking. The phone reports back '+pickupNext()+'.');load()}));
+ const nUp=list?list.filter(function(u){return !(au.never||[]).includes(u.p)}).length:0;
+ if(nUp)top.append(btn('Update all ('+nUp+')','',async function(){
+  await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:'*'}});snack('Updating everything waiting (except "Never update" apps). It starts '+pickupNext()+'.');load()}));
+ card.append(top);
+ if(lastCheck&&!lastCheck.ok&&(!at||lastCheck.at>at))card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Last check failed: '+lastCheck.msg));
+ if(!list)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The phone hasn\'t reported yet. It checks by itself every 12 hours (from LockGuard build 1087 on), or tap Check now.'));
  else{
-  let updates=[];try{updates=JSON.parse(lastCheck.msg)}catch(e){}
-  card.append(h('div',{class:'mute small',style:'margin-top:8px'},(updates.length?updates.length+' update(s) available':'Everything checked is already up to date')+', as of '+ago(lastCheck.at)+'.'));
-  for(const u of updates){
-   const row=h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},u.l||u.p),
-    h('div',{class:'mute small'},'build '+u.installed+' → '+u.available)),
+  const day=86400000,now=Date.now();
+  list.sort(function(x,y){return (x.since||now)-(y.since||now)});
+  const old=list.filter(function(u){return u.since&&now-u.since>=7*day}).length;
+  card.append(h('div',{class:'mute small',style:'margin-top:8px'},(list.length?list.length+(list.length===1?' app has':' apps have')+' an update waiting':'Everything is up to date')+', as of '+ago(at)+'.'+(old?' '+old+(old===1?' has':' have')+' been waiting a week or more.':'')));
+  for(const u of list){
+   const days=u.since?Math.floor((now-u.since)/day):0,nev=(au.never||[]).includes(u.p);
+   const wait=h('span',{style:days>=7?'color:#c62828;font-weight:500':''},!u.since?'':days<1?'new today':'waiting '+days+(days===1?' day':' days'));
+   const bits=[(u.i&&u.a?'build '+u.i+' → '+u.a:''),(u.s?(u.s/1048576).toFixed(u.s<10485760?1:0)+' MB':'')].filter(Boolean).join(' · ');
+   card.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},(u.l||u.p)+(nev?' (never update)':'')),
+    h('div',{class:'mute small'},bits,bits&&u.since?' · ':'',wait)),
     btn('Update','tonal',async function(){
      await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:u.p}});
-     snack('Update queued for '+(u.l||u.p)+'. Runs at the phone\'s next check-in ('+pickup()+').');load()}));
-   card.append(row)}}
+     snack('Updating '+(u.l||u.p)+'. It starts '+pickupNext()+'.');load()})))}}
  m.append(card);
  m.append(h('div',{class:'card'},h('h2',null,'Agent updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update the agent automatically'),
   h('div',{class:'mute'},'The phone checks GitHub for a newer build every 6 hours and installs it itself. You can always update it yourself from Device → Controls, or from the phone\'s admin panel.')),

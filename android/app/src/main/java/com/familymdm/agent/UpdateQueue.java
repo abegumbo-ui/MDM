@@ -178,6 +178,7 @@ final class UpdateQueue {
                 if (installedVersion(c, it.pkg) == before) throw new Exception("Android didn't finish installing it");
             }
             it.state = State.DONE;
+            AppUpdatePolicy.done(c, it.pkg);
             Agent.addEvent(c, "local", msg);
         } catch (Exception e) {
             if (it.cancelled) {
