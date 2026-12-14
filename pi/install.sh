@@ -109,8 +109,34 @@ EOF
 nmcli -t -f NAME,TYPE con show 2>/dev/null | awk -F: '$2=="802-11-wireless"{print $1}' | while IFS= read -r w; do
   nmcli con mod "$w" connection.autoconnect-retries 0 >/dev/null 2>&1 || true
 done
+# 4. Self-update: every 5 minutes the Pi installs the newest dashboard from GitHub by itself (only versions whose checks
+#    passed; the previous one is put back if the new one does not start). Off: touch /etc/mdm-pi-autoupdate-off
+install -m 755 "$APP/pi/self-update.sh" /usr/local/bin/mdm-pi-update
+cat > /etc/systemd/system/mdm-pi-update.service <<EOF
+[Unit]
+Description=Install the newest MDM dashboard from GitHub
+After=network-online.target
+[Service]
+Type=oneshot
+ExecStart=/usr/local/bin/mdm-pi-update
+TimeoutStartSec=10min
+EOF
+cat > /etc/systemd/system/mdm-pi-update.timer <<EOF
+[Unit]
+Description=MDM Pi self-update, every 5 minutes
+[Timer]
+OnBootSec=4min
+OnUnitActiveSec=5min
+RandomizedDelaySec=30
+[Install]
+WantedBy=timers.target
+EOF
+# The version that came from the PC counts as installed (so the updater does not install the same one again).
+if [ -f "$SRC/FULLSHA" ]; then mkdir -p /var/lib/mdm-pi-update && cp "$SRC/FULLSHA" /var/lib/mdm-pi-update/current; fi
 systemctl daemon-reload
 systemctl enable --now mdm-pi-watch.timer
+systemctl enable mdm-pi-update.timer 2>/dev/null || true
+systemctl start mdm-pi-update.timer 2>/dev/null || true
 systemctl enable --now mdm-health-note.timer 2>/dev/null || true
 systemctl daemon-reexec   # makes systemd read the watchdog setting now (no restart of anything else)
 

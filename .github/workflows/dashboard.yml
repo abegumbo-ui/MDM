@@ -7,6 +7,7 @@ on:
       - "test/**"
       - "tools/**"
       - "package.json"
+      - "pi/**"
       - "android/**/*.js"
       - "android-jelly/**/*.js"
       - ".github/workflows/dashboard.yml"
@@ -22,3 +23,5 @@ jobs:
           node-version: "22"
       - name: Run the dashboard tests (every page, the phones', PCs' and browsers' APIs)
         run: npm test
+      - name: The Raspberry Pi scripts have no syntax errors
+        run: for f in pi/*.sh; do bash -n "$f" || exit 1; done

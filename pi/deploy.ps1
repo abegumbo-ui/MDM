@@ -62,6 +62,8 @@ Copy-Item "$root\pi\*" "$pkg\pi\" -Exclude 'deploy.ps1'
 # What version this is (shown on the dashboard's Server page).
 $sha = (& git -C $root rev-parse --short HEAD 2>$null)
 [IO.File]::WriteAllText((Join-Path $pkg 'VERSION'), "$sha  deployed $((Get-Date).ToString('yyyy-MM-dd HH:mm'))`n")
+# The full commit, so the Pi's self-update (pi/self-update.sh) knows this version is already installed.
+[IO.File]::WriteAllText((Join-Path $pkg 'FULLSHA'), ((& git -C $root rev-parse HEAD 2>$null) + "`n"))
 # Files for Linux: plain line endings.
 $envText = ((Settings-Lines) -join "`n") + "`n"
 [IO.File]::WriteAllText((Join-Path $work 'mdm-pi.env'), $envText)
