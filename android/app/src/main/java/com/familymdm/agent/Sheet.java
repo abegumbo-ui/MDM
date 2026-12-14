@@ -168,6 +168,10 @@ final class Sheet extends Dialog {
         };
         scroll.setFillViewport(false);
         scroll.setVerticalScrollBarEnabled(false);
+        // When the list is taller than the sheet, fade its bottom edge so it reads as "scroll for more"
+        // instead of a card that looks cut off.
+        scroll.setVerticalFadingEdgeEnabled(true);
+        scroll.setFadingEdgeLength(Ui.dp(c, 36));
         scroll.addView(body);
         sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
