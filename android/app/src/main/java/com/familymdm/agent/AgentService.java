@@ -792,9 +792,17 @@ public class AgentService extends Service {
                     msg = updateApp(args.getString("packageName"));
                     break;
                 case "installApp": {
-                    // Installed from the dashboard (a Play Store link): the parent chose it, so it is never held as a new app.
+                    // Installed from the dashboard (a Play Store link). "approve": allowed at once; otherwise it is held
+                    // like any new app, waiting for the parent's OK on the dashboard.
                     String pkg = args.getString("packageName");
-                    StoreRules.markInstalled(this, pkg);
+                    java.util.Set<String> dashHold = Agent.getSet(this, "dashHold");
+                    if (args.optBoolean("approve")) {
+                        StoreRules.markInstalled(this, pkg);
+                        dashHold.remove(pkg);
+                    } else {
+                        dashHold.add(pkg);
+                    }
+                    Agent.putSet(this, "dashHold", dashHold);
                     String label = args.optString("label", pkg);
                     UpdateQueue.add(this, pkg, label.isEmpty() ? pkg : label);
                     msg = "installing " + (label.isEmpty() ? pkg : label) + " in the background";

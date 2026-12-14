@@ -671,6 +671,12 @@ final class PolicyApplier {
             long holdFrom = Agent.prefs(c).getLong("storeHoldFrom", 0), now = System.currentTimeMillis();
             boolean storeHold = holdFrom > 0 && now < Agent.prefs(c).getLong("storeHoldUntil", 0)
                     && c.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime >= holdFrom; // new since the code opened the store
+            Set<String> dashHold = Agent.getSet(c, "dashHold");
+            if (dashHold.contains(pkg)) { // installed from the dashboard without "approve right away": waits like a new app
+                storeHold = true;
+                dashHold.remove(pkg);
+                Agent.putSet(c, "dashHold", dashHold);
+            }
             if (!policy.optBoolean("approveNew") && !storeHold) return false;
             if (policy.optBoolean("homeScreen", false)) return false; // new apps are simply not allowed on the home screen
             if (!storeHold && strings(policy.optJSONArray("known")).contains(pkg)) return false;
