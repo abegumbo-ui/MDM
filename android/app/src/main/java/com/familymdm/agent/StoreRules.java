@@ -19,7 +19,8 @@ import java.util.Set;
 final class StoreRules {
     private StoreRules() {}
 
-    enum Kind { OK, ASK, NO, HIDE }
+    /** HOLD: "any app, it waits for your OK" is on: it installs now and opens once the parent says yes. */
+    enum Kind { OK, ASK, NO, HIDE, HOLD }
 
     static final class Verdict {
         final Kind kind;
@@ -92,10 +93,13 @@ final class StoreRules {
         Set<String> cats = set(s.optJSONArray("cats"));
         String key = catKey(a.categoryId);
         boolean chosen = "chosen".equals(s.optString("mode", "all"));
+        boolean anyHeld = s.optBoolean("anyHeld", false);
         if (chosen ? !cats.contains(key) : cats.contains(key)) {
+            if (anyHeld) return new Verdict(Kind.HOLD, "It installs now and opens once your parent says yes.");
             return new Verdict(Kind.ASK, (a.category.isEmpty() ? "This kind of app" : a.category + " apps") + " need your parent's OK.");
         }
-        if (s.optBoolean("ask", false)) return new Verdict(Kind.ASK, "Your parent checks each app first.");
+        if (s.optBoolean("ask", false)) return anyHeld ? new Verdict(Kind.HOLD, "It installs now and opens once your parent says yes.")
+                : new Verdict(Kind.ASK, "Your parent checks each app first.");
         return new Verdict(Kind.OK, null);
     }
 
@@ -117,6 +121,15 @@ final class StoreRules {
         Set<String> s = Agent.getSet(c, "storeInstalled");
         s.add(pkg);
         Agent.putSet(c, "storeInstalled", s);
+    }
+
+    /** Installed, but held (hidden) until the parent approves it on the dashboard. */
+    static void holdAfterInstall(Context c, String pkg) {
+        Set<String> s = Agent.getSet(c, "storeInstalled");
+        if (s.remove(pkg)) Agent.putSet(c, "storeInstalled", s);
+        Set<String> h = Agent.getSet(c, "dashHold");
+        h.add(pkg);
+        Agent.putSet(c, "dashHold", h);
     }
 
     static boolean preApproved(Context c, String pkg) {

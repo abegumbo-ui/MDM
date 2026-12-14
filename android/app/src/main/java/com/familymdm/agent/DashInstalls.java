@@ -67,6 +67,9 @@ final class DashInstalls {
         }
         save(c, all);
         sync(!"downloading".equals(state));
+        // Android tells LockGuard about a new app a moment after it is installed, and only then is it held: report again
+        // a few seconds later, so the dashboard shows "waiting for your OK" instead of "installed".
+        if ("installed".equals(state)) new android.os.Handler(android.os.Looper.getMainLooper()).postDelayed(AgentService::requestSync, 4000);
     }
 
     /** What goes to the dashboard; an installed app still hidden is "waiting" (held for the parent's OK). */

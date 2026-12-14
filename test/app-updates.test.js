@@ -21,7 +21,7 @@ test("an app installed while the Play Store was open with a code waits for the p
   assert.ok(!allowed.hide.includes("com.new.game"), "once the parent allows it, it shows");
 });
 test("app store rules: on by default, dating needs an OK, Teen at most; bad values dropped", () => {
-  assert.deepEqual(normalizeStore(undefined), { on: true, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false });
+  assert.deepEqual(normalizeStore(undefined), { on: true, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false, anyHeld: false });
   const s = normalizeStore({ on: false, mode: "chosen", cats: ["COMMUNICATION", "NOT_A_CAT"], maxAge: 99, allowApps: ["com.whatsapp", "not a package"], ask: true });
   assert.equal(s.on, false);
   assert.deepEqual(s.cats, ["COMMUNICATION"]);

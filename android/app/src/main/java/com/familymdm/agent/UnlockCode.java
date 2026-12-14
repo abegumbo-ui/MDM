@@ -209,6 +209,16 @@ final class UnlockCode {
 
     /** Opens a blocked app for minutes (blocked again by itself afterwards). Null when done. */
     static String openApp(Context c, String code, String pkg, int minutes) {
+        // The parent's administrator code: opens it for the time picked, or for good ("Always").
+        if (Master.matches(c, code)) {
+            String e = PolicyApplier.applyOverride(c, pkg, "allow");
+            if (e != null) return e;
+            if (minutes > 0) Requests.allowLocallyFor(c, pkg, minutes); else Requests.clearLocal(c, pkg);
+            Agent.addEvent(c, "local", "Administrator code: opened the app " + pkg + (minutes > 0 ? " for " + Requests.words(minutes) : " for good"));
+            AgentService.requestSync();
+            return null;
+        }
+        if (minutes <= 0) return "Always needs your parent's administrator code. The user code opens apps only for a while.";
         if (!may(c, "apps")) return "The user code cannot open apps on this phone.";
         String err = check(c, code);
         if (err != null) return err;
@@ -290,6 +300,11 @@ final class UnlockCode {
     }
 
     static void ask(Activity a, String title, Action action, Done done) {
+        ask(a, title, action, done, false);
+    }
+
+    /** always: offer "Always" first (only the administrator code can do that; minutes 0 = for good). */
+    static void ask(Activity a, String title, Action action, Done done, boolean always) {
         // With no user code (only dashboard website codes), offer up to 4 hours; the code's own time limits it anyway.
         int max = isSet(a) ? maxMinutes(a) : 240;
         java.util.List<String> labels = new java.util.ArrayList<>();
@@ -303,6 +318,10 @@ final class UnlockCode {
         if (mins.isEmpty() || mins.get(mins.size() - 1) != max) {
             mins.add(max);
             labels.add(Requests.words(max));
+        }
+        if (always) {
+            mins.add(0, 0);
+            labels.add(0, "Always (your parent's code)");
         }
         Ui.alertDialog(a)
                 .setTitle("For how long?")
@@ -319,7 +338,7 @@ final class UnlockCode {
                                 String err = action.run(input.getText().toString(), minutes);
                                 if (err != null) android.widget.Toast.makeText(a, err, android.widget.Toast.LENGTH_LONG).show();
                                 else {
-                                    android.widget.Toast.makeText(a, "Open for " + Requests.words(minutes) + ".", android.widget.Toast.LENGTH_LONG).show();
+                                    android.widget.Toast.makeText(a, minutes > 0 ? "Open for " + Requests.words(minutes) + "." : "Open for good.", android.widget.Toast.LENGTH_LONG).show();
                                     if (done != null) done.ok();
                                 }
                             })
