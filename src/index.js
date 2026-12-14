@@ -147,7 +147,15 @@ export function addSiteHistory(hist, entries, now = Date.now()) {
     if (!site || SITE_NOISE.has(site)) continue;
     const day = new Date(Number(e.time) || now).toISOString().slice(0, 10);
     const dd = out[day] || (out[day] = {});
-    const r = dd[site] || (dd[site] = [0, 0, ""]);
+    const r = dd[site] || (dd[site] = [0, 0, "", 0]);
+    // One visit, not every lookup: a browser asks for a site's name many times per page (and keeps retrying a blocked
+    // one), so tries of the same site within a minute of the last counted one count once.
+    const t = Number(e.time) || now;
+    if (r[3] && Math.abs(t - r[3]) < 60000) {
+      if (!r[2] && e.app) r[2] = String(e.app).slice(0, 40);
+      continue;
+    }
+    r[3] = t;
     r[0]++;
     if (e.blocked) r[1]++;
     if (!r[2] && e.app) r[2] = String(e.app).slice(0, 40);

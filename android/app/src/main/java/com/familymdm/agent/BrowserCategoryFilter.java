@@ -53,9 +53,25 @@ final class BrowserCategoryFilter {
         boolean core = WebFilter.blocksCore(c, host);
         // An app that breaks with ads blocked (chosen on the dashboard) gets its ad servers; nothing else is let through.
         if (core && Protection.adsAllowedFor(c, pkg) && WebFilter.blockedOnlyAsAd(c, host)) return false;
+        // A website's own address (phonearena.com, www.phonearena.com) that is on the ad list only, opened in a browser (or by an app the phone could not tell, as when the phone itself looks the name up for one): that
+        // is the page itself, not an ad server, so it opens. Ad lists carry whole sites by mistake; ad servers are their
+        // sub-addresses (ads.example.com, pagead2.googlesyndication.com) and those stay blocked.
+        if (core && (pkg == null || isBrowser(c, pkg)) && siteRoot(host) && WebFilter.blockedOnlyAsAd(c, host)) return false;
         boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
         return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg));
+    }
+
+    /** A website's own address: "site.com", "www.site.com", "site.co.uk" or "www.site.co.uk" (not "ads.site.com"). */
+    static boolean siteRoot(String host) {
+        if (host == null) return false;
+        String h = host.toLowerCase(java.util.Locale.ROOT);
+        if (h.endsWith(".")) h = h.substring(0, h.length() - 1);
+        if (h.startsWith("www.")) h = h.substring(4);
+        String[] p = h.split("\\.");
+        if (p.length == 2) return !p[0].isEmpty();
+        // two-part endings such as co.uk, com.au, org.il
+        return p.length == 3 && p[2].length() == 2 && p[1].matches("co|com|org|net|gov|ac|edu|ne|or");
     }
 
     /**
