@@ -126,6 +126,11 @@ final class Installer {
     static String installSaved(Context c, String url, int build, Progress progress) throws IOException {
         if (url == null || !url.startsWith("https://")) throw new IOException("APK link must start with https://");
         synchronized (SAVED_LOCK) {
+            // Never two installs of the same update at once (the automatic update and the Update button, or two checks):
+            // Android refuses the second as INSTALL_FAILED_DUPLICATE_PACKAGE. And nothing to do when it's already in.
+            if (Updater.currentBuild(c) >= build) return "LockGuard is already on build " + Updater.currentBuild(c);
+            long now = System.currentTimeMillis();
+            if (build == selfBuild && now - selfAt < 3 * 60_000L) return "the update to build " + build + " is already installing";
             java.io.File dir = c.getFilesDir();
             java.io.File done = new java.io.File(dir, "update-" + build + ".apk");
             java.io.File part = new java.io.File(dir, "update-" + build + ".part");
@@ -174,11 +179,16 @@ final class Installer {
             } else if (progress != null) {
                 progress.at(done.length(), done.length()); // already downloaded: straight to installing
             }
+            selfBuild = build;
+            selfAt = System.currentTimeMillis();
             try (InputStream in = new java.io.FileInputStream(done)) {
                 return installFromStream(c, in);
             }
         }
     }
+
+    private static int selfBuild;
+    private static long selfAt;
 
     /** Installs an APK read from a stream (for example one picked with the system file picker). */
     static String installFromStream(Context c, InputStream in) throws IOException {
