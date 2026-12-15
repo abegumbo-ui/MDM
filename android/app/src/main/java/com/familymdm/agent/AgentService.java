@@ -810,6 +810,19 @@ public class AgentService extends Service {
                     // The dashboard sends the link as pasted; the phone finds the app in it and looks it up on Google Play.
                     String pkg = args.optString("packageName", "");
                     if (pkg.isEmpty()) pkg = StoreClient.idFromLink(args.optString("link", ""));
+                    // By name ("install chess", from Abe): the phone searches Google Play and takes the best match.
+                    String byName = args.optString("name", "").trim();
+                    if (pkg == null && !byName.isEmpty()) {
+                        java.util.List<PlayAnon.StoreApp> found = StoreClient.search(this, byName);
+                        PlayAnon.StoreApp pick = null;
+                        for (PlayAnon.StoreApp a : found) {
+                            if (a == null || a.pkg.isEmpty() || !a.free) continue;
+                            if (pick == null) pick = a;
+                            if (a.name != null && a.name.toLowerCase(java.util.Locale.ROOT).contains(byName.toLowerCase(java.util.Locale.ROOT))) { pick = a; break; }
+                        }
+                        if (pick == null) throw new Exception("Google Play has no free app called \"" + byName + "\"");
+                        pkg = pick.pkg;
+                    }
                     if (pkg == null) throw new Exception("there is no Google Play app in that link");
                     PlayAnon.StoreApp info = null;
                     try { info = StoreClient.app(this, pkg); } catch (Exception ignored) { }

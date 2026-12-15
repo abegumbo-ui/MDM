@@ -857,10 +857,23 @@ export function assistantReply(input, ctx) {
   // No swearing of any kind, mild or strong (also with symbols or spaced out: f*ck, s h i t).
   const CURSE = /\b(f+u+c*k+\w*|f[\W_]*u[\W_]*c[\W_]*k\w*|f\*+\w*|fk|fck\w*|fuk\w*|phuck\w*|wtf|stfu|gtfo|lmfao|motherf\w*|sh[i1!*]+t+\w*|s[\W_]h[\W_]i[\W_]t|bullsh\w*|crap\w*|damn\w*|dammit|goddam\w*|hell|bloody|bitch\w*|b[i1*]tch|bastard\w*|ass|asses|asshole\w*|a[\W_]*s[\W_]*s[\W_]*h[\W_]*o[\W_]*l[\W_]*e|arse\w*|jackass|dumbass|badass|dick\w*|d[i1*]ck|cocks?|piss|pissed|pissing|prick|pricks|cunt\w*|twat\w*|wank\w*|slut\w*|whore\w*|douche\w*|screw (you|this|it|off)|suck my|freaking|frickin\w*|fricking|effing|friggin\w*|idiot\w*|stupid|moron\w*|dumb|shut up|retard\w*)\b/i;
 
+  // Adult sites: never opened, however it's asked or explained ("for research", "just once").
+  const ADULT = /\b(porn\w*|pornhub|xvideos|xnxx|xhamster|redtube|youporn|onlyfans|brazzers|chaturbate|stripchat|xxx|nsfw|hentai|rule ?34|nude\w*|naked|sex ?(site|video|chat|cam)s?|adult (site|video|content|websites?)s?|cam ?girls?|escort\w*)\b/i;
+
   /** One instruction. */
   function one(part) {
+    if (ADULT.test(part)) return { say: "No. Adult sites are always blocked on this phone and can’t be opened, not even with your code or for a while. That’s one of the protections that can’t be switched off. If he needs to learn about the subject, a doctor, a parent, or a trusted health site is the place for it.", actions: [], guarded: true };
     const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
     if (g) return { say: g[1], actions: [], guarded: true };
+    const byName = part.match(/^install by name: (.+?)( \| approve)?$/);
+    if (byName) return { say: "The phone is finding “" + byName[1] + "” on Google Play and installing it" + (byName[2] ? "." : ". It waits for your OK when it’s done.") + " You’ll see which app it picked under Apps, Install queue.", actions: [{ type: "command", cmd: "installApp", args: { name: byName[1], approve: !!byName[2] } }] };
+    // Install an app by name ("install chess from the play store"): the phone finds it on Google Play.
+    const inst = part.match(/^\s*(?:please\s+)?(?:install|download|get|put)\s+(?:the\s+)?(?:app\s+)?(.+?)(?:\s+app)?(?:\s+(?:from|on|off|in)\s+(?:the\s+)?(?:google\s+)?(?:play\s*store|play|store))?(?:\s+for\s+(?:him|her|them))?\s*[.!?]*$/i);
+    if (inst && !/youtu|https?:|\bvideo\b|\bsong\b/i.test(part)) {
+      const name = inst[1].trim();
+      if (/play\.google\.com|^[a-z][\w]*(\.[\w]+)+$/i.test(name)) return { say: "Installing it on the phone. It waits for your OK when it’s done.", actions: [{ type: "command", cmd: "installApp", args: { link: name, approve: false } }] };
+      return { say: "", ask: { question: "Install “" + name + "” from Google Play?", options: [{ label: "Install and allow it", text: "install by name: " + name + " | approve" }, { label: "Install, wait for my OK", text: "install by name: " + name }] }, actions: [] };
+    }
     let s0 = clean(part.replace(/\bnite\b/gi, "night").replace(/\btonite\b/gi, "tonight").replace(/\bnights\b/gi, "night"));
     // Sure typo fixes first ("blok" -> "block", "evry" -> "every"), so a misspelled word never changes the meaning.
     const pre = correct(s0);

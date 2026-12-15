@@ -1616,6 +1616,10 @@ async function adminApiInner(request, env, url, session) {
       if (body.type === "installApp" && typeof given.link === "string" && given.link.trim()) {
         args.link = given.link.trim().slice(0, 500);
         args.approve = given.approve === true;
+      } else if (body.type === "installApp" && typeof given.name === "string" && given.name.trim()) {
+        // By name (Abe: "install chess"): the phone searches Google Play itself.
+        args.name = given.name.trim().slice(0, 80);
+        args.approve = given.approve === true;
       } else if (body.type === "uninstall" || body.type === "grantAll" || body.type === "updateApp" || body.type === "installApp") {
         if (!(body.type === "updateApp" && given.packageName === "*") && !PKG_RE.test(given.packageName || "")) return json({ error: "Invalid package name" }, 400);
         args.packageName = given.packageName;
