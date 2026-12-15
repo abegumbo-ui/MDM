@@ -29,6 +29,8 @@ public class InstallReceiver extends BroadcastReceiver {
         String text = (pkg == null ? "" : pkg + ": ") + (ok ? "done" : (message == null ? "failed (status " + status + ")" : message));
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
         if (!ok && !uninstall && pkg != null) UpdateQueue.installFailed(context, pkg, message == null ? "" : message);
+        // A second copy of an install that's already going (or done): nothing went wrong, so nothing to show or delete.
+        if (!ok && !uninstall && message != null && message.contains("DUPLICATE_PACKAGE")) return;
         // Our own update failed to install: drop the saved file, so the next try downloads a fresh copy.
         if (!ok && !uninstall && context.getPackageName().equals(pkg)) {
             java.io.File[] fs = context.getFilesDir().listFiles();
