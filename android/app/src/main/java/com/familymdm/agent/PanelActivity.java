@@ -125,7 +125,11 @@ public class PanelActivity extends Activity {
                 // A dashboard older than this app (the Pi not updated yet) lacks what the app's own copy has, like the
                 // assistant: then the app's own copy opens, and its changes go up to the dashboard afterwards.
                 view.evaluateJavascript("(function(){return typeof fuzzyScore==='function'&&typeof assistantReply!=='function'})()", v -> {
-                    if ("true".equals(v) && !isFinishing()) openLocal("This dashboard is an older version: the app's own newer copy opened instead.");
+                    if ("true".equals(v) && !isFinishing()) { openLocal("This dashboard is an older version: the app's own newer copy opened instead."); return; }
+                    // Abe works on the phone: the app's own copy does the understanding, whichever server sent the page;
+                    // only the finished changes go to the Pi (or Cloudflare), the same as the page's own buttons.
+                    String own = ownAssistant();
+                    if (own != null) view.evaluateJavascript(own, null);
                 });
             }
 
@@ -143,6 +147,26 @@ public class PanelActivity extends Activity {
      * (web/panel.html -> server.js -> src/index.js), answering for this phone only. Changes are on the phone a moment later;
      * a phone that has a dashboard sends them up when it is back online.
      */
+    private static String ownAbe;
+
+    /** Abe (assistant.js) as this app carries it, ready to replace the page's copy: null if it can't be read. */
+    private String ownAssistant() {
+        if (ownAbe != null) return ownAbe;
+        try (java.io.InputStream in = getAssets().open("web/src/assistant.js")) {
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            byte[] b = new byte[8192];
+            for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
+            String js = out.toString("UTF-8");
+            // The module's own lines (export keywords, the browser-copy line) are taken out: what's left is one function.
+            js = js.replaceAll("(?m)^export const ASSISTANT_JS.*$", "").replaceAll("(?m)^export\\s+", "");
+            if (!js.contains("function assistantReply(")) return null;
+            ownAbe = "if(typeof assistantReply==='function'){" + "window.assistantReply=(function(){" + js + "\nreturn assistantReply;})();}";
+            return ownAbe;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void openLocal(String why) {
         if (isFinishing()) return;
