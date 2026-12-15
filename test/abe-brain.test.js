@@ -174,6 +174,8 @@ test("Abe approves by himself only when it's on, only 'safe' pages, never a risk
   assert.ok(d.config.sites["domain:khanacademy.org"], "a known learning site: all of it");
   assert.equal(d.abeApproved.length, 2);
   assert.equal(d.requestAnswers.length, 2); // the child's phone hears "yes"
+  const blocked = { config: { abeAutoApprove: true, dnsBlocklist: ["teach.example"], sites: {} } };
+  assert.equal(abeApproves(blocked, [req("https://www.teach.example/x", "safe")], 1000).length, 0, "a site the parent blocked by name");
   assert.equal(abeSiteKind("old.reddit.com"), "chat");
   assert.equal(abeSiteKind("www.irs.gov"), "government");
 });
@@ -204,6 +206,9 @@ test("talking about a page: read it, approve it only if it's fine", () => {
 test("talking: greetings, thanks, why, and 'what about Instagram?'", () => {
   assert.match(sayIn("hi abe").say, /^Hi! What would you like to do on A16\?/);
   assert.match(sayIn("thanks!").say, /welcome/);
+  const waiting = [{ kind: "site", host: "teach.example", url: "https://teach.example/", key: "s:t", at: 1, abe: { v: "safe", k: "education", w: "It reads like an education page and nothing on it is a worry.", t: "T" } }];
+  assert.match(sayIn("hello", { requests: waiting }).say, /^Hi! 1 request is waiting \(I read the pages: 1 looks fine\)\./);
+  assert.match(sayIn("look at the last request", { requests: waiting }).say, /I read the page: it looks fine\. It reads like an education page/);
   assert.match(sayIn("never mind").say, /left everything/);
   const history = [{ me: 1, text: "block tiktok" }, { text: "Blocked TikTok.", why: "you asked to block an app", did: ["TikTok blocked"] }];
   const r = sayIn("what about whatsapp?", { history });
