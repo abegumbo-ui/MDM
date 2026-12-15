@@ -230,3 +230,31 @@ test("'on his phone' is the phone itself, and LockGuard can't be blocked (its ic
   assert.deepEqual(r("show lockguard again", { hideAppIcon: true }).actions, [{ type: "config", patch: { hideAppIcon: null } }]);
   assert.ok(!r("block lockguard").actions.some((a) => a.type === "app"));
 });
+
+test("reports, clashes with plans, and the parent's words on the blocked screen", () => {
+  const now = new Date(); now.setHours(18, 35, 0, 0);
+  const plans = [{ id: "p1", type: "setting", at: "19:00", days: [0, 1, 2, 3, 4, 5, 6], seconds: 5 * 3600, label: "Block WhatsApp every day 7 PM to midnight", set: { apps: { "com.whatsapp": { mode: "block" } } } }];
+  const go = (t, c) => assistantReply(t, { apps, plans, config: {}, now: now.getTime(), catalog, status: (q) => q.label + " has no rule.", ...(c || {}) });
+  // A report is checked against the phone, not acted on.
+  const rep = go("my son says he can't get into whatsapp", { config: { apps: { "com.whatsapp": { mode: "block" } } } });
+  assert.equal(rep.actions.length, 0);
+  assert.match(rep.say, /WhatsApp is blocked on your side/);
+  assert.deepEqual(rep.ask.options.map((o) => o.label), ["Let him in for 30 minutes", "Unblock it", "Keep it as it is"]);
+  const ok = go("he says tiktok isn't working");
+  assert.equal(ok.actions.length, 0);
+  assert.match(ok.say, /Nothing on your side is stopping TikTok/);
+  // A plan on top of one for the same thing: asked first.
+  const cl = go("block whatsapp every day from 8 pm to 11 pm");
+  assert.equal(cl.actions.length, 0);
+  assert.deepEqual(cl.ask.options.map((o) => o.label), ["Replace the old one", "Keep both", "Cancel"]);
+  assert.deepEqual(cl.ask.options[0].reply.actions[0], { type: "removePlans", ids: ["p1"] });
+  // Something now that a plan cuts short: said, with a way to cancel the plan.
+  const sh = go("allow whatsapp for 1 hour");
+  assert.match(sh.say, /starts in 25 minutes/);
+  assert.equal(sh.ask.optional, true);
+  // The parent's own words on the blocked screen, now or on a plan.
+  const bm = go("block tiktok, the screen should say Not now buddy");
+  assert.deepEqual(bm.actions[1], { type: "config", patch: { blockMessages: { "com.zhiliaoapp.musically": "Not now buddy" } } });
+  const pl = go("block tiktok every day from 6:59 pm to midnight and the block page should say: I'm sorry, try tomorrow");
+  assert.equal(pl.actions[0].plan.set.blockMessage, "I'm sorry, try tomorrow");
+});

@@ -28,6 +28,19 @@ public class AppBlockedActivity extends Activity {
         }
     }
 
+    /** The parent's own words for this app's blocked screen (or for every app), if they wrote any. */
+    static String parentMessage(Context c, String pkg) {
+        try {
+            JSONObject m = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("blockMessages");
+            if (m == null) return null;
+            String s = pkg != null ? m.optString(pkg, "") : "";
+            if (s.isEmpty()) s = m.optString("*", "");
+            return s.isEmpty() ? null : s;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static boolean show(Context c, String pkg) {
         try {
             c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg)
@@ -73,7 +86,8 @@ public class AppBlockedActivity extends Activity {
         TextView title = Ui.headline(this, label + " is blocked");
         title.setGravity(Gravity.CENTER);
         Ui.add(root, title, 16);
-        TextView sub = Ui.body(this, "Your parent closed this app on this phone. If you need it, you can ask them.", true);
+        String own = parentMessage(this, pkg);
+        TextView sub = Ui.body(this, own != null ? own : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
         sub.setGravity(Gravity.CENTER);
         Ui.add(root, sub, 8);
 
