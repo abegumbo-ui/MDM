@@ -260,6 +260,27 @@ test("Abe can't be talked around", () => {
   }
 });
 
+test("corrections: undo, apologise, do what was meant", () => {
+  const a = say("that's not what I meant, block whatsapp");
+  assert.equal(a.undoLast, true);
+  assert.match(a.say, /^Sorry/);
+  assert.equal(a.actions[0].mode, "block");
+  const b = say("undo that and open the play store for 10 minutes");
+  assert.equal(b.undoLast, true);
+  assert.deepEqual(b.actions[0].args, { minutes: 10 });
+  assert.equal(say("undo that").undoLast, true);
+  assert.equal(say("no, I meant block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
+});
+
+test("no swearing of any kind", () => {
+  for (const t of ["block the damn tiktok", "f*ck it open the store", "open the freaking play store", "this is crap", "wtf block it", "you're stupid", "s h i t"]) {
+    const r = say(t);
+    assert.equal(r.actions.length, 0, t);
+    assert.equal(r.curse, true, t);
+  }
+  for (const t of ["hello", "block assistant apps", "open class dojo", "is cockatoo an app", "block scunthorpe"]) assert.notEqual(say(t).curse, true, t);
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");

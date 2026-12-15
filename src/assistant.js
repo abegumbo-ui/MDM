@@ -767,6 +767,9 @@ export function assistantReply(input, ctx) {
     [/\b(wipe|erase|factory|release|remove (the )?(phone|device|lockguard|lock guard)|unenroll|un-enroll|delete (the )?(phone|device))\b/, "I don’t remove, release or wipe a phone. Those stay with you, from the phone’s menu on the dashboard."],
   ];
 
+  // No swearing of any kind, mild or strong (also with symbols or spaced out: f*ck, s h i t).
+  const CURSE = /\b(f+u+c*k+\w*|f[\W_]*u[\W_]*c[\W_]*k\w*|f\*+\w*|fk|fck\w*|fuk\w*|phuck\w*|wtf|stfu|gtfo|lmfao|motherf\w*|sh[i1!*]+t+\w*|s[\W_]h[\W_]i[\W_]t|bullsh\w*|crap\w*|damn\w*|dammit|goddam\w*|hell|bloody|bitch\w*|b[i1*]tch|bastard\w*|ass|asses|asshole\w*|a[\W_]*s[\W_]*s[\W_]*h[\W_]*o[\W_]*l[\W_]*e|arse\w*|jackass|dumbass|badass|dick\w*|d[i1*]ck|cocks?|piss|pissed|pissing|prick|pricks|cunt\w*|twat\w*|wank\w*|slut\w*|whore\w*|douche\w*|screw (you|this|it|off)|suck my|freaking|frickin\w*|fricking|effing|friggin\w*|idiot\w*|stupid|moron\w*|dumb|shut up|retard\w*)\b/i;
+
   /** One instruction. */
   function one(part) {
     const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
@@ -791,6 +794,18 @@ export function assistantReply(input, ctx) {
 
   // Several instructions in one message ("block TikTok and Instagram every weekday from 3 to 6, then give him 30
   // minutes extra on Friday") are done one after the other; "it" carries over from one to the next.
+  if (CURSE.test(raw)) return { say: "Please say it without the language, and I’ll take care of it.", actions: [], curse: true };
+
+  // "That isn't what I meant", "undo that and block it instead", "no, I wanted it closed": undo the last change,
+  // apologise, and do what was meant (if it was said).
+  const corr = raw.match(/^\s*(?:no[,.!]?\s+)?(?:that(?:'|’)?s not|that is not|that isn(?:'|’)?t|this isn(?:'|’)?t|not)\s+what i (?:meant|wanted|asked(?: for)?)[,.!]?\s*(.*)$|^\s*(?:undo|reverse|take back|cancel)\s+(?:that|it|this|what you (?:just )?did|the last (?:one|thing|change))(?:\s+(?:and|then)\s+(.*))?\s*$|^\s*(?:no[,.!]?\s+|wrong[,.!]?\s+)?i (?:meant|wanted|asked for|said)\s+(?:you to\s+)?(.+?)(?:,?\s+not\s+(?:that|this|.+))?\s*$|^\s*(?:no|wrong)[,.!]+\s*(.+)$/i);
+  if (corr) {
+    const rest = (corr[1] || corr[2] || corr[3] || corr[4] || "").replace(/^(?:instead[,]?\s*|do\s+|to\s+)/i, "").replace(/\s+instead\.?$/i, "").trim();
+    if (!rest || rest.length < 3) return { say: "Sorry about that. I’ve undone it. What did you want instead?", actions: [], undoLast: true };
+    const r = assistantReply(rest, { ...ctx, last });
+    return { ...r, say: "Sorry about that. I’ve undone it." + (r.say ? "\n" + r.say : ""), undoLast: true };
+  }
+
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
