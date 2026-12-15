@@ -352,6 +352,8 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <main id="main">Loading…</main>
 <div id="snack"></div>
 <script>
+// Cloudflare's packer names functions with __name(...); the copies below need it here too (the Pi has none).
+var __name=window.__name||function(f){return f};
 ${FUZZY_JS}
 ${ASSISTANT_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
