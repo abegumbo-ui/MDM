@@ -909,6 +909,11 @@ export function assistantReply(input, ctx) {
     return { ...r, say: "Sorry about that. I’ve undone it." + (r.say ? "\n" + r.say : ""), undoLast: true };
   }
 
+  // The ground rules look at the whole message first: "My son wants pornhub. Should I allow it?" is one question.
+  if (ADULT.test(raw)) return one(raw.match(ADULT)[0]);
+  const gWhole = GUARD.find(([re]) => re.test(" " + raw.toLowerCase() + " "));
+  if (gWhole) return { say: gWhole[1], actions: [], guarded: true };
+
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
@@ -934,7 +939,7 @@ export function assistantReply(input, ctx) {
     const done = recs.flatMap((x) => x.actions);
     const fresh = (r.actions || []).filter((a) => a.type !== "answerRequest" || !done.some((b) => b.type === "answerRequest" && b.req && a.req && b.req.key === a.req.key));
     if (r.actions && r.actions.length && !fresh.length && !r.ask) continue;
-    recs.push({ part: parts[i], say: r.say || "", actions: fresh });
+    recs.push({ part: parts[i], say: r.say || "", actions: fresh, unknown: !!r.unknown });
     // A suggestion ("Do something about it?") doesn't stop the rest of the message; a real question does.
     if (r.ask && r.ask.optional) { stopAsk = stopAsk || r.ask; continue; }
     if (r.ask) { stopAsk = r.ask; rest = parts.slice(i + 1).join(". "); break; }
@@ -969,6 +974,10 @@ export function assistantReply(input, ctx) {
       if (!prev || a[m] === "filter") seen.set(k, { v: a[m], rec });
     }
   }
+  // Not understood: one reply for the whole message, not one per sentence.
+  if (recs.length && recs.every((x) => x.unknown) && !stopAsk) return one(raw.length > 160 ? recs[0].part : raw.replace(/[.?!]\s+/g, ", "));
+  const lost = recs.filter((x) => x.unknown).map((x) => "“" + x.part.trim().replace(/[.?!]+$/, "") + "”");
+  for (const x of recs) if (x.unknown) x.say = "";
   let keep = recs;
   if (clash) keep = recs.filter((x) => x !== clash.a && x !== clash.b);
   // Pictures and videos for one site: one change (the later or the filtered choice wins).
@@ -989,6 +998,7 @@ export function assistantReply(input, ctx) {
     const q = (x) => x.part.replace(/\s+/g, " ").trim().replace(/[.?!]+$/, "").replace(/^(?:(?:also|and|then|but|please|could you|can you)\s+)+/i, "");
     return { say: says.join("\n"), ask: { question: "You said both “" + q(clash.a) + "” and “" + q(clash.b) + "”. Which one do you want?", options: [{ label: q(clash.a), text: q(clash.a) }, { label: q(clash.b), text: q(clash.b) }] }, actions, last };
   }
+  if (lost.length) says.push("I didn’t understand " + lost.join(" or ") + ". Could you say that part another way?");
   if (stopAsk) return { say: says.join("\n"), ask: stopAsk, actions, last, rest };
   return { say: says.join("\n"), actions, last };
 }

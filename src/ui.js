@@ -190,14 +190,14 @@ section.cols>.card{margin:0}
 .adid .it{display:flex;gap:8px;align-items:flex-start;padding:2px 0}
 .adid .ok{color:var(--good,#1a7f37);font-weight:700}
 .adid .ft{display:flex;align-items:center;gap:8px;margin-top:6px}
-#abeFab{position:fixed;right:16px;bottom:16px;width:58px;height:58px;border-radius:50%;padding:0;border:0;background:#111;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:90;cursor:pointer;transition:transform .15s}
+#abeFab{position:fixed;right:16px;top:64px;width:58px;height:58px;border-radius:50%;padding:0;border:0;background:#111;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:90;cursor:pointer;transition:transform .15s}
 #abeFab:hover{transform:scale(1.06)}#abeFab.open{outline:3px solid var(--primary);outline-offset:2px}
 #abeFab svg,.abeAv svg{width:100%;height:100%;display:block}
 .abeAv{display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none}
-#abePanel{position:fixed;right:16px;bottom:86px;width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 110px);overflow:auto;z-index:91;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+#abePanel{position:fixed;right:16px;top:132px;width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;z-index:91;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
 #abePanel .card{margin:0}
 .abeX{position:absolute;top:10px;right:12px;z-index:1;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--on-surface-variant)}
-@media (max-width:600px){#abeFab{right:12px;bottom:12px}#abePanel{right:12px;bottom:80px}}
+@media (max-width:600px){#abeFab{right:12px;top:60px;width:50px;height:50px}#abePanel{right:12px;top:118px;max-height:calc(100vh - 130px)}}
 .exp{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#f5a62333;color:#b26a00;margin-left:8px;vertical-align:middle}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
