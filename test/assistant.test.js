@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assistantReply, ASSISTANT_JS } from "../src/assistant.js";
-import { normalizePlans } from "../src/policy.js";
+import { normalizePlans, applySettingPlans } from "../src/policy.js";
 
 // Thursday 2026-12-17, 10:00 local.
 const NOW = new Date(2026, 11, 17, 10, 0, 0).getTime();
@@ -92,7 +92,7 @@ test("extra time, internet, restrictions", () => {
   assert.equal(i.type, "config");
   assert.ok(i.patch.internetOffUntil > Date.now());
   assert.deepEqual(say("turn the internet back on").actions[0].patch, { internetOffUntil: 0 });
-  assert.ok(say("turn off restrictions for 30 minutes").actions[0].patch.restrictionsOffUntil > 0);
+  assert.equal(say("turn off restrictions for 30 minutes").actions.length, 0); // never: the parent's rule
 });
 
 test("plans: list and cancel", () => {
@@ -184,6 +184,46 @@ test("requests: look at the last one, say yes for 30 minutes", () => {
   assert.equal(s.actions[0].secs, 1800);
   assert.equal(say("deny the whatsapp request", { requests }).actions[0].answer, "no");
   assert.match(say("any requests?", { requests: [] }).say, /No requests/);
+});
+
+test("scheduled settings: block an app at hours, no internet at night, stricter filter", () => {
+  const b = say("block tiktok every weekday from 3 pm to 6 pm");
+  const p = b.actions[0].plan;
+  assert.deepEqual([p.type, p.at, p.seconds, p.days.join()], ["setting", "15:00", 10800, "1,2,3,4,5"]);
+  assert.deepEqual(p.set, { apps: { "com.zhiliaoapp.musically": { mode: "block", label: "TikTok" } } });
+  const n = say("no internet every night from 10 pm to 7 am").actions[0].plan;
+  assert.deepEqual([n.at, n.seconds, n.set.internetOff], ["22:00", 9 * 3600, true]);
+  const f = say("set the filter to strict every saturday and sunday from 8 am to 8 pm").actions[0].plan;
+  assert.deepEqual([f.set.browserFilter, f.days.join()], ["strict", "0,6"]);
+  const w = say("no internet for whatsapp every day from 9 pm to 7 am").actions[0].plan;
+  assert.deepEqual(w.set.noInternetApps, ["com.whatsapp"]);
+  assert.equal(say("make waze look broken").actions[0].mode, "broken");
+  for (const x of [b, { actions: [{ plan: n }] }, { actions: [{ plan: f }] }]) assert.equal(normalizePlans([x.actions[0].plan]).length, 1);
+});
+
+test("never turns the filter off or pauses it", () => {
+  for (const t of ["pause the filter for an hour", "turn off the filter", "turn off the vpn every sunday from 9 to 10 am", "turn restrictions off"]) {
+    const r = say(t);
+    assert.equal(r.actions.length, 0, t);
+  }
+  assert.equal(normalizePlans([{ type: "setting", at: "10:00", days: [1], seconds: 60, set: { browserFilter: "off", networkFilterOff: true, pauseUntil: 9 } }]).length, 0);
+});
+
+test("the server applies scheduled settings in their time, in the phone's time zone", () => {
+  // Thursday 2026-12-17 16:00 in New York (UTC-5 = tz -300).
+  const now = Date.UTC(2026, 11, 17, 21, 0);
+  const plans = normalizePlans([
+    { id: "tt", type: "setting", at: "15:00", days: [1, 2, 3, 4, 5], seconds: 10800, set: { apps: { "com.tiktok": { mode: "block" } } } },
+    { id: "net", type: "setting", at: "22:00", days: [0, 1, 2, 3, 4, 5, 6], seconds: 9 * 3600, set: { internetOff: true } },
+  ]);
+  const cfg = { apps: { "com.tiktok": { mode: "allow", label: "TikTok" } }, plans };
+  const r = applySettingPlans(cfg, now, -300);
+  assert.equal(r.config.apps["com.tiktok"].mode, "block");
+  assert.equal(r.next, Date.UTC(2026, 11, 17, 23, 0)); // 6 PM there: TikTok comes back
+  assert.equal(cfg.apps["com.tiktok"].mode, "allow"); // the saved settings are untouched
+  const night = applySettingPlans(cfg, Date.UTC(2026, 11, 18, 5, 0), -300); // midnight there
+  assert.equal(night.config.internetOffUntil, Date.UTC(2026, 11, 18, 12, 0)); // until 7 AM there
+  assert.equal(applySettingPlans(cfg, Date.UTC(2026, 11, 19, 21, 0), -300).config.apps["com.tiktok"].mode, "allow"); // Saturday
 });
 
 test("the browser copy is the same function and parses", () => {

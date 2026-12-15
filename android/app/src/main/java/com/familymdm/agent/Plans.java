@@ -26,13 +26,19 @@ final class Plans {
     /** From the policy: keep the list, so it runs on time even offline. */
     static void keep(Context c, JSONObject policy) {
         JSONArray a = policy.optJSONArray("plans");
-        Agent.prefs(c).edit().putString("plans", a == null ? "[]" : a.toString()).apply();
+        // When a scheduled setting (applied in the rules themselves) next starts or ends: the phone asks again right then.
+        Agent.prefs(c).edit().putString("plans", a == null ? "[]" : a.toString()).putLong("plansResyncAt", policy.optLong("resyncAt", 0)).apply();
     }
 
     /** Every 30 seconds (FilterGuard): runs what is due now. */
     static void check(Context c) {
         try {
             SharedPreferences p = Agent.prefs(c);
+            long resync = p.getLong("plansResyncAt", 0);
+            if (resync > 0 && System.currentTimeMillis() >= resync) {
+                p.edit().putLong("plansResyncAt", 0).apply();
+                AgentService.requestSync();
+            }
             JSONArray list = new JSONArray(p.getString("plans", "[]"));
             if (list.length() == 0) return;
             JSONObject done = new JSONObject(p.getString("plansDone", "{}"));
@@ -40,7 +46,7 @@ final class Plans {
             boolean changed = false;
             for (int i = 0; i < list.length(); i++) {
                 JSONObject plan = list.optJSONObject(i);
-                if (plan == null || !plan.optBoolean("on", true)) continue;
+                if (plan == null || !plan.optBoolean("on", true) || "setting".equals(plan.optString("type"))) continue;
                 long due = dueToday(plan, now);
                 if (due <= 0 || now < due || now - due > LATE_MS) continue;
                 String key = plan.optString("id") + "@" + due;

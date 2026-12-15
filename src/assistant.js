@@ -208,7 +208,7 @@ export function assistantReply(input, ctx) {
   }
 
   const OPEN = /\b(open|opened|allow|allowed|unblock|unblocked|let|give|enable|unlock|access|turn on|show|unhide|start)\b/;
-  const CLOSE = /\b(close|closed|block|blocked|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
+  const CLOSE = /\b(close|closed|block|blocked|broken|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
 
   /** A question about a setting ("what does SafeSearch mean", "where is bedtime"): found in the list of every setting
    * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
@@ -303,6 +303,11 @@ export function assistantReply(input, ctx) {
     return { every, onOff, win, to, rest };
   }
 
+  function toMin(hhmm) {
+    const [h, m] = String(hhmm).split(":").map(Number);
+    return h * 60 + m;
+  }
+
   function understand(s) {
     if (/\b(remember|did i|what did i|what have i|have i ever|history|last time|told you|said before|earlier)\b/.test(s)) {
       const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
@@ -337,8 +342,15 @@ export function assistantReply(input, ctx) {
       let at = pat.win ? pat.win.at : w.at;
       if (!at && pat.every) { const n = new Date(now.getTime() + 60000); at = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0"); }
       if (!at && w.unsureTime) return { kind: "openStore", target: { kind: "store" }, dur, w: { found: true, unsureTime: w.unsureTime } };
+      // "from 3 to 6 PM": how long each time (past midnight too: "from 10 PM to 7 AM").
+      const winSecs = pat.win ? (((toMin(pat.win.until) - toMin(pat.win.at)) + 1440) % 1440 || 1440) * 60 : 0;
       if (!at) w = { found: true, needTime: true, days: w.days || [] };
-      else w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.win ? pat.win.until : pat.every ? "23:59" : "", from: ymd(now), to: pat.to };
+      else if (pat.every || pat.to || w.recurring) w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.every ? (pat.win ? pat.win.until : "23:59") : "", from: ymd(now), to: pat.to, windowSecs: pat.every ? 0 : winSecs };
+      else {
+        // One time ("tomorrow from 3 to 5"), or every day when no day is named ("from 10 PM to 7 AM").
+        const once = when(pat.rest + " at " + at);
+        w = /\b(today|tonight|tomorrow)\b/.test(pat.rest) || (once.days && once.days.length && !once.recurring) ? { ...once, windowSecs: winSecs } : { found: true, at, days: [0, 1, 2, 3, 4, 5, 6], recurring: true, windowSecs: winSecs };
+      }
     }
     const pron = /\b(it|that|this|them)\b/.test(s);
     let target = null;
@@ -363,17 +375,29 @@ export function assistantReply(input, ctx) {
     if (/\block\b/.test(s) && !/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "lock", dur, w };
     if (/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "unlock", w };
     if (!target && (/\b(extra|more|bonus|add|additional)\b.*\b(time|minutes?|hours?|screen ?time)\b/.test(s) || /\bgive\b.*\d+\s*(minutes?|mins?|hours?)\b/.test(s))) return { kind: "addTime", dur, w };
+    // One app's internet: "no internet for YouTube", "block WhatsApp's internet every night".
+    if (target && target.kind === "app" && /\b(internet|wifi|data|online|network)\b/.test(s)) {
+      const on = /\b(back on|turn on|on again|restore|enable|give back|allow)\b/.test(s) && !/\b(off|no|block|cut)\b/.test(s);
+      return { kind: "appNet", target, on, dur, w };
+    }
     if (/\b(internet|wifi|data|online)\b/.test(s)) {
       const on = /\b(back on|turn on|on again|restore|enable|give back)\b|\binternet on\b/.test(s) && !/\boff\b/.test(s);
       return { kind: "internet", on, dur, w };
     }
+    // The filter and "all restrictions" can be made stricter or put back on, never turned off or paused (the parent's rule).
     if (/\brestrictions?\b|\beverything\b/.test(s) && /\b(off|on|pause|resume|back|disable|enable|lift|remove)\b/.test(s)) {
       const on = /\b(back on|turn on|on again|resume|enable|restore)\b/.test(s) && !/\boff\b/.test(s);
-      return { kind: "restrictions", on, dur, w };
+      return on ? { kind: "restrictions", on, dur, w } : { kind: "refuseFilter" };
     }
-    if (/\b(filter|filtering)\b/.test(s)) {
+    if (/\b(filter|filtering|vpn)\b/.test(s)) {
+      const lvl = (s.match(/\b(strict|stricter|moderate|custom)\b/) || [])[1];
+      if (lvl && !/\b(off|pause|disable)\b/.test(s)) return { kind: "filterLevel", level: lvl === "stricter" ? "strict" : lvl, dur, w };
       const on = /\b(back on|turn on|resume|enable|restore)\b/.test(s) && !/\b(off|pause)\b/.test(s);
-      return { kind: "filter", on, dur, w };
+      return on ? { kind: "filter", on, dur, w } : { kind: "refuseFilter" };
+    }
+    if (/\b(black and white|grayscale|greyscale|gray screen|grey screen|no colou?rs?)\b/.test(s)) {
+      const off = /\b(off|stop|colou?r back|normal)\b/.test(s) && !/\bno colou?rs?\b/.test(s);
+      return { kind: "grayscale", on: !off, dur, w };
     }
     if (/\b(where|locate|location|find (the |my )?phone|find (him|her|them))\b/.test(s)) return { kind: "command", cmd: "locate", say: "Asked the phone where it is. The place shows on the dashboard in a minute." };
     if (/\bscreenshot\b|\bwhat (is|s) (he|she|they) doing\b/.test(s)) return { kind: "command", cmd: "screenshot", say: "Asked the phone for a screenshot. It shows on the dashboard in a minute." };
@@ -383,11 +407,17 @@ export function assistantReply(input, ctx) {
       const verbs = pat.rest.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
       const closing = CLOSE.test(verbs) && !/\bunblock(ed)?\b/.test(verbs);
       const opening = OPEN.test(s) || (!closing && (dur.found || w.found));
-      if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w };
+      if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w, dur, broken: /\b(looks? broken|broken|break)\b/.test(s), soft: /\b(not allowed screen|sorry|ask a parent|pop ?up)\b/.test(s) };
       if (opening) return { kind: target.kind === "store" ? "openStore" : target.kind === "site" ? "allowSite" : "allowApp", target, dur, w };
       return { kind: "whatToDo", target };
     }
     return { kind: "unknown" };
+  }
+
+  /** How long each planned time lasts: "for 2 hours", or "from 3 to 6 PM". */
+  function winOf(r) {
+    if (r.dur && r.dur.found && !r.dur.forever && r.dur.secs) return r.dur.secs;
+    return (r.w && r.w.windowSecs) || 0;
   }
 
   function reqLabel(q) {
@@ -407,12 +437,12 @@ export function assistantReply(input, ctx) {
   }
   function askDuration(text, what) {
     const opts = [[15 * 60, "15 minutes"], [30 * 60, "30 minutes"], [3600, "1 hour"], [2 * 3600, "2 hours"]].map(([, l]) => ({ label: l, text: text.trim() + " for " + l }));
-    if (what !== "time" && what !== "internet") opts.push({ label: "Until I close it", text: text.trim() + " until I close it" });
+    if (what !== "time" && what !== "internet" && what !== "block") opts.push({ label: "Until I close it", text: text.trim() + " until I close it" });
     return { say: "", ask: { question: what === "time" ? "How much extra time?" : "For how long?", options: opts }, actions: [] };
   }
   function planOf(type, w, extra, label) {
     const plan = { id: Math.random().toString(36).slice(2, 10), on: true, at: w.at, type, label, ...extra };
-    if (w.date) plan.date = w.date; else plan.days = w.days;
+    if (w.date) plan.date = w.date; else plan.days = w.days.slice().sort((a, b) => a - b);
     if (w.every) { plan.every = w.every; plan.until = w.until || "23:59"; }
     if (w.from) plan.from = w.from;
     if (w.to) plan.to = w.to;
@@ -490,8 +520,9 @@ export function assistantReply(input, ctx) {
         return { say: "Cancelled:\n" + hit.map((p) => "• " + (p.label || p.type)).join("\n"), actions: [{ type: "removePlans", ids: hit.map((p) => p.id) }] };
       }
       case "openStore": {
-        if (!r.dur.found) return askDuration(text, "store");
-        const secs = r.dur.forever ? 0 : r.dur.secs;
+        const secs0 = winOf(r);
+        if (!r.dur.found && !secs0) return askDuration(text, "store");
+        const secs = r.dur.forever ? 0 : secs0;
         if (planned) {
           const label = "Open the Play Store " + (secs ? "for " + fmtDur(secs) : "until closed") + ", " + fmtWhen(w);
           return { say: "Planned: " + label + ". The phone does it by itself, even with no internet then.", actions: [{ type: "plan", plan: planOf("openStore", w, { seconds: secs }, label) }], last: { target: r.target } };
@@ -507,7 +538,7 @@ export function assistantReply(input, ctx) {
         }
         return { say: "Closing the Play Store.", actions: [{ type: "command", cmd: "closeStore", args: {} }], last: { target: r.target } };
       case "allowApp": {
-        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
+        const secs = r.dur.forever ? 0 : winOf(r);
         if (planned) {
           if (!secs) return askDuration(text, "app");
           const label = "Allow " + r.target.label + " for " + fmtDur(secs) + ", " + fmtWhen(w);
@@ -515,9 +546,47 @@ export function assistantReply(input, ctx) {
         }
         return { say: "Allowed " + r.target.label + (secs ? " for " + fmtDur(secs) + ". It’s blocked again after that by itself." : "."), actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "allow", until: secs ? Date.now() + secs * 1000 : 0 }], last: { target: r.target } };
       }
-      case "blockApp":
-        if (planned) return { say: "I can’t plan blocking an app for later yet. Use the app’s hours under Apps instead, or block it now: “block " + r.target.label + "”.", actions: [] };
-        return { say: "Blocked " + r.target.label + ".", actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "block" }], last: { target: r.target } };
+      case "blockApp": {
+        const mode = r.broken ? "broken" : r.soft ? "soft" : "block";
+        const how = mode === "broken" ? " (looks broken)" : mode === "soft" ? " (shows “not allowed, ask a parent”)" : "";
+        if (planned) {
+          const secs = winOf(r);
+          if (!secs) return askDuration(text, "block");
+          const label = "Block " + r.target.label + how + " for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ". After each time it goes back to how it was.", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { apps: { [r.target.pkg]: { mode, label: r.target.label } } } }, label) }], last: { target: r.target } };
+        }
+        return { say: "Blocked " + r.target.label + how + ".", actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode }], last: { target: r.target } };
+      }
+      case "appNet": {
+        if (planned) {
+          const secs = winOf(r);
+          if (!secs) return askDuration(text, "block");
+          const label = "No internet for " + r.target.label + " for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { noInternetApps: [r.target.pkg] } }, label) }], last: { target: r.target } };
+        }
+        return { say: r.on ? r.target.label + " can use the internet again." : r.target.label + " has no internet now (the rest of the phone still does).", actions: [{ type: "appNet", pkg: r.target.pkg, on: r.on }], last: { target: r.target } };
+      }
+      case "filterLevel": {
+        const name = r.level === "strict" ? "Strict" : r.level === "moderate" ? "Moderate" : "Custom";
+        if (planned) {
+          const secs = winOf(r);
+          if (!secs) return askDuration(text, "block");
+          const label = "Web filter on " + name + " for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { browserFilter: r.level } }, label) }] };
+        }
+        return { say: "The web filter is on " + name + " now.", actions: [{ type: "config", patch: { browserFilter: r.level } }] };
+      }
+      case "grayscale": {
+        if (planned) {
+          const secs = winOf(r);
+          if (!secs) return askDuration(text, "block");
+          const label = "Black-and-white screen for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { grayscale: true } }, label) }] };
+        }
+        return { say: r.on ? "The screen is black and white now." : "The screen has its colours back.", actions: [{ type: "config", patch: { grayscale: { mode: r.on ? "always" : "off" } } }] };
+      }
+      case "refuseFilter":
+        return { say: "I can’t turn the filter off, pause it, or turn all restrictions off. That stays with you, from the dashboard’s own buttons. I can make it stricter, cut the internet, or open one site or app for a while instead.", actions: [] };
       case "status": {
         const q = r.target ? { kind: r.target.kind, pkg: r.target.pkg, host: r.target.host, label: r.target.label } : { kind: r.topic };
         const answer = typeof ctx.status === "function" ? ctx.status(q) : null;
@@ -562,7 +631,13 @@ export function assistantReply(input, ctx) {
       case "filter": {
         const key = r.kind === "internet" ? "internetOffUntil" : r.kind === "restrictions" ? "restrictionsOffUntil" : "pauseUntil";
         const what = r.kind === "internet" ? "The internet" : r.kind === "restrictions" ? "All restrictions" : "The web filter";
-        if (planned) return { say: "I can’t plan that one for later yet. For a regular time, use Focus times (internet) or the filter schedule.", actions: [] };
+        if (planned && r.kind === "internet" && !r.on) {
+          const secs = winOf(r);
+          if (!secs) return askDuration(text, "block");
+          const label = "No internet for " + fmtDur(secs) + ", " + fmtWhen(w);
+          return { say: "Planned: " + label + ". Calls and texts still work.", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { internetOff: true } }, label) }] };
+        }
+        if (planned) return { say: "I can only plan turning things off or stricter, which comes back by itself after. Say for example “no internet every night from 10 PM to 7 AM”.", actions: [] };
         if (r.on) return { say: what + (r.kind === "internet" ? " is back on." : " are back on.").replace("filter are", "filter is"), actions: [{ type: "config", patch: { [key]: 0 } }] };
         if (!r.dur.found || r.dur.forever || !r.dur.secs) {
           if (r.dur.forever) return { say: "For safety this turns off only for a while (it comes back by itself). How long?", ask: { question: "For how long?", options: [["30 minutes"], ["1 hour"], ["2 hours"], ["24 hours"]].map(([l]) => ({ label: l, text: text.replace(/\b(forever|always|for good|indefinitely)\b/g, "").trim() + " for " + l })) }, actions: [] };
