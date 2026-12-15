@@ -571,7 +571,9 @@ const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-
 let abeOpen=false;
 /** The floating Abe button on a phone's pages, and its chat panel. */
 function abeFab(){
- const d=tab==='devices'&&openId&&state&&state.assistant?devices.find(function(x){return x.id===openId}):null;
+ // Abe: on the Pi, and inside the LockGuard app (on the phone) whichever server answered; not in a browser on Cloudflare.
+ const abeHere=state&&(state.assistant||typeof window.LockGuardApp!=='undefined');
+ const d=tab==='devices'&&openId&&abeHere?devices.find(function(x){return x.id===openId}):null;
  let fab=document.getElementById('abeFab'),panel=document.getElementById('abePanel');
  if(!fab){fab=document.createElement('button');fab.id='abeFab';fab.type='button';fab.title='Ask Abe';fab.setAttribute('aria-label','Ask Abe, your assistant');fab.innerHTML=ABE_SVG;
   fab.onclick=function(){abeOpen=!abeOpen;abeFab()};document.body.append(fab)}
