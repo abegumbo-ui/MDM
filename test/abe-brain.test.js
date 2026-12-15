@@ -216,3 +216,17 @@ test("talking: greetings, thanks, why, and 'what about Instagram?'", () => {
   assert.match(sayIn("why?", { history }).say, /^Because you asked to block an app\./);
   assert.match(sayIn("what did you just do", { history }).say, /TikTok blocked/);
 });
+
+test("'on his phone' is the phone itself, and LockGuard can't be blocked (its icon is hidden instead)", () => {
+  const ap = [...apps, { p: "com.samsung.android.dialer", l: "Phone" }, { p: "com.familymdm.agent", l: "LockGuard" }];
+  const r = (t, c) => assistantReply(t, { apps: ap, plans: [], config: c || {}, catalog });
+  assert.deepEqual(r("block whatsapp on his phone").actions.map((a) => a.pkg), ["com.whatsapp"]);
+  assert.deepEqual(r("block tiktok on my son's phone").actions.map((a) => a.pkg), ["com.zhiliaoapp.musically"]);
+  assert.deepEqual(r("block the phone app").actions.map((a) => a.pkg), ["com.samsung.android.dialer"]);
+  const lg = r("I want to block the LockGuard app on the phone, meaning that my son can't open up the app at all");
+  assert.deepEqual(lg.actions, [{ type: "config", patch: { hideAppIcon: true } }]);
+  assert.match(lg.say, /can’t be blocked/);
+  assert.equal(r("hide lockguard", { hideAppIcon: true }).actions.length, 0);
+  assert.deepEqual(r("show lockguard again", { hideAppIcon: true }).actions, [{ type: "config", patch: { hideAppIcon: null } }]);
+  assert.ok(!r("block lockguard").actions.some((a) => a.type === "app"));
+});
