@@ -290,6 +290,32 @@ public class PanelActivity extends Activity {
             runOnUiThread(PanelActivity.this::finish);
         }
 
+        /** Abe's "install chess": the phone searches Google Play and hands the matches back to the page (window.__abeStore). */
+        @JavascriptInterface
+        public void searchStore(String query, String cb) {
+            final String q = query == null ? "" : query.trim();
+            final String id = cb == null ? "" : cb.replaceAll("[^A-Za-z0-9_]", "");
+            new Thread(() -> {
+                org.json.JSONArray out = new org.json.JSONArray();
+                String err = "";
+                try {
+                    for (PlayAnon.StoreApp a : StoreClient.search(PanelActivity.this, q)) {
+                        if (a == null || a.pkg.isEmpty()) continue;
+                        JSONObject o = new JSONObject();
+                        o.put("pkg", a.pkg).put("name", a.name).put("dev", a.developer).put("icon", a.iconUrl)
+                                .put("rating", a.rating).put("age", a.ageRating).put("downloads", a.downloads)
+                                .put("free", a.free).put("installed", installed(a.pkg));
+                        out.put(o);
+                        if (out.length() >= 7) break;
+                    }
+                } catch (Exception e) {
+                    err = e.getMessage() == null ? "Google Play did not answer" : e.getMessage();
+                }
+                final String js = "window.__abeStore&&window.__abeStore(" + JSONObject.quote(id) + "," + out + "," + JSONObject.quote(err) + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }, "abe-store").start();
+        }
+
         /** The phone's own screen: recovery code, master code, emergency unlock, transfer owner, Settings menu learning. */
         @JavascriptInterface
         public void phoneScreen() {
@@ -297,6 +323,10 @@ public class PanelActivity extends Activity {
                 if (unlocked()) startActivity(new Intent(PanelActivity.this, AdminActivity.class));
             });
         }
+    }
+
+    private boolean installed(String pkg) {
+        try { getPackageManager().getPackageInfo(pkg, 0); return true; } catch (Exception e) { return false; }
     }
 
     private static String randomHex(int bytes) {
