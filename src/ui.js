@@ -190,6 +190,14 @@ section.cols>.card{margin:0}
 .adid .it{display:flex;gap:8px;align-items:flex-start;padding:2px 0}
 .adid .ok{color:var(--good,#1a7f37);font-weight:700}
 .adid .ft{display:flex;align-items:center;gap:8px;margin-top:6px}
+#abeFab{position:fixed;right:16px;bottom:16px;width:58px;height:58px;border-radius:50%;padding:0;border:0;background:#111;box-shadow:0 6px 18px rgba(0,0,0,.35);z-index:90;cursor:pointer;transition:transform .15s}
+#abeFab:hover{transform:scale(1.06)}#abeFab.open{outline:3px solid var(--primary);outline-offset:2px}
+#abeFab svg,.abeAv svg{width:100%;height:100%;display:block}
+.abeAv{display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none}
+#abePanel{position:fixed;right:16px;bottom:86px;width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 110px);overflow:auto;z-index:91;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+#abePanel .card{margin:0}
+.abeX{position:absolute;top:10px;right:12px;z-index:1;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--on-surface-variant)}
+@media (max-width:600px){#abeFab{right:12px;bottom:12px}#abePanel{right:12px;bottom:80px}}
 .exp{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#f5a62333;color:#b26a00;margin-left:8px;vertical-align:middle}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
@@ -557,7 +565,25 @@ function setCrumbs(parts){
   if(i)c.append(h('span',{class:'sep'},'/'));
   if(p[1]){const a=h('a',null,p[0]);a.onclick=function(){location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
-function render(){renderPage();keepTabsInView();switchTexts(document)}
+function render(){renderPage();keepTabsInView();switchTexts(document);abeFab()}
+/** Abe's face: a drawn likeness (short brown hair, clear glasses, smile, navy shirt) on black. */
+const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
+let abeOpen=false;
+/** The floating Abe button on a phone's pages, and its chat panel. */
+function abeFab(){
+ const d=tab==='devices'&&openId&&state&&state.assistant?devices.find(function(x){return x.id===openId}):null;
+ let fab=document.getElementById('abeFab'),panel=document.getElementById('abePanel');
+ if(!fab){fab=document.createElement('button');fab.id='abeFab';fab.type='button';fab.title='Ask Abe';fab.setAttribute('aria-label','Ask Abe, your assistant');fab.innerHTML=ABE_SVG;
+  fab.onclick=function(){abeOpen=!abeOpen;abeFab()};document.body.append(fab)}
+ if(!panel){panel=document.createElement('div');panel.id='abePanel';document.body.append(panel)}
+ fab.style.display=d?'':'none';fab.classList.toggle('open',abeOpen&&!!d);
+ if(!d||!abeOpen){panel.style.display='none';panel.textContent='';return}
+ // Rebuilt with the phone's latest settings; what was being typed (and the cursor) stays.
+ const typing=document.activeElement&&panel.contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
+ panel.textContent='';panel.style.display='';
+ const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
+ panel.append(close,assistantCard(d));
+ if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
 /** A switch's text says what it does now: of its "On: …" and "Off: …" parts only the one that matches the switch shows
  * (the parts for the other position read as if they were true, which was confusing). Updates as the switch is flipped. */
 function switchText(set){
@@ -1250,7 +1276,7 @@ function renderDeviceDetail(m,d){
   const nYt=sec==='youtube'&&(sub[0]==='yt'||sub[0]==='music')?ytRequestList(d,sub[0]==='music').length:0;
   const b=h('button',{class:sub[0]===cur?'on':''},sub[1]+(sec==='overview'&&sub[0]==='messages'&&nMsg?' ('+nMsg+')':'')+(nYt?' ('+nYt+')':''));
   b.onclick=function(){subs[sec]=sub[0];saveSubs();render()};pills.append(b)}
- if(sec==='overview'&&state&&state.assistant)content.append(assistantCard(d));
+ // Abe lives in the floating button (bottom right) on every page of this phone.
  content.append(pills);
  if(GROUP_HELP[sec])content.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},GROUP_HELP[sec]));
  if(cur==='main'){const mainBox=h('section');({apps:essApps,time:essTime,browser:function(b,x){essBrowser(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'Pictures and videos'));essPictures(b,x)},youtube:function(b,x){essYoutube(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'YouTube Music'));essMusic(b,x)}})[sec](mainBox,d);content.append(mainBox)}
@@ -5030,7 +5056,8 @@ function assistantCard(d){
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
  const keep=function(){const out=mem.log.filter(function(x){return x.text||x.ask}).slice(-120).map(function(x){return {at:x.at||Date.now(),me:!!x.me,text:x.text||(x.ask&&x.ask.question)||''}});
   call('PUT','/api/devices/'+d.id+'/assistant',{log:out}).catch(function(){})};
- const card=h('div',{class:'card assistant'},h('h2',null,'Abe, your assistant',h('span',{class:'exp'},'Experimental')),
+ const av=h('span',{class:'abeAv'});av.innerHTML=ABE_SVG;
+ const card=h('div',{class:'card assistant'},h('h2',{style:'display:flex;align-items:center;gap:10px'},av,h('span',null,'Abe, your assistant'),h('span',{class:'exp'},'Experimental')),
   h('div',{class:'mute small'},'Experimental: after each answer you see exactly what it changed, with Undo. Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blocked?”, “what does SafeSearch mean?”. Type help for more.'));
  const log=h('div',{class:'alog'}),plansBox=h('div');
  const drawPlans=function(){
@@ -5057,6 +5084,7 @@ function assistantCard(d){
    log.append(b)}
   log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight};
  const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
+ input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
  const send=async function(text){
   text=String(text||'').trim();if(!text)return;input.value='';
   const history=mem.log.slice();
@@ -5121,7 +5149,7 @@ function renderHomeNew(m,d){
   const last=d.messages[d.messages.length-1];
   col.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Message from the phone'+(d.messages.length>1?' ('+d.messages.length+')':'')),h('div',null,last.msg),h('div',{class:'row',style:'margin-top:8px'},btn('Open messages','tonal',function(){goTo('overview','messages')}))))}
  // The assistant: say what you want in your own words.
- if(state&&state.assistant)col.append(assistantCard(d));
+ // Abe: the floating button (bottom right).
  // The main controls first: apps, websites, pictures, time.
  col.append(coreTiles(d));
  // 2. Right now (pause the filter, everything off, more time, internet off), then the other quick buttons.
