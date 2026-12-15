@@ -305,17 +305,55 @@ final class Agent {
             r.put("url", url);
             if (minutes > 0) r.put("minutes", minutes);
             if (note != null && !note.trim().isEmpty()) r.put("note", note.trim().length() > 300 ? note.trim().substring(0, 300) : note.trim());
+            // Abe reads the page first (a few seconds): the request waits for that, so the dashboard gets it with his
+            // verdict. Held for 15 seconds at most; it goes without one if the page takes longer.
+            r.put("hold", System.currentTimeMillis());
             arr.put(r);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 30); i < arr.length(); i++) keep.put(arr.get(i));
             prefs(c).edit().putString("siteRequests", keep.toString()).apply();
+            final Context app = c.getApplicationContext();
+            new Thread(() -> abeRead(app, url), "abe-page").start();
         } catch (JSONException ignored) {
         }
     }
 
+    /** Abe on the phone reads a requested page and adds what he made of it to its request (PageCheck). */
+    private static void abeRead(Context c, String url) {
+        JSONObject abe = null;
+        try {
+            PageCheck.Verdict v = PageCheck.check(url);
+            abe = new JSONObject().put("v", v.verdict).put("k", v.kind).put("w", v.why).put("t", v.title.length() > 120 ? v.title.substring(0, 120) : v.title);
+        } catch (Throwable ignored) {
+        }
+        synchronized (Agent.class) {
+            try {
+                JSONArray arr = new JSONArray(prefs(c).getString("siteRequests", "[]"));
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject r = arr.getJSONObject(i);
+                    if (!url.equals(r.optString("url"))) continue;
+                    r.remove("hold");
+                    if (abe != null) r.put("abe", abe);
+                }
+                prefs(c).edit().putString("siteRequests", arr.toString()).apply();
+            } catch (JSONException ignored) {
+            }
+        }
+        AgentService.requestSync();
+    }
+
     static synchronized JSONArray peekSiteRequests(Context c) {
         try {
-            return new JSONArray(prefs(c).getString("siteRequests", "[]"));
+            // Up to the first one Abe is still reading (held at most 15 seconds): dropSiteRequests drops by count.
+            JSONArray all = new JSONArray(prefs(c).getString("siteRequests", "[]")), out = new JSONArray();
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < all.length(); i++) {
+                JSONObject r = all.getJSONObject(i);
+                long hold = r.optLong("hold", 0);
+                if (hold > 0 && now - hold < 15_000 && now >= hold) break;
+                out.put(r);
+            }
+            return out;
         } catch (JSONException e) {
             return new JSONArray();
         }

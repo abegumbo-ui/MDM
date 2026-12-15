@@ -1,4 +1,5 @@
-import { abeLookup } from "./abe-web.js";
+import { abeLookup, abeFetch } from "./abe-web.js";
+import { ABE_LEXICON } from "./abe-lexicon.js";
 import { applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
@@ -462,6 +463,7 @@ const publicDevice = (d) => ({
   syncPaused: !!d.syncPaused,
   adminPin: d.adminPin ? { pin: d.adminPin.pin, ok: !!d.adminPin.ok } : null,
   siteRequests: freshRequests(d.siteRequests),
+  abeApproved: (d.abeApproved || []).filter((a) => Date.now() - a.at < 7 * 86400e3),
   appRequests: freshRequests(d.appRequests),
   usage: d.usage || {},
   messages: d.messages || [],
@@ -824,7 +826,7 @@ async function adminApi(request, env, url, session) {
     const own = session.phoneDevice, p = url.pathname;
     const devM = /^\/api\/devices\/([0-9a-f]+)(\/.*)?$/.exec(p);
     const ok =
-      (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info", "/api/abe/lookup"].includes(p) && method === "GET") ||
+      (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info", "/api/abe/lookup", "/api/abe/fetch"].includes(p) && method === "GET") ||
       p.startsWith("/api/youtube/") ||
       (p.startsWith("/api/icon/") && method === "GET") ||
       (p === "/api/codes" && method === "POST" && body && ["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && body.deviceId === own) ||
@@ -853,6 +855,7 @@ async function adminApiInner(request, env, url, session) {
 
   // Abe looking something up on the internet (read-only; the Raspberry Pi does it).
   if (path === "/api/abe/lookup" && method === "GET") return json(await abeLookup(env, url.searchParams.get("q")));
+  if (path === "/api/abe/fetch" && method === "GET") return json(await abeFetch(env, url.searchParams.get("url")));
 
   // ---- other parents' logins ----
   if (session.viewOnly && method !== "GET" && method !== "HEAD") return json({ error: "This login can only look, not change anything." }, 403);
@@ -2025,6 +2028,7 @@ async function agentApi(request, env, url, ctx) {
       d.results = [...(d.results || []), ...body.results.slice(0, 20).map((r) => ({ ...r, at: now }))].slice(-30);
       dirty = true;
     }
+    const abeApprovedNow = []; // pages Abe approved during this check-in (kept even if the dashboard saved meanwhile)
     let { cfg: config, seeded } = await configOf(env, d);
     if (seeded) dirty = true;
     // An app installed through LockGuard (sent from the dashboard, or a held app file that was approved) is allowed: "new apps
@@ -2361,8 +2365,13 @@ async function agentApi(request, env, url, ctx) {
       const urls = new Set(existing.map((r) => r.url));
       const added = siteRequestsFrom(body.siteRequests, urls, now);
       if (added.length) {
-        d.siteRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: `Asked to open ${r.url}${r.minutes ? " for " + minutesWords(r.minutes) : ""}${r.note ? " — \"" + r.note + "\"" : ""}` });
+        // Pages Abe read on the phone and found clearly harmless open by themselves, if the parent turned that on.
+        const auto = abeApproves(d, added, now);
+        const rest = added.filter((r) => !auto.some((a) => a.url === r.url));
+        d.siteRequests = [...existing, ...rest].slice(-30);
+        for (const r of rest) toAlert.push({ kind: "requests", text: `Asked to open ${r.url}${r.minutes ? " for " + minutesWords(r.minutes) : ""}${r.note ? " — \"" + r.note + "\"" : ""}${r.abe ? " (Abe: " + r.abe.w + ")" : ""}` });
+        for (const a of auto) toAlert.push({ kind: "requests", text: `Abe approved ${a.url} by himself: ${a.why}` });
+        if (auto.length) abeApprovedNow.push(...auto);
         dirty = true;
       }
     }
@@ -2488,8 +2497,10 @@ async function agentApi(request, env, url, ctx) {
       // after this check-in read the record must not be written over by it (codes vanished from the dashboard this way).
       const latest = await getJSON(env, key, null);
       if (latest) mergeDashboardChanges(d, latest, atStart);
+      for (const a of abeApprovedNow) { d.config.sites = d.config.sites || {}; if (!d.config.sites[a.key]) d.config.sites[a.key] = a.entry; }
       await putJSON(env, key, d);
     }
+    if (abeApprovedNow.length) config = normalizeConfig(d.config);
     if (toAlert.length) {
       const a = await getAlerts(env);
       const lines = toAlert.filter((x) => x.kind === "sos" || a[x.kind]).map((x) => x.text); // a call for help always goes out
@@ -2545,6 +2556,40 @@ export function mergeDashboardChanges(d, latest, atStart) {
   }
 }
 
+/** What kind of site Abe's word lists know a host as ("education", "chat", "gambling"...), or "". */
+export function abeSiteKind(host) {
+  host = String(host || "").toLowerCase().replace(/^www\./, "");
+  for (const [kind, list] of Object.entries(ABE_LEXICON.domains)) if (list.some((x) => (x[0] === "." ? host.endsWith(x) : host === x || host.endsWith("." + x)))) return kind;
+  return "";
+}
+
+/**
+ * The parent's "Abe approves safe pages by himself": a page the child's phone read and judged clearly harmless
+ * (r.abe.v "safe") is allowed right away, the same as the dashboard's "Allow just this page" (a known learning or
+ * government site: all of it). Never a site Abe's lists know as risky. Returns what was approved. Exported for the tests.
+ */
+export function abeApproves(d, added, now) {
+  if (!d.config || d.config.abeAutoApprove !== true) return [];
+  const RISKY = new Set(Object.keys(ABE_LEXICON.risk));
+  const done = [];
+  for (const r of added) {
+    if (!r.abe || r.abe.v !== "safe") continue;
+    let host = "";
+    try { host = new URL(r.url).hostname.toLowerCase().replace(/^www\./, ""); } catch { continue; }
+    const kind = abeSiteKind(host);
+    if (!host || RISKY.has(kind)) continue;
+    const whole = kind === "education" || kind === "government";
+    const key = whole ? "domain:" + host : "exact:" + host + ":" + (now + done.length);
+    const entry = whole ? { type: "domain", url: host, label: host, blockImages: false, installable: true } : { type: "exact", url: r.url, label: r.abe.t || host, blockImages: false, installable: true };
+    if (r.minutes) entry.until = now + r.minutes * 60000;
+    d.config.sites = { ...(d.config.sites || {}), [key]: entry };
+    noteAnswer(d, r.url, true, now);
+    done.push({ url: r.url, host, key, entry, at: now, kind: r.abe.k || kind, why: r.abe.w, title: r.abe.t || "", whole });
+  }
+  if (done.length) d.abeApproved = [...(d.abeApproved || []), ...done.map(({ entry, ...a }) => a)].slice(-30);
+  return done;
+}
+
 function freshRequests(list, now = Date.now()) {
   return (Array.isArray(list) ? list : []).filter((r) => r && (!r.at || now - r.at < REQUEST_KEEP_MS));
 }
@@ -2552,9 +2597,15 @@ function freshRequests(list, now = Date.now()) {
 function siteRequestsFrom(list, seen, now) {
   return list
     .slice(0, 20)
-    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300), minutes: askedMinutes(r) }))
+    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300), minutes: askedMinutes(r), abe: abeVerdict(r && r.abe) }))
     .filter((r) => r.url && !seen.has(r.url) && (seen.add(r.url), true))
-    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}), ...(r.minutes ? { minutes: r.minutes } : {}) }));
+    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}), ...(r.minutes ? { minutes: r.minutes } : {}), ...(r.abe ? { abe: r.abe } : {}) }));
+}
+
+/** What Abe on the phone made of a requested page: {v: "safe" | "unsure" | "unsafe", k: kind, w: why, t: title}, or null. */
+function abeVerdict(a) {
+  if (!a || typeof a !== "object" || !["safe", "unsure", "unsafe"].includes(a.v)) return null;
+  return { v: a.v, k: String(a.k || "").slice(0, 20), w: String(a.w || "").slice(0, 240), t: String(a.t || "").slice(0, 120) };
 }
 
 /** 90 -> "1 h 30 min", 1440 -> "1 day". */

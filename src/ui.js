@@ -3,6 +3,8 @@ import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
 import { ABE_MODEL } from "./abe-model.js";
+import { ABE_READ_JS } from "./abe-read.js";
+import { ABE_LEXICON } from "./abe-lexicon.js";
 import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
 
 const STYLE = String.raw`
@@ -360,6 +362,17 @@ ${ASSISTANT_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const SETTINGS_SWITCHES=${JSON.stringify(SETTINGS_SWITCHES)};
 const SETTINGS_CHOICES=${JSON.stringify(SETTINGS_CHOICES)};const ABE_MODEL=${JSON.stringify(ABE_MODEL)};
+// Abe reading web pages, here in the browser (or the phone app): the Pi only passes the raw page along.
+const ABE_KIT=(${ABE_READ_JS})(${JSON.stringify(ABE_LEXICON)});
+// A public page's raw text: through the phone itself in the LockGuard app, or through the dashboard's server here.
+function abeGet(url){
+ if(window.LockGuardApp&&typeof window.LockGuardApp.abeFetch==='function')return new Promise(function(res){
+  const id='f'+Date.now()+Math.floor(Math.random()*1e6);window.__abeFetchCb=window.__abeFetchCb||{};
+  window.__abeFetched=window.__abeFetched||function(i,text){const f=window.__abeFetchCb[i];if(f){delete window.__abeFetchCb[i];f(text||'')}};
+  window.__abeFetchCb[id]=res;setTimeout(function(){if(window.__abeFetchCb[id]){delete window.__abeFetchCb[id];res('')}},20000);
+  try{window.LockGuardApp.abeFetch(url,id)}catch(e){delete window.__abeFetchCb[id];res('')}});
+ if(/^https:\/\/en\.wikipedia\.org\//.test(url))return fetch(url).then(function(r){return r.ok?r.text():''}).catch(function(){return ''});
+ return fetch('/api/abe/fetch?url='+encodeURIComponent(url),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():{}}).then(function(j){return (j&&j.text)||''}).catch(function(){return ''})}
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
 const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
 /** A new app (or one installed with a code) held back by "new apps wait for you". */
@@ -1594,6 +1607,23 @@ function shownCodeRow(isSet,value){
  const box=h('div',{class:'code',style:'font-size:22px;letter-spacing:2px'},'••••••');let shown=false;
  const b=btn('Show','outline',function(){shown=!shown;box.textContent=shown?value:'••••••';b.textContent=shown?'Hide':'Show'});
  return h('div',{class:'row',style:'margin-top:8px;gap:12px;align-items:center'},h('span',null,'Current code:'),box,b)}
+// What Abe made of a requested page when the phone read it (shown on its request).
+function abeLine(a){
+ if(!a||!a.v)return null;
+ const col=a.v==='safe'?'var(--good,#1b7f3b)':a.v==='unsafe'?'var(--bad,#b3261e)':'var(--mute,#666)';
+ return h('div',{class:'small',style:'margin-top:4px;color:'+col},'Abe read it: '+(a.v==='safe'?'looks fine. ':a.v==='unsafe'?'not OK. ':'not sure. ')+(a.w||''))}
+// Pages Abe approved by himself (the "Abe approves safe pages by himself" switch), each with Undo.
+function renderAbeApproved(m,dv){
+ const list=(dv.abeApproved||[]).filter(function(a){return dv.config&&dv.config.sites&&dv.config.sites[a.key]});
+ if(!list.length)return;
+ const card=h('div',{class:'card'},h('h2',null,'Approved by Abe ('+list.length+')'),h('div',{class:'mute'},'Pages Abe read and found clearly harmless, so they opened without waiting for you. Undo blocks them again.'));
+ for(const a of list.slice().reverse()){
+  card.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},a.whole?'All of '+a.host:(a.title||a.url)),
+   h('div',{class:'mute small',style:'word-break:break-all'},a.whole?'':a.url),
+   h('div',{class:'small',style:'margin-top:4px'},a.why||''),
+   h('div',{class:'mute small'},ago(a.at))),
+   btn('Undo','outline',async function(){delete dv.config.sites[a.key];try{await saveConfigFor(dv,(a.whole?a.host:a.url)+' is blocked again.')}catch(e){snack(e.message,1)}render()})))}
+ m.append(card)}
 function renderRequestsCard(m,reqs,dv,title,help){
  if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),
@@ -1650,6 +1680,7 @@ function renderRequestsCard(m,reqs,dv,title,help){
     // What the child asked for: allow all of the site for exactly that long, whatever the picker above says.
     const asAsked=function(){return async function(){const m=r.minutes;allowFor='custom';customD=Math.floor(m/1440);customH=Math.floor((m%1440)/60);customM=m%60;await settle('domain')()}};
     rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
+     abeLine(r.abe),
      h('div',{class:'mute small'},r.deviceName+' tried to open this · '+ago(r.at)),
      choice('Allow just this page','Only this one link opens. Every other page on '+host+' stays blocked. (This works in our Browser. Chrome and other browsers only see the site name, so for them choose Allow all of '+host+'.)',settle('exact')),
      choice('Allow all of '+host,'Every page on '+host+' opens, and its sub-sites too (like news.'+host+').',settle('domain')),
@@ -3090,7 +3121,7 @@ function renderSiteCode(m,dv){
     try{const r=await call('POST','/api/codes',{type:'freebrowse',deviceId:dv.id,minutes:parseInt(mins.value,10)});
      out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens one site for '+mins.options[mins.selectedIndex].text+'. Good for one hour, one use.'))}catch(e){snack(e.message,1)}})),out))}
 function renderSitesPart(m,dv){
- renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),dv);
+ renderAbeApproved(m,dv);renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes,abe:r.abe}}),dv);
  renderSiteCode(m,dv);
  renderCloneCard(m,dv);
  renderSitesEditor(m,dv);
@@ -4855,7 +4886,7 @@ function choiceList(choices,cur,onpick){
   b.onclick=function(){if(String(o[0])!==String(cur))onpick(o[0])};box.append(b)}
  return box}
 function siteRequestsCard(m,dv){
- renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),dv)}
+ renderAbeApproved(m,dv);renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes,abe:r.abe}}),dv)}
 
 function renderDeviceNew(m,d,body){
  const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='music'||deviceSection==='controls'||deviceSection==='pictures')?deviceSection:null;
@@ -5036,6 +5067,12 @@ async function runAssistant(d,actions){
  const c=d.config;let save=false;const done=[];
  for(const a of actions||[]){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
+  else if(a.type==='allowPage'){
+   c.sites=c.sites||{};const host=a.host||hostOfUrl(a.url);
+   if(a.whole)c.sites['domain:'+host]={type:'domain',url:host,label:host,blockImages:false,installable:true};
+   else c.sites['exact:'+host+':'+Date.now()]={type:'exact',url:/^https?:/.test(a.url)?a.url:'https://'+a.url,label:host,blockImages:false,installable:true};
+   save=true;
+   if(a.req&&a.req.url)await call('DELETE','/api/devices/'+d.id+'/site-requests?url='+encodeURIComponent(a.req.url)+'&answer=yes')}
   else if(a.type==='config'){for(const k of Object.keys(a.patch||{})){const ps=k.split('/'),v=a.patch[k];let o=c;for(let i=0;i<ps.length-1;i++){if(!o[ps[i]]||typeof o[ps[i]]!=='object')o[ps[i]]={};o=o[ps[i]]}if(v===null)delete o[ps[ps.length-1]];else o[ps[ps.length-1]]=v}save=true}
   else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label};save=true}
   else if(a.type==='appLimit'){c.screenTime=c.screenTime||{};c.screenTime.appLimits=c.screenTime.appLimits||{};if(a.minutes)c.screenTime.appLimits[a.pkg]=a.minutes;else delete c.screenTime.appLimits[a.pkg];save=true}
@@ -5085,6 +5122,7 @@ function abeDescribe(a){
  if(a.type==='plan')return 'Planned: '+(a.plan&&a.plan.label||'a plan');
  if(a.type==='removePlans')return 'Plan cancelled';
  if(a.type==='answerRequest')return 'Request answered: '+(a.answer==='yes'?'yes':'no');
+ if(a.type==='allowPage')return a.whole?'Allowed all of '+a.host:'Allowed just this page: '+a.url;
  if(a.type==='siteMedia'){const w={allow:'shown',filter:'filtered',block:'blocked'};return (a.label||a.url)+': '+[a.pictures?'pictures '+w[a.pictures]:'',a.videos?'videos '+w[a.videos]:''].filter(Boolean).join(', ')}
  if(a.type==='config'){const k=Object.keys(a.patch||{});const p=a.patch||{};
   if('internetOffUntil' in p)return p.internetOffUntil?'Internet off until '+new Date(p.internetOffUntil).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Internet back on';
@@ -5151,7 +5189,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
+  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
@@ -5164,10 +5202,12 @@ function assistantCard(d){
   // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
   if(r.lookup){
    // A web search, done by the Raspberry Pi (Abe never sends anything about the family; it only reads results).
-   entry.text='Looking that up…';entry.why='a question about something outside the phone, so I searched the web (Bing and Wikipedia, through the Raspberry Pi) and summed up what I found';draw();
+   entry.text='Looking that up…';entry.why='a question about something outside the phone, so I searched the web (Bing and Wikipedia) and summed up what I found, here on '+(window.LockGuardApp?'the phone':'this computer');draw();
    const tail=r.web?'':'\nTo block it: “block '+r.lookup+'”.';
    let found=false;
-   try{const j=await (await fetch('/api/abe/lookup?q='+encodeURIComponent(r.webQuery||r.lookup))).json();
+   try{const j=await ABE_KIT.lookup(r.webQuery||r.lookup,abeGet);
+    if(j&&j.say){entry.text=j.say+tail;entry.links=(entry.links||[]).concat((j.results||[]).slice(0,3).map(function(x){return {label:x.title.slice(0,48),href:x.url}}));found=true}}catch(e){}
+   if(!found)try{const j=await (await fetch('/api/abe/lookup?q='+encodeURIComponent(r.webQuery||r.lookup))).json();
     if(j&&j.say){entry.text=j.say+tail;entry.links=(entry.links||[]).concat((j.results||[]).slice(0,3).map(function(x){return {label:x.title.slice(0,48),href:x.url}}));found=true}}catch(e){}
    if(!found){
     // Not on the Raspberry Pi (or it found nothing): the encyclopedia, straight from the page.
@@ -5179,6 +5219,26 @@ function assistantCard(d){
      entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+(r.web?'':'\nIt isn’t in my own notes, so check its age rating on Google Play.')+tail}
     catch(e){entry.text='I couldn’t find “'+r.lookup+'” online'+(r.web?'.':', and it isn’t in my notes. Its page on Google Play shows the age rating.')}}
    draw()}
+  // "What's in that page", "approve it if it's fine": Abe reads the page here (or on the phone), says what it is, and
+  // approves it only when it is clearly harmless; otherwise the parent decides with one tap.
+  if(r.pageCheck){
+   const pc=r.pageCheck;entry.text='Reading '+(ABE_KIT.hostOf(pc.url)||pc.url)+'…';draw();
+   let res=null;try{res=await ABE_KIT.checkPage(pc.url,abeGet)}catch(e){}
+   if(!res){entry.text='I couldn’t read that page.';draw();keep();return}
+   const j=res.judgement,host=j.host||ABE_KIT.hostOf(pc.url);
+   entry.text=res.say;entry.why=(entry.why?entry.why+'. ':'')+'Read on '+(window.LockGuardApp?'the phone':'this computer')+'; judged by the words on it'+(j.risky.length?' (worries: '+j.risky.join(', ')+')':'');
+   entry.links=[{label:'Open the page',href:pc.url}];
+   const whole=j.kind==='education'||j.kind==='government';
+   const allowAsk={question:pc.approve?'I didn’t approve it. Your call:':'Allow it?',options:[{label:'Allow just this page',text:'allow page: '+pc.url},{label:'Allow all of '+host,text:'allow site: '+host},...(pc.req?[{label:'No, keep it blocked',text:'say no'}]:[])]};
+   if(pc.approve&&j.verdict==='safe'){
+    const acts=[{type:'allowPage',url:pc.url,host:host,whole:whole,req:pc.req}];
+    const before=JSON.parse(JSON.stringify(d.config||{}));
+    try{await runAssistant(d,acts);entry.text+='\n\nIt’s fine, so I approved '+(whole?'all of '+host:'this page')+'.';entry.did=acts.map(abeDescribe);
+     entry.undo=async function(){for(const k of Object.keys(d.config))delete d.config[k];Object.assign(d.config,before);await saveConfigFor(d,'Undone. The phone gets it '+pickup()+'.')}}
+    catch(e){entry.text+='\nCouldn’t approve it: '+e.message}}
+   else{if(pc.approve)entry.text+='\n\nSo I didn’t approve it.';if(j.verdict!=='unsafe'||!pc.approve)entry.ask=j.verdict==='unsafe'?{question:'Your call:',options:[...(pc.req?[{label:'Keep it blocked',text:'say no'}]:[]),{label:'Allow it anyway',text:'allow page: '+pc.url}]}:allowAsk;
+    else entry.ask={question:'Your call:',options:[...(pc.req?[{label:'Keep it blocked',text:'say no'}]:[]),{label:'Allow it anyway',text:'allow page: '+pc.url}]}}
+   draw();keep();return}
   // "Install chess": in the app, the phone searches Google Play and the matches are shown to pick from.
   if(r.storeSearch&&window.LockGuardApp&&typeof window.LockGuardApp.searchStore==='function'){
    const fallback=entry.ask;entry.ask=null;entry.text='Looking on Google Play for “'+r.storeSearch+'”…';draw();
@@ -5359,6 +5419,7 @@ function essSafeBrowsing(box,dv,simple){
  sf.append(simpleSwitch('SafeSearch','Google, Bing and DuckDuckGo show filtered results only, in every browser and app.',!c.safeSearchOff,function(on){c.safeSearchOff=!on;c.safeSearch=on;save(on?'SafeSearch on.':'SafeSearch off.')}));
  sf.append(simpleSwitch('Block image search','The Images tab of Google, Bing and DuckDuckGo is refused.',!!c.blockImageSearch,function(on){c.blockImageSearch=on;save(on?'Image search will be blocked.':'Image search is allowed again.')}));
  sf.append(simpleSwitch('Block ads','No ads on web pages or in YouTube.',!!c.blockAds,function(on){c.blockAds=on;save(on?'Ads blocked from the next check-in.':'Ads allowed again.')}));
+ sf.append(simpleSwitch('Abe approves safe pages by himself','Experimental. When a page is asked for, the phone reads it. A clearly harmless learning, reference or government page opens right away, and you see it under Requests with Undo. Anything else still waits for you.',!!c.abeAutoApprove,function(on){c.abeAutoApprove=on;save(on?'Abe approves clearly harmless pages by himself.':'Every page waits for you again.')}));
  sf.append(simpleSwitch('No incognito tabs','Chrome cannot open a private tab, so everything stays in its history.',!!(c.chromePolicy&&c.chromePolicy.noIncognito),function(on){c.chromePolicy=Object.assign({},c.chromePolicy||{},{noIncognito:on});save(on?'Incognito is off in Chrome.':'Incognito is allowed in Chrome.')}));
  if(simple){const pl=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'Pictures and videos'),h('span',{class:'mute'},picturesLine(c))),h('span',{class:'mute'},'›'));pl.onclick=function(){if(uiMode==='new'){goTo('pictures');window.scrollTo(0,0)}else goTo('browser','main')};sf.append(pl)}else{
  const picVal=c.blockImages?'none':(c.pictureGuard||'off');

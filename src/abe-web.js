@@ -1,114 +1,104 @@
-// Abe's look on the internet: what a web search says about something the parent asked ("is Zepeto safe?", "search for
-// Minecraft age rating"). Done by the server (the Raspberry Pi), so the page never has to reach other sites itself.
-// Read-only: it only fetches public search results and encyclopedia summaries, never signs in, never sends anything
-// about the family. No API key: DuckDuckGo's instant answers and results page, and Wikipedia.
+// The server's small part in Abe reading the web: fetching a public page's raw text for a browser that can't fetch
+// other sites itself. The reading, judging and summing up happen in the browser or the phone (src/abe-read.js), so the
+// Pi only passes bytes along. Read-only: never signs in, sends nothing about the family, and only public addresses.
+import { abeReaderKit } from "./abe-read.js";
+import { ABE_LEXICON } from "./abe-lexicon.js";
 
-const ADULT = /\b(porn\w*|xxx|nsfw|hentai|nude\w*|naked|sex\w*|escort\w*|onlyfans|camgirl\w*|erotic\w*)\b/i;
+const kit = abeReaderKit(ABE_LEXICON);
+export const parseBing = kit.parseBing;
+export const parseResults = kit.parseResults;
+export const compose = kit.compose;
+
 const UA = "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Mobile Safari/537.36";
-const cache = new Map(); // query -> { at, value }: the same question within an hour is answered from memory
+const ADULT = /\b(porn\w*|xxx|nsfw|hentai|nude\w*|naked|sex\w*|escort\w*|onlyfans|camgirl\w*|erotic\w*)\b/i;
+const MAX = 600000; // bytes of a page passed along, at most
+const cache = new Map(); // url -> { at, value }: the same page within ten minutes comes from memory
 
-const strip = (s) => String(s || "").replace(/<[^>]*>/g, " ").replace(/&amp;/g, "&").replace(/&quot;/g, "\"").replace(/&#x27;|&#39;/g, "'").replace(/&lt;/g, "<").replace(/&gt;/g, ">").replace(/&nbsp;/g, " ").replace(/\s+/g, " ").trim();
+/** Only public web addresses: never the home network, the Pi itself, or odd ports. */
+export function publicUrl(raw) {
+  let u;
+  try { u = new URL(String(raw || "")); } catch { return null; }
+  if (u.protocol !== "https:" && u.protocol !== "http:") return null;
+  if (u.username || u.password || (u.port && u.port !== "80" && u.port !== "443")) return null;
+  const h = u.hostname.toLowerCase().replace(/^\[|\]$/g, "");
+  if (!h.includes(".") || /\.(local|lan|home|internal|localhost|arpa|ts\.net)$/.test(h) || h === "localhost") return null;
+  if (h.includes(":")) return null; // IPv6 written out: not needed for public pages
+  if (/^[\d.]+$/.test(h)) {
+    const p = h.split(".").map(Number);
+    if (p.length !== 4 || p.some((x) => x > 255)) return null;
+    if (p[0] === 10 || p[0] === 127 || p[0] === 0 || (p[0] === 169 && p[1] === 254) || (p[0] === 172 && p[1] >= 16 && p[1] <= 31) || (p[0] === 192 && p[1] === 168) || (p[0] === 100 && p[1] >= 64 && p[1] <= 127) || p[0] >= 224) return null;
+  }
+  return u.toString();
+}
+
+/** On the Pi: the name must also lead to a public address (not a name made to point into the home network). */
+async function resolvesPublic(url) {
+  let dns;
+  try { const name = "node:" + "dns"; dns = (await import(name)).promises; } catch { return true; } // no such check where there is no DNS module
+  try {
+    const all = await dns.lookup(new URL(url).hostname, { all: true });
+    return all.length > 0 && all.every((a) => a.family === 4 ? !!publicUrl("http://" + a.address + "/") : !/^(::1|::|fc|fd|fe8|fe9|fea|feb|::ffff:)/i.test(a.address));
+  } catch {
+    return false;
+  }
+}
 
 async function getText(url, ms) {
   const ctl = new AbortController();
   const timer = setTimeout(() => ctl.abort(), ms || 8000);
   try {
-    const r = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en-US,en;q=0.8" }, signal: ctl.signal });
-    return r.ok ? await r.text() : "";
+    // Redirects are followed one at a time, each checked the same way.
+    let r;
+    for (let hops = 0; ; hops++) {
+      if (!publicUrl(url) || !(await resolvesPublic(url))) return { status: 403, text: "" };
+      r = await fetch(url, { headers: { "user-agent": UA, "accept-language": "en-US,en;q=0.8" }, redirect: "manual", signal: ctl.signal });
+      const to = r.status >= 300 && r.status < 400 && r.headers.get("location");
+      if (!to || hops >= 4) break;
+      url = new URL(to, url).toString();
+    }
+    if (!r.ok) return { status: r.status, text: "" };
+    const type = r.headers.get("content-type") || "";
+    if (type && !/text|html|json|xml/i.test(type)) return { status: r.status, text: "", type };
+    const reader = r.body && r.body.getReader ? r.body.getReader() : null;
+    if (!reader) return { status: r.status, text: (await r.text()).slice(0, MAX), final: url };
+    const parts = [];
+    let size = 0;
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      parts.push(value);
+      size += value.length;
+      if (size >= MAX) { try { await reader.cancel(); } catch { /* done */ } break; }
+    }
+    const buf = new Uint8Array(Math.min(size, MAX));
+    let at = 0;
+    for (const p of parts) { const n = Math.min(p.length, buf.length - at); buf.set(p.subarray(0, n), at); at += n; if (at >= buf.length) break; }
+    return { status: r.status, text: new TextDecoder().decode(buf), final: url };
   } catch {
-    return "";
+    return { status: 0, text: "" };
   } finally {
     clearTimeout(timer);
   }
 }
 
-/** The search results page: [{title, url, snippet}], the first few. */
-export function parseResults(page) {
-  const out = [];
-  const re = /<a[^>]+class="result__a"[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>[\s\S]*?(?:<a[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/a>|<div[^>]+class="result__snippet"[^>]*>([\s\S]*?)<\/div>)/g;
-  let m;
-  while ((m = re.exec(page)) && out.length < 6) {
-    let url = m[1];
-    const u = /[?&]uddg=([^&]+)/.exec(url);
-    if (u) url = decodeURIComponent(u[1]);
-    if (/duckduckgo\.com\/y\.js|ad_provider|\/aclk\?/.test(url)) continue; // ads
-    const title = strip(m[2]), snippet = strip(m[3] || m[4]);
-    if (!title || ADULT.test(title + " " + snippet)) continue;
-    out.push({ title, url: url.startsWith("//") ? "https:" + url : url, snippet: snippet.slice(0, 300) });
-  }
-  return out;
+/** GET /api/abe/fetch?url=: a public page's raw text, for the browser's own Abe to read. */
+export async function abeFetch(env, raw) {
+  if (env.RUNTIME !== "pi" && env.RUNTIME !== "phone") return { unsupported: true };
+  const url = publicUrl(raw);
+  if (!url) return { error: "Only public web addresses." };
+  const hit = cache.get(url);
+  if (hit && Date.now() - hit.at < 600e3) return hit.value;
+  const value = await getText(url);
+  if (cache.size > 60) cache.clear(); // a handful of pages at most: the Pi's memory stays free
+  cache.set(url, { at: Date.now(), value });
+  return value;
 }
 
-/** Bing's results page (it answers automated requests; DuckDuckGo's page now turns them away). */
-export function parseBing(page) {
-  const out = [];
-  for (const block of String(page).split(/<li class="b_algo"/).slice(1)) {
-    if (out.length >= 6) break;
-    const a = /<h2[^>]*>\s*<a[^>]+href="([^"]+)"[^>]*>([\s\S]*?)<\/a>/.exec(block);
-    if (!a) continue;
-    let url = a[1].replace(/&amp;/g, "&");
-    const u = /[?&]u=a1([^&]+)/.exec(url); // bing.com/ck/a?...&u=a1<the address, base64>
-    if (u) { try { url = atob(u[1].replace(/-/g, "+").replace(/_/g, "/")); } catch { /* keep it */ } }
-    const p = /<p[^>]*>([\s\S]*?)<\/p>/.exec(block);
-    const title = strip(a[2]), snippet = strip(p ? p[1] : "").replace(/^(?:\w{3} \d{1,2}, \d{4}|\d+ (?:days?|hours?) ago)\s*·\s*/, "");
-    if (!title || !/^https?:\/\//.test(url) || ADULT.test(title + " " + snippet)) continue;
-    out.push({ title, url, snippet: snippet.slice(0, 300) });
-  }
-  return out;
-}
-
+/** GET /api/abe/lookup?q= (older pages): the whole web search done here. Newer pages do it themselves with abeFetch. */
 export async function abeLookup(env, q) {
   q = String(q || "").replace(/\s+/g, " ").trim().slice(0, 120);
   if (!q) return { error: "Nothing to look up." };
   if (ADULT.test(q)) return { error: "Not something I look up." };
   if (env.RUNTIME !== "pi" && env.RUNTIME !== "phone") return { unsupported: true };
-  const hit = cache.get(q.toLowerCase());
-  if (hit && Date.now() - hit.at < 3600e3) return hit.value;
-  const enc = encodeURIComponent(q);
-  // The encyclopedia is asked about the thing itself, not the whole question ("zepeto", not "is zepeto safe").
-  const subj = q.replace(/\b(is|are|safe|ok|okay|for|kids?|children|child|teens?|my|son|daughter|age|ages|rating|ratings|app|game|good|bad|dangerous|appropriate|what|who|how|does|do|the|a|an|about|tell|me|search|look|up)\b/gi, " ").replace(/[?!.,]/g, " ").replace(/\s+/g, " ").trim() || q;
-  const key = subj.toLowerCase().split(" ").filter((w) => w.length > 2);
-  // An encyclopedia article is only used if it is about that thing (its title has the thing's name in it).
-  const about = (title) => key.length && key.every((w) => String(title).toLowerCase().includes(w));
-  const [ia, bing, wikiS] = await Promise.all([
-    getText("https://api.duckduckgo.com/?format=json&no_html=1&skip_disambig=1&q=" + encodeURIComponent(subj)),
-    getText("https://www.bing.com/search?setlang=en&cc=us&q=" + enc),
-    getText("https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&srlimit=1&srsearch=" + encodeURIComponent(subj)),
-  ]);
-  let results = parseBing(bing);
-  if (!results.length) results = parseResults(await getText("https://html.duckduckgo.com/html/?q=" + enc));
-  const value = { q, subject: subj, answer: "", source: "", url: "", results };
-  try {
-    const j = JSON.parse(ia || "{}");
-    if (j.AbstractText && about(j.Heading) && !ADULT.test(j.AbstractText)) Object.assign(value, { answer: strip(j.AbstractText).slice(0, 700), source: j.AbstractSource || "", url: j.AbstractURL || "" });
-  } catch { /* no instant answer */ }
-  if (!value.answer) {
-    try {
-      const title = JSON.parse(wikiS || "{}").query.search[0].title;
-      if (about(title)) {
-        const sum = JSON.parse(await getText("https://en.wikipedia.org/api/rest_v1/page/summary/" + encodeURIComponent(title)) || "{}");
-        if (sum.extract && !ADULT.test(sum.extract)) Object.assign(value, { answer: strip(sum.extract).slice(0, 700), source: "Wikipedia", url: (sum.content_urls && sum.content_urls.desktop && sum.content_urls.desktop.page) || "" });
-      }
-    } catch { /* nothing there */ }
-  }
-  value.say = compose(value);
-  if (cache.size > 200) cache.clear();
-  cache.set(q.toLowerCase(), { at: Date.now(), value });
-  return value;
-}
-
-/** A short answer in plain words from what was found: what it is, the ages mentioned, the worries mentioned, where from. */
-export function compose(v) {
-  const lines = [];
-  const sentences = (s, n) => (String(s).match(/[^.!?]+[.!?]+/g) || [String(s)]).slice(0, n).join(" ").trim();
-  if (v.answer) lines.push(sentences(v.answer, 2) + (v.source ? " (" + v.source + ")" : ""));
-  const all = (v.answer + " " + v.results.map((r) => r.title + ". " + r.snippet).join(" ")).toLowerCase();
-  const ages = [...new Set((all.match(/\b(?:ages?|aged)\s*(\d{1,2})\s*(?:\+|and up|to \d{1,2}|or older)?|\b(\d{1,2})\+|\brated\s+(?:for\s+)?(?:teen|mature 17\+|everyone 10\+|everyone|e10\+|t|m)\b|\bpegi\s*\d{1,2}\b|\bteen\b(?= rating| rated)/g) || []).map((x) => x.replace(/\s+/g, " ").trim()))].slice(0, 4);
-  const WORRY = [["chat", "chatting, sometimes with strangers"], ["stranger", "contact with strangers"], ["in-app purchase", "in-app purchases"], ["purchases", "spending money in the app"], ["location", "sharing where they are"], ["privacy", "privacy"], ["bully", "bullying"], ["violen", "violence"], ["mature", "mature content"], ["predator", "predators"], ["addict", "being hard to put down"], ["scam", "scams"], ["gambl", "gambling-like features"]];
-  const worries = [...new Set(WORRY.filter(([k]) => all.includes(k)).map(([, w]) => w))].slice(0, 5);
-  if (ages.length) lines.push("Ages mentioned: " + ages.join(", ") + ".");
-  if (worries.length) lines.push("What parents' sites warn about: " + worries.join(", ") + ".");
-  const top = v.results.slice(0, 3).map((r) => "• " + r.title + (r.snippet ? ": " + sentences(r.snippet, 1) : ""));
-  if (top.length) lines.push("From a web search:\n" + top.join("\n"));
-  return lines.join("\n") || "";
+  return kit.lookup(q, async (u) => (await getText(u)).text);
 }

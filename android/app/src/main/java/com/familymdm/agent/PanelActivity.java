@@ -337,6 +337,21 @@ public class PanelActivity extends Activity {
             }, "abe-store").start();
         }
 
+        /**
+         * Abe reading a web page or a web search, on the phone itself (not the Pi): the page's raw text is handed back
+         * to the page (window.__abeFetched), where Abe reads and judges it. Public addresses only (PageCheck).
+         */
+        @JavascriptInterface
+        public void abeFetch(String url, String cb) {
+            final String u = url == null ? "" : url.trim();
+            final String id = cb == null ? "" : cb.replaceAll("[^A-Za-z0-9_]", "");
+            new Thread(() -> {
+                String text = u.startsWith("http") ? PageCheck.fetch(u, 400_000) : "";
+                final String js = "window.__abeFetched&&window.__abeFetched(" + JSONObject.quote(id) + "," + JSONObject.quote(text) + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }, "abe-fetch").start();
+        }
+
         /** The phone's own screen: recovery code, master code, emergency unlock, transfer owner, Settings menu learning. */
         @JavascriptInterface
         public void phoneScreen() {

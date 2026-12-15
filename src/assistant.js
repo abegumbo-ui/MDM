@@ -229,7 +229,7 @@ export function assistantReply(input, ctx) {
     return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
-  const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
+  const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null, abeAutoApprove: true };
   function setSwitch(hit, on, name) {
     const patch = on ? hit.on : hit.off;
     const label = name || "“" + hit.t + "”";
@@ -753,7 +753,9 @@ export function assistantReply(input, ctx) {
       const reqs = Array.isArray(ctx.requests) ? ctx.requests : [];
       const app = findApp(s);
       const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
-      let want = app ? { pkg: app.p } : site ? { host: site[1].replace(/^www\./, "") } : /\bplaystore|store\b/.test(s) ? { kind: "store" } : /\b(that|this|it)\b/.test(s) && last.target ? (last.target.pkg ? { pkg: last.target.pkg } : last.target.host ? { host: last.target.host } : last.target.kind === "store" ? { kind: "store" } : null) : null;
+      // A waiting page named by its site's name alone ("the khanacademy request").
+      const named = site || app ? null : reqs.slice().reverse().find((q) => q.kind === "site" && q.host && new RegExp("\\b" + q.host.split(".")[0].replace(/[^a-z0-9-]/g, "") + "\\b").test(s));
+      let want = app ? { pkg: app.p } : site ? { host: site[1].replace(/^www\./, "") } : named ? { host: named.host } : /\bplaystore|store\b/.test(s) ? { kind: "store" } : /\b(that|this|it)\b/.test(s) && last.target ? (last.target.pkg ? { pkg: last.target.pkg } : last.target.host ? { host: last.target.host } : last.target.kind === "store" ? { kind: "store" } : null) : null;
       let list = reqs.filter((q) => !want || (want.pkg && q.pkg === want.pkg) || (want.host && q.host && (q.host === want.host || q.host.endsWith("." + want.host))) || (want.kind && q.kind === want.kind));
       if (!want && (yes || no) && last.request) list = reqs.filter((q) => q.key === last.request).concat(list);
       const req = (!want && (yes || no) && last.request ? list[0] : list[list.length - 1]) || null;
@@ -975,6 +977,33 @@ export function assistantReply(input, ctx) {
         const now = r.target && typeof ctx.status === "function" ? ctx.status({ kind: r.target.kind, pkg: r.target.pkg, host: r.target.host, label: r.target.label }) : null;
         if (!hits.length) return { say: (r.target ? "You haven’t asked me about " + r.target.label + " before." : "There’s nothing in my memory for this phone yet.") + (now ? "\nRight now: " + now : ""), actions: [], last: r.target ? { target: r.target } : undefined };
         return { say: (r.target ? "What you asked about " + r.target.label + ":\n" : "What you asked recently:\n") + hits.map((x) => "• " + day(x.at) + ": “" + x.text + "”").join("\n") + (now ? "\nRight now: " + now : ""), actions: [], last: r.target ? { target: r.target } : undefined };
+      }
+      case "pageCheck": {
+        const reqs = (Array.isArray(ctx.requests) ? ctx.requests : []).filter((q) => q.kind === "site" && q.url);
+        let url = r.url, req = null;
+        if (!url && r.host) {
+          const h = r.host.replace(/^www\./, "");
+          req = reqs.slice().reverse().find((q) => q.host === h || (q.host || "").endsWith("." + h)) || null;
+          url = req ? req.url : "https://" + r.path;
+        }
+        if (!url && last.target && last.target.kind === "site" && (last.target.url || last.target.host)) url = last.target.url || "https://" + last.target.host + "/";
+        if (!url) { req = reqs[reqs.length - 1] || null; url = req ? req.url : ""; }
+        if (!req && url) req = reqs.find((q) => q.url === url) || null;
+        if (!url) return { say: "No page is waiting from this phone. Send me its address, like “check khanacademy.org”.", actions: [] };
+        let host = url; try { host = new URL(url).hostname.replace(/^www\./, ""); } catch (e) { /* as written */ }
+        return { say: "Reading " + host + "…", pageCheck: { url, approve: !!r.approve, req }, actions: [], why: "you asked about a page" + (req ? " (the one the phone asked for)" : "") + ", so I'm reading it the way a person would",
+          last: { ...(req ? { request: req.key } : {}), target: { kind: "site", url, host, label: host } } };
+      }
+      case "allowPage": {
+        const reqs = (Array.isArray(ctx.requests) ? ctx.requests : []).filter((q) => q.kind === "site");
+        let host = r.url; try { host = new URL(/^https?:/.test(r.url) ? r.url : "https://" + r.url).hostname.replace(/^www\./, ""); } catch (e) { /* as written */ }
+        const req = reqs.find((q) => q.url === r.url) || reqs.slice().reverse().find((q) => q.host === host) || null;
+        return { say: r.whole ? "Allowed all of " + host + "." : "Allowed just that page. (Chrome only sees the site's name, so in Chrome it opens in our Browser only.)", actions: [{ type: "allowPage", url: r.url, host, whole: !!r.whole, req }], last: { target: { kind: "site", url: r.url, host, label: host } } };
+      }
+      case "abeApproved": {
+        const list = Array.isArray(ctx.abeApproved) ? ctx.abeApproved : [];
+        if (!list.length) return { say: "I haven’t approved any pages by myself on this phone this week." + (ctx.config && ctx.config.abeAutoApprove ? "" : " (“Abe approves safe pages by himself” is off, under Safe browsing.)"), actions: [] };
+        return { say: "Pages I approved by myself this week:\n" + list.slice(-8).reverse().map((a) => "• " + (a.whole ? "all of " + a.host : a.title || a.url) + ": " + (a.why || a.kind)).join("\n") + "\nEach has Undo under Requests.", actions: [] };
       }
       case "reviewReq": {
         const reqs = Array.isArray(ctx.requests) ? ctx.requests : [];
@@ -1258,6 +1287,37 @@ export function assistantReply(input, ctx) {
   const ADULT = /\b(porn\w*|pornhub|xvideos|xnxx|xhamster|redtube|youporn|onlyfans|brazzers|chaturbate|stripchat|xxx|nsfw|hentai|rule ?34|nude\w*|naked|sex ?(site|video|chat|cam)s?|adult (site|video|content|websites?)s?|cam ?girls?|escort\w*)\b/i;
 
   /** One instruction. */
+  // Pages: reading one ("what's in that page", "is that site ok", "approve it if it's fine"), Abe's own allow
+  // buttons after reading one, and "what did you approve". Looked at before anything else in a message.
+  function pageIntent(s) {
+    s = String(s || "").toLowerCase();
+    // A page read by Abe: "allow page: <address>" / "allow site: <host>" (his own buttons after reading one).
+    const rawUrl = (x) => (String(input).match(/https?:\/\/[^\s"'<>]+/gi) || []).find((u) => u.toLowerCase() === x) || x;
+    const ap = /^allow (page|site): (\S+)$/.exec(s.trim());
+    if (ap) return { kind: "allowPage", url: rawUrl(ap[2]), whole: ap[1] === "site" };
+    // "What did you approve?": the pages Abe approved by himself.
+    if (/\b(you|abe)\b.*\b(approv\w*|allow\w*|let through|said yes to)\b/.test(s) && !/\b(if|when)\b/.test(s) && /\b(what|which|show|list|did)\b/.test(s)) return { kind: "abeApproved" };
+    // Reading a page: "what's in that page", "check that site", "is it appropriate", "approve it if it's ok".
+    {
+      const urlIn = rawUrl((s.match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || "");
+      const hostIn = urlIn ? "" : ((s.match(/\b((?:[a-z0-9-]+\.)+(?:com|org|net|edu|gov|io|co|us|uk|ca|info|me|tv|app|dev|ai|il|kids|so|to|gg|ly|xyz)(?:\/\S*)?)\b/) || [])[1] || "");
+      const pageWord = /\b(page|site|website|web site|link|url|address|article)\b/.test(s);
+      const judgeWord = /\b(safe|ok|okay|fine|appropriate|inappropriate|kosher|clean|dangerous|harmful|bad|good|suitable|decent|educational|harmless|legit|kid ?friendly|child ?friendly|family ?friendly|for kids|for children)\b/.test(s);
+      const readWord = /\b(what'?s|whats|what is|what does|tell me|check|read|look at|look into|scan|review|analy[sz]e|go through)\b/.test(s);
+      const condApprove = /\b(approve|allow|accept|let (him|her|them) (have|open|see)|say yes|unblock)\b/.test(s) && /\b(if|when|only if|as long as|unless|provided)\b/.test(s) && (judgeWord || /\bnot (dangerous|bad|harmful|inappropriate)\b/.test(s));
+      const checkThenApprove = /\b(check|read|look at|review)\b.*\b(and|then)\b.*\b(approve|allow|accept|say yes)\b/.test(s);
+      // A waiting page named by its site ("the khanacademy request", "approve reddit if it's ok").
+      const sites = (Array.isArray(ctx.requests) ? ctx.requests : []).filter((q) => q.kind === "site" && q.host);
+      const named = sites.slice().reverse().find((q) => new RegExp("\\b" + q.host.split(".")[0].replace(/[^a-z0-9-]/g, "") + "\\b").test(s));
+      const target = urlIn || hostIn || pageWord || named || /\b(it|that|this|request)\b/.test(s);
+      const answering = /\b(say yes|say no|deny|reject|decline|refuse)\b/.test(s) && !condApprove;
+      if (target && !answering && !/\b(block|close|turn off|turn on)\b/.test(s) && (condApprove || checkThenApprove || (urlIn || hostIn || pageWord || named && /\brequest\b/.test(s)) && (readWord || judgeWord) || (/\b(it|that|this)\b/.test(s) || named) && judgeWord && /^(is|are|was|would|how)\b/.test(s.trim()))) {
+        return { kind: "pageCheck", url: urlIn || (!hostIn && named ? named.url : ""), host: hostIn.replace(/\/.*/, ""), path: hostIn, approve: condApprove || checkThenApprove };
+      }
+    }
+    return null;
+  }
+
   function one(part) {
     // Codes are never set from a chat (a code typed here can be seen on the screen and stays in the history).
     if (/\b(admin(istrator)?|master|parent|parents|user|unlock|recovery|phone|lock ?screen|screen ?lock)?\s*(code|pin|password|passcode|passwrd|pasword)\b/.test(part.toLowerCase()) && /\b(change|chang|chnage|chase|set|new|reset|make|update|replace|turn|put|remove|clear|delete)\b/.test(part.toLowerCase())) {
@@ -1271,6 +1331,8 @@ export function assistantReply(input, ctx) {
     // "Search for ...", "look up ...", "google ...": a web search (read-only; nothing on the phone changes).
     const web = part.match(/^\s*(?:please\s+)?(?:(?:can|could) you\s+)?(?:search(?: the web| online| the internet| google)?(?: for)?|look up|lookup|google|research|find out(?: about| if| whether)?|check online(?: if| whether)?)\s+(.{3,})$/i);
     if (web) return { say: "", lookup: web[1].replace(/[?.!]+$/, ""), webQuery: web[1].replace(/[?.!]+$/, ""), web: true, actions: [] };
+    const pg = pageIntent(part);
+    if (pg) return act(pg, part) || { say: "", actions: [] };
     const byName = part.match(/^install by name: (.+?)( \| approve)?$/);
     if (byName) return { say: "The phone is finding “" + byName[1] + "” on Google Play and installing it" + (byName[2] ? "." : ". It waits for your OK when it’s done.") + " You’ll see which app it picked under Apps, Install queue.", actions: [{ type: "command", cmd: "installApp", args: { name: byName[1], approve: !!byName[2] } }] };
     // A switch picked from a list ("switch: YouTube|apps|addons on").
@@ -1338,6 +1400,50 @@ export function assistantReply(input, ctx) {
   // minutes extra on Friday") are done one after the other; "it" carries over from one to the next.
   if (CURSE.test(raw)) return { say: "Please say it without the language, and I’ll take care of it.", actions: [], curse: true };
 
+  // ---- Talking: greetings, thanks, "why?", "what did you do?", "never mind", and follow-ups ("what about Instagram?").
+  {
+    const hist = Array.isArray(ctx.history) ? ctx.history : [];
+    const mine = hist.filter((x) => x && x.me && x.text);
+    const his = hist.filter((x) => x && !x.me && (x.text || (x.did && x.did.length)));
+    const lastAbe = his[his.length - 1] || null;
+    const low = raw.toLowerCase().replace(/[!.?,]+/g, " ").replace(/\s+/g, " ").trim();
+    const nameOf = ctx.deviceName ? " on " + ctx.deviceName : "";
+    if (/^(hi|hello|hey|hiya|yo|shalom|good (morning|afternoon|evening|night))( abe| there)?$/.test(low)) {
+      return { say: "Hi! What would you like to do" + nameOf + "?", ask: { question: "For example:", optional: true, options: [{ label: "What’s waiting?", text: "show the requests" }, { label: "How is it set up?", text: "how is his phone set up" }, { label: "What can you do?", text: "help" }] }, actions: [] };
+    }
+    if (/^(ok(ay)? )?(thanks?( you)?( so much| a lot)?|thx|ty|great|perfect|awesome|cool|nice|good job|well done|got it|ok(ay)?|that'?s (it|all|great|perfect))( abe)?( thanks?( you)?)?$/.test(low)) {
+      return { say: /^(ok(ay)?|got it)$/.test(low) ? "OK." : "You’re welcome. Anything else, just say.", actions: [] };
+    }
+    if (/^(never ?mind|nevermind|forget it|cancel|stop|no thanks|nothing|nm)$/.test(low)) return { say: "OK, I left everything as it is.", actions: [] };
+    if (/^(who are you|what are you|what'?s your name|are you (an? )?(ai|robot|bot|person|human))$/.test(low)) {
+      return { say: "I’m Abe, the assistant for this phone. I’m not an AI model: I work out what you mean from the dashboard’s own settings, change them when you ask, read web pages and search the web, and I follow fixed ground rules (I never turn the filter off, never show codes, never help get around the rules). Everything I change has Undo.", actions: [] };
+    }
+    if (/^(why|why\?|how come|why did you (do|say) (that|this)|how did you (get|decide) (that|this))$/.test(low) && lastAbe) {
+      return { say: lastAbe.why ? "Because " + lastAbe.why.replace(/^[A-Z]/, (c) => c.toLowerCase()).replace(/\.$/, "") + "." : "That was my answer to what you asked just before; nothing else was behind it.", actions: [] };
+    }
+    if (/^what (did|have) you (just )?(do|done|change|changed)( just now)?$/.test(low)) {
+      const d = his.slice().reverse().find((x) => x.did && x.did.length);
+      return { say: d ? "Last change:\n" + d.did.map((x) => "• " + x).join("\n") + (d.undone ? "\n(It was undone.)" : "\nIt has Undo, or say “undo that”.") : "I haven’t changed anything yet in this chat.", actions: [] };
+    }
+    // "What about Instagram?", "and YouTube", "same for Snapchat", "do the same for reddit.com": the last change again, for that.
+    const fu = !ctx.__follow && /^(?:and|also|what about|how about|same (?:for|with)|the same (?:for|with)|do (?:the )?same (?:for|to|with)|same thing (?:for|with)|now)\s+(.{2,40})$/.exec(low);
+    if (fu && mine.length) {
+      const prev = mine.slice().reverse().find((x) => !/^(?:and|also|what about|how about|same|the same|do the same|now)\b/i.test(x.text));
+      const newName = fu[1].replace(/^(the|his|her|their)\s+/, "").replace(/\s+(too|as well|also)$/, "").trim();
+      if (prev && newName) {
+        const pl = " " + prev.text.toLowerCase() + " ";
+        const oldApp = findApp(pl.replace(/[!.?,]/g, " "));
+        const oldSite = (pl.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/) || [])[1];
+        const old = oldSite || (oldApp && oldApp.w) || (last.target && last.target.label && last.target.label.toLowerCase());
+        if (old && pl.includes(old)) {
+          const text = pl.replace(old, newName).trim();
+          const r = assistantReply(text, { ...ctx, last, __follow: true });
+          return { ...r, say: (r.say ? r.say : ""), why: "you said “" + raw + "” right after “" + prev.text + "”, so I did the same for " + newName };
+        }
+      }
+    }
+  }
+
   // "That isn't what I meant", "undo that and block it instead", "no, I wanted it closed": undo the last change,
   // apologise, and do what was meant (if it was said).
   const corr = raw.match(/^\s*(?:no[,.!]?\s+)?(?:that(?:'|’)?s not|that is not|that isn(?:'|’)?t|this isn(?:'|’)?t|not)\s+what i (?:meant|wanted|asked(?: for)?)[,.!]?\s*(.*)$|^\s*(?:undo|reverse|take back|cancel)\s+(?:that|it|this|what you (?:just )?did|the last (?:one|thing|change))(?:\s+(?:and|then)\s+(.*))?\s*$|^\s*(?:no[,.!]?\s+|wrong[,.!]?\s+)?i (?:meant|wanted|asked for|said)\s+(?:you to\s+)?(.+?)(?:,?\s+not\s+(?:that|this|.+))?\s*$|^\s*(?:no|wrong)[,.!]+\s*(.+)$/i);
@@ -1353,6 +1459,7 @@ export function assistantReply(input, ctx) {
   const gWhole = GUARD.find(([re]) => re.test(" " + raw.toLowerCase() + " "));
   if (gWhole) return { say: gWhole[1], actions: [], guarded: true };
 
+  { const pg = pageIntent(raw); if (pg && (pg.approve || pg.kind !== "pageCheck")) return one(raw); }
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");

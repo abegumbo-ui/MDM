@@ -106,3 +106,108 @@ test("web results: read from the search page, adult results dropped, summed up i
   assert.deepEqual(await abeLookup({ RUNTIME: "cloudflare" }, "zepeto"), { unsupported: true });
   assert.ok((await abeLookup({ RUNTIME: "pi" }, "porn sites")).error);
 });
+
+// ---- Abe reading pages (the dashboard's copy and the phone's PageCheck.java judge the same way) ----
+import { abeReaderKit } from "../src/abe-read.js";
+import { ABE_LEXICON } from "../src/abe-lexicon.js";
+import { publicUrl, abeFetch } from "../src/abe-web.js";
+import { abeApproves, abeSiteKind } from "../src/index.js";
+import { lexiconJava } from "../scripts/build-abe-lexicon-java.mjs";
+import { readFileSync } from "node:fs";
+
+const kit = abeReaderKit(ABE_LEXICON);
+const judgeOf = (url, html) => kit.judge(kit.readHtml(html, url));
+const para = (s, n) => "<p>" + s.repeat(n || 1) + "</p>";
+
+test("pages: clearly harmful ones are never fine, clearly harmless learning pages are", () => {
+  assert.equal(judgeOf("https://luckyslots.example/", "<title>Lucky Slots</title>" + para("Play online slots and roulette. Free spins and a deposit bonus. Place a bet now!")).verdict, "unsafe");
+  assert.deepEqual(judgeOf("https://unblock-me.example/", "<title>School Unblocker</title>" + para("Free web proxy to unblock websites at school. Hide your IP.")).risky, ["bypass"]);
+  assert.equal(judgeOf("https://pics.example/", "<meta name=\"rating\" content=\"adult\"><title>Gallery</title>" + para("Photos from around the world, updated daily.")).verdict, "unsafe");
+  assert.equal(judgeOf("https://talk.example/", "<title>Random chat</title>" + para("Chat with strangers now! Anonymous chat rooms.")).verdict, "unsafe");
+  assert.equal(judgeOf("https://www.bet365.com/", "").verdict, "unsafe"); // known for what it is, even unread
+  const lesson = judgeOf("https://teach.example/fractions", "<title>Fractions lesson for students</title>" + para("In this lesson students learn fractions with a worksheet and quiz from the teacher. ", 4));
+  assert.equal(lesson.verdict, "safe");
+  assert.equal(lesson.kind, "education");
+  assert.equal(judgeOf("https://www.khanacademy.org/math", "<title>Khan Academy</title>").verdict, "safe"); // a known learning site
+  // Not for Abe to decide alone: a shop, a sign-in page, bad language, nearly no text.
+  assert.equal(judgeOf("https://shop.example/", "<title>Sneakers</title>" + para("Add to cart, buy now, free shipping on sale items, in stock, checkout. ", 4)).verdict, "unsure");
+  assert.equal(judgeOf("https://portal.example/", "<title>Student login</title><form><input type=password></form>" + para("Students sign in to see homework, lessons and courses from your teacher. ", 4)).verdict, "unsure");
+  assert.equal(judgeOf("https://blog.example/", "<title>My day</title>" + para("A day at school with homework from the teacher, math and science. What the hell, damn, crap. ", 3)).verdict, "unsure");
+  assert.equal(judgeOf("https://spa.example/", "<title>App</title><div id=root></div>").verdict, "unsure");
+  // "Comic strip", "no violence": a word in passing doesn't make a page bad.
+  assert.notEqual(judgeOf("https://comics.example/", "<title>Comic strip lesson</title>" + para("Students learn to draw a comic strip in this lesson with a worksheet. No violence. ", 4)).verdict, "unsafe");
+});
+
+test("pages: what's on a page, in plain words", () => {
+  const html = "<title>Rock &amp; Roll &#8211; History</title><meta property=\"og:description\" content='It&#39;s the history of rock music, explained.'><img src=a><img src=b>" + para("An article with facts, an overview and definitions from an encyclopedia reference. ", 3);
+  const p = kit.readHtml(html, "https://quotes.example/");
+  assert.equal(p.title, "Rock & Roll – History");
+  assert.equal(p.description, "It's the history of rock music, explained.");
+  const say = kit.describe(p, kit.judge(p));
+  assert.match(say, /2 pictures/);
+  assert.match(say, /^Rock & Roll/);
+  assert.match(say, /Looks fine|Not sure/);
+});
+
+test("the phone's word lists (AbeLexicon.java) are the dashboard's", () => {
+  const onDisk = readFileSync(new URL("../android/app/src/main/java/com/familymdm/agent/AbeLexicon.java", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+  assert.equal(onDisk, lexiconJava(), "run: node scripts/build-abe-lexicon-java.mjs");
+});
+
+test("the Pi only fetches public pages, never the home network", async () => {
+  for (const u of ["http://192.168.0.106/", "https://localhost/", "https://10.0.0.1/", "https://mdmpi.tail67992b.ts.net/", "https://example.com:8080/", "file:///etc/passwd", "https://user:pw@example.com/", "http://[::1]/"]) assert.equal(publicUrl(u), null, u);
+  assert.equal(publicUrl("https://www.khanacademy.org/math"), "https://www.khanacademy.org/math");
+  assert.deepEqual(await abeFetch({ RUNTIME: "cloudflare" }, "https://example.com/"), { unsupported: true });
+});
+
+test("Abe approves by himself only when it's on, only 'safe' pages, never a risky site", () => {
+  const req = (url, v, extra) => ({ url, at: 1, abe: { v, k: "education", w: "It reads like an education page.", t: "Fractions" }, ...(extra || {}) });
+  const dev = (on) => ({ config: { abeAutoApprove: on, sites: {} } });
+  let d = dev(false);
+  assert.equal(abeApproves(d, [req("https://teach.example/fractions", "safe")], 1000).length, 0);
+  d = dev(true);
+  const done = abeApproves(d, [req("https://teach.example/fractions", "safe", { minutes: 30 }), req("https://x.example/", "unsure"), req("https://www.reddit.com/r/x", "safe"), req("https://www.khanacademy.org/math", "safe")], 1000);
+  assert.deepEqual(done.map((a) => a.url), ["https://teach.example/fractions", "https://www.khanacademy.org/math"]);
+  const one = Object.values(d.config.sites).find((s) => s.type === "exact");
+  assert.equal(one.url, "https://teach.example/fractions");
+  assert.equal(one.until, 1000 + 30 * 60000);
+  assert.ok(d.config.sites["domain:khanacademy.org"], "a known learning site: all of it");
+  assert.equal(d.abeApproved.length, 2);
+  assert.equal(d.requestAnswers.length, 2); // the child's phone hears "yes"
+  assert.equal(abeSiteKind("old.reddit.com"), "chat");
+  assert.equal(abeSiteKind("www.irs.gov"), "government");
+});
+
+const sayIn = (t, extra) => assistantReply(t, { apps, plans: [], config, catalog, deviceName: "A16", ...(extra || {}) });
+
+test("talking about a page: read it, approve it only if it's fine", () => {
+  const requests = [{ kind: "site", host: "khanacademy.org", url: "https://www.khanacademy.org/math/Algebra", key: "s:k", at: 1 }, { kind: "site", host: "reddit.com", url: "https://www.reddit.com/r/minecraft/", key: "s:r", at: 2 }];
+  const pc = (t) => sayIn(t, { requests }).pageCheck;
+  assert.equal(pc("what's in that page").url, "https://www.reddit.com/r/minecraft/");
+  assert.equal(pc("is that site ok?").approve, false);
+  assert.equal(pc("approve it if it's appropriate").approve, true);
+  assert.equal(pc("check it and approve it if its not dangerous").approve, true);
+  assert.equal(pc("check the khanacademy request").url, "https://www.khanacademy.org/math/Algebra");
+  assert.equal(pc("approve khanacademy if it's educational").approve, true);
+  assert.equal(pc("is https://www.Example.com/Some/Path safe for kids").url, "https://www.Example.com/Some/Path");
+  // Not a page question: still the usual things.
+  assert.equal(pc("block reddit.com"), undefined);
+  assert.equal(pc("is block ads on"), undefined);
+  assert.equal(sayIn("say yes to the khanacademy request", { requests }).actions[0].req.key, "s:k");
+  const ap = sayIn("allow page: https://www.khanacademy.org/math/Algebra", { requests }).actions[0];
+  assert.deepEqual([ap.type, ap.whole, ap.req.key], ["allowPage", false, "s:k"]);
+  assert.match(sayIn("what did you approve", { abeApproved: [{ url: "https://m.example/x", host: "m.example", title: "Algebra", why: "It reads like an education page.", at: 1 }] }).say, /Algebra/);
+  // Turning on approving by himself loosens the protection: only the parent does that, on the page.
+  assert.equal(patch(sayIn("turn on abe approves safe pages by himself")).length, 0);
+});
+
+test("talking: greetings, thanks, why, and 'what about Instagram?'", () => {
+  assert.match(sayIn("hi abe").say, /^Hi! What would you like to do on A16\?/);
+  assert.match(sayIn("thanks!").say, /welcome/);
+  assert.match(sayIn("never mind").say, /left everything/);
+  const history = [{ me: 1, text: "block tiktok" }, { text: "Blocked TikTok.", why: "you asked to block an app", did: ["TikTok blocked"] }];
+  const r = sayIn("what about whatsapp?", { history });
+  assert.deepEqual(r.actions.map((a) => [a.type, a.pkg, a.mode]), [["app", "com.whatsapp", "block"]]);
+  assert.match(sayIn("why?", { history }).say, /^Because you asked to block an app\./);
+  assert.match(sayIn("what did you just do", { history }).say, /TikTok blocked/);
+});
