@@ -738,6 +738,11 @@ public class AgentService extends Service {
                 case "uninstall":
                     msg = Installer.uninstall(this, args.getString("packageName"));
                     break;
+                case "download": { // the dashboard (or Abe) asks the phone to download a YouTube video
+                    String why = Downloads.request(this, args.optString("url", ""));
+                    msg = why == null ? "downloading" : why;
+                    break;
+                }
                 case "deleteDownloads":
                     msg = Downloads.deleteFor(this, args);
                     break;

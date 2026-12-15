@@ -43,7 +43,7 @@ export const COMMAND_GROUPS = {
   openStore: "apps", closeStore: "apps", install: "apps", uninstall: "apps", grantAll: "apps", updateApp: "apps", installApp: "apps", listSystemApps: "apps", findScreen: "apps", installHeld: "apps", dropHeld: "apps",
   lock: "device", unlock: "device", locate: "device", reboot: "device", sync: "device", checkUpdates: "device", updateAgent: "device",
   screenshot: "safety", live: "safety", control: "safety",
-  deleteDownloads: "youtube",
+  deleteDownloads: "youtube", download: "youtube",
   addWifi: "internet",
   setPin: "security", clearPin: "security", askPinControl: "security", setAppLockPin: "security", clearAppLockPin: "security", resetAppCode: "security", clearOverrides: "security",
   wipe: "dangerous", release: "dangerous",

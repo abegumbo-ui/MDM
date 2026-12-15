@@ -36,7 +36,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
+const COMMANDS = new Set(["addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1624,6 +1624,11 @@ async function adminApiInner(request, env, url, session) {
       }
       if (body.type === "release") args.uninstall = given.uninstall === true;
       // Deletes downloaded songs / videos from the phone: chosen ones, all of one kind, or everything.
+      // Download one YouTube video on the phone (the phone checks it's a YouTube video and downloads are allowed).
+      if (body.type === "download") {
+        if (typeof given.url !== "string" || !/^https:\/\/(www\.|m\.)?(youtube\.com|youtu\.be)\//.test(given.url)) return json({ error: "Only a YouTube video link can be downloaded." }, 400);
+        args.url = given.url.slice(0, 300);
+      }
       if (body.type === "deleteDownloads") {
         if (given.all === true) args.all = true;
         else if (given.kind === "music" || given.kind === "video") args.kind = given.kind;

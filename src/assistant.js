@@ -472,6 +472,30 @@ export function assistantReply(input, ctx) {
     if (/\block\b/.test(s) && !/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "lock", dur, w };
     if (/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "unlock", w };
     if (!target && (/\b(extra|more|bonus|add|additional)\b.*\b(time|minutes?|hours?|screen ?time)\b/.test(s) || /\bgive\b.*\d+\s*(minutes?|mins?|hours?)\b/.test(s))) return { kind: "addTime", dur, w };
+    // Pictures and videos on a site: each can be allowed, filtered (checked on the phone) or blocked.
+    // "block the pictures but filter the videos", "filter images and videos on it". The last word about each wins.
+    if (/\b(pictures?|photos?|images?|pics?|videos?|vids?)\b/.test(s) && !/\b(download|save)\b/.test(s)) {
+      const media = { pictures: "", videos: "" };
+      for (const cl of s.split(/\b(?:but|and|then|while|,)\b/)) {
+        const v = /\b(block|blocked|hide|hidden|no|without|remove|stop)\b/.test(cl) ? "block" : /\b(filter|filtered|check|checked|scan|clean|safe)\b/.test(cl) ? "filter" : /\b(allow|allowed|keep|show|let|leave|with|unblock|on)\b/.test(cl) ? "allow" : "";
+        const pics = /\b(pictures?|photos?|images?|pics?)\b/.test(cl), vids = /\b(videos?|vids?)\b/.test(cl);
+        // "and filter the videos": a verb alone in its part applies to what that part names.
+        if (v && pics) media.pictures = v;
+        if (v && vids) media.videos = v;
+        if (!pics && !vids && v && (media.pictures || media.videos) === "") { /* no media named here */ }
+      }
+      // "block and filter" the same thing in one part: the stricter wins.
+      if (media.pictures || media.videos) {
+        const site = target && target.kind === "site" ? target : last.target && last.target.kind === "site" ? last.target : null;
+        return { kind: "siteMedia", site, media };
+      }
+    }
+    // Download a YouTube video ("download that video for him").
+    if (/\b(download|save)\b/.test(s) && /\b(video|it|that|this|song|clip)\b|youtu/.test(s)) {
+      const link = (s.match(/(?:https?:\/\/)?(?:www\.|m\.)?(?:youtube\.com\/\S+|youtu\.be\/\S+)/) || [])[0];
+      const fromLast = last.video || (last.target && last.target.url && /youtu/.test(last.target.url) ? last.target.url : "");
+      return { kind: "download", url: link ? (link.startsWith("http") ? link : "https://" + link) : fromLast };
+    }
     // One app's internet: "no internet for YouTube", "block WhatsApp's internet every night".
     if (target && target.kind === "app" && /\b(internet|wifi|data|online|network)\b/.test(s)) {
       const on = /\b(back on|turn on|on again|restore|enable|give back|allow)\b/.test(s) && !/\b(off|no|block|cut)\b/.test(s);
@@ -594,14 +618,27 @@ export function assistantReply(input, ctx) {
         const secs = r.dur.found && !r.dur.forever ? r.dur.secs : q.kind === "time" || q.kind === "store" ? (q.minutes || 30) * 60 : 0;
         if (q.kind === "time" && !secs) return askDuration("say yes", "time");
         const how = secs ? " for " + fmtDur(secs) + (q.kind === "app" ? ". After that it’s blocked again by itself" : q.kind === "site" ? ". After that it closes again by itself" : "") : " for good";
-        return { say: "Said yes to " + reqLabel(q) + how + ".", actions: [{ type: "answerRequest", req: q, answer: "yes", secs }] };
+        // "it"/"that video" in the next step means this request's site.
+        const reqTarget = q.kind === "site" && q.url ? { kind: "site", url: q.url, label: q.label || q.host || q.url } : q.kind === "app" ? { kind: "app", pkg: q.pkg, label: q.label || q.pkg } : null;
+        return { say: "Said yes to " + reqLabel(q) + how + ".", actions: [{ type: "answerRequest", req: q, answer: "yes", secs }], last: { request: q.key, ...(reqTarget ? { target: reqTarget } : {}), ...(q.url && /youtu/.test(q.url) ? { video: q.url } : {}) } };
       }
+      case "siteMedia": {
+        const word = { allow: "shown", filter: "filtered (checked on the phone first)", block: "blocked" };
+        const parts = [];
+        if (r.media.pictures) parts.push("pictures " + word[r.media.pictures]);
+        if (r.media.videos) parts.push("videos " + word[r.media.videos]);
+        if (!r.site) return { say: "", ask: { question: "On which website? Paste its address, for example “" + text.trim() + " on example.com”.", options: [] }, actions: [] };
+        return { say: r.site.label + ": " + parts.join(", ") + ".", actions: [{ type: "siteMedia", url: r.site.url, label: r.site.label, pictures: r.media.pictures, videos: r.media.videos }], last: { target: r.site } };
+      }
+      case "download":
+        if (!r.url) return { say: "Which video? Paste its YouTube link, for example “download youtube.com/watch?v=…”.", actions: [] };
+        return { say: "Downloading the video on the phone. It shows up in its Downloads.", actions: [{ type: "command", cmd: "download", args: { url: r.url } }] };
       case "lookup":
         return { say: "", lookup: r.name, actions: [] };
       case "appInfo": {
         const f = r.fact;
         const opts = f.tips.map(([l, t]) => ({ label: l, text: t }));
-        return { say: f.name + ". Minimum age: " + f.age + ".\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts } : null, actions: [], last: r.target ? { target: r.target } : undefined };
+        return { say: f.name + ". Minimum age: " + f.age + ".\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts, optional: true } : null, actions: [], last: r.target ? { target: r.target } : undefined };
       }
       case "appLimit": {
         const mins = r.none ? 0 : r.dur.found && !r.dur.forever ? Math.round(r.dur.secs / 60) : -1;
@@ -862,16 +899,84 @@ export function assistantReply(input, ctx) {
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
-  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)(?<!\b[ap]m)\.\s+|\band then\b|\bthen\b|\band also\b|,?\s+and\s+(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)[.?!]+\s+|\band then\b|\bthen\b|\band also\b|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen|download|save|filter|hide|keep|show|could you|can you|please)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  // "give WhatsApp 45 minutes a day and YouTube an hour a day": two times, one for each app.
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const bits = parts[i].split(/\s+and\s+/i);
+    const timed = (x) => /\d|\b(an?|one|half)\s+(hour|hr|min)/i.test(x);
+    // "10 minutes and 30 seconds" is one time, not two steps: each later part must name something.
+    const names = (x) => x.replace(/\b(\d+|an?|one|half|and|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s|for|a day|per day|each day|daily)\b/gi, "").trim().length > 2;
+    if (bits.length < 2 || !bits.every(timed) || !bits.slice(1).every(names)) continue;
+    const verb = (bits[0].match(/^\s*((?:please\s+)?(?:give|giv|set|limit|let|allow|block|open)\b)/i) || [])[1];
+    if (!verb) continue;
+    parts.splice(i, 1, bits[0], ...bits.slice(1).map((b) => (new RegExp("^\\s*" + verb, "i").test(b) ? b : verb + " " + b)));
+  }
   if (parts.length <= 1) return one(msg);
-  const says = [], actions = [];
+  const recs = []; // each step: what was said, what it does
+  let stopAsk = null, rest = "";
   for (let i = 0; i < parts.length; i++) {
     const r = one(parts[i]);
     if (r.last) last = { ...last, ...r.last };
-    actions.push(...(r.actions || []));
-    if (r.say) says.push(r.say);
-    if (r.ask) return { say: says.join("\n"), ask: r.ask, actions, last, rest: parts.slice(i + 1).join(". ") };
+    // The same request answered twice in one message ("approve the last one ... approve it for always"): once.
+    const done = recs.flatMap((x) => x.actions);
+    const fresh = (r.actions || []).filter((a) => a.type !== "answerRequest" || !done.some((b) => b.type === "answerRequest" && b.req && a.req && b.req.key === a.req.key));
+    if (r.actions && r.actions.length && !fresh.length && !r.ask) continue;
+    recs.push({ part: parts[i], say: r.say || "", actions: fresh });
+    // A suggestion ("Do something about it?") doesn't stop the rest of the message; a real question does.
+    if (r.ask && r.ask.optional) { stopAsk = stopAsk || r.ask; continue; }
+    if (r.ask) { stopAsk = r.ask; rest = parts.slice(i + 1).join(". "); break; }
   }
+
+  // Contradictions inside one message ("allow TikTok ... block TikTok", "filter on Moderate ... make it Strict"):
+  // neither is done; Abe asks which one. Everything else in the message is done.
+  const subject = (a) => {
+    if (a.type === "app") return ["app:" + a.pkg, a.mode];
+    if (a.type === "appNet") return ["net:" + a.pkg, String(a.on)];
+    if (a.type === "appLimit") return ["limit:" + a.pkg, String(a.minutes)];
+    if (a.type === "dailyLimit") return ["daily", String(a.minutes)];
+    if (a.type === "command" && /^(openStore|closeStore)$/.test(a.cmd)) return ["store", a.cmd];
+    if (a.type === "command" && /^(lock|unlock)$/.test(a.cmd)) return ["lock", a.cmd];
+    if (a.type === "config") { const k = Object.keys(a.patch || {})[0]; return k ? ["cfg:" + k, JSON.stringify(a.patch[k]) === "0" ? "0" : String(!!a.patch[k]) + (typeof a.patch[k] === "string" ? a.patch[k] : "")] : null; }
+    return null;
+  };
+  const seen = new Map();
+  let clash = null;
+  for (const rec of recs) for (const a of rec.actions) {
+    const sj = subject(a);
+    if (sj) {
+      const prev = seen.get(sj[0]);
+      if (prev && prev.v !== sj[1] && prev.rec !== rec) { clash = clash || { a: prev.rec, b: rec, key: sj[0] }; continue; }
+      if (!prev) seen.set(sj[0], { v: sj[1], rec });
+    }
+    if (a.type === "siteMedia") for (const m of ["pictures", "videos"]) {
+      if (!a[m]) continue;
+      const k = "media:" + a.url + ":" + m, prev = seen.get(k);
+      // "keep the videos and filter them" = filtered; "show the pictures" then "block the pictures" = asked.
+      if (prev && prev.v !== a[m] && prev.v !== "filter" && a[m] !== "filter" && prev.rec !== rec) clash = clash || { a: prev.rec, b: rec, key: k };
+      if (!prev || a[m] === "filter") seen.set(k, { v: a[m], rec });
+    }
+  }
+  let keep = recs;
+  if (clash) keep = recs.filter((x) => x !== clash.a && x !== clash.b);
+  // Pictures and videos for one site: one change (the later or the filtered choice wins).
+  const actions = [];
+  for (const a of keep.flatMap((x) => x.actions)) {
+    const prev = a.type === "siteMedia" && actions.find((b) => b.type === "siteMedia" && b.url === a.url);
+    if (prev) { for (const m of ["pictures", "videos"]) if (a[m] && !(prev[m] === "filter" && a[m] === "allow")) prev[m] = a[m]; prev.merged = true; }
+    else actions.push(a.type === "siteMedia" ? { ...a } : a);
+  }
+  const word = { allow: "shown", filter: "filtered (checked on the phone first)", block: "blocked" };
+  const says = [];
+  for (const x of keep) {
+    if (x.actions.some((a) => a.type === "siteMedia")) continue; // said below, once per site
+    if (x.say && !says.includes(x.say)) says.push(x.say);
+  }
+  for (const a of actions) if (a.type === "siteMedia") { delete a.merged; says.push(a.label + ": " + ["pictures", "videos"].filter((m) => a[m]).map((m) => m + " " + word[a[m]]).join(", ") + "."); }
+  if (clash) {
+    const q = (x) => x.part.replace(/\s+/g, " ").trim().replace(/[.?!]+$/, "").replace(/^(?:(?:also|and|then|but|please|could you|can you)\s+)+/i, "");
+    return { say: says.join("\n"), ask: { question: "You said both “" + q(clash.a) + "” and “" + q(clash.b) + "”. Which one do you want?", options: [{ label: q(clash.a), text: q(clash.a) }, { label: q(clash.b), text: q(clash.b) }] }, actions, last };
+  }
+  if (stopAsk) return { say: says.join("\n"), ask: stopAsk, actions, last, rest };
   return { say: says.join("\n"), actions, last };
 }
 
