@@ -6,6 +6,8 @@ on:
       - "android/**"
       - "android-jelly/**"
       - ".github/workflows/android.yml"
+      # The app carries the dashboard (its offline copy, Abe included), so a dashboard change makes a new app too.
+      - "src/**"
   workflow_dispatch:
 
 permissions:
