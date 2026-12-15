@@ -326,6 +326,21 @@ test("a long paragraph: every step done, the one contradiction asked", () => {
   assert.match(c.ask.question, /Which one/);
 });
 
+test("the browser copy still works after Cloudflare's packing (__name)", async (t) => {
+  let esbuild;
+  try { esbuild = await import("esbuild"); } catch { t.skip("esbuild not installed"); return; }
+  const vm = await import("node:vm");
+  const out = await esbuild.build({ entryPoints: [new URL("../src/assistant.js", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")], bundle: true, format: "esm", keepNames: true, write: false, platform: "neutral" });
+  const mod = await import("data:text/javascript," + encodeURIComponent(out.outputFiles[0].text));
+  const { readFileSync } = await import("node:fs");
+  const ui = readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const shim = (ui.match(/var __name=[^\n]*\n/) || [""])[0];
+  assert.ok(shim, "the page defines __name before the copied code");
+  const ctx = vm.createContext({ window: {} });
+  vm.runInContext(shim + mod.ASSISTANT_JS + "\nvar r=assistantReply('block tiktok',{apps:[{p:'t',l:'TikTok'}],now:Date.now()});", ctx);
+  assert.equal(ctx.r.say, "Blocked TikTok.");
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");
