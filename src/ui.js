@@ -198,7 +198,11 @@ section.cols>.card{margin:0}
 #abeFab svg,.abeAv svg{width:100%;height:100%;display:block}
 .abeAv{display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none}
 #abePanel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);height:100vh;height:100dvh;overflow:auto;overscroll-behavior:contain;z-index:91;border-radius:0;box-shadow:-8px 0 30px rgba(0,0,0,.3);background:var(--surface,#fff)}
-#abePanel .card.assistant{min-height:100%;border-radius:0;box-sizing:border-box;padding-top:18px}
+#abePanel{display:flex;flex-direction:column;overflow:hidden!important}
+#abePanel .card.assistant{flex:1 1 auto;display:flex;flex-direction:column;min-height:0;height:100%;border-radius:0;box-sizing:border-box;padding-top:18px;padding-bottom:max(14px,env(safe-area-inset-bottom))}
+#abePanel .alog{flex:1 1 auto;max-height:none;min-height:0;overflow:auto;overscroll-behavior:contain}
+#abePanel .abePlans{max-height:30vh;overflow:auto;flex:none}
+#abePanel .card.assistant>.row{flex:none}
 #abeFab.open{display:none!important}
 #abePanel .abeX{position:fixed;top:10px;right:14px;z-index:92;width:40px;height:40px;border-radius:50%;background:var(--surface,#fff)}
 #abePanel .card{margin:0}.abeApps{margin-top:8px;display:flex;flex-direction:column;gap:6px}.abeApp{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px}.abeApp img{width:40px;height:40px;border-radius:10px;flex:none}.abeAppT{flex:1;min-width:0;display:flex;flex-direction:column}.abeAppT b,.abeAppT small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.abeAppT small{opacity:.7}.abeAppB{display:flex;flex-direction:column;gap:4px;align-items:flex-end}.abeAppB button{padding:4px 10px;font-size:13px}
@@ -608,7 +612,6 @@ function abeFab(){
  panel.textContent='';panel.style.display='';
  const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
  panel.append(close,assistantCard(d));
- panel.scrollTop=!wasOpen||atEnd?panel.scrollHeight:oldTop;
  if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
 /** Abe's button can be dragged anywhere; a tap (no drag) opens or closes the chat. The spot is remembered. */
 function abeDrag(fab){
@@ -5198,19 +5201,22 @@ function assistantCard(d){
     b.append(box)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
     if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
-     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text,o.reply||null)});if(o.info)ob.title=o.info;row.append(ob)}
+     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text,o.reply||null)});if(o.info)ob.title=o.info;
+      if(o.pkg){const im=h('img',{src:'/api/icon/'+o.pkg,alt:'',style:'width:22px;height:22px;border-radius:6px;vertical-align:middle;margin-right:6px'});im.onerror=function(){im.remove()};ob.prepend(im)}row.append(ob)}
      b.append(row)}}
    log.append(b)}
-  log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight;
-  const pn=log.closest&&log.closest('#abePanel');if(pn)requestAnimationFrame(function(){pn.scrollTop=pn.scrollHeight})};
+  log.style.display=mem.log.length?'':'none';
+  const place=function(){if(mem.atEnd===false&&typeof mem.top==='number')log.scrollTop=mem.top;else log.scrollTop=log.scrollHeight};
+  place();requestAnimationFrame(place)};
+ log.addEventListener('scroll',function(){mem.top=log.scrollTop;mem.atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<40});
  const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
  const send=async function(text,pre){
-  text=String(text||'').trim();if(!text)return;input.value='';
+  text=String(text||'').trim();if(!text)return;input.value='';mem.draft='';mem.atEnd=true;
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
@@ -5295,7 +5301,7 @@ function assistantCard(d){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(SR)row.append(btn('🎤 Say it','outline',function(){try{const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.onresult=function(ev){send(ev.results[0][0].transcript)};rec.onerror=function(ev){snack('Didn’t hear that ('+ev.error+').',1)};rec.start();snack('Listening…')}catch(e){snack(e.message,1)}}));
  row.append(btn('Send','',function(){send(input.value)}));
- card.append(log,row,plansBox);draw();drawPlans();
+ plansBox.className='abePlans';card.append(plansBox,log,row);draw();drawPlans();
  if(!mem.loaded){mem.loaded=true;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw()}}).catch(function(){})}
  return card}
 

@@ -258,3 +258,23 @@ test("reports, clashes with plans, and the parent's words on the blocked screen"
   const pl = go("block tiktok every day from 6:59 pm to midnight and the block page should say: I'm sorry, try tomorrow");
   assert.equal(pl.actions[0].plan.set.blockMessage, "I'm sorry, try tomorrow");
 });
+
+test("the parent's real chat: two Phone apps, LockGuard's version, hide the icon, list apps, 'when YouTube opens block it…'", () => {
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.google.android.dialer", l: "Phone" }, { p: "com.samsung.android.dialer", l: "Phone" }, { p: "com.google.android.youtube", l: "YouTube" }, { p: "com.google.android.apps.youtube.music", l: "YouTube Music" }];
+  const go = (t, c) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog, status: (q) => q.label + " is allowed.", agent: { build: 1195, latest: 1201 }, ...(c || {}) });
+  const two = go("allow phone");
+  assert.equal(two.actions.length, 0);
+  assert.deepEqual(two.ask.options.map((o) => o.label), ["Allow Phone (Google)", "Allow Phone (Samsung)", "Both"]);
+  assert.equal(two.ask.options[1].pkg, "com.samsung.android.dialer");
+  assert.deepEqual(two.ask.options[1].reply.actions.map((a) => a.pkg), ["com.samsung.android.dialer"]);
+  assert.deepEqual(go("allow the samsung phone").actions.map((a) => a.pkg), ["com.samsung.android.dialer"]);
+  assert.equal(go("is phone blocked").say, "Phone (Google) is allowed.\nPhone (Samsung) is allowed.");
+  assert.equal(go("can you show the icon so i can choose which one to allow", { last: two.last }).ask.options.length, 3);
+  assert.match(go("is the user on the latest lockguard app").say, /^No\. It has build 1195; the newest is 1201/);
+  assert.match(go("is lockguard up to date", { agent: { build: 1201, latest: 1201 } }).say, /^Yes/);
+  assert.match(go("hide the icon of whatsapp").say, /^Hid WhatsApp: the icon is gone/);
+  assert.equal(go("name the youtube apps on this phone").say, "On this phone (2):\n• YouTube\n• YouTube Music");
+  const yt = go("um when youtube opens block it with our screen and say go to sleep, ask for more time tomorrow");
+  assert.deepEqual(yt.actions.map((a) => a.type + ":" + (a.pkg || Object.keys(a.patch)[0])), ["app:com.google.android.youtube", "config:blockMessages"]);
+  assert.equal(yt.actions[1].patch.blockMessages["com.google.android.youtube"], "go to sleep, ask for more time tomorrow");
+});

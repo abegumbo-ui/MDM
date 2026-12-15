@@ -17,11 +17,49 @@ export function assistantReply(input0, ctx0) {
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim();
 
+  // "um", "so", "when YouTube opens block it", "with our screen": said the way people talk.
+  textO = textO.replace(/^\s*(?:um+|uh+|so|ok(?:ay)?|well|hey abe|abe)[,.]?\s+/i, "")
+    .replace(/\bwhen(?:ever)?\s+(.+?)\s+(?:opens?|is opened|starts?)\b[, ]*(?:on (?:the|his|her) phone)?[, ]*(block|close|shut)\s+it\b/i, "$2 $1");
+  const viaScreen = /\s+with\s+(?:our|the|a|your|my|lockguard'?s?)\s+(?:own\s+)?(?:block(?:ed)?\s+)?(?:screen|page)\b/i;
+  const saidScreen = viaScreen.test(textO);
+  textO = textO.replace(viaScreen, "");
+  const appsO = (ctxO.apps || []).filter((a) => a && a.p && a.p !== "com.familymdm.agent");
+  const vendor = (p) => /samsung|sec\./.test(p) ? "Samsung" : /^com\.google\./.test(p) ? "Google" : /^com\.android\./.test(p) ? "Android" : p.split(".").slice(-2, -1)[0] || p;
+  const sameName = (label) => appsO.filter((a) => (a.l || "").toLowerCase() === String(label || "").toLowerCase());
+  const named = (a) => sameName(a.l).length > 1 ? a.l + " (" + vendor(a.p) + ")" : a.l;
+  const lowO = textO.toLowerCase();
+  // "Is he on the latest LockGuard?"
+  if (/\b(lock ?guard|the agent|our app|the app)\b/.test(lowO) && /\b(latest|newest|up to date|updated?|version|build)\b/.test(lowO) && !/\b(update (it|lockguard|the app) now|install)\b/.test(lowO) && !/\b(turn(?:ed)? (?:it |them )?(?:on|off)|switch(?:ed)? (?:on|off)|enable|disable|automatic\w*|auto)\b/.test(lowO)) {
+    const ag = ctxO.agent || {};
+    if (!ag.build) return { say: "The phone hasn’t told me its LockGuard build yet. It does at its next check-in.", actions: [] };
+    if (!ag.latest || ag.build >= ag.latest) return { say: "Yes, it’s on the newest LockGuard (build " + ag.build + ").", actions: [] };
+    return { say: "No. It has build " + ag.build + "; the newest is " + ag.latest + ". It updates by itself within a few hours, or press Update on the phone’s page here.", actions: [] };
+  }
+  // "Name the YouTube apps on this phone", "which Phone apps are there".
+  const lm = lowO.match(/^(?:can you\s+|could you\s+|please\s+)?(?:name|list|show me|tell me|what are|which are|which)\s+(?:all\s+)?(?:the\s+|of the\s+)?(.+?)\s+apps?\b(?:\s+(?:are there|on (?:this|the|his|her) phone|does he have|do they have|installed))*\s*[?.!]*$/);
+  if (lm) {
+    const w = lm[1].replace(/\b(different|installed)\b/g, "").trim();
+    const hits = appsO.filter((a) => (a.l || "").toLowerCase().includes(w) || a.p.toLowerCase().includes(w.replace(/\s+/g, "")));
+    if (hits.length) return { say: "On this phone (" + hits.length + "):\n" + hits.map((a) => "• " + named(a)).join("\n"), actions: [], last: { target: { kind: "app", pkg: hits[0].p, label: hits[0].l } } };
+    return { say: "There’s no app with “" + w + "” in its name on this phone.", actions: [] };
+  }
+  // "Show me the icons so I can choose": the apps with the same name, to pick from.
+  const dupGuess = (() => { if (!/\b(icons?|which one|choose|pick)\b/.test(lowO)) return null; const seen = new Map(); for (const a of appsO) seen.set((a.l || "").toLowerCase(), (seen.get((a.l || "").toLowerCase()) || 0) + 1); const said = [...seen].filter(([l, n]) => n > 1 && lowO.includes(l)).map(([l]) => l); const prev = (ctxO.history || []).slice(-6).map((x) => String(x.text || "").toLowerCase()).join(" "); const hist = [...seen].filter(([l, n]) => n > 1 && prev.includes(l)).map(([l]) => l); const l = said[0] || hist[hist.length - 1]; return l ? { label: appsO.find((a) => a.l.toLowerCase() === l).l, mode: /\ballow\b/.test(lowO) ? "allow" : /\bblock\b/.test(lowO) ? "block" : null } : null; })();
+  if (((ctxO.last && ctxO.last.dup) || dupGuess) && /\b(icons?|which one|which of them|choose|pick|the samsung|the google)\b/.test(lowO)) {
+    const dp = (ctxO.last && ctxO.last.dup) || dupGuess;
+    const v = /\bsamsung\b/.test(lowO) ? "Samsung" : /\bgoogle\b/.test(lowO) ? "Google" : "";
+    const list = sameName(dp.label);
+    const pick = v ? list.filter((a) => vendor(a.p) === v) : [];
+    if (pick.length === 1 && dp.mode) return { say: (dp.mode === "allow" ? "Allowed " : "Blocked ") + named(pick[0]) + ".", actions: [{ type: "app", pkg: pick[0].p, label: pick[0].l, mode: dp.mode }] };
+    return chooseSame(dp.label, dp.mode, "Here they are. Which " + dp.label + "?");
+  }
+
   // The parent's own words for the blocked screen: "... and the block page should say: I'm sorry, it's after 7".
   let blockMsg = "";
   const MSG_RES = [
     /[,.;]?\s*\b(?:and\s+)?(?:(?:our|the|a|my|that)\s+)?(?:block(?:ed)?\s*(?:page|screen)|page|screen|it|message|pop ?up)\s+(?:should|will|must|can|has to|needs? to|to|would|shall)?\s*(?:say|says|read|reads|show|shows|display|displays|tell (?:him|her|them))\s*(?:that\s*)?:?\s*(.{2,})$/i,
     /[,.;]?\s*\b(?:with|and show|showing|that says)\s+(?:the |a )?(?:message|words|text|note)?\s*:?\s*["“'](.{2,})$/i,
+    ...(saidScreen ? [/[,.;]?\s*\b(?:and\s+)?(?:say|says|saying|tell (?:him|her|them)|show)\s*(?:that\s*)?:?\s*(.{2,})$/i] : []),
   ];
   for (const re of MSG_RES) {
     const m = textO.match(re);
@@ -75,6 +113,30 @@ export function assistantReply(input0, ctx0) {
 
   let r = abeCore(textO, ctxO);
   r = { ...r, actions: (r.actions || []).slice() };
+
+  // Two apps with the same name ("Phone" by Samsung and by Google): ask which, with their icons.
+  {
+    const byLabel = new Map();
+    for (const a of r.actions) if (a.type === "app" && a.label) byLabel.set(a.label.toLowerCase(), (byLabel.get(a.label.toLowerCase()) || []).concat(a));
+    for (const [, list] of byLabel) if (list.length > 1 && new Set(list.map((a) => a.pkg)).size > 1 && !/\b(both|all of them|every)\b/.test(lowO)) {
+      const v = /\bsamsung\b/.test(lowO) ? "Samsung" : /\bgoogle\b/.test(lowO) ? "Google" : "";
+      const keep = v ? list.filter((a) => vendor(a.pkg) === v) : [];
+      if (keep.length === 1) { r.actions = r.actions.filter((a) => !list.includes(a) || a === keep[0]); r.say = (r.say || "").split("\n").filter((l, i, arr) => arr.indexOf(l) === i).join("\n").replace(" " + keep[0].label + ".", " " + named({ p: keep[0].pkg, l: keep[0].label }) + "."); continue; }
+      const others = r.actions.filter((a) => !list.includes(a));
+      return chooseSame(list[0].label, list[0].mode, "This phone has " + list.length + " apps called " + list[0].label + ". Which one?", list, others);
+    }
+    if (!r.actions.length && r.say && /^(.+?) and \1 /.test(r.say) && typeof ctxO.status === "function") {
+      const lb = r.say.match(/^(.+?) and \1 /)[1];
+      const list = sameName(lb);
+      if (list.length > 1) r.say = list.map((a) => { const s = ctxO.status({ kind: "app", pkg: a.p, label: named(a) }); return s || named(a); }).join("\n");
+    }
+  }
+  // "Hide the icon of WhatsApp": blocking is what hides it.
+  if (/\bhide\b/.test(lowO) && r.actions.some((a) => a.type === "app" && a.mode === "block")) {
+    const b = r.actions.filter((a) => a.type === "app" && a.mode === "block");
+    r.say = "Hid " + b.map((a) => a.label).join(", ") + ": the icon is gone and it can’t run." + (/\bbroken\b/.test(lowO) ? "" : "") +
+      "\nWant it out of sight but still running in the background (like LockGuard)? Android doesn’t let one app hide another’s icon, but LockGuard’s Home screen mode shows only the apps you allow, so everything else is out of sight there.";
+  }
 
   // The parent's words go with the block they asked for.
   if (blockMsg) {
@@ -147,6 +209,15 @@ export function assistantReply(input0, ctx0) {
   }
   return r;
 
+  function chooseSame(label, mode, q, list, others) {
+    const apps = sameName(label);
+    const acts = list || apps.map((a) => ({ type: "app", pkg: a.p, label: a.l, mode: mode || "block" }));
+    const verb = (m) => m === "allow" ? "Allow" : m === "broken" ? "Make look broken" : m === "soft" ? "Block" : m ? "Block" : "Pick";
+    return { say: q, actions: [], last: { dup: { label, mode: mode || null } },
+      ask: { question: "", options: acts.map((a) => ({ label: (mode ? verb(a.mode) + " " : "") + named({ p: a.pkg, l: a.label }), pkg: a.pkg, text: (mode ? (a.mode === "allow" ? "allow " : "block ") : "") + a.label + " by " + vendor(a.pkg),
+        reply: mode ? { say: (a.mode === "allow" ? "Allowed " : "Blocked ") + named({ p: a.pkg, l: a.label }) + ".", actions: [a].concat(others || []) } : { say: (typeof ctxO.status === "function" && ctxO.status({ kind: "app", pkg: a.pkg, label: named({ p: a.pkg, l: a.label }) })) || named({ p: a.pkg, l: a.label }), actions: [] } }))
+        .concat(mode ? [{ label: "Both", text: (mode === "allow" ? "allow" : "block") + " both", reply: { say: (mode === "allow" ? "Allowed " : "Blocked ") + "both.", actions: acts.concat(others || []) } }] : []) } };
+  }
   function mins(ms) { const m = Math.max(1, Math.round(ms / 60000)); return m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour" + (m % 60 ? " " + (m % 60) + " minutes" : "") : m + " minutes"; }
   // A plan's times in minutes of the week (local time of this screen), as [start, end) pieces.
   function pieces(p) {
@@ -1484,7 +1555,7 @@ export function assistantReply(input0, ctx0) {
     const ap = /^allow (page|site): (\S+)$/.exec(s.trim());
     if (ap) return { kind: "allowPage", url: rawUrl(ap[2]), whole: ap[1] === "site" };
     // "What did you approve?": the pages Abe approved by himself.
-    if (/\b(you|abe)\b.*\b(approv\w*|allow\w*|let through|said yes to)\b/.test(s) && !/\b(if|when)\b/.test(s) && /\b(what|which|show|list|did)\b/.test(s)) return { kind: "abeApproved" };
+    if (/\b(did|have|has) (you|abe)\b.*\b(approv\w*|allow\w*|let through|said yes to)\b|\b(you|abe) (approved|allowed|let through|said yes to)\b/.test(s) && !/\b(if|when|so i|can you)\b/.test(s) && /\b(what|which|show|list|did)\b/.test(s)) return { kind: "abeApproved" };
     // Reading a page: "what's in that page", "check that site", "is it appropriate", "approve it if it's ok".
     {
       const urlIn = rawUrl((s.match(/https?:\/\/[^\s"'<>]+/i) || [])[0] || "");
@@ -1657,7 +1728,7 @@ export function assistantReply(input0, ctx0) {
   { const pg = pageIntent(raw); if (pg && (pg.approve || pg.kind !== "pageCheck")) return one(raw); }
   {
     const lg = clean(raw);
-    if (/\b(lock ?guard|lockgard|lockgaurd|the agent|this app|our app)\b/.test(lg) && !/\b(update|install|remove|uninstall|delete|code|password)\b/.test(lg)) {
+    if (/\b(lock ?guard|lockgard|lockgaurd|the agent|this app|our app)\b/.test(lg) && !/\b(update|install|remove|uninstall|delete|code|password|browser|youtube|music|store|in the lock ?guard|inside)\b/.test(lg) && !/\b(turn(?:ed)? (?:it |them )?(?:on|off)|switch(?:ed)? (?:on|off)|enable|disable)\b/.test(lg)) {
       const showIt = /\b(show|unhide|bring back|put back|turn off hid|let (him|her|them) (open|use|see))\b|\bcan (open|use|see)\b/.test(lg) && !/\b(cant|cannot|can t|not)\b/.test(lg);
       const hideIt = /\b(block|close|hide|lock|disable|stop|cant|cannot|can t|not able|shouldnt|should not|no access|keep (him|her|them) out|not open)\b/.test(lg);
       const already = !!(ctx.config && ctx.config.hideAppIcon);
