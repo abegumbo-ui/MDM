@@ -281,6 +281,24 @@ test("no swearing of any kind", () => {
   for (const t of ["hello", "block assistant apps", "open class dojo", "is cockatoo an app", "block scunthorpe"]) assert.notEqual(say(t).curse, true, t);
 });
 
+test("messy typing: no commas, typos, names apart or cut short; asks when unsure", () => {
+  const a = say("block tiktok instagram and snapchat every weekday 3 to 6");
+  assert.equal(a.actions.length, 3);
+  assert.equal(a.actions[0].plan.at, "15:00");
+  assert.equal(say("blok tiktok evry weekday from 3pm to 6pm").actions[0].plan.set.apps["com.zhiliaoapp.musically"].mode, "block");
+  assert.equal(say("blok insta").actions[0].pkg, "com.instagram.android");
+  assert.equal(say("open playstor 10 min then block tik tok").actions.length, 2);
+  const n = say("give whatsap 1 hr a day and no internt for tik tok at nite from 10 to 7");
+  assert.equal(n.actions[0].minutes, 60);
+  assert.deepEqual([n.actions[1].plan.at, n.actions[1].plan.seconds], ["22:00", 9 * 3600]);
+  assert.match(say("is discrd safe").say, /Discord/);
+  assert.match(say("make it so he cant use snap after 9").ask.question, /until when/);
+  assert.match(say("tiktok every weekday 3 to 6").ask.question, /Block TikTok then, or allow/);
+  assert.match(say("lock the phone at nite").say, /what time/i);
+  assert.match(say("asdf qwer").say, /say it another way/);
+  assert.match(say("pgay store").ask.question, /Did you mean/);
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");
