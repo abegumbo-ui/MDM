@@ -337,6 +337,12 @@ test("adult sites: always no; install an app by name", () => {
   assert.deepEqual(say(a.ask.options[1].text).actions[0], { type: "command", cmd: "installApp", args: { name: "chess", approve: false } });
   assert.equal(say(a.ask.options[0].text).actions[0].args.approve, true);
   assert.equal(say("install a free vpn").actions.length, 0);
+  // The whole message is read first, even across sentences.
+  const w = say("My son wants pornhub. Should I allowithes 13 years old and he tells me everybody else in his class has it");
+  assert.match(w.say, /^No\. Adult sites/);
+  assert.equal(w.actions.length, 0);
+  // Not understood: one reply, not one per sentence.
+  assert.equal((say("asdf qwer. zxcv bnm").say.match(/not sure what you mean/g) || []).length, 1);
 });
 
 test("the browser copy still works after Cloudflare's packing (__name)", async (t) => {
