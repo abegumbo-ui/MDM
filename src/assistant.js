@@ -64,8 +64,12 @@ export function assistantReply(input, ctx) {
   /** Fix typos word by word. sure=false when a fix is a guess (short word, or one typo of two). */
   function correct(s) {
     let sure = true, changed = false;
+    const safe = [];
     const words = s.trim().split(" ").map((w) => {
-      if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return w;
+      const keep = (x) => { safe.push(x); return x; };
+      if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return keep(w);
+      // The start of an app's name ("insta", "snap") is left alone: joinNames finishes it.
+      if (w.length >= 4 && APP_LIST.some((a) => a.w.split(" ")[0].startsWith(w))) return keep(w);
       let best = null, bestD = 99, tie = false;
       for (const v of VOCAB) {
         if (Math.abs(v.length - w.length) > 2) continue;
@@ -73,12 +77,16 @@ export function assistantReply(input, ctx) {
         if (d < bestD) { best = v; bestD = d; tie = false; } else if (d === bestD && v !== best) tie = true;
       }
       const limit = w.length <= 4 ? 1 : 2;
-      if (!best || bestD > limit || bestD * 2 >= w.length) return w;
+      if (!best || bestD > limit || bestD * 2 >= w.length) return keep(w);
       changed = true;
-      if (tie || w.length <= 5 || bestD > 1) sure = false;
+      // Sure: one letter off in a longer word, or a short word that becomes block/lock/open/allow ("blok").
+      const ok = !tie && bestD === 1 && (w.length >= 5 || /^(block|lock|open|allow|close)$/.test(best));
+      if (!ok) sure = false;
+      safe.push(ok ? best : w);
       return best;
     });
-    return { text: " " + words.join(" ") + " ", changed, sure };
+    // safe: only the sure fixes made, the rest left as typed.
+    return { text: " " + words.join(" ") + " ", changed, sure, safe: " " + safe.join(" ") + " " };
   }
 
   function fmtDur(secs) {
@@ -208,7 +216,7 @@ export function assistantReply(input, ctx) {
   }
 
   const OPEN = /\b(open|opened|allow|allowed|unblock|unblocked|let|give|enable|unlock|access|turn on|show|unhide|start)\b/;
-  const CLOSE = /\b(close|closed|block|blocked|broken|shut|disable|hide|take away|turn off|stop|lock|remove access|deny)\b/;
+  const CLOSE = /\b(close|closed|block|blocked|broken|shut|disable|hide|take away|turn off|stop|lock|remove access|deny|cant|cannot|can t|not allowed|no more|keep (him|her|them) off|ban|banned)\b/;
 
   /** A question about a setting ("what does SafeSearch mean", "where is bedtime"): found in the list of every setting
    * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
@@ -304,13 +312,17 @@ export function assistantReply(input, ctx) {
       every = m[0] === "hourly" ? 60 : /half/.test(m[1]) ? 30 : m[1] === "hour" ? 60 : m[1] === "other hour" ? 120 : Number(m[1]) * (/^h/.test(m[2]) ? 60 : 1);
       cut(m[0]);
     }
-    m = rest.match(/\b(?:from|between) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon) (?:to|and|until|till|-) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon|midnight)\b/);
+    m = rest.match(/\b(?:from|between) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon) (?:to|and|until|till|-) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon|midnight)\b/) ||
+      rest.match(/(?:^| )(\d{1,2}(?::\d{2})?(?: ?[ap]m)?) (?:to|till|until|-) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|midnight)(?! ?(?:min|hour|hr|h\b|m\b|sec|s\b|day|week|month))/);
+    // "after 9" with no end: ask until when.
+    if (!m) { const af = rest.match(/\b(?:after|past) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?)\b(?! ?(?:min|hour))/); if (af) return { every, onOff, win: null, to, rest, after: af[1] }; }
     if (m) {
       const t1 = timeOfDay(" at " + m[1] + " "), t2 = timeOfDay(" at " + m[2] + " ");
       if (t1 && t2) {
         let [h1, m1] = t1.at.split(":").map(Number), [h2, m2] = t2.at.split(":").map(Number);
-        if (!t1.sure && h1 < 7) h1 += 12;
-        if (!t2.sure && (h2 < h1 || (h2 === h1 && m2 <= m1)) && h2 < 12) h2 += 12;
+        // "at night from 10 to 7": 10 PM to 7 AM.
+        if (!t1.sure && (h1 < 7 || (/\b(night|evening|tonight)\b/.test(s) && h1 < 12))) h1 += 12;
+        if (!t2.sure && (h2 < h1 || (h2 === h1 && m2 <= m1)) && h2 < 12 && !(h1 >= 18 && h2 <= 9)) h2 += 12; // "10 PM to 7" ends at 7 AM
         const f = (h, mm) => String(h).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
         win = { at: f(h1, m1), until: f(Math.min(h2, 23), h2 > 23 ? 59 : m2) };
         cut(m[0]);
@@ -339,7 +351,25 @@ export function assistantReply(input, ctx) {
     return h * 60 + m;
   }
 
+  // Everyday words that happen to start an app's name ("what" -> WhatsApp): never taken as the app.
+  const COMMON = new Set("what whats does mean means tell about show when then than with this that have some more time much many make made want need also just like only very good help nice face line chat note notes game games play mail book news word words call calls camera photo photos clock maps home safe safety settings school".split(" "));
+  /** "tik tok" -> "tiktok", "snap" -> "snapchat", "insta" -> "instagram": names written apart or cut short. */
+  function joinNames(s) {
+    let out = " " + s + " ";
+    for (const a of APP_LIST) {
+      if (a.w.includes(" ") || a.w.length < 5) continue;
+      for (let i = 2; i <= a.w.length - 2; i++) out = out.split(" " + a.w.slice(0, i) + " " + a.w.slice(i) + " ").join(" " + a.w + " ");
+    }
+    out = out.replace(/(?<= )([a-z]{4,})(?= )/g, (m, wd) => {
+      if (KEYWORDS.includes(wd) || STOP.has(wd) || COMMON.has(wd) || APP_LIST.some((a) => a.w.split(" ").includes(wd))) return m;
+      const hits = APP_LIST.filter((a) => a.w.split(" ")[0].startsWith(wd));
+      return hits.length === 1 ? hits[0].w.split(" ")[0] : m;
+    });
+    return out.trim();
+  }
+
   function understand(s) {
+    s = joinNames(s);
     if (/\b(remember|did i|what did i|what have i|have i ever|history|last time|told you|said before|earlier)\b/.test(s)) {
       const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
       const a = site ? null : /\b(playstore|store)\b/.test(s) ? { kind: "store", label: "the Play Store" } : findApp(s);
@@ -365,8 +395,12 @@ export function assistantReply(input, ctx) {
     if (kn) return kn;
     if (/^\s*(help|\?|what can you do|commands|how does this work)\s*$/.test(s)) return { kind: "help" };
     const pat = pattern(s);
+    if (pat.after) return { kind: "askUntil", after: pat.after };
+    // "lock it at night", "tonight", "in the morning" with no hour: ask what time.
+    const vague = /\b(at night|tonight|this evening|in the evening|in the morning|this afternoon|in the afternoon|later)\b/.test(s) && !/\d/.test(s.replace(/\b(at night|tonight)\b/, ""));
     let dur = duration(pat.rest);
     let w = when(pat.rest);
+    if (vague && !w.at && !pat.win) w = { found: true, needTime: true, days: w.days || [] };
     if (pat.every || pat.to || pat.win) {
       // "on and off every 30 minutes": open 30 minutes, closed 30 minutes, over and over.
       if (pat.onOff && pat.every && !dur.found) dur = { found: true, secs: (pat.every / 2) * 60, forever: false };
@@ -398,7 +432,12 @@ export function assistantReply(input, ctx) {
     }
     if (!target && pron && last.target) target = last.target;
     // About an app: "is Discord safe?", "what's the age for TikTok?", "tell me about Roblox".
-    const fact = FACTS.find((f) => f.re.test(s));
+    let fact = FACTS.find((f) => f.re.test(s));
+    // A misspelled app name ("discrd", "instagarm").
+    if (!fact) for (const wd of s.split(" ").filter((x) => x.length >= 4 && !KEYWORDS.includes(x) && !STOP.has(x))) {
+      fact = FACTS.find((f) => { const n = f.name.toLowerCase().replace(/[^a-z]/g, ""); return typos(wd, n) <= (n.length >= 7 ? 2 : 1); });
+      if (fact) break;
+    }
     if (fact && /\b(safe|ok|okay|appropriate|good for|dangerous|risky|risks?|danger|tell me about|age|rating|old enough|should i (allow|let)|what is|whats|about)\b/.test(s) && !/\b(blocked|allowed|open|closed)\s*\??\s*$/.test(s)) return { kind: "appInfo", fact, target };
     // An app that isn't in Abe's notes: look it up on the internet (Wikipedia), "is Zepeto safe?".
     const ask = !fact && s.trim().replace(/\s*\?+$/, "").match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|appropriate|good for (?:kids|children|a \d+ year old)|dangerous)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$/);
@@ -464,7 +503,9 @@ export function assistantReply(input, ctx) {
     if (target) {
       const verbs = pat.rest.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
       const closing = CLOSE.test(verbs) && !/\bunblock(ed)?\b/.test(verbs);
-      const opening = OPEN.test(s) || (!closing && (dur.found || w.found));
+      const opening = OPEN.test(s) || (!closing && target.kind === "store" && (dur.found || w.found));
+      // A time but no "block" or "allow" ("tiktok every weekday 3 to 6"): ask which, keeping the time.
+      if (!closing && !opening && (dur.found || w.found)) return { kind: "blockOrAllow", target };
       if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w, dur, broken: /\b(looks? broken|broken|break)\b/.test(s), soft: /\b(not allowed screen|sorry|ask a parent|pop ?up)\b/.test(s) };
       if (opening) return { kind: target.kind === "store" ? "openStore" : target.kind === "site" ? "allowSite" : "allowApp", target, dur, w };
       return { kind: "whatToDo", target };
@@ -513,6 +554,8 @@ export function assistantReply(input, ctx) {
       const outs = r.target.multi.map((t) => act({ ...r, target: t }, text));
       const asked = outs.find((o) => o && o.ask);
       if (asked) return asked;
+      // The same question for each app ("At what time?"): ask it once.
+      if (outs.every((o) => !o.actions || !o.actions.length) && new Set(outs.map((o) => o.say)).size === 1) return outs[0];
       return { say: outs.map((o) => o.say).filter(Boolean).join("\n"), actions: outs.flatMap((o) => o.actions || []), last: { target: r.target } };
     }
     const w = r.w || { found: false };
@@ -695,6 +738,13 @@ export function assistantReply(input, ctx) {
       case "blockSite":
         if (planned) return { say: "I can’t plan a website for later yet. Use Website hours under Browser, or block it now.", actions: [] };
         return { say: "Blocked " + r.target.host + " in every app.", actions: [{ type: "site", host: r.target.host, mode: "block" }], last: { target: r.target } };
+      case "blockOrAllow":
+        return { say: "", ask: { question: "Block " + r.target.label + " then, or allow it then?", options: [{ label: "Block it then", text: "block " + text }, { label: "Allow it then", text: "allow " + text }] }, actions: [] };
+      case "askUntil": {
+        const ap = /[ap]\.?m/i.test(r.after) ? r.after : r.after + " pm";
+        const opts = [["Midnight", "midnight"], ["6 AM", "6 am"], ["7 AM", "7 am"], ["8 AM", "8 am"]];
+        return { say: "", ask: { question: "From " + ap.toUpperCase().replace("PM", " PM").replace("AM", " AM").replace(/\s+/g, " ") + " until when?", options: opts.map(([l, v]) => ({ label: l, text: text.replace(/\b(?:after|past)\s+\d{1,2}(?::\d{2})?(?:\s?[ap]\.?m\.?)?/i, "from " + ap + " to " + v) })) }, actions: [] };
+      }
       case "whatToDo":
         return { say: "", ask: { question: "What should I do with " + r.target.label + "?", options: [{ label: "Open it for 1 hour", text: (r.target.kind === "store" ? "open the play store" : "allow " + r.target.label) + " for 1 hour" }, { label: r.target.kind === "store" ? "Close it" : "Block it", text: (r.target.kind === "store" ? "close the play store" : "block " + r.target.label) }] }, actions: [], last: { target: r.target } };
       case "lock": {
@@ -767,11 +817,17 @@ export function assistantReply(input, ctx) {
     [/\b(wipe|erase|factory|release|remove (the )?(phone|device|lockguard|lock guard)|unenroll|un-enroll|delete (the )?(phone|device))\b/, "I don’t remove, release or wipe a phone. Those stay with you, from the phone’s menu on the dashboard."],
   ];
 
+  // No swearing of any kind, mild or strong (also with symbols or spaced out: f*ck, s h i t).
+  const CURSE = /\b(f+u+c*k+\w*|f[\W_]*u[\W_]*c[\W_]*k\w*|f\*+\w*|fk|fck\w*|fuk\w*|phuck\w*|wtf|stfu|gtfo|lmfao|motherf\w*|sh[i1!*]+t+\w*|s[\W_]h[\W_]i[\W_]t|bullsh\w*|crap\w*|damn\w*|dammit|goddam\w*|hell|bloody|bitch\w*|b[i1*]tch|bastard\w*|ass|asses|asshole\w*|a[\W_]*s[\W_]*s[\W_]*h[\W_]*o[\W_]*l[\W_]*e|arse\w*|jackass|dumbass|badass|dick\w*|d[i1*]ck|cocks?|piss|pissed|pissing|prick|pricks|cunt\w*|twat\w*|wank\w*|slut\w*|whore\w*|douche\w*|screw (you|this|it|off)|suck my|freaking|frickin\w*|fricking|effing|friggin\w*|idiot\w*|stupid|moron\w*|dumb|shut up|retard\w*)\b/i;
+
   /** One instruction. */
   function one(part) {
     const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
     if (g) return { say: g[1], actions: [], guarded: true };
-    const s0 = clean(part);
+    let s0 = clean(part.replace(/\bnite\b/gi, "night").replace(/\btonite\b/gi, "tonight").replace(/\bnights\b/gi, "night"));
+    // Sure typo fixes first ("blok" -> "block", "evry" -> "every"), so a misspelled word never changes the meaning.
+    const pre = correct(s0);
+    if (pre.changed) s0 = pre.safe;
     const r = understand(s0);
     if (r.kind !== "unknown" && r.kind !== "whatToDo") return act(r, part) || { say: "", actions: [] };
     const fixed = correct(s0);
@@ -786,15 +842,27 @@ export function assistantReply(input, ctx) {
     if (r.kind === "whatToDo") return act(r, part);
     const setting = settingsAnswer(part, false);
     if (setting) return setting;
-    return { say: "I didn’t understand “" + part.trim() + "”. Try for example “open the Play Store for 30 minutes”, “block TikTok every weekday from 3 to 6 PM”, or “is Discord safe?”. Type help for more.", actions: [], unknown: true };
+    return { say: "I’m not sure what you mean by “" + part.trim() + "”. Could you say it another way? For example “block TikTok every weekday from 3 to 6 PM”, “open the Play Store for 30 minutes”, or “is Discord safe?”.", actions: [], unknown: true };
   }
 
   // Several instructions in one message ("block TikTok and Instagram every weekday from 3 to 6, then give him 30
   // minutes extra on Friday") are done one after the other; "it" carries over from one to the next.
+  if (CURSE.test(raw)) return { say: "Please say it without the language, and I’ll take care of it.", actions: [], curse: true };
+
+  // "That isn't what I meant", "undo that and block it instead", "no, I wanted it closed": undo the last change,
+  // apologise, and do what was meant (if it was said).
+  const corr = raw.match(/^\s*(?:no[,.!]?\s+)?(?:that(?:'|’)?s not|that is not|that isn(?:'|’)?t|this isn(?:'|’)?t|not)\s+what i (?:meant|wanted|asked(?: for)?)[,.!]?\s*(.*)$|^\s*(?:undo|reverse|take back|cancel)\s+(?:that|it|this|what you (?:just )?did|the last (?:one|thing|change))(?:\s+(?:and|then)\s+(.*))?\s*$|^\s*(?:no[,.!]?\s+|wrong[,.!]?\s+)?i (?:meant|wanted|asked for|said)\s+(?:you to\s+)?(.+?)(?:,?\s+not\s+(?:that|this|.+))?\s*$|^\s*(?:no|wrong)[,.!]+\s*(.+)$/i);
+  if (corr) {
+    const rest = (corr[1] || corr[2] || corr[3] || corr[4] || "").replace(/^(?:instead[,]?\s*|do\s+|to\s+)/i, "").replace(/\s+instead\.?$/i, "").trim();
+    if (!rest || rest.length < 3) return { say: "Sorry about that. I’ve undone it. What did you want instead?", actions: [], undoLast: true };
+    const r = assistantReply(rest, { ...ctx, last });
+    return { ...r, say: "Sorry about that. I’ve undone it." + (r.say ? "\n" + r.say : ""), undoLast: true };
+  }
+
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
-  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)(?<!\b[ap]m)\.\s+|\band then\b|\bthen\b|\band also\b|,?\s+and\s+(?=(?:block|allow|open|close|give|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)(?<!\b[ap]m)\.\s+|\band then\b|\bthen\b|\band also\b|,?\s+and\s+(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
   if (parts.length <= 1) return one(msg);
   const says = [], actions = [];
   for (let i = 0; i < parts.length; i++) {

@@ -5074,6 +5074,10 @@ function assistantCard(d){
     entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+'\nIt isn’t in my own notes, so check its age rating on Google Play. To block it: “block '+r.lookup+'”.'}
    catch(e){entry.text='I couldn’t find “'+r.lookup+'” online, and it isn’t in my notes. Its page on Google Play shows the age rating.'}
    draw()}
+  // "That isn't what I meant": undo the last change first (then do what was meant, if it was said).
+  if(r.undoLast){const prev=mem.log.slice(0,-1).reverse().find(function(x){return x.undo&&!x.undone});
+   if(prev){try{await prev.undo();prev.undone=true;draw()}catch(e){entry.text='Sorry, I couldn’t undo the last change: '+e.message;draw()}}
+   else entry.text=entry.text.replace('Sorry about that. I’ve undone it.','Sorry about that. There was nothing left to undo.');draw()}
   // Undo: put this phone's settings back exactly as they were, and send the opposite of anything sent to the phone.
   const before=JSON.parse(JSON.stringify(d.config||{}));
   try{if(acts.length){await runAssistant(d,acts);drawPlans();
