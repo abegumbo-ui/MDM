@@ -3963,8 +3963,23 @@ function renderScreenByName(m,dv){
  })));
  card.append(out);
  m.append(card)}
+/** The parent's own words on the screen a blocked app shows ("Sorry, it's after 7"): for every app, or one app. */
+function renderBlockMessages(m,dv){
+ const c=dv.config,msgs=Object.assign({},c.blockMessages||{});
+ const save=async function(text){dv.config.blockMessages=msgs;try{await saveConfigFor(dv,text)}catch(e){snack(e.message,1)}render()};
+ const all=h('input',{type:'text',maxlength:'200',placeholder:'e.g. Sorry, not now. Ask me later.',value:msgs['*']||'',style:'flex:1;min-width:0'});
+ const card=h('div',{class:'card'},h('h2',null,'Your words on the blocked screen'),
+  h('div',{class:'mute'},'When a blocked app is opened, the phone shows LockGuard’s blocked screen. Write what it should say: for every app, or for one app (Abe can set this too: “block TikTok after 7 PM and the screen should say …”). Empty = the usual words.'),
+  h('div',{class:'row',style:'margin-top:10px;gap:8px;align-items:center'},h('span',{class:'small',style:'flex:none'},'Every app'),all,
+   btn('Save','tonal',function(){const v=all.value.trim();if(v)msgs['*']=v;else delete msgs['*'];save(v?'Saved. Blocked apps show your words.':'Back to the usual words.')})));
+ const pkgs=Object.keys(msgs).filter(function(k){return k!=='*'});
+ const label=function(p){const a=(c.apps||{})[p];return (a&&a.label)||((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p};
+ for(const p of pkgs)card.append(h('div',{class:'row',style:'margin-top:8px;gap:8px;align-items:center'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},label(p)),h('div',{class:'mute small'},'“'+msgs[p]+'”')),
+  btn('Remove','outline',function(){delete msgs[p];save('Removed. '+label(p)+' shows the usual words.')})));
+ m.append(card)}
 /** Whole screens blocked with ✓ Block this screen: listed here, and removed here or on the phone. */
 function renderBlockedScreens(m,dv){
+ renderBlockMessages(m,dv);
  renderScreenByName(m,dv);
  const c=dv.config,list=c.blockedScreens||[];
  const card=h('div',{class:'card'},h('h2',null,'Blocked screens ('+list.length+')'),
@@ -5183,19 +5198,19 @@ function assistantCard(d){
     b.append(box)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
     if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
-     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text)});if(o.info)ob.title=o.info;row.append(ob)}
+     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text,o.reply||null)});if(o.info)ob.title=o.info;row.append(ob)}
      b.append(row)}}
    log.append(b)}
   log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight;
   const pn=log.closest&&log.closest('#abePanel');if(pn)requestAnimationFrame(function(){pn.scrollTop=pn.scrollHeight})};
  const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
- const send=async function(text){
+ const send=async function(text,pre){
   text=String(text||'').trim();if(!text)return;input.value='';
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];

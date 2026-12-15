@@ -10,7 +10,191 @@
 //          | {type:"plan", plan} | {type:"removePlans", ids}
 // Everything is inside the one function, so the browser gets it as it is (ASSISTANT_JS).
 
-export function assistantReply(input, ctx) {
+export function assistantReply(input0, ctx0) {
+  // ---- Abe's outer layer: reads what kind of message it is, checks the phone's real state and the plans already
+  // there, then answers. abeCore (below) does the understanding of one request.
+  const ctxO = ctx0 || {};
+  const nowO = Number(ctxO.now) || Date.now();
+  let textO = String(input0 || "").trim();
+
+  // The parent's own words for the blocked screen: "... and the block page should say: I'm sorry, it's after 7".
+  let blockMsg = "";
+  const MSG_RES = [
+    /[,.;]?\s*\b(?:and\s+)?(?:(?:our|the|a|my|that)\s+)?(?:block(?:ed)?\s*(?:page|screen)|page|screen|it|message|pop ?up)\s+(?:should|will|must|can|has to|needs? to|to|would|shall)?\s*(?:say|says|read|reads|show|shows|display|displays|tell (?:him|her|them))\s*(?:that\s*)?:?\s*(.{2,})$/i,
+    /[,.;]?\s*\b(?:with|and show|showing|that says)\s+(?:the |a )?(?:message|words|text|note)?\s*:?\s*["“'](.{2,})$/i,
+  ];
+  for (const re of MSG_RES) {
+    const m = textO.match(re);
+    if (m && /\b(block|blok|close|shut|not allowed|lock|after|from|every|when(ever)?|opens?)\b/i.test(textO.slice(0, m.index))) {
+      blockMsg = m[1].trim().replace(/^["“']+|["”']+$/g, "").trim().slice(0, 200);
+      textO = textO.slice(0, m.index).trim();
+      break;
+    }
+  }
+  if (!blockMsg && ctxO.last && ctxO.last.blockMsg) blockMsg = ctxO.last.blockMsg;
+
+  // A report, not an order: "my son says he can't get into WhatsApp" -> check the phone first, then offer what fits.
+  const REPORT = /\b(says?|said|saying|tells? me|told me|complain\w*|keeps? saying|is telling me)\b/i;
+  const TROUBLE = /\b(can'?t|cant|cannot|can not|won'?t|wont|doesn'?t|doesnt|isn'?t|isnt|not working|not opening|not loading|stuck|blocked|locked out|no access)\b/i;
+  const ORDER = /\b(make sure|so that|i want|i need|don'?t let|keep (him|her|them)|should(n'?t)? be able|please block|block (it|him|her))\b/i;
+  const reportish = (REPORT.test(textO) || /^\s*(he|she|they|my (son|daughter|kid|child|boy|girl))\s+(can'?t|cant|cannot|can not|isn'?t able|is not able|isnt able)\b/i.test(textO)) && TROUBLE.test(textO) && !ORDER.test(textO);
+  if (reportish) {
+    const om = textO.match(/\b(?:get into|get in(?:to)?|get on(?:to)?|go on(?:to)?|open|use|access|play|log ?in(?:to)?|load|watch|reach|into|on)\s+(.+?)\s*(?:anymore|any more|at all|right now|now|today)?\s*[.?!]*$/i);
+    // "he says TikTok isn't working": what's left once the reporting and trouble words are taken out.
+    const rest = textO.replace(/^.*?\b(says?|said|saying|tells? me|told me|complain\w*|keeps? saying|is telling me)\b/i, " ")
+      .replace(new RegExp(TROUBLE.source, "gi"), " ")
+      .replace(/\b(he|she|they|it|its|is|are|was|that|the|my|his|her|their|son|daughter|kid|child|boy|girl|phone|device|working|work|anymore|any more|at all|right now|now|today|for (him|her|them)|on|to|able|get|into|in)\b/gi, " ")
+      .replace(/[.?!,]/g, " ").replace(/\s+/g, " ").trim();
+    const obj = om ? om[1].replace(/\b(the|his|her|their)\s+(phone|device)\b/gi, "").trim() : rest || "it";
+    const st = abeCore("is " + (obj || "it") + " blocked?", ctxO);
+    const tg = st && st.last && st.last.target;
+    if (tg && tg.kind === "app") {
+      const c = ctxO.config || {};
+      const a = (c.apps || {})[tg.pkg];
+      const why = [];
+      const closed = a && ["block", "broken", "soft"].includes(a.mode) && !(a.until && a.until < nowO);
+      if (closed) why.push(tg.label + " is blocked on your side" + (a.mode === "broken" ? " (it’s set to look broken)" : "") + ".");
+      const pl = planNow(ctxO.plans || [], nowO).filter((p) => p.set && ((p.set.apps && p.set.apps[tg.pkg]) || (p.set.noInternetApps || []).includes(tg.pkg) || p.set.internetOff));
+      for (const p of pl) why.push("A plan is on right now: “" + (p.label || "a plan") + "”.");
+      if ((c.networkBlocklist || {})[tg.pkg] && !(c.networkBlocklist[tg.pkg] || {}).paused) why.push(tg.label + " has its internet turned off.");
+      if ((Number(c.internetOffUntil) || 0) > nowO) why.push("The internet is off for the whole phone right now.");
+      if ((Number(c.restrictionsOffUntil) || 0) > nowO) { /* restrictions off: nothing of ours blocks it */ }
+      if (why.length) {
+        return { say: "That fits: " + why.join(" ") + "\nWhat would you like to do?", actions: [], last: { target: tg },
+          ask: { question: "", options: [
+            { label: "Let him in for 30 minutes", text: "allow " + tg.label + " for 30 minutes" },
+            { label: "Unblock it", text: "unblock " + tg.label + ((c.networkBlocklist || {})[tg.pkg] ? " and turn its internet on" : "") },
+            { label: "Keep it as it is", text: "never mind" },
+          ] }, why: "you told me what he said (not an order) → I checked the phone first → " + why.join(" ") };
+      }
+      return { say: "Nothing on your side is stopping " + tg.label + " right now: it isn’t blocked, its internet is on, and no plan is on. It may be the phone’s internet or the app itself (an update or a sign-in). " + (st.say && !/blocked\.?$/.test(st.say) ? "\n" + st.say : ""), actions: [], last: { target: tg },
+        why: "you told me what he said (not an order) → I checked the phone first → nothing of ours blocks it" };
+    }
+    if (tg) return { ...st, say: "Here’s how it is right now: " + (st.say || ""), why: "you told me what he said (not an order) → I checked the phone first" };
+  }
+
+  let r = abeCore(textO, ctxO);
+  r = { ...r, actions: (r.actions || []).slice() };
+
+  // The parent's words go with the block they asked for.
+  if (blockMsg) {
+    let used = false;
+    for (const a of r.actions) {
+      if (a.type === "plan" && a.plan && a.plan.set && a.plan.set.apps) { a.plan = { ...a.plan, set: { ...a.plan.set, blockMessage: blockMsg } }; used = true; }
+    }
+    const blocked = r.actions.filter((a) => a.type === "app" && ["block", "soft"].includes(a.mode));
+    if (blocked.length) {
+      const bm = { ...((ctxO.config || {}).blockMessages || {}) };
+      for (const a of blocked) bm[a.pkg] = blockMsg;
+      r.actions.push({ type: "config", patch: { blockMessages: bm } });
+      used = true;
+    }
+    if (used) r.say = (r.say || "") + "\nWhen it’s opened, the blocked screen says: “" + blockMsg + "”.";
+    else if (r.ask) r.last = { ...(r.last || {}), blockMsg };
+  }
+
+  // What's already planned: a new plan on top of one for the same thing, or something now that a plan undoes soon.
+  const clashes = [];
+  for (const a of r.actions) {
+    if (a.type !== "plan" || !a.plan) continue;
+    for (const p of ctxO.plans || []) if (p && p.on !== false && sameThing(p, a.plan) && overlap(p, a.plan)) clashes.push({ old: p, add: a.plan });
+  }
+  if (clashes.length && !ctxO.__keepBoth) {
+    const olds = [...new Map(clashes.map((x) => [x.old.id, x.old])).values()];
+    const others = r.actions;
+    return { say: "There’s already a plan for that" + (olds.length > 1 ? ":\n" : ": ") + olds.map((p) => "“" + (p.label || p.type) + "”").join("\n") + "\nThe new one: “" + clashes.map((x) => x.add.label || x.add.type).join("”, “") + "”. What should I do?",
+      actions: [], last: r.last,
+      ask: { question: "", options: [
+        { label: "Replace the old one", text: "replace the old plan", reply: { say: "Replaced. " + (r.say || ""), actions: [{ type: "removePlans", ids: olds.map((p) => p.id) }, ...others] } },
+        { label: "Keep both", text: "keep both plans", reply: { say: r.say || "", actions: others } },
+        { label: "Cancel", text: "never mind", reply: { say: "OK, I left the plans as they were.", actions: [] } },
+      ] }, why: "a plan for the same thing at the same time already exists → asked before changing it" };
+  }
+  const notes = [];
+  for (const a of r.actions) {
+    // "Open WhatsApp for an hour" while a plan blocks it in 25 minutes: say so.
+    if (a.type === "app" && a.mode === "allow" && a.until) {
+      const nx = nextStart(ctxO.plans || [], nowO, (p) => p.set && p.set.apps && p.set.apps[a.pkg] && p.set.apps[a.pkg].mode !== "allow");
+      if (nx && nx.at < a.until) notes.push({ text: "Heads up: “" + (nx.p.label || "a plan") + "” starts in " + mins(nx.at - nowO) + ", so " + (a.label || "it") + " really gets only " + mins(nx.at - nowO) + ", not " + mins(a.until - nowO) + ".", p: nx.p });
+    }
+    if (a.type === "app" && a.mode === "allow" && !a.until) {
+      const nx = nextStart(ctxO.plans || [], nowO, (p) => p.set && p.set.apps && p.set.apps[a.pkg] && p.set.apps[a.pkg].mode !== "allow");
+      if (nx) notes.push({ text: "Heads up: “" + (nx.p.label || "a plan") + "” will still block " + (a.label || "it") + " again in " + mins(nx.at - nowO) + ".", p: nx.p });
+    }
+    if (a.type === "command" && a.cmd === "openStore") {
+      const end = (a.args && (a.args.seconds ? a.args.seconds * 1000 : a.args.minutes * 60000)) || 0;
+      const nx = nextStart(ctxO.plans || [], nowO, (p) => p.type === "closeStore");
+      if (nx && (!end || nx.at < nowO + end)) notes.push({ text: "Heads up: “" + (nx.p.label || "a plan") + "” closes the Play Store in " + mins(nx.at - nowO) + ".", p: nx.p });
+    }
+  }
+  if (notes.length && !r.ask) {
+    r.say = (r.say || "") + "\n" + notes.map((n) => n.text).join("\n");
+    const ids = [...new Set(notes.map((n) => n.p.id))];
+    r.ask = { question: "", optional: true, options: [
+      { label: ids.length > 1 ? "Cancel those plans" : "Cancel that plan", text: "cancel that plan", reply: { say: "Cancelled.", actions: [{ type: "removePlans", ids }] } },
+      { label: "Keep it", text: "keep the plan", reply: { say: "OK, the plan stays.", actions: [] } },
+    ] };
+  }
+
+  // Bad language: Abe still does it, and now and then drops a light hint.
+  if (r.swore) {
+    const hist = (ctxO.history || []).slice(-8);
+    const recent = hist.some((x) => !x.me && /nicer words|go easy on me|talked to nicely|kind words/.test(String(x.text || "")));
+    if (!recent) {
+      const HINTS = ["(I may not be human, but I still like being talked to nicely.)", "(No hard feelings, I’m just a program. I work just as well with nicer words, though.)", "(I’m not a person, so it doesn’t sting. Go easy on me anyway.)"];
+      r.say = (r.say || "") + "\n" + HINTS[hist.length % HINTS.length];
+    }
+  }
+  return r;
+
+  function mins(ms) { const m = Math.max(1, Math.round(ms / 60000)); return m >= 120 ? Math.round(m / 60) + " hours" : m >= 60 ? "1 hour" + (m % 60 ? " " + (m % 60) + " minutes" : "") : m + " minutes"; }
+  // A plan's times in minutes of the week (local time of this screen), as [start, end) pieces.
+  function pieces(p) {
+    const at = String(p.at || "00:00").split(":").map(Number), s0 = at[0] * 60 + (at[1] || 0);
+    const len = Math.max(1, Math.round((Number(p.seconds) || 60) / 60));
+    let days = p.date ? [new Date(p.date + "T12:00:00").getDay()] : (p.days || []);
+    const out = [];
+    for (const d of days) {
+      if (p.every) { const u = String(p.until || "23:59").split(":").map(Number); for (let s = s0; s <= u[0] * 60 + (u[1] || 0); s += p.every) out.push([d * 1440 + s, d * 1440 + s + len]); }
+      else out.push([d * 1440 + s0, d * 1440 + s0 + len]);
+    }
+    return out;
+  }
+  function overlap(a, b) {
+    if (a.date && b.date && a.date !== b.date) return false;
+    const W = 7 * 1440;
+    for (const [s1, e1] of pieces(a)) for (const [s2, e2] of pieces(b)) for (const k of [-W, 0, W]) if (s1 < e2 + k && s2 + k < e1) return true;
+    return false;
+  }
+  function keysOf(p) {
+    const k = new Set();
+    if (p.type !== "setting") k.add(p.type === "openStore" || p.type === "closeStore" ? "store" : p.type === "allowApp" ? "app:" + p.pkg : p.type);
+    const s = p.set || {};
+    for (const pkg of Object.keys(s.apps || {})) k.add("app:" + pkg);
+    for (const pkg of s.noInternetApps || []) k.add("net:" + pkg);
+    for (const x of ["internetOff", "browserFilter", "youtubeMode", "grayscale", "blockImages", "safeSearch"]) if (s[x]) k.add(x);
+    return k;
+  }
+  function sameThing(a, b) { const ka = keysOf(a); for (const k of keysOf(b)) if (ka.has(k)) return true; return false; }
+  function startsFrom(p, from) {
+    const out = [];
+    const base = new Date(from); base.setHours(0, 0, 0, 0);
+    for (let k = -1; k <= 7; k++) {
+      const day = new Date(base.getTime() + k * 86400000);
+      const ymd = day.getFullYear() + "-" + String(day.getMonth() + 1).padStart(2, "0") + "-" + String(day.getDate()).padStart(2, "0");
+      if (p.date ? p.date !== ymd : !(p.days || []).includes(day.getDay())) continue;
+      for (const [s, e] of pieces({ ...p, date: "", days: [0] })) out.push([day.getTime() + s * 60000, day.getTime() + e * 60000]);
+    }
+    return out;
+  }
+  function planNow(list, now) { return list.filter((p) => p && p.on !== false && startsFrom(p, now).some(([s, e]) => s <= now && now < e)); }
+  function nextStart(list, now, test) {
+    let best = null;
+    for (const p of list) { if (!p || p.on === false || !test(p)) continue; for (const [s] of startsFrom(p, now)) if (s > now && (!best || s < best.at)) best = { at: s, p }; }
+    return best;
+  }
+
+  function abeCore(input, ctx) {
   ctx = ctx || {};
   const now = new Date(ctx.now || Date.now());
   const apps = (ctx.apps || []).filter((a) => a && a.p);
@@ -1402,7 +1586,11 @@ export function assistantReply(input, ctx) {
 
   // Several instructions in one message ("block TikTok and Instagram every weekday from 3 to 6, then give him 30
   // minutes extra on Friday") are done one after the other; "it" carries over from one to the next.
-  if (CURSE.test(raw)) return { say: "Please say it without the language, and I’ll take care of it.", actions: [], curse: true };
+  if (CURSE.test(raw) && !ctx.__clean) {
+    const plain = raw.replace(new RegExp(CURSE.source, "gi"), " ").replace(/\s+/g, " ").trim();
+    const r0 = /[a-z]{2}/i.test(plain) ? abeCore(plain, { ...ctx, __clean: true }) : { say: "I’m here. What would you like to do?", actions: [] };
+    return { ...r0, swore: true };
+  }
 
   // ---- Talking: greetings, thanks, "why?", "what did you do?", "never mind", and follow-ups ("what about Instagram?").
   {
@@ -1568,6 +1756,7 @@ export function assistantReply(input, ctx) {
   if (lost.length) says.push("I didn’t understand " + lost.join(" or ") + ". Could you say that part another way?");
   if (stopAsk) return { say: says.join("\n"), ask: stopAsk, actions, last, rest };
   return { say: says.join("\n"), actions, last };
+  }
 }
 
 /** The browser's copy (inside the dashboard page). */

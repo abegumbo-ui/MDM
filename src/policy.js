@@ -460,6 +460,9 @@ export function normalizePlanSet(v) {
   if (v.grayscale === true) out.grayscale = true;
   if (v.blockImages === true) out.blockImages = true;
   if (v.safeSearch === true) out.safeSearch = true;
+  // The parent's own words on the blocked screen while this plan is on ("I'm sorry, it's after 7").
+  const bm = ((x) => String(x || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200))(v.blockMessage);
+  if (bm && out.apps) out.blockMessage = bm;
   return Object.keys(out).length ? out : null;
 }
 
@@ -513,6 +516,7 @@ export function applySettingPlans(cfg, now = Date.now(), tz = 0) {
     if (s.grayscale) c.grayscale = { mode: "always" };
     if (s.blockImages) c.blockImages = true;
     if (s.safeSearch) c.safeSearch = true;
+    if (s.blockMessage) { c.blockMessages = { ...(c.blockMessages || {}) }; for (const pkg of Object.keys(s.apps || {})) c.blockMessages[pkg] = s.blockMessage; }
   }
   return { config: c, next: next === Infinity ? 0 : next - off, active: active.map((a) => a.p.id) };
 }
@@ -1235,6 +1239,8 @@ export function normalizeConfig(input) {
     store: normalizeStore(c.store),
     // Opening a blocked app shows LockGuard's blocked screen with an appeal (ask, say why, a code); off = the short "keeps stopping" box.
     blockAppeal: c.blockAppeal !== false,
+    // The parent's own words on an app's blocked screen (by app; "*" = every app).
+    blockMessages: (() => { const o = {}; const m = (x) => String(x || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200); for (const [k, v] of Object.entries(c.blockMessages && typeof c.blockMessages === "object" ? c.blockMessages : {})) { if ((k === "*" || /^[A-Za-z0-9_.]{1,200}$/.test(k)) && m(v)) o[k] = m(v); if (Object.keys(o).length >= 100) break; } return o; })(),
     // Abe on the phone reads each page asked for; with this on, a clearly harmless one is approved by itself (the dashboard applies it).
     abeAutoApprove: c.abeAutoApprove === true,
     // Closes the trick where a person grants a sideloaded app an accessibility service to get
@@ -1452,7 +1458,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
   out.filterExtras = cfg.browserFilter === "custom"
     ? cfg.filterKinds

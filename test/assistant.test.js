@@ -272,13 +272,15 @@ test("corrections: undo, apologise, do what was meant", () => {
   assert.equal(say("no, I meant block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
 });
 
-test("no swearing of any kind", () => {
-  for (const t of ["block the damn tiktok", "f*ck it open the store", "open the freaking play store", "this is crap", "wtf block it", "you're stupid", "s h i t"]) {
-    const r = say(t);
-    assert.equal(r.actions.length, 0, t);
-    assert.equal(r.curse, true, t);
-  }
-  for (const t of ["hello", "block assistant apps", "open class dojo", "is cockatoo an app", "block scunthorpe"]) assert.notEqual(say(t).curse, true, t);
+test("bad language: Abe still does it, and drops a light hint", () => {
+  const r = say("block the damn tiktok");
+  assert.deepEqual(r.actions.map((a) => a.pkg), ["com.zhiliaoapp.musically"]);
+  assert.match(r.say, /nicely|nicer words|go easy/i);
+  assert.equal(say("wtf").actions.length, 0);
+  // Not every time: a hint was just given.
+  const again = assistantReply("block the damn tiktok", { apps, plans: [], history: [{ text: "Blocked TikTok.\n(I may not be human, but I still like being talked to nicely.)" }] });
+  assert.doesNotMatch(again.say, /nicely|nicer words|go easy/i);
+  for (const t of ["hello", "block assistant apps", "open class dojo", "is cockatoo an app", "block scunthorpe"]) assert.notEqual(say(t).swore, true, t);
 });
 
 test("messy typing: no commas, typos, names apart or cut short; asks when unsure", () => {
