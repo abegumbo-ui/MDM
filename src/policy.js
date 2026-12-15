@@ -448,7 +448,12 @@ export function normalizePlans(v) {
     if (p.type === "allowApp" && !pkg) continue;
     const label = String(p.label || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 120);
     const message = String(p.message || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 140);
-    out.push({ id, on: p.on !== false, ...(date ? { date } : { days }), at: p.at, type: p.type, seconds, minutes, ...(pkg ? { pkg } : {}), label, ...(message ? { message } : {}) });
+    // Repeating within the day ("every 60 minutes from 9:00 until 21:00") and limited to dates ("for the next week").
+    const every = Math.max(0, Math.min(1440, Math.floor(Number(p.every) || 0)));
+    const until = every && HHMM.test(p.until) ? p.until : "";
+    const isDate = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
+    const from = isDate(p.from) ? p.from : "", to = isDate(p.to) ? p.to : "";
+    out.push({ id, on: p.on !== false, ...(date ? { date } : { days }), at: p.at, type: p.type, seconds, minutes, ...(every >= 5 ? { every } : {}), ...(until && every >= 5 ? { until } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(pkg ? { pkg } : {}), label, ...(message ? { message } : {}) });
     if (out.length >= 40) break;
   }
   return out;

@@ -112,7 +112,12 @@ export function assistantReply(input, ctx) {
     else if (ds.join() === "1,2,3,4,5") days = "every weekday";
     else if (ds.join() === "0,6") days = "every Saturday and Sunday";
     else days = "every " + ds.map((d) => DAY_NAMES[d]).join(ds.length === 2 ? " and " : ", ");
-    return days + " at " + fmtTime(w.at);
+    const endDay = w.to ? ", until " + new Date(w.to + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
+    if (w.every) {
+      const ev = w.every % 60 === 0 ? (w.every === 60 ? "every hour" : "every " + w.every / 60 + " hours") : "every " + w.every + " minutes";
+      return ev + " from " + fmtTime(w.at) + " to " + fmtTime(w.until || "23:59") + ", " + days + endDay;
+    }
+    return days + " at " + fmtTime(w.at) + endDay;
   }
 
   /** "for 10 minutes and 30 seconds", "an hour and a half", "until I close it". secs = 0 with forever. */
@@ -254,12 +259,87 @@ export function assistantReply(input, ctx) {
     return { kind: "know", k, doIt: !!k.setup && /\b(set ?up|make (it )?work|do it|the safe way)\b/.test(s) };
   }
 
+  /**
+   * Bigger patterns: "every 30 minutes", "on and off every 30 minutes", "from 9 AM to 9 PM", "for a week",
+   * "for the next 2 months", "until December 31". rest = the sentence without them.
+   */
+  function pattern(s) {
+    let rest = s, every = 0, onOff = false, win = null, to = "";
+    const cut = (m) => { rest = rest.replace(m, " "); };
+    let m = rest.match(/\b(on and off|off and on|then (off|block(ed)?|closed?)( again)?|(on|open)( it)? and (shut|close|block|turn)( it)?( off)?)\b/);
+    if (m) { onOff = true; cut(m[0]); }
+    m = rest.match(/\bevery (\d+) ?(minutes?|mins?|m|hours?|hrs?|h)\b/) || rest.match(/\bevery (half (an )?hour|hour|other hour)\b/) || rest.match(/\bhourly\b/);
+    if (m) {
+      every = m[0] === "hourly" ? 60 : /half/.test(m[1]) ? 30 : m[1] === "hour" ? 60 : m[1] === "other hour" ? 120 : Number(m[1]) * (/^h/.test(m[2]) ? 60 : 1);
+      cut(m[0]);
+    }
+    m = rest.match(/\b(?:from|between) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon) (?:to|and|until|till|-) (\d{1,2}(?::\d{2})?(?: ?[ap]m)?|noon|midnight)\b/);
+    if (m) {
+      const t1 = timeOfDay(" at " + m[1] + " "), t2 = timeOfDay(" at " + m[2] + " ");
+      if (t1 && t2) {
+        let [h1, m1] = t1.at.split(":").map(Number), [h2, m2] = t2.at.split(":").map(Number);
+        if (!t1.sure && h1 < 7) h1 += 12;
+        if (!t2.sure && (h2 < h1 || (h2 === h1 && m2 <= m1)) && h2 < 12) h2 += 12;
+        const f = (h, mm) => String(h).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
+        win = { at: f(h1, m1), until: f(Math.min(h2, 23), h2 > 23 ? 59 : m2) };
+        cut(m[0]);
+      }
+    }
+    const end = new Date(now);
+    m = rest.match(/\bfor (?:the )?(?:next )?(a|an|one|\d+) (days?|weeks?|months?)\b/) || rest.match(/\b(this|next|all) (week|month)\b/);
+    if (m) {
+      const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1, u = m[2][0];
+      end.setDate(end.getDate() + (u === "d" ? n : u === "w" ? 7 * n : 30 * n) - 1);
+      to = ymd(end);
+      cut(m[0]);
+    } else if ((m = rest.match(/\buntil (?:the )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?\b/))) {
+      const mon = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1]) / 3;
+      const d = new Date(now.getFullYear(), mon, Number(m[2]));
+      if (d < now) d.setFullYear(d.getFullYear() + 1);
+      to = ymd(d);
+      cut(m[0]);
+    }
+    if (onOff && every) every *= 2;
+    return { every, onOff, win, to, rest };
+  }
+
   function understand(s) {
+    if (/\b(remember|did i|what did i|what have i|have i ever|history|last time|told you|said before|earlier)\b/.test(s)) {
+      const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
+      const a = site ? null : /\b(playstore|store)\b/.test(s) ? { kind: "store", label: "the Play Store" } : findApp(s);
+      const target = site ? { kind: "site", host: site[1], label: site[1] } : a ? (a.kind ? a : { kind: "app", pkg: a.p, label: a.l }) : (/\b(it|that)\b/.test(s) && last.target) || null;
+      return { kind: "recall", target };
+    }
+    // Requests from the phone: "look at the last request", "say yes for 30 minutes", "what did he ask for?"
+    const reqWords = /\b(requests?|approvals?|asked|asking|ask for|asks)\b/.test(s);
+    const yes = /\b(say yes|yes|approve|accept|grant|ok it|okay it|allow (it|that|the request))\b/.test(s);
+    const no = /\b(say no|deny|reject|decline|refuse|turn (it|that) down)\b/.test(s);
+    if (reqWords || ((yes || no) && last.request)) {
+      const reqs = Array.isArray(ctx.requests) ? ctx.requests : [];
+      const app = findApp(s);
+      const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
+      let want = app ? { pkg: app.p } : site ? { host: site[1].replace(/^www\./, "") } : /\bplaystore|store\b/.test(s) ? { kind: "store" } : /\b(that|this|it)\b/.test(s) && last.target ? (last.target.pkg ? { pkg: last.target.pkg } : last.target.host ? { host: last.target.host } : last.target.kind === "store" ? { kind: "store" } : null) : null;
+      let list = reqs.filter((q) => !want || (want.pkg && q.pkg === want.pkg) || (want.host && q.host && (q.host === want.host || q.host.endsWith("." + want.host))) || (want.kind && q.kind === want.kind));
+      if (!want && (yes || no) && last.request) list = reqs.filter((q) => q.key === last.request).concat(list);
+      const req = (!want && (yes || no) && last.request ? list[0] : list[list.length - 1]) || null;
+      if (yes || no) return { kind: "answerReq", req, yes: !no, dur: duration(s), want };
+      if (reqWords && /\b(last|latest|newest|recent|pending|waiting|new|any|show|list|look|check|see|what)\b/.test(s)) return { kind: "reviewReq", req, all: list, want };
+    }
     const kn = knowledge(s);
     if (kn) return kn;
     if (/^\s*(help|\?|what can you do|commands|how does this work)\s*$/.test(s)) return { kind: "help" };
-    const dur = duration(s);
-    const w = when(s);
+    const pat = pattern(s);
+    let dur = duration(pat.rest);
+    let w = when(pat.rest);
+    if (pat.every || pat.to || pat.win) {
+      // "on and off every 30 minutes": open 30 minutes, closed 30 minutes, over and over.
+      if (pat.onOff && pat.every && !dur.found) dur = { found: true, secs: (pat.every / 2) * 60, forever: false };
+      let at = pat.win ? pat.win.at : w.at;
+      if (!at && pat.every) { const n = new Date(now.getTime() + 60000); at = String(n.getHours()).padStart(2, "0") + ":" + String(n.getMinutes()).padStart(2, "0"); }
+      if (!at && w.unsureTime) return { kind: "openStore", target: { kind: "store" }, dur, w: { found: true, unsureTime: w.unsureTime } };
+      if (!at) w = { found: true, needTime: true, days: w.days || [] };
+      else w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.win ? pat.win.until : pat.every ? "23:59" : "", from: ymd(now), to: pat.to };
+    }
     const pron = /\b(it|that|this|them)\b/.test(s);
     let target = null;
     const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
@@ -300,7 +380,7 @@ export function assistantReply(input, ctx) {
     if (/\b(check in|checkin|sync|refresh)\b/.test(s)) return { kind: "command", cmd: "sync", say: "Asked the phone to check in now." };
 
     if (target) {
-      const verbs = s.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
+      const verbs = pat.rest.replace(/\buntil (i|you|we) (close|turn|say|stop)\w*( it| them)?( off)?\b|\buntil (it is |its )?closed\b/g, " ");
       const closing = CLOSE.test(verbs) && !/\bunblock(ed)?\b/.test(verbs);
       const opening = OPEN.test(s) || (!closing && (dur.found || w.found));
       if (closing) return { kind: target.kind === "store" ? "closeStore" : target.kind === "site" ? "blockSite" : "blockApp", target, w };
@@ -308,6 +388,15 @@ export function assistantReply(input, ctx) {
       return { kind: "whatToDo", target };
     }
     return { kind: "unknown" };
+  }
+
+  function reqLabel(q) {
+    const ago = q.at ? " (" + new Date(q.at).toLocaleString("en-US", { weekday: "short", hour: "numeric", minute: "2-digit" }) + ")" : "";
+    const asked = q.minutes > 0 ? ", asked for " + fmtDur(q.minutes * 60) : "";
+    if (q.kind === "site") return "the website " + (q.host || q.url) + asked + ago;
+    if (q.kind === "store") return "the Play Store" + (q.label ? " (to update " + q.label + ")" : "") + asked + ago;
+    if (q.kind === "time") return "more screen time" + asked + ago;
+    return (q.label || q.pkg || "an app") + asked + ago;
   }
 
   function askTime(text, w) {
@@ -324,6 +413,9 @@ export function assistantReply(input, ctx) {
   function planOf(type, w, extra, label) {
     const plan = { id: Math.random().toString(36).slice(2, 10), on: true, at: w.at, type, label, ...extra };
     if (w.date) plan.date = w.date; else plan.days = w.days;
+    if (w.every) { plan.every = w.every; plan.until = w.until || "23:59"; }
+    if (w.from) plan.from = w.from;
+    if (w.to) plan.to = w.to;
     return plan;
   }
 
@@ -334,6 +426,38 @@ export function assistantReply(input, ctx) {
     if (timed && w.found && w.needTime) return { say: "At what time? For example: “" + text.trim() + " at 2 PM”.", actions: [] };
     const planned = w.found && w.at;
     switch (r.kind) {
+      case "recall": {
+        const hist = Array.isArray(ctx.history) ? ctx.history : [];
+        const day = (t) => new Date(t).toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+        const words = r.target ? [String(r.target.label || "").toLowerCase().replace(/^the /, ""), String(r.target.host || "").toLowerCase(), r.target.kind === "store" ? "play store" : ""].filter((x) => x && x.length >= 3) : [];
+        const hits = hist.filter((x) => x.me && (!words.length || words.some((w) => String(x.text).toLowerCase().replace(/playstore/g, "play store").includes(w)))).slice(-6);
+        const now = r.target && typeof ctx.status === "function" ? ctx.status({ kind: r.target.kind, pkg: r.target.pkg, host: r.target.host, label: r.target.label }) : null;
+        if (!hits.length) return { say: (r.target ? "You haven’t asked me about " + r.target.label + " before." : "There’s nothing in my memory for this phone yet.") + (now ? "\nRight now: " + now : ""), actions: [], last: r.target ? { target: r.target } : undefined };
+        return { say: (r.target ? "What you asked about " + r.target.label + ":\n" : "What you asked recently:\n") + hits.map((x) => "• " + day(x.at) + ": “" + x.text + "”").join("\n") + (now ? "\nRight now: " + now : ""), actions: [], last: r.target ? { target: r.target } : undefined };
+      }
+      case "reviewReq": {
+        const reqs = Array.isArray(ctx.requests) ? ctx.requests : [];
+        if (!reqs.length) return { say: "No requests are waiting from this phone.", actions: [] };
+        if (!r.req) return { say: "No request like that. Waiting now:\n" + reqs.slice(-6).map((q) => "• " + reqLabel(q)).join("\n"), actions: [] };
+        const q = r.req;
+        const now2 = typeof ctx.status === "function" ? ctx.status(q.host ? { kind: "site", host: q.host } : q.pkg ? { kind: "app", pkg: q.pkg, label: q.label } : { kind: q.kind === "store" ? "store" : "" }) : null;
+        const more = reqs.length > 1 ? "\n(" + (reqs.length - 1) + " more waiting.)" : "";
+        return {
+          say: "Latest: " + reqLabel(q) + (q.note ? "\nTheir message: “" + q.note + "”" : "") + (now2 ? "\nRight now: " + now2 : "") + more,
+          ask: { question: "Your answer?", options: [{ label: "Yes for 30 minutes", text: "say yes for 30 minutes" }, { label: "Yes for 1 hour", text: "say yes for 1 hour" }, ...(q.kind === "time" ? [] : [{ label: "Yes, always", text: "say yes always" }]), { label: "No", text: "say no" }] },
+          actions: [], last: { request: q.key, target: q.pkg ? { kind: "app", pkg: q.pkg, label: q.label } : q.host ? { kind: "site", host: q.host, label: q.host } : last.target },
+        };
+      }
+      case "answerReq": {
+        const q = r.req;
+        if (!q) return { say: (Array.isArray(ctx.requests) && ctx.requests.length) ? "I didn’t find a request like that. Say “show the requests” to see what’s waiting." : "No requests are waiting from this phone.", actions: [] };
+        if (!r.yes) return { say: "Said no to " + reqLabel(q) + ".", actions: [{ type: "answerRequest", req: q, answer: "no", secs: 0 }] };
+        if (!["app", "site", "store", "time"].includes(q.kind)) return { say: "That kind of request (" + reqLabel(q) + ") is answered on its card under Requests.", actions: [] };
+        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : q.kind === "time" || q.kind === "store" ? (q.minutes || 30) * 60 : 0;
+        if (q.kind === "time" && !secs) return askDuration("say yes", "time");
+        const how = secs ? " for " + fmtDur(secs) + (q.kind === "app" ? ". After that it’s blocked again by itself" : q.kind === "site" ? ". After that it closes again by itself" : "") : " for good";
+        return { say: "Said yes to " + reqLabel(q) + how + ".", actions: [{ type: "answerRequest", req: q, answer: "yes", secs }] };
+      }
       case "know": {
         if (r.doIt) {
           const out = r.k.setup((pkg) => apps.some((a) => a.p === pkg));

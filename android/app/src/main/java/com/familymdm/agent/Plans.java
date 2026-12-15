@@ -67,16 +67,44 @@ final class Plans {
         }
     }
 
-    /** When this plan is due today (local time), or 0 if not today. */
+    /**
+     * The latest time this plan was due today at or before now (local time), or 0. With "every" (minutes) it repeats
+     * from "at" until "until" (HH:MM, default end of day); "from"/"to" (YYYY-MM-DD) limit it to those dates.
+     */
     static long dueToday(JSONObject plan, long now) {
+        long first = firstToday(plan, now);
+        if (first <= 0) return 0;
+        int every = plan.optInt("every", 0);
+        if (every <= 0) return first;
+        if (now < first) return first;
+        long end = first;
+        String until = plan.optString("until", "23:59");
+        if (until.matches("\\d{1,2}:\\d{2}")) {
+            Calendar e = Calendar.getInstance();
+            e.setTimeInMillis(first);
+            String[] u = until.split(":");
+            e.set(Calendar.HOUR_OF_DAY, Integer.parseInt(u[0]));
+            e.set(Calendar.MINUTE, Integer.parseInt(u[1]));
+            end = e.getTimeInMillis();
+        }
+        long step = every * 60_000L;
+        long k = (now - first) / step;
+        long due = first + k * step;
+        return due <= end ? due : 0;
+    }
+
+    private static long firstToday(JSONObject plan, long now) {
         String at = plan.optString("at", "");
         if (!at.matches("\\d{1,2}:\\d{2}")) return 0;
         String[] hm = at.split(":");
         Calendar cal = Calendar.getInstance();
         cal.setTimeInMillis(now);
         String date = plan.optString("date", "");
+        String today = String.format(Locale.US, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
+        String from = plan.optString("from", ""), to = plan.optString("to", "");
+        if (!from.isEmpty() && today.compareTo(from) < 0) return 0;
+        if (!to.isEmpty() && today.compareTo(to) > 0) return 0;
         if (!date.isEmpty()) {
-            String today = String.format(Locale.US, "%04d-%02d-%02d", cal.get(Calendar.YEAR), cal.get(Calendar.MONTH) + 1, cal.get(Calendar.DAY_OF_MONTH));
             if (!date.equals(today)) return 0;
         } else {
             JSONArray days = plan.optJSONArray("days");
