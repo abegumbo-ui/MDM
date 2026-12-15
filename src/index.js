@@ -1,3 +1,4 @@
+import { abeLookup } from "./abe-web.js";
 import { applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
@@ -823,7 +824,7 @@ async function adminApi(request, env, url, session) {
     const own = session.phoneDevice, p = url.pathname;
     const devM = /^\/api\/devices\/([0-9a-f]+)(\/.*)?$/.exec(p);
     const ok =
-      (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info"].includes(p) && method === "GET") ||
+      (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info", "/api/abe/lookup"].includes(p) && method === "GET") ||
       p.startsWith("/api/youtube/") ||
       (p.startsWith("/api/icon/") && method === "GET") ||
       (p === "/api/codes" && method === "POST" && body && ["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && body.deviceId === own) ||
@@ -849,6 +850,9 @@ async function adminApi(request, env, url, session) {
 async function adminApiInner(request, env, url, session) {
   const path = url.pathname;
   const method = request.method;
+
+  // Abe looking something up on the internet (read-only; the Raspberry Pi does it).
+  if (path === "/api/abe/lookup" && method === "GET") return json(await abeLookup(env, url.searchParams.get("q")));
 
   // ---- other parents' logins ----
   if (session.viewOnly && method !== "GET" && method !== "HEAD") return json({ error: "This login can only look, not change anything." }, 403);

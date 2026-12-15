@@ -167,7 +167,15 @@ public class PanelActivity extends Activity {
                 for (int n; (n = in2.read(b)) > 0; ) o2.write(b, 0, n);
                 idx = o2.toString("UTF-8").replaceAll("(?m)^export\\s+", "");
             } catch (Exception ignored) { }
-            String finder = idx.contains("SETTINGS_SWITCHES") ? "(function(){" + idx
+            // How Abe weighs what was said against each setting (trained; scripts/train-abe.mjs).
+            String model = "var ABE_MODEL={};";
+            try (java.io.InputStream in3 = getAssets().open("web/src/abe-model.js")) {
+                java.io.ByteArrayOutputStream o3 = new java.io.ByteArrayOutputStream();
+                for (int n; (n = in3.read(b)) > 0; ) o3.write(b, 0, n);
+                model = o3.toString("UTF-8").replaceAll("(?m)^export\\s+", "");
+            } catch (Exception ignored) { }
+            String finder = idx.contains("SETTINGS_SWITCHES") ? "(function(){" + idx + "\n" + model
+                    + "\nwindow.__abeCatalog={index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES,choices:typeof SETTINGS_CHOICES!=='undefined'?SETTINGS_CHOICES:[],model:ABE_MODEL};"
                     + "\nvar d={};SETTINGS_INDEX.forEach(function(e){d[e[0]+'|'+e[1]+'|'+e[2]]=e[3]||''});"
                     + "window.__abeFindSwitches=function(q){if(typeof fuzzyScore!=='function')return [];var syn=typeof FUZZY_SYN!=='undefined'?FUZZY_SYN:undefined;"
                     + "return SETTINGS_SWITCHES.map(function(e){var x=d[e[0]+'|'+e[1]+'|'+e[2]]||'';return {t:e[0],g:e[1],s:e[2],on:e[3],off:e[4],card:e[5]||'',"

@@ -34,6 +34,7 @@ function collect(el, g, s, out, cardTitle) {
   const cls = " " + (el.className || "") + " ";
   if (SKIP.test(el.className || "")) return;
   let title = cardTitle;
+  if (cls.includes(" card ")) collect.label = ""; // a name from outside the card is never a drop-down's name
   if (cls.includes(" card ")) {
     const h2 = find(el, (c) => c.tagName === "h2");
     if (h2) {
@@ -56,7 +57,66 @@ function collect(el, g, s, out, cardTitle) {
       if (input && typeof input.onchange === "function" && collect.switches) collect.switches.push({ entry, input, title });
     }
   }
-  for (const c of el.children) collect(c, g, s, out, title);
+  // A drop-down that changes a setting (Abe learns each of its choices). Its name: the setting row it is in, or the
+  // short text just before it, or the card's title.
+  if (el.tagName === "select" && typeof el.onchange === "function" && collect.choices) {
+    const opts = el.children.filter((c) => typeof c !== "string" && c.tagName === "option" && c.value !== "" && c.value !== "__custom");
+    if (opts.length >= 2) collect.choices.push({ el, opts, label: collect.label || "", title: title || "", g, s });
+  }
+  let label = "";
+  for (const c of el.children) {
+    const prev = collect.label;
+    if (cls.includes(" setting ")) {
+      const grow = find(el, (x) => / grow /.test(" " + (x.className || "") + " ")) || el;
+      const first = grow.children.find((x) => typeof x !== "string") || grow;
+      collect.label = clean(text(first));
+    } else if (label) collect.label = label;
+    collect(c, g, s, out, title);
+    collect.label = prev;
+    const t = typeof c === "string" ? clean(c) : c.tagName === "label" || c.tagName === "b" || c.tagName === "span" || c.tagName === "div" && !(c.children || []).some((x) => typeof x !== "string" && x.tagName === "select") ? clean(text(c)) : "";
+    if (t && t.length <= 70 && !/^(save|ok|cancel|add)$/i.test(t)) label = t;
+  }
+}
+
+/** What changed, as paths ("screenTime/dailyLimit": 120; "/" because app names have dots), so one choice never overwrites a whole group. */
+function deepDiff(a, b, pre, out) {
+  const obj = (x) => x && typeof x === "object" && !Array.isArray(x);
+  for (const k of new Set([...Object.keys(a || {}), ...Object.keys(b || {})])) {
+    const x = a ? a[k] : undefined, y = b ? b[k] : undefined;
+    if (JSON.stringify(x) === JSON.stringify(y)) continue;
+    if (obj(x) && obj(y)) deepDiff(x, y, pre + k + "/", out);
+    else out[pre + k] = y === undefined ? null : y;
+  }
+}
+
+/** Every config value the drop-down's choice sets, choice by choice (on a copy; put back after each). */
+function learnChoice(ctx, ch) {
+  const before = vm.runInContext("JSON.stringify(devices[0].config||{})", ctx);
+  const was = ch.el.value;
+  const out = [];
+  for (const o of ch.opts) {
+    try {
+      ch.el.value = o.value;
+      ch.el.onchange({ target: ch.el });
+    } catch { /* needs more than the page has here */ }
+    const after = JSON.parse(vm.runInContext("JSON.stringify(devices[0].config||{})", ctx));
+    const diff = {};
+    deepDiff(JSON.parse(before), after, "", diff);
+    out.push([clean(String(o._text || o.textContent || o.value)), diff]);
+    vm.runInContext("(function(b){const c=devices[0].config;for(const k of Object.keys(c))delete c[k];Object.assign(c,JSON.parse(b))})", ctx)(before);
+  }
+  ch.el.value = was;
+  // Each choice must set something, and the same keys: then a choice can be told from the others by its values.
+  const keys = new Set(out.flatMap(([, d]) => Object.keys(d)));
+  if (!keys.size) return null;
+  // The choice already in place changes nothing when picked again: fill it in from the others' keys.
+  const cur = JSON.parse(before);
+  const at = (o, path) => path.split("/").reduce((x, k) => (x && typeof x === "object" ? x[k] : undefined), o);
+  for (const [, d] of out) for (const k of keys) if (!(k in d)) { const v = at(cur, k); d[k] = v === undefined ? null : v; }
+  if (process.env.ABE_DEBUG) console.error("  DIFFS", JSON.stringify(out).slice(0, 400));
+  const simple = out.every(([, d]) => Object.values(d).every((v) => v === null || typeof v !== "object" || Array.isArray(v) && v.length < 20));
+  const distinct = new Set(out.map(([, d]) => JSON.stringify(d))).size === out.length;
+  return simple && distinct ? out : null;
 }
 
 /** "...picks changes up within about 5 minutes." depends on the server and the moment: not something to search for. */
@@ -102,7 +162,7 @@ async function buildIndexOffline() {
   vm.runInContext("state.server={runtime:'pi',role:'main',primary:'https://pi.example',backup:'https://cf.example',outage:false};uiMode='legacy';tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()", ctx);
   const groups = JSON.parse(vm.runInContext("JSON.stringify(GROUPS.map(function(g){return {k:g.key,subs:g.subs.map(function(s){return s[0]})}}))", ctx));
   const out = [];
-  const switches = [];
+  const switches = [], choices = [];
   for (const g of groups) {
     for (const s of g.subs) {
       try {
@@ -110,10 +170,13 @@ async function buildIndexOffline() {
       } catch {
         continue; // the page test reports broken tabs; the index just skips them
       }
-      const found = [];
+      const found = [], picks = [];
       collect.switches = found;
+      collect.choices = picks;
+      collect.label = "";
       collect(reg.get("main"), g.k, s, out, "");
       collect.switches = null;
+      collect.choices = null;
       // Flip each switch on a copy and see which settings it changes: that is what Abe sets for "turn X on/off".
       // Nothing is saved (the page's saving is cut off meanwhile), and the settings are put back after each flip.
       const realFetch = ctx.fetch;
@@ -138,10 +201,20 @@ async function buildIndexOffline() {
           if (keys.length && simple && JSON.stringify(patch.on) !== JSON.stringify(patch.off)) switches.push([sw.entry[0], g.k, s, patch.on, patch.off, sw.title && sw.title !== sw.entry[0] ? sw.title : ""]);
         } catch { /* skip it */ }
       }
+      for (const ch of picks) {
+        try {
+          const learned = learnChoice(ctx, ch);
+          if (process.env.ABE_DEBUG) console.error("CHOICE", g.k, s, JSON.stringify(ch.label), JSON.stringify(ch.title), ch.opts.length, learned ? "ok" : "no");
+          const name = ch.label || ch.title;
+          if (learned && name) choices.push([name, g.k, s, ch.title && ch.title !== name ? ch.title : "", learned]);
+        } catch { /* skip it */ }
+      }
       ctx.fetch = realFetch;
     }
   }
   buildIndexOffline.switches = switches;
+  const seenC = new Set();
+  buildIndexOffline.choices = choices.filter((c) => { const k = c[0] + "|" + c[3] + "|" + JSON.stringify(c[4].map((x) => x[0])); if (seenC.has(k)) return false; seenC.add(k); return true; });
   // The test phone's own things (its apps, places, contacts) are not settings: left out.
   const own = new Set(JSON.parse(vm.runInContext("JSON.stringify((devices[0].packages||[]).map(function(a){return a.l}).concat(['School','Mom','Test song','Test video','Teen phone','KIDS-PC']))", ctx)));
   own.delete("Google Play Store"); // also the name of a real card (Apps -> Play Store)
@@ -161,7 +234,9 @@ export function indexFileText(index) {
     "// [setting, group, tab, what it is about], for the dashboard's and the phone app's search.\n" +
     "export const SETTINGS_INDEX = " + JSON.stringify(index, null, 0).replace(/\],\[/g, "],\n[") + ";\n" +
     "// Every switch and what it changes: [setting, group, tab, settings when switched on, when switched off, card]. For Abe.\n" +
-    "export const SETTINGS_SWITCHES = " + JSON.stringify(sw, null, 0).replace(/\],\[/g, "],\n[") + ";\n";
+    "export const SETTINGS_SWITCHES = " + JSON.stringify(sw, null, 0).replace(/\],\[/g, "],\n[") + ";\n" +
+    "// Every drop-down and what each choice sets: [setting, group, tab, card, [[choice, settings], ...]]. For Abe.\n" +
+    "export const SETTINGS_CHOICES = " + JSON.stringify(buildIndexOffline.choices || []).replace(/\]\]\],\[/g, "]]],\n[") + ";\n";
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {

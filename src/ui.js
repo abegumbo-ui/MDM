@@ -1,7 +1,8 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
-import { SETTINGS_INDEX, SETTINGS_SWITCHES } from "./search-index.js";
+import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
+import { ABE_MODEL } from "./abe-model.js";
 import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
 
 const STYLE = String.raw`
@@ -358,6 +359,7 @@ ${FUZZY_JS}
 ${ASSISTANT_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
 const SETTINGS_SWITCHES=${JSON.stringify(SETTINGS_SWITCHES)};
+const SETTINGS_CHOICES=${JSON.stringify(SETTINGS_CHOICES)};const ABE_MODEL=${JSON.stringify(ABE_MODEL)};
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
 const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
 /** A new app (or one installed with a code) held back by "new apps wait for you". */
@@ -5034,7 +5036,7 @@ async function runAssistant(d,actions){
  const c=d.config;let save=false;const done=[];
  for(const a of actions||[]){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
-  else if(a.type==='config'){for(const k of Object.keys(a.patch||{})){if(a.patch[k]===null)delete c[k];else c[k]=a.patch[k]}save=true}
+  else if(a.type==='config'){for(const k of Object.keys(a.patch||{})){const ps=k.split('/'),v=a.patch[k];let o=c;for(let i=0;i<ps.length-1;i++){if(!o[ps[i]]||typeof o[ps[i]]!=='object')o[ps[i]]={};o=o[ps[i]]}if(v===null)delete o[ps[ps.length-1]];else o[ps[ps.length-1]]=v}save=true}
   else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label};save=true}
   else if(a.type==='appLimit'){c.screenTime=c.screenTime||{};c.screenTime.appLimits=c.screenTime.appLimits||{};if(a.minutes)c.screenTime.appLimits[a.pkg]=a.minutes;else delete c.screenTime.appLimits[a.pkg];save=true}
   else if(a.type==='dailyLimit'){c.screenTime=c.screenTime||{};c.screenTime.dailyLimit=a.minutes||0;save=true}
@@ -5113,13 +5115,14 @@ function assistantCard(d){
   for(const x of mem.log.slice(-14)){
    const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
    if(x.text)b.append(h('div',null,x.text));
+   if(x.why)b.append(h('div',{class:'mute small',style:'margin-top:4px;font-style:italic'},'How I got there: '+x.why));
    if(x.did&&x.did.length){const box=h('div',{class:'adid'},h('div',{style:'font-weight:600;margin-bottom:2px'},x.undone?'Undone':'Done'));
     for(const t of x.did)box.append(h('div',{class:'it'},h('span',{class:'ok'},x.undone?'↺':'✓'),h('span',{style:x.undone?'text-decoration:line-through;opacity:.6':''},t)));
     const ft=h('div',{class:'ft'},h('span',{class:'mute small grow'},new Date(x.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})));
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(btn(l.label,'outline',function(){goTo(l.g,l.s)}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){goTo(l.g,l.s)}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -5148,7 +5151,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),findSettings:assistantSettings,findSwitches:assistantSwitches,status:function(q){return assistantStatus(d,q)}})}
+  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
@@ -5157,16 +5160,24 @@ function assistantCard(d){
   if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'});
   if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
-  const entry={text:r.say||'',ask:r.ask||null,links:links,at:Date.now()};mem.log.push(entry);draw();
+  const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now()};mem.log.push(entry);draw();
   // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
   if(r.lookup){
-   try{const q=encodeURIComponent(r.lookup.replace(/\s+/g,' ').trim());
-    let s=await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch='+q+'%20app')).json();
-    const title=s&&s.query&&s.query.search&&s.query.search[0]&&s.query.search[0].title;
-    if(!title)throw new Error('none');
-    const sum=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title))).json();
-    entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+'\nIt isn’t in my own notes, so check its age rating on Google Play. To block it: “block '+r.lookup+'”.'}
-   catch(e){entry.text='I couldn’t find “'+r.lookup+'” online, and it isn’t in my notes. Its page on Google Play shows the age rating.'}
+   // A web search, done by the Raspberry Pi (Abe never sends anything about the family; it only reads results).
+   entry.text='Looking that up…';entry.why='a question about something outside the phone, so I searched the web (Bing and Wikipedia, through the Raspberry Pi) and summed up what I found';draw();
+   const tail=r.web?'':'\nTo block it: “block '+r.lookup+'”.';
+   let found=false;
+   try{const j=await (await fetch('/api/abe/lookup?q='+encodeURIComponent(r.webQuery||r.lookup))).json();
+    if(j&&j.say){entry.text=j.say+tail;entry.links=(entry.links||[]).concat((j.results||[]).slice(0,3).map(function(x){return {label:x.title.slice(0,48),href:x.url}}));found=true}}catch(e){}
+   if(!found){
+    // Not on the Raspberry Pi (or it found nothing): the encyclopedia, straight from the page.
+    try{const q=encodeURIComponent(r.lookup.replace(/\s+/g,' ').trim());
+     let s=await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch='+q+(r.web?'':'%20app'))).json();
+     const title=s&&s.query&&s.query.search&&s.query.search[0]&&s.query.search[0].title;
+     if(!title)throw new Error('none');
+     const sum=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title))).json();
+     entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+(r.web?'':'\nIt isn’t in my own notes, so check its age rating on Google Play.')+tail}
+    catch(e){entry.text='I couldn’t find “'+r.lookup+'” online'+(r.web?'.':', and it isn’t in my notes. Its page on Google Play shows the age rating.')}}
    draw()}
   // "Install chess": in the app, the phone searches Google Play and the matches are shown to pick from.
   if(r.storeSearch&&window.LockGuardApp&&typeof window.LockGuardApp.searchStore==='function'){
