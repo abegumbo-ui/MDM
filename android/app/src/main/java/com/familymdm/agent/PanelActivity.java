@@ -160,7 +160,20 @@ public class PanelActivity extends Activity {
             // The module's own lines (export keywords, the browser-copy line) are taken out: what's left is one function.
             js = js.replaceAll("(?m)^export const ASSISTANT_JS.*$", "").replaceAll("(?m)^export\\s+", "");
             if (!js.contains("function assistantReply(")) return null;
-            ownAbe = "if(typeof assistantReply==='function'){" + "window.assistantReply=(function(){" + js + "\nreturn assistantReply;})();}";
+            // Every switch Abe knows, from this app's own copy, for pages from a server that doesn't have the list yet.
+            String idx = "";
+            try (java.io.InputStream in2 = getAssets().open("web/src/search-index.js")) {
+                java.io.ByteArrayOutputStream o2 = new java.io.ByteArrayOutputStream();
+                for (int n; (n = in2.read(b)) > 0; ) o2.write(b, 0, n);
+                idx = o2.toString("UTF-8").replaceAll("(?m)^export\\s+", "");
+            } catch (Exception ignored) { }
+            String finder = idx.contains("SETTINGS_SWITCHES") ? "(function(){" + idx
+                    + "\nvar d={};SETTINGS_INDEX.forEach(function(e){d[e[0]+'|'+e[1]+'|'+e[2]]=e[3]||''});"
+                    + "window.__abeFindSwitches=function(q){if(typeof fuzzyScore!=='function')return [];var syn=typeof FUZZY_SYN!=='undefined'?FUZZY_SYN:undefined;"
+                    + "return SETTINGS_SWITCHES.map(function(e){var x=d[e[0]+'|'+e[1]+'|'+e[2]]||'';return {t:e[0],g:e[1],s:e[2],on:e[3],off:e[4],card:e[5]||'',"
+                    + "sc:Math.max(fuzzyScore(q,e[0],syn),e[5]?0.97*fuzzyScore(q,e[5]+' '+e[0],syn):0,x?0.8*fuzzyScore(q,e[0]+' '+x,syn):0)}})"
+                    + ".filter(function(x){return x.sc>=0.55}).sort(function(a,b){return b.sc-a.sc||a.t.length-b.t.length}).slice(0,6)};})();" : "";
+            ownAbe = finder + "if(typeof assistantReply==='function'){" + "window.assistantReply=(function(){" + js + "\nreturn assistantReply;})();}";
             return ownAbe;
         } catch (Exception e) {
             return null;

@@ -222,7 +222,9 @@ export function assistantReply(input, ctx) {
    * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
   // Every switch on the dashboard (the list is made from the dashboard itself, so new switches are known too).
   function findSwitches(q) {
-    return typeof ctx.findSwitches === "function" ? ctx.findSwitches(q) || [] : [];
+    // From the page, or (inside the app, on a page from an older server) the list the app brought with it.
+    const f = typeof ctx.findSwitches === "function" ? ctx.findSwitches : typeof window !== "undefined" && typeof window.__abeFindSwitches === "function" ? window.__abeFindSwitches : null;
+    return f ? f(q) || [] : [];
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
   const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
@@ -996,6 +998,12 @@ export function assistantReply(input, ctx) {
 
   /** One instruction. */
   function one(part) {
+    // Codes are never set from a chat (a code typed here can be seen on the screen and stays in the history).
+    if (/\b(admin(istrator)?|master|parent|parents|user|unlock|recovery|phone|lock ?screen|screen ?lock)?\s*(code|pin|password|passcode|passwrd|pasword)\b/.test(part.toLowerCase()) && /\b(change|chang|chnage|chase|set|new|reset|make|update|replace|turn|put|remove|clear|delete)\b/.test(part.toLowerCase())) {
+      const user = /\buser\b/i.test(part);
+      const t = user ? "User code (opens things for a while)" : "Administrator code (master code)";
+      return { say: "I don’t set or change codes from the chat: anything typed here can be seen on the screen and stays in the history. You can change it yourself in one step on its page." + (/\d{4,}/.test(part) ? " (I didn’t save the number you typed.)" : ""), ask: { question: "Open it?", options: [{ label: "Open " + (user ? "User code" : "Administrator code"), go: { g: "security", s: "admincode", t } }] }, actions: [], guarded: true };
+    }
     if (ADULT.test(part)) return { say: "No. Adult sites are always blocked on this phone and can’t be opened, not even with your code or for a while. That’s one of the protections that can’t be switched off. If he needs to learn about the subject, a doctor, a parent, or a trusted health site is the place for it.", actions: [], guarded: true };
     const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
     if (g) return { say: g[1], actions: [], guarded: true };

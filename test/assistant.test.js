@@ -337,6 +337,13 @@ test("adult sites: always no; install an app by name", () => {
   assert.deepEqual(say(a.ask.options[1].text).actions[0], { type: "command", cmd: "installApp", args: { name: "chess", approve: false } });
   assert.equal(say(a.ask.options[0].text).actions[0].args.approve, true);
   assert.equal(say("install a free vpn").actions.length, 0);
+  // Codes are never set from the chat, however it's typed (typos included); it offers the page instead.
+  for (const t of ["Let's change the master code 123456", "set a new admin pin 1111", "chnage the user code", "reset the password"]) {
+    const r = say(t);
+    assert.equal(r.actions.length, 0, t);
+    assert.match(r.say, /don’t set or change codes/, t);
+    assert.equal(r.ask.options[0].go.s, "admincode", t);
+  }
   // The whole message is read first, even across sentences.
   const w = say("My son wants pornhub. Should I allowithes 13 years old and he tells me everybody else in his class has it");
   assert.match(w.say, /^No\. Adult sites/);
