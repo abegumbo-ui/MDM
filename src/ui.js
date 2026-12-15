@@ -578,9 +578,10 @@ function abeFab(){
  const d=tab==='devices'&&openId&&abeHere?devices.find(function(x){return x.id===openId}):null;
  let fab=document.getElementById('abeFab'),panel=document.getElementById('abePanel');
  if(!fab){fab=document.createElement('button');fab.id='abeFab';fab.type='button';fab.title='Ask Abe';fab.setAttribute('aria-label','Ask Abe, your assistant');fab.innerHTML=ABE_SVG;
-  fab.onclick=function(){abeOpen=!abeOpen;abeFab()};document.body.append(fab)}
+  abeDrag(fab);document.body.append(fab)}
  if(!panel){panel=document.createElement('div');panel.id='abePanel';document.body.append(panel)}
  fab.style.display=d?'':'none';fab.classList.toggle('open',abeOpen&&!!d);
+ abePlace(fab,panel);
  if(!d||!abeOpen){panel.style.display='none';panel.textContent='';return}
  // Rebuilt with the phone's latest settings; what was being typed (and the cursor) stays.
  const typing=document.activeElement&&panel.contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
@@ -588,6 +589,33 @@ function abeFab(){
  const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
  panel.append(close,assistantCard(d));
  if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
+/** Abe's button can be dragged anywhere; a tap (no drag) opens or closes the chat. The spot is remembered. */
+function abeDrag(fab){
+ let start=null,moved=false;
+ fab.addEventListener('pointerdown',function(e){start={x:e.clientX,y:e.clientY,l:fab.offsetLeft,t:fab.offsetTop};moved=false;fab.setPointerCapture(e.pointerId)});
+ fab.addEventListener('pointermove',function(e){if(!start)return;const dx=e.clientX-start.x,dy=e.clientY-start.y;
+  if(!moved&&Math.abs(dx)+Math.abs(dy)<8)return;moved=true;
+  const w=fab.offsetWidth,hh=fab.offsetHeight;
+  const x=Math.min(Math.max(4,start.l+dx),window.innerWidth-w-4),y=Math.min(Math.max(4,start.t+dy),window.innerHeight-hh-4);
+  fab.style.left=x+'px';fab.style.top=y+'px';fab.style.right='auto';fab.style.bottom='auto';
+  abePlace(fab,document.getElementById('abePanel'),true)});
+ const end=function(){if(!start)return;start=null;
+  if(moved){try{localStorage.setItem('abePos',JSON.stringify({x:fab.offsetLeft/window.innerWidth,y:fab.offsetTop/window.innerHeight}))}catch(e){}}
+  else{abeOpen=!abeOpen;abeFab()}};
+ fab.addEventListener('pointerup',end);fab.addEventListener('pointercancel',function(){start=null});
+ fab.style.touchAction='none'}
+/** Puts the button where it was left, and the chat next to it (below it if there's room, otherwise above). */
+function abePlace(fab,panel,live){
+ if(!live){let pos=null;try{pos=JSON.parse(localStorage.getItem('abePos')||'null')}catch(e){}
+  if(pos&&typeof pos.x==='number'){const w=fab.offsetWidth||58,hh=fab.offsetHeight||58;
+   fab.style.left=Math.min(Math.max(4,pos.x*window.innerWidth),window.innerWidth-w-4)+'px';
+   fab.style.top=Math.min(Math.max(4,pos.y*window.innerHeight),window.innerHeight-hh-4)+'px';fab.style.right='auto';fab.style.bottom='auto'}}
+ if(!panel||!fab.style.left)return;
+ const r=fab.getBoundingClientRect(),pw=Math.min(430,window.innerWidth-24);
+ panel.style.left=Math.min(Math.max(12,r.left+r.width-pw),window.innerWidth-pw-12)+'px';panel.style.right='auto';
+ const below=r.bottom+10,roomBelow=window.innerHeight-below-12,roomAbove=r.top-22;
+ if(roomBelow>=Math.min(420,roomAbove)){panel.style.top=below+'px';panel.style.bottom='auto';panel.style.maxHeight=roomBelow+'px'}
+ else{panel.style.top='auto';panel.style.bottom=(window.innerHeight-r.top+10)+'px';panel.style.maxHeight=roomAbove+'px'}}
 /** A switch's text says what it does now: of its "On: …" and "Off: …" parts only the one that matches the switch shows
  * (the parts for the other position read as if they were true, which was confusing). Updates as the switch is flipped. */
 function switchText(set){

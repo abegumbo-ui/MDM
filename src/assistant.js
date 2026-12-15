@@ -262,8 +262,41 @@ export function assistantReply(input, ctx) {
   ];
   // What a parent usually wants to know about common apps. General facts (the app's own minimum age, the main risks)
   // and what can be done about it here; not live data.
+  // Which app to choose, by kind and age: picks (name, why, one-tap command), what to skip, and a tip.
+  const ADVICE = [
+    { re: /\b(messag\w*|texting|text app|chat app|chatting|chat with (?:friends|family)|whats ?app alternative)\b/, label: "messaging app", tiers: [
+      { upTo: 9, pick: [["Google Messages (plain texts)", "texts only with people in the phone’s contacts, nothing public", "allow messages"], ["Messenger Kids", "the parent approves every contact", "install messenger kids"]], avoid: "WhatsApp, Telegram, Snapchat, Discord and Kik: all are 13+ and let strangers reach them.", tip: "Turn on strict texts here so only saved contacts can text or call." },
+      { upTo: 12, pick: [["Google Messages (plain texts)", "simple, no feeds, no strangers finding them by name", "allow messages"], ["Messenger Kids", "the parent approves every contact", "install messenger kids"]], avoid: "WhatsApp, Snapchat, Telegram, Discord and Kik (13+, and strangers can reach them).", tip: "When they turn 13, WhatsApp in text-only mode is the usual next step." },
+      { upTo: 15, pick: [["WhatsApp, text only", "what friends and school groups use; here Status and Channels can be blocked so it’s just chats", "install whatsapp"], ["Signal", "private, no public feeds, no stories, strangers can’t search for them", "install signal"], ["Google Messages", "plain texts, nothing extra", "allow messages"]], avoid: "Telegram (public groups and channels with anything in them), Snapchat (disappearing messages, Snap Map), Kik and Discord (lots of contact with strangers).", tip: "After installing WhatsApp, I can block its Status and Channels: just say “WhatsApp text only”." },
+      { upTo: 99, pick: [["WhatsApp", "the standard; Status and Channels can still be blocked here", "install whatsapp"], ["Signal", "private, nothing public", "install signal"]], avoid: "Telegram public channels and Kik.", tip: "" },
+    ] },
+    { re: /\b(video|videos|watch(?:ing)? (?:shows|videos)|streaming|youtube alternative)\b/, label: "video app", tiers: [
+      { upTo: 12, pick: [["YouTube Kids", "made for children; the parent can limit it to approved channels", "install youtube kids"], ["YouTube with only approved channels", "set here under YouTube, so nothing else plays", ""]], avoid: "Regular YouTube without limits, and TikTok (13+).", tip: "" },
+      { upTo: 99, pick: [["YouTube in Restricted Mode", "the usual app with mature videos hidden, and Shorts can be blocked here", "youtube restricted"], ["YouTube with approved channels only", "the tightest option, set under YouTube", ""]], avoid: "TikTok and Instagram Reels for endless scrolling.", tip: "A daily limit helps: say “give youtube 1 hour a day”." },
+    ] },
+    { re: /\b(game|games|gaming)\b/, label: "games", tiers: [
+      { upTo: 12, pick: [["Minecraft", "creative building; keep online servers off at this age", "install minecraft"], ["Duolingo or Khan Academy Kids", "learning that feels like a game", "install khan academy kids"]], avoid: "Roblox chat, Fortnite (12+) and games full of in-app purchases.", tip: "" },
+      { upTo: 99, pick: [["Minecraft", "creative, can be played offline", "install minecraft"], ["Chess.com", "brain game, chat can be turned off", "install chess.com"]], avoid: "Games with open voice chat with strangers, and loot boxes.", tip: "A daily limit works well for games: “give minecraft 1 hour a day”." },
+    ] },
+    { re: /\b(music|songs?|listen(?:ing)?)\b/, label: "music app", tiers: [
+      { upTo: 99, pick: [["Spotify", "turn off explicit songs in its settings", "install spotify"], ["YouTube Music", "controlled here with the same YouTube rules", "install youtube music"]], avoid: "", tip: "" },
+    ] },
+    { re: /\b(school|homework|study|studying|learning|education\w*)\b/, label: "school apps", tiers: [
+      { upTo: 99, pick: [["Google Classroom", "what most schools use", "install google classroom"], ["Khan Academy", "free lessons in every subject", "install khan academy"], ["Duolingo", "languages, short daily lessons", "install duolingo"]], avoid: "", tip: "" },
+    ] },
+    { re: /\b(maps?|navigation|gps|directions)\b/, label: "map app", tiers: [
+      { upTo: 99, pick: [["Google Maps", "standard, works offline once maps are downloaded", "install google maps"], ["Waze", "for driving; I can make it work without the rest of the internet", "install waze"]], avoid: "", tip: "" },
+    ] },
+    { re: /\b(e-?mail)\b/, label: "email app", tiers: [
+      { upTo: 99, pick: [["Gmail", "simple, good spam filter", "install gmail"]], avoid: "", tip: "The “Email only” setup on the Overview page allows only email apps." },
+    ] },
+    { re: /\b(browser|internet app|web app)\b/, label: "browser", tiers: [
+      { upTo: 99, pick: [["The family Browser (in LockGuard)", "every site is checked, pictures can be filtered", ""], ["Chrome with the filter on", "works with the phone’s filter and SafeSearch", ""]], avoid: "Firefox, Opera, Tor and other browsers with built-in VPNs.", tip: "" },
+    ] },
+  ];
+
   const FACTS = [
-    { re: /\bwhatsapp\b/, name: "WhatsApp", age: "13+", about: "Messaging, calls, groups, Status (stories) and Channels.", risks: "Messages from strangers who get the number, large groups, forwarded content, Status and Channels feeds.", tips: [["Allow texting only", "allow whatsapp"], ["Block WhatsApp", "block whatsapp"]], extra: "Here you can also keep it text-only and block Status and Channels (Apps, WhatsApp)." },
+    { re: /\bwhatsapp\b/, name: "WhatsApp", age: "13+", about: "Messaging, calls, groups, Status (stories) and Channels.", risks: "Messages from strangers who get the number, large groups, forwarded content, Status and Channels feeds.", tips: [["Text only (no Status, no Channels)", "whatsapp text only"], ["Block WhatsApp", "block whatsapp"]], extra: "Here you can also keep it text-only and block Status and Channels (Apps, WhatsApp)." },
     { re: /\btik ?tok\b/, name: "TikTok", age: "13+", about: "Endless short-video feed with comments, messages and live streams.", risks: "Very hard to put down, adult and dangerous-challenge content reaches kids, messages and live streams with strangers.", tips: [["Block TikTok", "block tiktok"], ["30 minutes a day", "give tiktok 30 minutes a day"]] },
     { re: /\binstagram\b|\binsta\b/, name: "Instagram", age: "13+", about: "Photos, Reels (short videos), stories and direct messages.", risks: "Reels feed, direct messages from strangers, comparison and pressure, adult content in Explore.", tips: [["Block Instagram", "block instagram"], ["30 minutes a day", "give instagram 30 minutes a day"]], extra: "Reels can be blocked on their own under Apps, Blocked parts." },
     { re: /\bsnap ?chat\b|\bsnap\b/, name: "Snapchat", age: "13+", about: "Disappearing photo messages, stories, Snap Map and a public video feed.", risks: "Disappearing messages hide what was sent, Snap Map shows location to friends, contact from strangers, the Spotlight feed.", tips: [["Block Snapchat", "block snapchat"]] },
@@ -370,6 +403,12 @@ export function assistantReply(input, ctx) {
 
   function understand(s) {
     s = joinNames(s);
+    // Advice: "my son wants a messaging app, what should I choose? he's 15".
+    const kind = ADVICE.find((k) => k.re.test(s));
+    if (kind && /\b(want|wants|wanted|need|needs|looking for|recommend\w*|suggest\w*|which|what|best|good|choose|pick|should|options?|alternatives?|instead of|safe)\b/.test(s) && !/^\s*(block|allow|open|close|install|unblock|give|limit)\b/.test(s)) {
+      const m = s.match(/\b(?:he'?s|she'?s|they'?re|hes|shes|is|aged?|age|turning|turned)\s*(\d{1,2})\b|\b(\d{1,2})\s*(?:years?|yrs?|y\.?o\.?|year old)\b/);
+      return { kind: "advice", cat: kind, age: m ? Number(m[1] || m[2]) : null, raw: s.trim() };
+    }
     if (/\b(remember|did i|what did i|what have i|have i ever|history|last time|told you|said before|earlier)\b/.test(s)) {
       const site = s.match(/\b((?:[a-z0-9-]+\.)+[a-z]{2,})\b/);
       const a = site ? null : /\b(playstore|store)\b/.test(s) ? { kind: "store", label: "the Play Store" } : findApp(s);
@@ -452,6 +491,16 @@ export function assistantReply(input, ctx) {
     if (/\bbed ?time\b|\bbed\b|\bsleep time\b/.test(s)) {
       if (/\b(no|remove|cancel|turn off|stop)\b.*\bbed ?time\b|\bbed ?time off\b/.test(s)) return { kind: "bedtime", off: true };
       return { kind: "bedtime", w, win: pat.win, days: (when(pat.rest).days || []) };
+    }
+    // WhatsApp's own parts: Status, Channels, pictures/videos/voice notes. Chats and calls keep working.
+    if (/\bwhats ?app\b/.test(s) && /\b(text only|texting only|just (?:chats?|texts?)|only (?:chats?|texts?)|status|statuses|stories|channels?|pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(is|are)\b.*\?\s*$/.test(s)) {
+      const off = /\b(allow|unblock|open|turn on|back on|let)\b/.test(s) && !/\btext only|only\b/.test(s);
+      const patch = {};
+      if (/\b(text only|texting only|just|only)\b/.test(s)) { patch.blockWaStatus = true; patch.blockWaChannels = true; if (/\b(pictures|photos|videos|media|voice)\b/.test(s)) patch.waTextOnly = true; }
+      if (/\b(status|statuses|stories)\b/.test(s)) patch.blockWaStatus = !off;
+      if (/\bchannels?\b/.test(s)) patch.blockWaChannels = !off;
+      if (/\b(pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(text only|just|only)\b/.test(s)) patch.waTextOnly = !off;
+      return { kind: "waParts", patch };
     }
     // YouTube's mode and SafeSearch (stricter only).
     if (/\byoutube\b/.test(s) && /\b(restricted|channels|approved channels|only channels|normal|open|auto)\b/.test(s) && !w.at) {
@@ -635,6 +684,24 @@ export function assistantReply(input, ctx) {
         return { say: "Downloading the video on the phone. It shows up in its Downloads.", actions: [{ type: "command", cmd: "download", args: { url: r.url } }] };
       case "lookup":
         return { say: "", lookup: r.name, actions: [] };
+      case "waParts": {
+        const p = r.patch, parts = [];
+        if ("blockWaStatus" in p) parts.push("Status " + (p.blockWaStatus ? "closed" : "open"));
+        if ("blockWaChannels" in p) parts.push("Channels " + (p.blockWaChannels ? "closed" : "open"));
+        if ("waTextOnly" in p) parts.push("pictures, videos and voice notes " + (p.waTextOnly ? "blocked" : "allowed"));
+        return { say: "WhatsApp: " + parts.join(", ") + ". Chats and calls keep working.", actions: [{ type: "config", patch: p }] };
+      }
+      case "advice": {
+        const k = r.cat;
+        if (r.age == null) return { say: "", ask: { question: "How old is he or she? The right " + k.label + " depends on age.", options: [["Under 10", 8], ["10 to 12", 11], ["13 to 15", 14], ["16 or older", 16]].map(([l, a]) => ({ label: l, text: r.raw + " age " + a })) }, actions: [] };
+        const tier = k.tiers.find((t) => r.age <= t.upTo) || k.tiers[k.tiers.length - 1];
+        const lines = ["For a " + r.age + "-year-old, the " + k.label + " I’d pick:"];
+        tier.pick.forEach(([name, why], i) => lines.push((i + 1) + ". " + name + ": " + why));
+        if (tier.avoid) lines.push("Better to skip: " + tier.avoid);
+        if (tier.tip) lines.push(tier.tip);
+        const opts = tier.pick.filter((p) => p[2]).map(([name, , cmd]) => ({ label: cmd.startsWith("install") ? "Install " + name : name, text: cmd }));
+        return { say: lines.join("\n"), ask: opts.length ? { question: "Want me to set one up?", options: opts, optional: true } : null, actions: [] };
+      }
       case "appInfo": {
         const f = r.fact;
         const opts = f.tips.map(([l, t]) => ({ label: l, text: t }));
