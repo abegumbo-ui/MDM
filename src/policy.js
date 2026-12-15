@@ -430,7 +430,92 @@ export function normalizeFocusTimes(v) {
  * The phone runs them itself on time (Plans.java). [{id, on, days:[0-6] | date:"YYYY-MM-DD", at:"HH:MM", type,
  * seconds, minutes, pkg, label, message}], at most 40.
  */
-export const PLAN_TYPES = ["openStore", "closeStore", "addTime", "lock", "unlock", "allowApp"];
+export const PLAN_TYPES = ["openStore", "closeStore", "addTime", "lock", "unlock", "allowApp", "setting"];
+
+/**
+ * What a scheduled "setting" plan may change during its time, and nothing else: apps (allowed, blocked, looks broken,
+ * "not allowed" screen), an app's internet, the whole internet off, a filter level other than off, YouTube's mode,
+ * black-and-white, pictures, SafeSearch. Turning the filter off or pausing it, all restrictions off, removing or wiping
+ * the phone can never be scheduled (the parent's rule): there is simply no way to say it here.
+ */
+export function normalizePlanSet(v) {
+  if (!v || typeof v !== "object") return null;
+  const out = {};
+  if (v.apps && typeof v.apps === "object") {
+    const apps = {};
+    for (const [pkg, a] of Object.entries(v.apps)) {
+      if (!/^[A-Za-z0-9_.]{1,200}$/.test(pkg) || !a || !["allow", "block", "broken", "soft"].includes(a.mode)) continue;
+      apps[pkg] = { mode: a.mode, ...(typeof a.label === "string" && a.label ? { label: a.label.slice(0, 80) } : {}) };
+      if (Object.keys(apps).length >= 50) break;
+    }
+    if (Object.keys(apps).length) out.apps = apps;
+  }
+  if (Array.isArray(v.noInternetApps)) {
+    const l = [...new Set(v.noInternetApps.filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 50);
+    if (l.length) out.noInternetApps = l;
+  }
+  if (v.internetOff === true) out.internetOff = true;
+  if (BROWSER_FILTERS.includes(v.browserFilter) && v.browserFilter !== "off") out.browserFilter = v.browserFilter;
+  if (YOUTUBE_MODES.includes(v.youtubeMode)) out.youtubeMode = v.youtubeMode;
+  if (v.grayscale === true) out.grayscale = true;
+  if (v.blockImages === true) out.blockImages = true;
+  if (v.safeSearch === true) out.safeSearch = true;
+  return Object.keys(out).length ? out : null;
+}
+
+/**
+ * The settings as they are right now with the scheduled "setting" plans that are on at this moment (in the phone's
+ * own time: tz = its offset from UTC in minutes), and when that next changes (UTC ms, 0 = never) so the phone asks
+ * again right then. Used where the phone's rules are made, on the Pi, Cloudflare and in the app's own copy alike.
+ */
+export function applySettingPlans(cfg, now = Date.now(), tz = 0) {
+  const plans = ((cfg && cfg.plans) || []).filter((p) => p && p.on !== false && p.type === "setting" && p.set);
+  if (!plans.length) return { config: cfg, next: 0, active: [] };
+  const off = (Number.isFinite(Number(tz)) ? Number(tz) : 0) * 60000;
+  const L = now + off;
+  const day0 = Math.floor(L / 86400000) * 86400000;
+  let next = Infinity;
+  const active = [];
+  for (const p of plans) {
+    const len = Math.max(60, Number(p.seconds) || 0) * 1000;
+    const span = Math.min(8, Math.ceil(len / 86400000) + 1);
+    for (let k = -span; k <= 8; k++) {
+      const ds = day0 + k * 86400000;
+      const dt = new Date(ds);
+      const ymd = dt.toISOString().slice(0, 10);
+      if (p.date ? p.date !== ymd : !(p.days || []).includes(dt.getUTCDay())) continue;
+      if ((p.from && ymd < p.from) || (p.to && ymd > p.to)) continue;
+      const [h, m] = String(p.at).split(":").map(Number);
+      let end = ds + 86400000 - 1;
+      if (p.every) {
+        const [uh, um] = String(p.until || "23:59").split(":").map(Number);
+        end = ds + (uh * 60 + um) * 60000;
+      }
+      for (let s = ds + (h * 60 + m) * 60000; s <= end; s += p.every ? p.every * 60000 : Infinity) {
+        if (s <= L && L < s + len) {
+          active.push({ p, start: s, end: s + len - off });
+          next = Math.min(next, s + len);
+        } else if (s > L) next = Math.min(next, s);
+        if (!p.every) break;
+      }
+    }
+  }
+  if (!active.length) return { config: cfg, next: next === Infinity ? 0 : next - off, active: [] };
+  active.sort((a, b) => a.start - b.start); // a later one wins where two change the same thing
+  const c = { ...cfg, apps: { ...(cfg.apps || {}) }, networkBlocklist: { ...(cfg.networkBlocklist || {}) } };
+  for (const { p, end } of active) {
+    const s = p.set;
+    for (const [pkg, a] of Object.entries(s.apps || {})) c.apps[pkg] = { label: (cfg.apps && cfg.apps[pkg] && cfg.apps[pkg].label) || a.label || pkg, mode: a.mode };
+    for (const pkg of s.noInternetApps || []) c.networkBlocklist[pkg] = { paused: false };
+    if (s.internetOff) c.internetOffUntil = Math.max(Number(c.internetOffUntil) || 0, end);
+    if (s.browserFilter) c.browserFilter = s.browserFilter;
+    if (s.youtubeMode) c.youtubeMode = s.youtubeMode;
+    if (s.grayscale) c.grayscale = { mode: "always" };
+    if (s.blockImages) c.blockImages = true;
+    if (s.safeSearch) c.safeSearch = true;
+  }
+  return { config: c, next: next === Infinity ? 0 : next - off, active: active.map((a) => a.p.id) };
+}
 export function normalizePlans(v) {
   const out = [];
   const ids = new Set();
@@ -446,6 +531,8 @@ export function normalizePlans(v) {
     const minutes = Math.max(0, Math.min(24 * 60, Math.floor(Number(p.minutes) || 0)));
     const pkg = typeof p.pkg === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p.pkg) ? p.pkg : "";
     if (p.type === "allowApp" && !pkg) continue;
+    const set = p.type === "setting" ? normalizePlanSet(p.set) : null;
+    if (p.type === "setting" && !set) continue;
     const label = String(p.label || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 120);
     const message = String(p.message || "").replace(/[\u0000-\u001f]/g, " ").trim().slice(0, 140);
     // Repeating within the day ("every 60 minutes from 9:00 until 21:00") and limited to dates ("for the next week").
@@ -453,7 +540,7 @@ export function normalizePlans(v) {
     const until = every && HHMM.test(p.until) ? p.until : "";
     const isDate = (x) => typeof x === "string" && /^\d{4}-\d{2}-\d{2}$/.test(x);
     const from = isDate(p.from) ? p.from : "", to = isDate(p.to) ? p.to : "";
-    out.push({ id, on: p.on !== false, ...(date ? { date } : { days }), at: p.at, type: p.type, seconds, minutes, ...(every >= 5 ? { every } : {}), ...(until && every >= 5 ? { until } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(pkg ? { pkg } : {}), label, ...(message ? { message } : {}) });
+    out.push({ id, on: p.on !== false, ...(date ? { date } : { days }), at: p.at, type: p.type, seconds, minutes, ...(every >= 5 ? { every } : {}), ...(until && every >= 5 ? { until } : {}), ...(from ? { from } : {}), ...(to ? { to } : {}), ...(pkg ? { pkg } : {}), ...(set ? { set } : {}), label, ...(message ? { message } : {}) });
     if (out.length >= 40) break;
   }
   return out;
@@ -1415,7 +1502,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.quietMode = cfg.quietMode;
   out.focusTimes = cfg.focusTimes || [];
-  out.plans = (cfg.plans || []).filter((p) => p.on);
+  out.plans = (cfg.plans || []).filter((p) => p.on && p.type !== "setting"); // scheduled settings are applied here, in the rules themselves
   // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
   const usedPlaces = new Set(out.focusTimes.filter((f) => f.on && f.place).map((f) => f.place));
   out.focusPlaces = (cfg.places || []).filter((p) => usedPlaces.has(p.name));

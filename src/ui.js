@@ -4888,6 +4888,13 @@ function essPictures(box,dv){
  sc.append(h('div',{class:'row',style:'margin-top:10px'},btn('Open the Websites page','tonal',function(){goTo('browser');window.scrollTo(0,0)})));
  box.append(sc);
  if(!dv.isWindows&&!dv.isBrowser)renderNudityAlerts(box,dv)}
+/** The apps a plan is about (a planned "allow WhatsApp", a scheduled block of TikTok, no internet for an app). */
+function planApps(p){const s=p.set||{};return (p.pkg?[p.pkg]:[]).concat(Object.keys(s.apps||{})).concat(s.noInternetApps||[])}
+/** A short title for a plan in the list of schedules: the app it's about, or what it changes. */
+function planTitle(dv,p){
+ const apps=planApps(p);if(apps.length)return apps.map(function(x){return appLabelOf(dv,x)}).join(', ');
+ const s=p.set||{};
+ return s.internetOff?'Internet':s.browserFilter?'Web filter':s.grayscale?'Black and white':s.youtubeMode?'YouTube':/Store$/.test(p.type)?'Play Store':p.type==='lock'||p.type==='unlock'?'Phone lock':p.type==='addTime'?'Extra time':'Planned'}
 /** Every rule that runs on set days and hours, in one list (Time page): bedtime, apps open only at set times, apps online only at set hours, Shabbos mode. Tap one to change it. */
 function renderSchedules(box,dv){
  const c=dv.config,st=c.screenTime||{},rows=[];
@@ -4898,6 +4905,8 @@ function renderSchedules(box,dv){
  for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser');window.scrollTo(0,0)}]);
  for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
  const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',null]);
+ // Planned with Abe, the assistant (or here): each one, including the ones for single apps.
+ for(const p of (c.plans||[]))if(p.on!==false)rows.push([planTitle(dv,p),p.label||p.type,function(){backHome&&uiMode==='new'?backHome():goTo('overview');window.scrollTo(0,0)}]);
  const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));
  for(const r of rows){
   const inner=[h('span',{class:'grow'},h('span',{class:'ct'},r[0]),h('span',{class:'mute'},r[1]))];
@@ -4953,6 +4962,7 @@ async function runAssistant(d,actions){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
   else if(a.type==='config'){Object.assign(c,a.patch);save=true}
   else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'?'broken':'block',label:a.label};save=true}
+  else if(a.type==='appNet'){c.networkBlocklist=c.networkBlocklist||{};if(a.on)delete c.networkBlocklist[a.pkg];else c.networkBlocklist[a.pkg]={paused:false};save=true}
   else if(a.type==='noInternet'){c.networkBlocklist=c.networkBlocklist||{};c.networkBlocklist[a.pkg]={paused:false};save=true}
   else if(a.type==='site'){
    const strip=function(list){return (list||[]).filter(function(x){x=String(x&&x.host||x);return x!==a.host})};
@@ -4979,7 +4989,7 @@ function assistantCard(d){
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
  const keep=function(){const out=mem.log.filter(function(x){return x.text||x.ask}).slice(-120).map(function(x){return {at:x.at||Date.now(),me:!!x.me,text:x.text||(x.ask&&x.ask.question)||''}});
   call('PUT','/api/devices/'+d.id+'/assistant',{log:out}).catch(function(){})};
- const card=h('div',{class:'card assistant'},h('h2',null,'Assistant'),
+ const card=h('div',{class:'card assistant'},h('h2',null,'Abe, your assistant'),
   h('div',{class:'mute small'},'Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blocked?”, “what does SafeSearch mean?”. Type help for more.'));
  const log=h('div',{class:'alog'}),plansBox=h('div');
  const drawPlans=function(){
@@ -5303,6 +5313,11 @@ function appDetailCard(dv,a,save){
  const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Looks broken','']);modes.push(['block','Blocked','block']);
  for(const o of modes){const b=h('button',{type:'button',class:(mode===o[0]?'on ':'')+o[2]},o[1]);b.onclick=function(){if(mode!==o[0])setMode(o[0])};seg.append(b)}
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken: it stays installed, but every time it opens it shows "keeps stopping", closes for real (anything it started stops) and the phone goes back to the home screen. Default: whatever your general rules say.')),seg));
+ // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
+ const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
+ if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));
+  for(const p of mine)sb.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin-top:6px'},h('div',{class:'grow small'},p.label||p.type),btn('Cancel','outline',function(){c.plans=c.plans.filter(function(x){return x.id!==p.id});save('Cancelled: '+(p.label||p.type)+'.')})));
+  card.append(sb)}
  if(mode!=='block'&&mode!=='broken'){
   // 2. Time per day, with a custom amount.
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up the app closes until tomorrow. Pick a time or choose Custom.')),

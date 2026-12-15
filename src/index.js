@@ -1,4 +1,4 @@
-import { applyMergePatch, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -2488,10 +2488,14 @@ async function agentApi(request, env, url, ctx) {
     }
 
     // A filter schedule swaps the level during its hours, in the phone's own time.
-    const level = effectiveFilter(config, now, d.info && d.info.tz);
-    const effective = level === config.browserFilter ? config : { ...config, browserFilter: level };
+    // Scheduled settings ("block YouTube on weekdays 3-6 PM", "no internet every night") are on during their time, in the
+    // phone's own time; resyncAt tells the phone when that next changes, so it asks again right then.
+    const planned = applySettingPlans(config, now, d.info && d.info.tz);
+    const level = effectiveFilter(planned.config, now, d.info && d.info.tz);
+    const effective = level === planned.config.browserFilter ? planned.config : { ...planned.config, browserFilter: level };
     const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) });
     policy.browserFilterBase = filterFor(env, effective).base;
+    if (planned.next) policy.resyncAt = planned.next;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
