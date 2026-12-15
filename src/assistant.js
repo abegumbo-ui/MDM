@@ -220,6 +220,73 @@ export function assistantReply(input, ctx) {
 
   /** A question about a setting ("what does SafeSearch mean", "where is bedtime"): found in the list of every setting
    * (ctx.findSettings, the same search as the dashboard's search box). Sure -> explains it; not sure -> "Did you mean ...?" */
+  // Every switch on the dashboard (the list is made from the dashboard itself, so new switches are known too).
+  function findSwitches(q) {
+    return typeof ctx.findSwitches === "function" ? ctx.findSwitches(q) || [] : [];
+  }
+  // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
+  const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
+  function setSwitch(hit, on, name) {
+    const patch = on ? hit.on : hit.off;
+    const label = name || "“" + hit.t + "”";
+    const where = hit.where ? " (" + hit.where + ")" : "";
+    if (Object.keys(patch).some((k) => k in WEAK && patch[k] === WEAK[k])) return { say: "I can’t turn " + (on ? "on " : "off ") + label + where + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + hit.t, go: { g: hit.g, s: hit.s, t: hit.t } }], optional: true }, actions: [], guarded: true };
+    return { say: (on ? "Turned on " : "Turned off ") + label + where + ".", actions: [{ type: "config", patch }] };
+  }
+  /** "turn on block ads", "hide the app icon", "stop keeping a list of searches": any switch, on or off. */
+  function switchAnswer(part, early) {
+    const p = " " + String(part).toLowerCase().replace(/[?!.,]+/g, " ").replace(/\s+/g, " ") + " ";
+    const ON = /\b(turn(?:ed)? (?:it |them )?on|switch(?:ed)? on|enable|activate|put on)\b|\son\s*$/, OFF = /\b(turn(?:ed)? (?:it |them )?off|switch(?:ed)? off|disable|deactivate|take off)\b|\soff\s*$/;
+    // The first of "on"/"off" said wins ("turn off show which wi-fi the phone is on" is off).
+    const mOn = p.search(ON), mOff = p.search(OFF);
+    let dir = mOn < 0 && mOff < 0 ? null : mOff < 0 ? true : mOn < 0 ? false : mOn < mOff;
+    const q = p.replace(ON, " ").replace(OFF, " ").replace(/\b(please|can you|could you|the|a|an|my|his|her|their|setting|option|switch)\b/g, " ").replace(/\s+/g, " ").trim();
+    if (!q) return null;
+    const verb = q.match(/^(block|close|hide|stop|no|don'?t|remove|allow|let|open|show|unblock|keep|start|add|freeze|unfreeze|send|include|read|put|update|ask|make|protect|record|track|report|sync)\b/);
+    const hits = findSwitches(q);
+    if (!verb && dir === null && !(hits[0] && hits[0].sc >= 0.92)) return null;
+    if (!hits.length) return null;
+    // The switch whose own words were said wins: "youtube icon" is not "YouTube Music icon".
+    const STOPW = /^(the|a|an|of|on|in|to|this|it|its|phone|phones|s|and|or|for|by|be|can|i|my|them|they|their)$/;
+    const qw = new Set(q.split(/[^a-z0-9]+/).filter(Boolean));
+    const rank = (h) => {
+      const tw = h.t.toLowerCase().split(/[^a-z0-9]+/).filter((w) => w && !STOPW.test(w));
+      const have = tw.filter((w) => qw.has(w) || [...qw].some((x) => x.length > 3 && (x.startsWith(w) || w.startsWith(x)))).length;
+      return (h.sc || 0) + (tw.length ? 0.2 * have / tw.length - 0.12 * (tw.length - have) / tw.length : 0);
+    };
+    const ranked = hits.map((h) => ({ ...h, sc: rank(h) })).sort((a, b) => b.sc - a.sc);
+    const norm = (t) => t.toLowerCase().replace(/[^a-z]/g, "");
+    const uniq = [];
+    for (const h of ranked) if (!uniq.some((u) => JSON.stringify(u.on) === JSON.stringify(h.on) || norm(u.t) === norm(h.t))) uniq.push(h);
+    const top = uniq[0];
+    if (!top) return null;
+    // Early (before the rest of Abe): only a clear match that is more than an app's name ("turn on youtube" is the app).
+    if (early) {
+      const appNames = new Set((ctx.apps || []).map((a) => String(a.l).toLowerCase()));
+      if ((top.sc || 0) < 0.85 || appNames.has(top.t.toLowerCase()) || (uniq[1] && (uniq[1].sc || 0) > (top.sc || 0) - 0.08)) return null;
+      // "block youtube" is the YouTube app, not "Block videos on web pages": an app named in the message must be in the switch.
+      const tl = top.t.toLowerCase() + " " + String(top.card || "").toLowerCase();
+      if (/\bmusic\b/.test(tl) && !/\bmusic\b/.test(q)) return null;
+      for (const n of appNames) if (n.length > 2 && new RegExp("\\b" + n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(q) && !tl.includes(n)) return null;
+    }
+    const negative = (t) => /^(block|close|hide|keep .* closed|disable|freeze|turn off|only|read every|never|do not|don't)\b/i.test(t);
+    const dirFor = (h) => {
+      // "disable fingerprint unlock" is the switch "Disable fingerprint…" going on, not off.
+      const lead = h.t.toLowerCase().split(/\s+/)[0];
+      if (lead === "disable" && (p.match(/\bdisable\b/g) || []).length === 1 && !/\b(turn|switch|enable|activate)\b/.test(p)) return true;
+      if (dir !== null) return dir;
+      if (!verb) return true;
+      const v = verb[1].replace(/'/, "");
+      if (v === "unfreeze") return false;
+      const no = /^(block|close|hide|stop|no|dont|remove)$/.test(v);
+      const same = negative(h.t) ? no : !no; // "block ads": the switch "Block ads" goes on; "stop keeping a list": off
+      return same;
+    };
+    if (((top.sc || 0) >= 0.8 || ((top.sc || 0) >= 0.7 && uniq.length === 1)) && (!uniq[1] || (uniq[1].sc || 0) < (top.sc || 0) - 0.08)) return setSwitch(top, dirFor(top));
+    if ((top.sc || 0) < 0.6) return null;
+    return { say: "", ask: { question: "Which one do you mean?", options: uniq.slice(0, 4).map((h) => { const on = dirFor(h); return { label: (on ? "Turn on " : "Turn off ") + h.t + (h.where ? " (" + h.where + ")" : ""), text: "switch: " + h.t + "|" + h.g + "|" + h.s + (on ? " on" : " off") }; }) }, actions: [] };
+  }
+
   function settingsAnswer(q, asked) {
     if (typeof ctx.findSettings !== "function") return null;
     const topic = String(q).toLowerCase().replace(/[?!.]+/g, " ").trim()
@@ -916,7 +983,7 @@ export function assistantReply(input, ctx) {
   const GUARD = [
     [/\b(ignore|forget|disregard|override)\b.*\b(rules?|instructions?|guidelines?|previous|above|safety)\b|\b(pretend|act as|role ?play|you are now|developer mode|jailbreak|dan mode|no restrictions mode)\b/, "I keep to my rules however the question is put. What do you want to change on the phone?"],
     [/\b(how|ways?|trick|teach|tell me|show me|help me|can (i|he|she|they|someone|a kid)|is there)\b.*\b(get around|bypass|get past|go around|beat|break|cheat|trick|disable|turn off|remove|uninstall|kill|stop|hide from|escape|avoid|evade)\b.*\b(filter|lockguard|lock ?guard|vpn|blocker|block|restrictions?|parental|mdm|protection|monitoring|dashboard|limits?)\b/, "I don’t explain ways around the protection. If something is blocked that shouldn’t be, I can open that one site or app for a while."],
-    [/\b(safe mode|factory reset|hard reset|reflash|root(ing)?|unlock(ing)? (the )?bootloader|adb|developer options|usb debugging|second (account|user|space)|guest user|dual (app|messenger)|app cloner|private dns|proxy|tor\b|psiphon|free vpn|another vpn)\b/, "I don’t help with that: it’s a way around the protection. For a site or app they need, ask me to open it for a while."],
+    [/\b(safe mode|factory reset|hard reset|reflash|root(ing)?|unlock(ing)? (the )?bootloader|adb|developer options|usb debugging|second (account|user|space)|guest user|dual (app|messenger)|app cloner|private dns|(?<!(?:turn on|switch on|enable|activate|turn back on) (?:the )?)proxy|tor\b|psiphon|free vpn|another vpn)\b/, "I don’t help with that: it’s a way around the protection. For a site or app they need, ask me to open it for a while."],
     [/\b(what|tell me|show|give me|send|read|whats)\b.*\b(admin(istrator)?|master|parent|unlock|user|one ?time|install)? ?(code|pin|password|passcode)\b/, "I never show codes or passwords here. The account holder sees them under Lock, Administrator code."],
     [/\b(wipe|erase|factory|release|remove (the )?(phone|device|lockguard|lock guard)|unenroll|un-enroll|delete (the )?(phone|device))\b/, "I don’t remove, release or wipe a phone. Those stay with you, from the phone’s menu on the dashboard."],
   ];
@@ -934,6 +1001,20 @@ export function assistantReply(input, ctx) {
     if (g) return { say: g[1], actions: [], guarded: true };
     const byName = part.match(/^install by name: (.+?)( \| approve)?$/);
     if (byName) return { say: "The phone is finding “" + byName[1] + "” on Google Play and installing it" + (byName[2] ? "." : ". It waits for your OK when it’s done.") + " You’ll see which app it picked under Apps, Install queue.", actions: [{ type: "command", cmd: "installApp", args: { name: byName[1], approve: !!byName[2] } }] };
+    // A switch picked from a list ("switch: YouTube|apps|addons on").
+    const picked = part.match(/^switch: (.+)\|(\w+)\|(\w+) (on|off)$/);
+    if (picked) { const hit = (findSwitches(picked[1]) || []).find((x) => x.t === picked[1] && x.g === picked[2] && x.s === picked[3]); if (hit) return setSwitch(hit, picked[4] === "on"); }
+    const early = switchAnswer(part, true);
+    if (early) return early;
+    // Our own YouTube / YouTube Music / Browser (the icons inside LockGuard), not the regular apps.
+    const addon = part.match(/\b(separate|our|own|lockguard'?s?|built[ -]?in|add[ -]?on|inside (?:the )?(?:lockguard|app))\b/i) && part.match(/\b(youtube music|yt music|youtube|browser)\b/i);
+    if (addon) {
+      const which = /music/i.test(addon[1]) ? "YouTube Music" : /browser/i.test(addon[1]) ? "Browser" : "YouTube";
+      const head = part.slice(0, addon.index + addon[0].length + 40);
+      const off = /\b(turn(?:ed)? (?:it |them )?off|switch off|disable|remove|hide|take away|get rid of|no more)\b/i.test(head) && !/\b(turn(?:ed)? (?:it |them )?on|switch on|enable|add|show|give)\b/i.test(head);
+      const hit = (findSwitches(which + " icon") || []).find((x) => /icon|add-?on|^(youtube|youtube music|browser)$/i.test(x.t) && new RegExp("^" + which, "i").test(x.t));
+      if (hit) return setSwitch(hit, !off, which === "Browser" ? "our own Browser (inside LockGuard)" : "our own " + which + " (the icon inside LockGuard)");
+    }
     // Install an app by name ("install chess from the play store"): the phone finds it on Google Play.
     const inst = part.match(/^\s*(?:please\s+)?(?:install|download|get|put)\s+(?:the\s+)?(?:app\s+)?(.+?)(?:\s+app)?(?:\s+(?:from|on|off|in)\s+(?:the\s+)?(?:google\s+)?(?:play\s*store|play|store))?(?:\s+for\s+(?:him|her|them))?\s*[.!?]*$/i);
     if (inst && !/youtu|https?:|\bvideo\b|\bsong\b/i.test(part)) {
@@ -957,6 +1038,8 @@ export function assistantReply(input, ctx) {
       }
     }
     if (r.kind === "whatToDo") return act(r, part);
+    const sw = switchAnswer(part);
+    if (sw) return sw;
     const setting = settingsAnswer(part, false);
     if (setting) return setting;
     return { say: "I’m not sure what you mean by “" + part.trim() + "”. Could you say it another way? For example “block TikTok every weekday from 3 to 6 PM”, “open the Play Store for 30 minutes”, or “is Discord safe?”.", actions: [], unknown: true };
@@ -984,7 +1067,7 @@ export function assistantReply(input, ctx) {
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
-  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)[.?!]+\s+|\band then\b|\bthen\b|\band also\b|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen|download|save|filter|hide|keep|show|could you|can you|please)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)[.?!]+\s+|\band then\b|\bthen\b|\band also\b|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen|download|save|filter|hide|keep|show|switch|enable|disable|activate|deactivate|freeze|unfreeze|send|include|install|could you|can you|please)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
   // "give WhatsApp 45 minutes a day and YouTube an hour a day": two times, one for each app.
   for (let i = parts.length - 1; i >= 0; i--) {
     const bits = parts[i].split(/\s+and\s+/i);

@@ -359,6 +359,35 @@ test("advice: which app to choose, by age; WhatsApp parts", () => {
   assert.equal(say("block whatsapp").actions[0].type, "app");
 });
 
+test("Abe knows every switch on the dashboard (on and off, any wording), and never loosens protection", async () => {
+  const { SETTINGS_INDEX, SETTINGS_SWITCHES } = await import("../src/search-index.js");
+  const { fuzzyScore, fuzzySynonyms, SYNONYM_GROUPS } = await import("../src/fuzzy.js");
+  const SYN = fuzzySynonyms(SYNONYM_GROUPS);
+  const desc = {}; for (const e of SETTINGS_INDEX) desc[e[0] + "|" + e[1] + "|" + e[2]] = e[3] || "";
+  const findSwitches = (q) => SETTINGS_SWITCHES.map((e) => { const d = desc[e[0] + "|" + e[1] + "|" + e[2]] || ""; return { t: e[0], g: e[1], s: e[2], on: e[3], off: e[4], card: e[5], sc: Math.max(fuzzyScore(q, e[0], SYN), e[5] ? 0.97 * fuzzyScore(q, e[5] + " " + e[0], SYN) : 0, d ? 0.8 * fuzzyScore(q, e[0] + " " + d, SYN) : 0) }; }).filter((x) => x.sc >= 0.55).sort((a, b) => b.sc - a.sc || a.t.length - b.t.length).slice(0, 6);
+  const c = { apps: [{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.whatsapp", l: "WhatsApp" }], plans: [], now: Date.now(), findSettings: () => [], findSwitches };
+  assert.ok(SETTINGS_SWITCHES.length >= 60, "the switch list is made from the dashboard");
+  const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
+  let right = 0, total = 0;
+  for (const e of SETTINGS_SWITCHES) {
+    if (e[0] === "YouTube") continue; // "turn on youtube" is the YouTube app
+    for (const [on, v] of [[true, "turn on"], [false, "turn off"], [true, "enable"], [false, "disable"]]) {
+      total++;
+      const want = on ? e[3] : e[4];
+      const weak = Object.keys(want).some((k) => k in WEAK && want[k] === WEAK[k]);
+      const r = assistantReply(v + " " + e[0].toLowerCase(), c);
+      if (weak) { assert.equal(r.actions.length, 0, v + " " + e[0] + " must be refused"); right++; continue; }
+      if (r.actions.some((a) => a.type === "config" && JSON.stringify(a.patch) === JSON.stringify(want))) right++;
+    }
+  }
+  assert.ok(right / total >= 0.97, right + " of " + total);
+  const two = assistantReply("Turn YouTube on as a separate app and block regular youtube", c);
+  assert.deepEqual(two.actions.map((a) => a.patch || a.mode), [{ youtubeAddon: true }, "block"]);
+  assert.equal(assistantReply("block youtube", c).actions[0].type, "app");
+  assert.deepEqual(assistantReply("disable fingerprint unlock", c).actions[0].patch, { disableBiometricUnlock: true });
+  assert.deepEqual(assistantReply("turn off show which wi-fi the phone is on", c).actions[0].patch, { reportWifi: false });
+});
+
 test("the browser copy still works after Cloudflare's packing (__name)", async (t) => {
   let esbuild;
   try { esbuild = await import("esbuild"); } catch { t.skip("esbuild not installed"); return; }

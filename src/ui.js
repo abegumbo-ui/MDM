@@ -1,7 +1,7 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
-import { SETTINGS_INDEX } from "./search-index.js";
+import { SETTINGS_INDEX, SETTINGS_SWITCHES } from "./search-index.js";
 import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
 
 const STYLE = String.raw`
@@ -357,6 +357,7 @@ var __name=window.__name||function(f){return f};
 ${FUZZY_JS}
 ${ASSISTANT_JS}
 const SETTINGS_INDEX=${JSON.stringify(SETTINGS_INDEX)};
+const SETTINGS_SWITCHES=${JSON.stringify(SETTINGS_SWITCHES)};
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
 const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
 /** A new app (or one installed with a code) held back by "new apps wait for you". */
@@ -4984,6 +4985,16 @@ function renderSchedules(box,dv){
 // it means in the browser; this runs the result with the same calls the buttons use. Plans ("every Thursday at
 // 2 PM") are kept in the phone's settings and the phone runs them itself on time.
 const assistantMem={};
+/** Every switch Abe can set, best match first: [setting, group, tab, when on, when off, card] (SETTINGS_SWITCHES). */
+function assistantSwitches(q){
+ const desc={};for(const e of SETTINGS_INDEX)desc[e[0]+"|"+e[1]+"|"+e[2]]=e[3]||"";
+ const out=[];
+ for(const e of SETTINGS_SWITCHES){if(e[1]!=='overview'&&!can(e[1]))continue;
+  const d=desc[e[0]+"|"+e[1]+"|"+e[2]]||"";
+  const sc=Math.max(fuzzyScore(q,e[0],FUZZY_SYN),e[5]?0.97*fuzzyScore(q,e[5]+' '+e[0],FUZZY_SYN):0,d?0.8*fuzzyScore(q,e[0]+' '+d,FUZZY_SYN):0);
+  if(sc>=0.55)out.push({t:e[0],g:e[1],s:e[2],on:e[3],off:e[4],card:e[5]||'',sc:sc,where:searchWhere({g:e[1],s:e[2]})})}
+ out.sort(function(a,b){return b.sc-a.sc||a.t.length-b.t.length});
+ return out.slice(0,6)}
 function assistantSettings(q){
  const seen=new Set(),out=[];
  for(const e of SETTINGS_INDEX){
@@ -5023,7 +5034,7 @@ async function runAssistant(d,actions){
  const c=d.config;let save=false;const done=[];
  for(const a of actions||[]){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
-  else if(a.type==='config'){Object.assign(c,a.patch);save=true}
+  else if(a.type==='config'){for(const k of Object.keys(a.patch||{})){if(a.patch[k]===null)delete c[k];else c[k]=a.patch[k]}save=true}
   else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label};save=true}
   else if(a.type==='appLimit'){c.screenTime=c.screenTime||{};c.screenTime.appLimits=c.screenTime.appLimits||{};if(a.minutes)c.screenTime.appLimits[a.pkg]=a.minutes;else delete c.screenTime.appLimits[a.pkg];save=true}
   else if(a.type==='dailyLimit'){c.screenTime=c.screenTime||{};c.screenTime.dailyLimit=a.minutes||0;save=true}
@@ -5137,7 +5148,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),findSettings:assistantSettings,status:function(q){return assistantStatus(d,q)}})}
+  try{r=assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),findSettings:assistantSettings,findSwitches:assistantSwitches,status:function(q){return assistantStatus(d,q)}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];

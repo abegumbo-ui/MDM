@@ -48,7 +48,12 @@ function collect(el, g, s, out, cardTitle) {
     const t = clean(text(first));
     if (t && t.length <= 140) {
       const rest = clean(text(grow)).slice(t.length).trim();
-      out.push([t, g, s, clean((title && title !== t ? title + ". " : "") + rest).slice(0, 180)]);
+      const entry = [t, g, s, clean((title && title !== t ? title + ". " : "") + rest).slice(0, 180)];
+      out.push(entry);
+      // Its switch, if it has one: flipped later to learn which setting it changes (for Abe).
+      const label = find(el, (c) => c.tagName === "label" && / sw /.test(" " + (c.className || "") + " "));
+      const input = label && find(label, (c) => c.tagName === "input");
+      if (input && typeof input.onchange === "function" && collect.switches) collect.switches.push({ entry, input, title });
     }
   }
   for (const c of el.children) collect(c, g, s, out, title);
@@ -97,6 +102,7 @@ async function buildIndexOffline() {
   vm.runInContext("state.server={runtime:'pi',role:'main',primary:'https://pi.example',backup:'https://cf.example',outage:false};uiMode='legacy';tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()", ctx);
   const groups = JSON.parse(vm.runInContext("JSON.stringify(GROUPS.map(function(g){return {k:g.key,subs:g.subs.map(function(s){return s[0]})}}))", ctx));
   const out = [];
+  const switches = [];
   for (const g of groups) {
     for (const s of g.subs) {
       try {
@@ -104,9 +110,38 @@ async function buildIndexOffline() {
       } catch {
         continue; // the page test reports broken tabs; the index just skips them
       }
+      const found = [];
+      collect.switches = found;
       collect(reg.get("main"), g.k, s, out, "");
+      collect.switches = null;
+      // Flip each switch on a copy and see which settings it changes: that is what Abe sets for "turn X on/off".
+      // Nothing is saved (the page's saving is cut off meanwhile), and the settings are put back after each flip.
+      const realFetch = ctx.fetch;
+      ctx.fetch = () => new Promise(() => {});
+      for (const sw of found) {
+        try {
+          const before = vm.runInContext("JSON.stringify(devices[0].config||{})", ctx);
+          const patch = {};
+          for (const want of [!sw.input.checked, sw.input.checked]) {
+            sw.input.checked = want;
+            try { sw.input.onchange(); } catch { /* a switch that needs more than the page has here */ }
+            const after = JSON.parse(vm.runInContext("JSON.stringify(devices[0].config||{})", ctx));
+            const prev = JSON.parse(before), diff = {};
+            for (const k of new Set([...Object.keys(prev), ...Object.keys(after)])) if (JSON.stringify(prev[k]) !== JSON.stringify(after[k])) diff[k] = after[k] === undefined ? null : after[k];
+            patch[want ? "on" : "off"] = diff;
+            vm.runInContext("(function(b){const c=devices[0].config;for(const k of Object.keys(c))delete c[k];Object.assign(c,JSON.parse(b))})", ctx)(before);
+          }
+          // A switch that removes its setting when turned off: null means "take it away".
+          for (const [a, b] of [["on", "off"], ["off", "on"]]) for (const k of Object.keys(patch[a] || {})) if (!(k in (patch[b] || {}))) (patch[b] = patch[b] || {})[k] = null;
+          const keys = Object.keys(patch.on || {}).concat(Object.keys(patch.off || {}));
+          const simple = Object.values(patch.on || {}).concat(Object.values(patch.off || {})).every((v) => v === null || typeof v !== "object");
+          if (keys.length && simple && JSON.stringify(patch.on) !== JSON.stringify(patch.off)) switches.push([sw.entry[0], g.k, s, patch.on, patch.off, sw.title && sw.title !== sw.entry[0] ? sw.title : ""]);
+        } catch { /* skip it */ }
+      }
+      ctx.fetch = realFetch;
     }
   }
+  buildIndexOffline.switches = switches;
   // The test phone's own things (its apps, places, contacts) are not settings: left out.
   const own = new Set(JSON.parse(vm.runInContext("JSON.stringify((devices[0].packages||[]).map(function(a){return a.l}).concat(['School','Mom','Test song','Test video','Teen phone','KIDS-PC']))", ctx)));
   own.delete("Google Play Store"); // also the name of a real card (Apps -> Play Store)
@@ -121,9 +156,12 @@ async function buildIndexOffline() {
 }
 
 export function indexFileText(index) {
+  const sw = buildIndexOffline.switches || [];
   return "// Made by scripts/build-search-index.mjs: do not edit by hand (run it again after changing the dashboard).\n" +
     "// [setting, group, tab, what it is about], for the dashboard's and the phone app's search.\n" +
-    "export const SETTINGS_INDEX = " + JSON.stringify(index, null, 0).replace(/\],\[/g, "],\n[") + ";\n";
+    "export const SETTINGS_INDEX = " + JSON.stringify(index, null, 0).replace(/\],\[/g, "],\n[") + ";\n" +
+    "// Every switch and what it changes: [setting, group, tab, settings when switched on, when switched off, card]. For Abe.\n" +
+    "export const SETTINGS_SWITCHES = " + JSON.stringify(sw, null, 0).replace(/\],\[/g, "],\n[") + ";\n";
 }
 
 if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
