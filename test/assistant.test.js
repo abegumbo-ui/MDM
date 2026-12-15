@@ -299,6 +299,33 @@ test("messy typing: no commas, typos, names apart or cut short; asks when unsure
   assert.match(say("pgay store").ask.question, /Did you mean/);
 });
 
+const BIG_APPS = apps.concat([{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.roblox.client", l: "Roblox" }]);
+
+test("the parent's own sentence: approve, pictures blocked, videos filtered, YouTube on, download", () => {
+  const url = "https://www.youtube.com/watch?v=dQw4w9WgXcQ";
+  const requests = [{ key: "s:" + url, kind: "site", label: "youtube.com/watch?v=dQw4w9WgXcQ", host: "youtube.com", url, at: NOW - 3600e3 }];
+  const r = assistantReply("The last thing that needed approval, I didn't have time to approve it. Could you approve it for always, block the pictures but keep the videos and filter the videos, and turn on YouTube and download that video for him?", { apps: BIG_APPS, now: NOW, requests });
+  const t = r.actions.map((a) => a.type + (a.cmd ? ":" + a.cmd : ""));
+  assert.deepEqual(t, ["answerRequest", "siteMedia", "app", "command:download"]);
+  assert.equal(r.actions[0].secs, 0);
+  assert.deepEqual([r.actions[1].pictures, r.actions[1].videos], ["block", "filter"]);
+  assert.equal(r.actions[3].args.url, url);
+});
+
+test("a long paragraph: every step done, the one contradiction asked", () => {
+  const r = assistantReply("block tiktok insta and snap every weekday 3 to 6 then giv whatsap 45 min a day and youtube an hour a day. no internt every nite from 10 to 7 and bedtime from 9:30 pm to 7 am on weekdays. set the filter to moderate, open the playstore for 10 minutes and 30 seconds, make waze look broken and no internet for roblox every saturday and sunday from 8 am to 8 pm. is discord safe? also set the filter to strict and allow tiktok for 30 minutes", { apps: BIG_APPS, now: NOW });
+  assert.equal(r.actions.length, 11);
+  assert.equal(r.actions.filter((a) => a.type === "plan").length, 5);
+  assert.deepEqual(r.actions.filter((a) => a.type === "appLimit").map((a) => a.minutes), [45, 60]);
+  assert.deepEqual(r.actions.find((a) => a.cmd === "openStore").args, { minutes: 11, seconds: 630 });
+  assert.ok(!r.actions.some((a) => a.type === "config" && a.patch.browserFilter)); // neither, until answered
+  assert.match(r.ask.question, /moderate.*strict/i);
+  assert.match(r.say, /Discord\. Minimum age/);
+  const c = assistantReply("allow tiktok and then block tiktok", { apps: BIG_APPS, now: NOW });
+  assert.equal(c.actions.length, 0);
+  assert.match(c.ask.question, /Which one/);
+});
+
 test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");

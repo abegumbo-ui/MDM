@@ -4977,6 +4977,13 @@ async function runAssistant(d,actions){
    c.dnsBlocklist=strip(c.dnsBlocklist);c.dnsAllowlist=strip(c.dnsAllowlist);c.dnsAllowTimed=strip(c.dnsAllowTimed);
    if(a.mode==='block')c.dnsBlocklist.push(a.host);else if(a.until)c.dnsAllowTimed.push({host:a.host,until:a.until});else c.dnsAllowlist.push(a.host);
    save=true}
+  else if(a.type==='siteMedia'){
+   // Pictures and videos on one site: allow, filter or block each. Only that site's own entry changes; a site that
+   // isn't allowed as a whole gets an entry for that one page (it never opens more than was already allowed).
+   let host='';try{host=new URL(/^https?:/.test(a.url)?a.url:'https://'+a.url).hostname.replace(/^www\./,'')}catch(e){}
+   c.sites=c.sites||{};let key=Object.keys(c.sites).find(function(k){const s=c.sites[k];return s&&(s.host===host||String(s.url||'').indexOf(host)>=0)&&(s.type==='domain'||s.url===a.url)});
+   if(!key){const whole=(c.dnsAllowlist||[]).some(function(x){return String(x&&x.host||x)===host});key='abe-'+Date.now().toString(36);c.sites[key]=whole?{type:'domain',url:'https://'+host,label:a.label||host}:{type:'exact',url:a.url,label:a.label||host}}
+   if(a.pictures)c.sites[key].pictures=a.pictures;if(a.videos)c.sites[key].videos=a.videos;save=true}
   else if(a.type==='answerRequest'){
    // The same as the buttons on the request's card: allowed (for a while: blocked again by itself after), then answered.
    const q=a.req,mins=Math.max(1,Math.ceil((a.secs||0)/60));
@@ -4997,7 +5004,7 @@ const ABE_OPPOSITE={openStore:'closeStore',closeStore:'openStore',lock:'unlock',
 /** One line per change Abe made, for the "Done" box. */
 function abeDescribe(a){
  const m={allow:'allowed',block:'blocked',broken:'set to look broken',soft:'shows "not allowed, ask a parent"'};
- if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),locate:'Asked the phone where it is',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
+ if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),download:'Video download started on the phone',locate:'Asked the phone where it is',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
  if(a.type==='app')return (a.label||a.pkg)+' '+(m[a.mode]||a.mode)+(a.until?' until '+new Date(a.until).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'');
  if(a.type==='appNet'||a.type==='noInternet')return (a.label||a.pkg)+(a.on?': internet back on':': no internet');
  if(a.type==='appLimit')return (a.pkg)+(a.minutes?': '+fmtMin(a.minutes)+' a day':': no daily limit');
@@ -5007,6 +5014,7 @@ function abeDescribe(a){
  if(a.type==='plan')return 'Planned: '+(a.plan&&a.plan.label||'a plan');
  if(a.type==='removePlans')return 'Plan cancelled';
  if(a.type==='answerRequest')return 'Request answered: '+(a.answer==='yes'?'yes':'no');
+ if(a.type==='siteMedia'){const w={allow:'shown',filter:'filtered',block:'blocked'};return (a.label||a.url)+': '+[a.pictures?'pictures '+w[a.pictures]:'',a.videos?'videos '+w[a.videos]:''].filter(Boolean).join(', ')}
  if(a.type==='config'){const k=Object.keys(a.patch||{});const p=a.patch||{};
   if('internetOffUntil' in p)return p.internetOffUntil?'Internet off until '+new Date(p.internetOffUntil).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Internet back on';
   if('browserFilter' in p)return 'Web filter: '+p.browserFilter;
@@ -5061,7 +5069,7 @@ function assistantCard(d){
   // Where to see what changed: a button to the page that shows it.
   const links=[];
   if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'});
-  if(acts.some(function(a){return a.type==='site'}))links.push({label:'See it in Browser',g:'browser'});
+  if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
   const entry={text:r.say||'',ask:r.ask||null,links:links,at:Date.now()};mem.log.push(entry);draw();
   // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
@@ -5083,6 +5091,7 @@ function assistantCard(d){
   try{if(acts.length){await runAssistant(d,acts);drawPlans();
     entry.did=acts.map(abeDescribe);
     const cannot=acts.filter(function(a){return a.type==='answerRequest'||(a.type==='command'&&!ABE_OPPOSITE[a.cmd])});
+    if(acts.some(function(a){return a.type==='command'&&a.cmd==='download'}))entry.did.push('Downloaded videos are removed under YouTube, Downloads');
     const cfgChanged=acts.some(function(a){return a.type!=='command'&&a.type!=='answerRequest'});
     if(cannot.length===acts.length)entry.noUndo='Can’t be undone (already on the phone).';
     else{entry.undo=async function(){
