@@ -345,6 +345,20 @@ test("adult sites: always no; install an app by name", () => {
   assert.equal((say("asdf qwer. zxcv bnm").say.match(/not sure what you mean/g) || []).length, 1);
 });
 
+test("advice: which app to choose, by age; WhatsApp parts", () => {
+  const a = say("My son wants a messaging app what should I choose he's 15");
+  assert.match(a.say, /For a 15-year-old, the messaging app/);
+  assert.match(a.say, /WhatsApp/);
+  assert.match(a.say, /Better to skip/);
+  assert.ok(a.ask.options.some((o) => o.text === "install whatsapp"));
+  const b = say("what game is good for my daughter");
+  assert.match(b.ask.question, /How old/);
+  assert.match(say(b.ask.options[0].text).say, /For a 8-year-old, the games/);
+  assert.deepEqual(say("whatsapp text only").actions[0], { type: "config", patch: { blockWaStatus: true, blockWaChannels: true } });
+  assert.deepEqual(say("allow whatsapp channels").actions[0].patch, { blockWaChannels: false });
+  assert.equal(say("block whatsapp").actions[0].type, "app");
+});
+
 test("the browser copy still works after Cloudflare's packing (__name)", async (t) => {
   let esbuild;
   try { esbuild = await import("esbuild"); } catch { t.skip("esbuild not installed"); return; }
