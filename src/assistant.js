@@ -224,7 +224,9 @@ export function assistantReply(input, ctx) {
   function findSwitches(q) {
     // From the page, or (inside the app, on a page from an older server) the list the app brought with it.
     const f = typeof ctx.findSwitches === "function" ? ctx.findSwitches : typeof window !== "undefined" && typeof window.__abeFindSwitches === "function" ? window.__abeFindSwitches : null;
-    return f ? f(q) || [] : [];
+    if (f) return f(q) || [];
+    // No search from the page: Abe's own map of the dashboard.
+    return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
   const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
@@ -233,7 +235,7 @@ export function assistantReply(input, ctx) {
     const label = name || "“" + hit.t + "”";
     const where = hit.where ? " (" + hit.where + ")" : "";
     if (Object.keys(patch).some((k) => k in WEAK && patch[k] === WEAK[k])) return { say: "I can’t turn " + (on ? "on " : "off ") + label + where + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + hit.t, go: { g: hit.g, s: hit.s, t: hit.t } }], optional: true }, actions: [], guarded: true };
-    return { say: (on ? "Turned on " : "Turned off ") + label + where + ".", actions: [{ type: "config", patch }] };
+    return { say: (on ? "Turned on " : "Turned off ") + label + where + ".", actions: [{ type: "config", patch }], why: "you asked to turn something " + (on ? "on" : "off") + " → the switch that fits is “" + hit.t + "”" + (hit.where ? " (" + hit.where + ")" : "") + " → checked the ground rules" };
   }
   /** "turn on block ads", "hide the app icon", "stop keeping a list of searches": any switch, on or off. */
   function switchAnswer(part, early) {
@@ -302,6 +304,265 @@ export function assistantReply(input, ctx) {
       return { say: "“" + top.t + "”" + (top.where ? " (" + top.where + ")" : "") + (top.d ? ": " + top.d : "."), ask: { question: "Open it?", options: [{ label: "Open " + top.t, go: { g: top.g, s: top.s, t: top.t } }] }, actions: [] };
     }
     return { say: asked ? "" : "I don’t know that as something to do, but it may be a setting.", ask: { question: "Did you mean one of these settings?", options: hits.map((h) => ({ label: h.t + (h.where ? " (" + h.where + ")" : ""), go: { g: h.g, s: h.s, t: h.t }, info: h.d || "" })) }, actions: [] };
+  }
+
+  // ===================== Abe's map of the whole dashboard =====================
+  // Learned from the dashboard itself when it is built (scripts/build-search-index.mjs): every setting with what it is
+  // about, every switch and what it changes, every drop-down and what each choice sets. A setting added to the
+  // dashboard later is on the map without anyone teaching Abe about it. The weights that rank them are trained on
+  // thousands of made-up requests (scripts/train-abe.mjs). Nothing here needs the internet or an AI model.
+  const CAT = ctx.catalog || (typeof window !== "undefined" && window.__abeCatalog) || null;
+  const BW = Object.assign({ t: 0.42, c: 0.1, d: 0.1, x: 0.38 }, (CAT && CAT.model && CAT.model.w) || {});
+  const SYN = {};
+  for (const g of ["picture photo image pic photos images pictures pics", "video videos clip clips movie movies", "volume sound loud loudness noise quiet", "call calls calling ring phonecall", "text texts sms message messages texting", "screenshot screenshots snapshot capture", "location gps whereabouts place places", "internet wifi online network data", "site website sites websites webpage webpages", "app apps application applications", "kid child son daughter teen children kids", "search searches searching", "notification notifications alert alerts", "update updates updating", "install installs installing", "download downloads downloading", "youtube yt", "song songs music audio", "every each often frequency interval", "limit max maximum cap", "who whom", "sunset shabbos shabbat sabbath", "incoming receive received", "outgoing make dial"]) {
+    const ws = g.split(" ");
+    for (const w of ws) SYN[w] = ws[0];
+  }
+  const BSTOP = new Set("the a an to for at and or of on off in my his her their him them it its this that is be can could would should will i me you we do does did please want wanna need just so with from by as are was were has have had what whats which how when where why there here set turn put get let make phone phones he she they all any some up out into about".split(" "));
+  const stemW = (w) => {
+    if (w.length <= 4) return w;
+    const s = w.replace(/ies$/, "y").replace(/(ing|ed|es)$/, "").replace(/s$/, "");
+    return s.length >= 4 ? s : w.replace(/s$/, ""); // "noted" stays near "note", not "not"
+  };
+  const canon = (w) => SYN[w] || SYN[stemW(w)] || stemW(w);
+  const bToks = (s, onOff) => [...new Set(String(s || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9%]+/g, " ").split(" ").filter((w) => w && (!BSTOP.has(w) || onOff && (w === "on" || w === "off" || w === "all" || w === "who"))).map(canon))];
+  const nums = (s) => (String(s).match(/\d+/g) || []).map(Number);
+  function near(a, b) {
+    if (a === b) return 1;
+    if (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a))) return 0.8;
+    if (a.length >= 5 && b.length >= 5 && Math.abs(a.length - b.length) <= 1 && (typos(a, b) === 1 || swapped(a, b))) return 0.7;
+    return 0;
+  }
+  /** Two letters the wrong way round ("youtueb"). */
+  function swapped(a, b) {
+    if (a.length !== b.length) return false;
+    let i = 0;
+    while (i < a.length && a[i] === b[i]) i++;
+    return i < a.length - 1 && a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2);
+  }
+  let MAP = null;
+  function controlsMap() {
+    if (MAP) return MAP;
+    MAP = [];
+    if (!CAT) return MAP;
+    const about = {};
+    for (const e of CAT.index || []) about[e[0] + "|" + e[1] + "|" + e[2]] = e[3] || "";
+    const add = (c) => { c.d = c.d || about[c.t + "|" + c.g + "|" + c.s] || ""; MAP.push(c); };
+    for (const e of CAT.switches || []) add({ kind: "switch", t: e[0], g: e[1], s: e[2], on: e[3], off: e[4], card: e[5] || "" });
+    for (const e of CAT.choices || []) add({ kind: "choice", t: e[0], g: e[1], s: e[2], card: e[3] || "", opts: e[4] });
+    const have = new Set(MAP.map((c) => c.t + "|" + c.g + "|" + c.s));
+    for (const e of CAT.index || []) if (!have.has(e[0] + "|" + e[1] + "|" + e[2])) add({ kind: "setting", t: e[0], g: e[1], s: e[2], card: "", d: e[3] || "" });
+    const df = {};
+    for (const c of MAP) {
+      c.tt = bToks(c.t); c.ct = bToks(c.card); c.dt = bToks(c.d);
+      c.ot = c.opts ? bToks(c.opts.map((o) => o[0]).join(" ")) : [];
+      c.all = [...new Set([...c.tt, ...c.ct, ...c.dt, ...c.ot])];
+      for (const w of c.all) df[w] = (df[w] || 0) + 1;
+    }
+    const N = MAP.length;
+    MAP.idf = (w) => Math.log(1 + N / (1 + (df[w] || 0)));
+    return MAP;
+  }
+  /** How well the words said match a list of words, weighted by how telling each word is. */
+  function cover(docToks, q, idf) {
+    if (!docToks.length) return 0;
+    let have = 0, all = 0;
+    for (const d of docToks) { const w = idf(d); all += w; let best = 0; for (const x of q) { const n = near(x, d); if (n > best) best = n; } have += w * best; }
+    return all ? have / all : 0;
+  }
+  /** The things Abe weighs for each setting (the training script reads these too): how much of its name was said, of
+   * its card's name, of what it is about; how much of what was said it explains; its whole name said as it is; and
+   * how much of what was said is its name (so "YouTube icon" is not just "YouTube"). */
+  function features(q, c, idf, text) {
+    let said = 0, got = 0;
+    for (const x of q) { const w = idf(x); said += w; let best = 0; for (const d of c.all) { const n = near(x, d); if (n > best) best = n; } got += w * best; }
+    const whole = c.tt.length && (" " + q.join(" ") + " ").includes(" " + c.tt.join(" ") + " ") ? 1 : 0;
+    return [cover(c.tt, q, idf), cover(c.ct, q, idf), cover(c.dt, q, idf), said ? got / said : 0, whole, cover(q, c.tt, idf)];
+  }
+  /** Every setting, best match first: [{c, sc}]. kinds: "switch", "choice", "setting". */
+  function rankAll(text, kinds) {
+    const map = controlsMap(), q = bToks(text);
+    if (!map.length || !q.length) return [];
+    const out = [];
+    for (const c of map) {
+      if (kinds && !kinds.includes(c.kind)) continue;
+      const f = features(q, c, map.idf);
+      out.push({ c, sc: BW.t * f[0] + BW.c * f[1] + BW.d * f[2] + BW.x * f[3] + (BW.e || 0) * f[4] + (BW.p || 0) * f[5] });
+    }
+    return out.sort((a, b) => b.sc - a.sc || a.c.t.length - b.c.t.length);
+  }
+  const placeOf = (c) => (c.card && c.card !== c.t ? c.card : c.g.charAt(0).toUpperCase() + c.g.slice(1));
+  // ---- Reading the phone's settings as they are now ----
+  const cfg = ctx.config && typeof ctx.config === "object" ? ctx.config : null;
+  const cfgAt = (k) => (cfg ? k.split("/").reduce((o, p) => (o && typeof o === "object" ? o[p] : undefined), cfg) : undefined);
+  const same = (v, want) => (want === null ? v === undefined || v === null || v === false || (Array.isArray(v) && !v.length) : JSON.stringify(v) === JSON.stringify(want));
+  function stateOf(c) {
+    if (!cfg) return null;
+    if (c.kind === "switch") {
+      const isOn = Object.keys(c.on || {}).every((k) => same(cfgAt(k), c.on[k]));
+      const isOff = Object.keys(c.off || {}).every((k) => same(cfgAt(k), c.off[k]));
+      return isOn && !isOff ? "on" : isOff && !isOn ? "off" : isOn ? "on" : null;
+    }
+    if (c.kind === "choice") {
+      const o = c.opts.find(([, p]) => Object.keys(p).every((k) => same(cfgAt(k), p[k])));
+      if (o) return o[0];
+      // Never set: the dashboard shows its first choice (or the one that means "nothing").
+      const keys = Object.keys(c.opts[0][1]);
+      if (keys.every((k) => cfgAt(k) === undefined)) { const z = c.opts.find(([, p]) => keys.every((k) => p[k] === null || p[k] === 0 || p[k] === false || p[k] === "off")); return (z || c.opts[0])[0]; }
+      return null;
+    }
+    return null;
+  }
+  // Ground rules for drop-downs too: choices that loosen the protection are never made here.
+  const WEAKV = { pictureGuard: "off", youtubeDns: "off" };
+  function setChoice(c, o) {
+    const p = o[1];
+    if (Object.keys(p).some((k) => k in WEAKV && p[k] === WEAKV[k])) return { say: "I can’t set “" + c.t + "” to " + o[0] + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + c.t, go: { g: c.g, s: c.s, t: c.t } }], optional: true }, actions: [], guarded: true };
+    if (stateOf(c) === o[0]) return { say: "“" + c.t + "” (" + placeOf(c) + ") is already " + o[0] + ".", actions: [] };
+    return { say: "Set “" + c.t + "” (" + placeOf(c) + ") to " + o[0] + ".", actions: [{ type: "config", patch: p }] };
+  }
+  /** The choice the words point at: by its words ("every hour"), or by a number in it ("volume 50" -> "Half (50%)"). */
+  function pickOption(c, text) {
+    const q = bToks(text, true), n = nums(text);
+    const ctl = new Set([...c.tt, ...c.ct]);
+    let best = null;
+    for (const o of c.opts) {
+      const lt = bToks(o[0], true), ln = nums(o[0]);
+      const qq = q.filter((w) => !ctl.has(w) || lt.includes(w)); // the setting's own name says nothing about which choice
+      // How much of the choice was said, and how much of what was said is in the choice.
+      const said = qq.filter((w) => !ctl.has(w));
+      let sc = said.length ? 0.5 * cover(lt, qq, controlsMap().idf) + 0.5 * cover(said, lt, controlsMap().idf) : cover(lt, qq, controlsMap().idf);
+      if (n.length && ln.length && n.some((x) => ln.includes(x))) sc += 1;
+      if (n.length && ln.length && !n.some((x) => ln.includes(x))) sc -= 0.5;
+      if (!best || sc > best.sc) best = { o, sc };
+    }
+    pickOption.sc = best ? best.sc : 0;
+    return best && best.sc >= 0.5 ? best.o : null;
+  }
+  function describe(c) {
+    const st = stateOf(c);
+    const head = "“" + c.t + "” (" + placeOf(c) + ")";
+    const now = st == null ? "" : c.kind === "switch" ? " is " + st + " right now." : " is set to " + st + " right now.";
+    const about = c.d ? (now ? " " : ": ") + c.d.replace(/^[^.]*\.\s*/, (m) => (c.card && m.startsWith(c.card) ? "" : m)) : "";
+    return head + (now || (about ? "" : ".")) + about;
+  }
+  function changeOptions(c) {
+    const st = stateOf(c), opts = [];
+    if (c.kind === "switch") {
+      for (const on of st === "on" ? [false] : st === "off" ? [true] : [true, false]) {
+        const p = on ? c.on : c.off;
+        if (!Object.keys(p).some((k) => k in WEAK && p[k] === WEAK[k])) opts.push({ label: (on ? "Turn it on" : "Turn it off"), text: "switch: " + c.t + "|" + c.g + "|" + c.s + (on ? " on" : " off") });
+      }
+    } else if (c.kind === "choice") {
+      for (const o of c.opts) if (o[0] !== st && !Object.keys(o[1]).some((k) => k in WEAKV && o[1][k] === WEAKV[k])) opts.push({ label: o[0], text: "choice: " + c.t + "|" + c.g + "|" + c.s + "=" + o[0] });
+    }
+    opts.push({ label: "Open it", go: { g: c.g, s: c.s, t: c.t } });
+    return opts.slice(0, 6);
+  }
+  /** Is this clearly about one setting? The best match, or null. Not when it is about an app on the phone. */
+  function clearOne(text, kinds, min) {
+    const r = rankAll(text, kinds);
+    const top = r[0];
+    if (!top || top.sc < (min || 0.62)) return null;
+    // About an app on the phone ("is YouTube blocked"): the app's own answer, unless a setting is named after it.
+    const low = String(text).toLowerCase();
+    if (APP_LIST.some((a) => a.w.length > 2 && new RegExp("\\b" + a.w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(low) && !r.slice(0, 3).some((x) => (x.c.t + " " + x.c.card).toLowerCase().includes(a.w) && x.sc >= top.sc - 0.05))) return null;
+    const second = r.find((x) => x.c.t.toLowerCase() !== top.c.t.toLowerCase());
+    if (second && second.sc > top.sc - 0.05) return { unsure: r.slice(0, 4).filter((x, i, a) => a.findIndex((y) => y.c.t === x.c.t) === i) };
+    const tl = (top.c.t + " " + top.c.card).toLowerCase();
+    for (const a of APP_LIST) if (a.w.length > 2 && new RegExp("\\b" + a.w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(String(text).toLowerCase()) && !tl.includes(a.w)) return null;
+    return top;
+  }
+  // "Is X on?", "what is the volume limit set to", "what does X do", "how is calling set up".
+  const QUESTION = /^\s*(is|are|does|do|did|has|have|whats|what'?s|what|how'?s|how|which|who|check|tell me|show me|explain|can (he|she|they|it|the|this|my|his|her)|will (he|she|it|they)|when)\b/i;
+  function questionAnswer(part) {
+    if (!controlsMap().length) return null;
+    if (!QUESTION.test(part) && !(/\?\s*$/.test(part) && !/^\s*(please\s+)?(can|could|would|will) you\b/i.test(part))) return null;
+    if (/^\s*(how|what) (do|can|should) i\b/i.test(part) && /\b(block|allow|open|close|limit|stop|give)\b/i.test(part)) return null; // "how do I block X": done, not explained
+    // Summary of the whole phone: "how is his phone set up", "what's turned on", "show me the settings".
+    if (/^\s*(what'?s|what is|whats) (set )?on (his|her|their|the|this|my kid'?s|my son'?s|my daughter'?s) phone\s*\??\s*$/i.test(part) && cfg) return summary();
+    if (/\b(summary|overview|set ?up|settings|turned on|switched on|everything)\b/i.test(part) && !/\b(what does|mean)\b/i.test(part) && cfg) {
+      const topic = part.replace(/\b(summary|overview|set ?up|settings|setting|options|turned on|switched on|everything|all|current|there|are|is|what|which|whats|how|show|me|tell|the|his|her|their|phone|of|for|about|on)\b/gi, " ").replace(/[?!.,]/g, " ").trim();
+      if (!bToks(topic).length) return summary();
+      const hit = clearOne(topic, null, 0.75);
+      if (!hit || hit.unsure) {
+        // "What music settings are there": the settings about it, with what each is now.
+        const near = rankAll(topic).filter((x) => x.sc >= 0.5 && x.c.kind !== "setting").filter((x, i, a) => a.findIndex((y) => y.c.t === x.c.t) === i).slice(0, 8);
+        if (near.length) return { say: "Settings about “" + topic + "”:\n" + near.map((x) => "• " + x.c.t + " (" + placeOf(x.c) + ")" + (stateOf(x.c) != null ? ": " + stateOf(x.c) : "")).join("\n"), ask: { question: "Change one?", options: near.slice(0, 5).map((x) => ({ label: x.c.t, text: "about: " + x.c.t + "|" + x.c.g + "|" + x.c.s })), optional: true }, actions: [] };
+        return summary();
+      }
+    }
+    const q = part.replace(/^\s*(please\s+)?(tell me|show me|check|explain)\s+/i, "").replace(/\b(right now|now|currently|at the moment|set to|turned on|turned off|on or off|mean|means|do|does|for)\b/gi, " ");
+    // "Is YouTube blocked?": about the app itself (its own answer), not a setting with YouTube in its name.
+    const rest = " " + q.toLowerCase().replace(/[?!.,]/g, " ") + " ";
+    const app = APP_LIST.find((a) => a.w.length > 2 && rest.includes(" " + a.w + " "));
+    if (app && !rest.replace(" " + app.w + " ", " ").replace(/\b(is|are|the|app|blocked|allowed|open|opened|closed|limited|hidden|working|still|it|on|off|right|now|currently)\b/g, " ").trim()) return null;
+    let hit = clearOne(q, null, 0.6);
+    // Unsure, but only one of them has a value to tell ("how often is the location noted"): that one.
+    if (hit && hit.unsure) { const live = hit.unsure.filter((x) => x.c.kind !== "setting" && stateOf(x.c) != null); if (live.length === 1) hit = live[0]; }
+    if (!hit) {
+      // A card about it with one setting inside that has a value ("location noted" -> Location history -> every 30 minutes).
+      const r = rankAll(q).slice(0, 4).map((x) => controlsMap().filter((c) => c.card === x.c.t && c.kind !== "setting" && stateOf(c) != null)).find((l) => l.length === 1);
+      if (r) hit = { c: r[0] };
+    }
+    if (!hit) return null;
+    if (!hit.unsure && hit.c.kind === "setting") {
+      // A card: what each setting in it is set to ("who can call him?" -> incoming and outgoing calls).
+      const inside = controlsMap().filter((c) => c.card === hit.c.t && c.g === hit.c.g && c.kind !== "setting" && stateOf(c) != null);
+      if (inside.length) return { say: "“" + hit.c.t + "”: " + inside.map((c) => c.t + ": " + stateOf(c)).join("; ") + "." + (hit.c.d ? "\n" + hit.c.d : ""), ask: { question: "Change one?", options: inside.slice(0, 5).map((c) => ({ label: c.t, text: "about: " + c.t + "|" + c.g + "|" + c.s })), optional: true }, actions: [] };
+    }
+    if (hit.unsure) return { say: "", ask: { question: "Which one do you mean?", options: hit.unsure.map((x) => ({ label: x.c.t + " (" + placeOf(x.c) + ")", text: "about: " + x.c.t + "|" + x.c.g + "|" + x.c.s })) }, actions: [] };
+    return { say: describe(hit.c), ask: { question: "Change it?", options: changeOptions(hit.c), optional: true }, actions: [], why: "a question → it’s about “" + hit.c.t + "” (" + placeOf(hit.c) + ") → read what it’s set to on this phone now" };
+  }
+  function summary() {
+    const map = controlsMap(), lines = [];
+    const on = map.filter((c) => c.kind === "switch" && stateOf(c) === "on");
+    for (const c of map.filter((x) => x.kind === "choice")) { const st = stateOf(c); if (st) lines.push("• " + c.t + ": " + st); }
+    const st = cfg && cfg.screenTime || {};
+    if (st.dailyLimit) lines.unshift("• Screen time: " + fmtDur(st.dailyLimit * 60) + " a day");
+    if (cfg && cfg.browserFilter) lines.unshift("• Web filter: " + cfg.browserFilter);
+    const blocked = Object.values(cfg && cfg.apps || {}).filter((a) => a && a.mode === "block").length;
+    if (blocked) lines.push("• Apps blocked by you: " + blocked);
+    if (plans.length) lines.push("• Planned changes: " + plans.filter((p) => p.on !== false).length);
+    const names = on.map((c) => c.t).filter((t, i, a) => a.indexOf(t) === i);
+    return { why: "you asked how the phone is set up → read every setting I know of (" + map.length + ") and listed the ones with a value", say: "Here’s how this phone is set up right now:\n" + lines.join("\n") + (names.length ? "\n• Turned on (" + names.length + "): " + names.slice(0, 14).join(", ") + (names.length > 14 ? ", and " + (names.length - 14) + " more" : "") : ""), actions: [] };
+  }
+  // "Set the volume limit to half", "screenshots every hour", "only contacts can call him", "volume limit 50".
+  function choiceAnswer(part) {
+    // Who calls whom: "can call him" is incoming, "he can call" is outgoing.
+    if (/\bcall(s|ing)?\b/i.test(part)) {
+      if (/\bcall(s|ing)? (him|her|them|this phone|the phone|in)\b|\bcalls? (to|from)\b|\bincoming\b|\b(get|receive) calls\b/i.test(part)) part += " incoming";
+      else if (/\b(he|she|they) (can |may |could )?(only )?(call|make calls)\b|\bmake calls\b|\bcall out\b|\boutgoing\b/i.test(part)) part += " outgoing";
+    }
+    const all = rankAll(part, ["choice"]);
+    if (!all.length) return null;
+    const qn = nums(part), qt0 = bToks(part);
+    // The best few, and any whose card was named ("set location history to every hour").
+    const r = all.slice(0, 4).concat(all.slice(4).filter((x) => cover(x.c.ct, qt0, controlsMap().idf) >= 0.6));
+    for (const x of r) {
+      if (x.sc < 0.2 && cover(x.c.ct, qt0, controlsMap().idf) < 0.6) continue;
+      const o = pickOption(x.c, part);
+      if (!o) continue;
+      // The setting must be clearly the one meant: its own name said, or the choice's words are only in it.
+      const qt = bToks(part), idf = controlsMap().idf;
+      const named = cover(x.c.tt, qt, idf) >= 0.5 || cover(x.c.ct, qt, idf) >= 0.6;
+      const strong = pickOption.sc >= 0.75 && cover(x.c.tt.concat(x.c.ct), qt, idf) > 0;
+      if (!named && !strong && !(qn.length && x.sc >= 0.55)) continue;
+      const res = setChoice(x.c, o);
+      res.why = "you asked for a change → the setting that fits best is “" + x.c.t + "” (" + placeOf(x.c) + ", " + Math.round(Math.min(1, x.sc + 0.2) * 100) + "% match) → its choice “" + o[0] + "” → checked the ground rules" + (res.guarded ? " (it would loosen the protection, so no)" : "");
+      return res;
+    }
+    return null;
+  }
+  /** Not understood: the settings it might be about, from the whole map, to pick from. */
+  function guesses(part) {
+    const r = rankAll(part).filter((x, i, a) => a.findIndex((y) => y.c.t === x.c.t) === i).slice(0, 4);
+    if (!r.length || r[0].sc < 0.45) return null;
+    return { why: "I couldn’t tie it to one thing to do, so I searched all " + controlsMap().length + " settings for the closest ones", say: "I’m not sure what you want done with “" + part.trim() + "”. Is it about one of these?", ask: { question: "Is it one of these?", options: r.map((x) => ({ label: x.c.t + " (" + placeOf(x.c) + ")", text: "about: " + x.c.t + "|" + x.c.g + "|" + x.c.s, info: x.c.d || "" })) }, actions: [], unknown: true };
+  }
+  if (ctx.__features) { // for scripts/train-abe.mjs: what Abe weighs, setting by setting
+    const map = controlsMap(), q = bToks(raw);
+    return { features: map.map((c) => features(q, c, map.idf)), ids: map.map((c) => c.kind + "|" + c.t + "|" + c.g + "|" + c.s) };
   }
 
   // What some apps need to work, and the safe way to set them up (keep what they need, but closed off).
@@ -752,7 +1013,7 @@ export function assistantReply(input, ctx) {
         if (!r.url) return { say: "Which video? Paste its YouTube link, for example “download youtube.com/watch?v=…”.", actions: [] };
         return { say: "Downloading the video on the phone. It shows up in its Downloads.", actions: [{ type: "command", cmd: "download", args: { url: r.url } }] };
       case "lookup":
-        return { say: "", lookup: r.name, actions: [] };
+        return { say: "", lookup: r.name, webQuery: "is " + r.name + " safe for kids", actions: [] };
       case "waParts": {
         const p = r.patch, parts = [];
         if ("blockWaStatus" in p) parts.push("Status " + (p.blockWaStatus ? "closed" : "open"));
@@ -1007,13 +1268,28 @@ export function assistantReply(input, ctx) {
     if (ADULT.test(part)) return { say: "No. Adult sites are always blocked on this phone and can’t be opened, not even with your code or for a while. That’s one of the protections that can’t be switched off. If he needs to learn about the subject, a doctor, a parent, or a trusted health site is the place for it.", actions: [], guarded: true };
     const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
     if (g) return { say: g[1], actions: [], guarded: true };
+    // "Search for ...", "look up ...", "google ...": a web search (read-only; nothing on the phone changes).
+    const web = part.match(/^\s*(?:please\s+)?(?:(?:can|could) you\s+)?(?:search(?: the web| online| the internet| google)?(?: for)?|look up|lookup|google|research|find out(?: about| if| whether)?|check online(?: if| whether)?)\s+(.{3,})$/i);
+    if (web) return { say: "", lookup: web[1].replace(/[?.!]+$/, ""), webQuery: web[1].replace(/[?.!]+$/, ""), web: true, actions: [] };
     const byName = part.match(/^install by name: (.+?)( \| approve)?$/);
     if (byName) return { say: "The phone is finding “" + byName[1] + "” on Google Play and installing it" + (byName[2] ? "." : ". It waits for your OK when it’s done.") + " You’ll see which app it picked under Apps, Install queue.", actions: [{ type: "command", cmd: "installApp", args: { name: byName[1], approve: !!byName[2] } }] };
     // A switch picked from a list ("switch: YouTube|apps|addons on").
     const picked = part.match(/^switch: (.+)\|(\w+)\|(\w+) (on|off)$/);
-    if (picked) { const hit = (findSwitches(picked[1]) || []).find((x) => x.t === picked[1] && x.g === picked[2] && x.s === picked[3]); if (hit) return setSwitch(hit, picked[4] === "on"); }
+    if (picked) {
+      const hit = (findSwitches(picked[1]) || []).find((x) => x.t === picked[1] && x.g === picked[2] && x.s === picked[3]) || controlsMap().find((c) => c.kind === "switch" && c.t === picked[1] && c.g === picked[2] && c.s === picked[3]);
+      if (hit) return setSwitch(hit, picked[4] === "on");
+    }
+    // A choice or a setting picked from a list ("choice: Volume limit|device|screen=Half (50%)", "about: ...").
+    const chosen = part.match(/^choice: (.+)\|(\w+)\|(\w+)=(.+)$/);
+    if (chosen) { const c = controlsMap().find((x) => x.kind === "choice" && x.t === chosen[1] && x.g === chosen[2] && x.s === chosen[3]); const o = c && c.opts.find((x) => x[0] === chosen[4]); if (o) return setChoice(c, o); }
+    const aboutIt = part.match(/^about: (.+)\|(\w+)\|(\w+)$/);
+    if (aboutIt) { const c = controlsMap().find((x) => x.t === aboutIt[1] && x.g === aboutIt[2] && x.s === aboutIt[3]); if (c) return { say: describe(c), ask: { question: "Change it?", options: changeOptions(c), optional: true }, actions: [] }; }
+    const asked = questionAnswer(part);
+    if (asked) return asked;
     const early = switchAnswer(part, true);
     if (early) return early;
+    const pick = choiceAnswer(part);
+    if (pick) return pick;
     // Our own YouTube / YouTube Music / Browser (the icons inside LockGuard), not the regular apps.
     const addon = part.match(/\b(separate|our|own|lockguard'?s?|built[ -]?in|add[ -]?on|inside (?:the )?(?:lockguard|app))\b/i) && part.match(/\b(youtube music|yt music|youtube|browser)\b/i);
     if (addon) {
@@ -1048,6 +1324,11 @@ export function assistantReply(input, ctx) {
     if (r.kind === "whatToDo") return act(r, part);
     const sw = switchAnswer(part);
     if (sw) return sw;
+    const guess = controlsMap().length ? guesses(part) : null;
+    if (guess) return guess;
+    // A question about something that isn't on the phone or the dashboard ("what is BeReal", "who makes Minecraft"):
+    // what a web search says.
+    if (/^\s*(what|who|whats|what's|is|are|how old|which|tell me about|when|where)\b/i.test(part) && bToks(part).length && !/\b(you|your|abe)\b/i.test(part)) return { say: "", lookup: part.replace(/[?.!]+$/, ""), webQuery: part.replace(/[?.!]+$/, ""), web: true, actions: [] };
     const setting = settingsAnswer(part, false);
     if (setting) return setting;
     return { say: "I’m not sure what you mean by “" + part.trim() + "”. Could you say it another way? For example “block TikTok every weekday from 3 to 6 PM”, “open the Play Store for 30 minutes”, or “is Discord safe?”.", actions: [], unknown: true };
