@@ -1013,7 +1013,7 @@ export function assistantReply(input, ctx) {
         const now2 = typeof ctx.status === "function" ? ctx.status(q.host ? { kind: "site", host: q.host } : q.pkg ? { kind: "app", pkg: q.pkg, label: q.label } : { kind: q.kind === "store" ? "store" : "" }) : null;
         const more = reqs.length > 1 ? "\n(" + (reqs.length - 1) + " more waiting.)" : "";
         return {
-          say: "Latest: " + reqLabel(q) + (q.note ? "\nTheir message: “" + q.note + "”" : "") + (now2 ? "\nRight now: " + now2 : "") + more,
+          say: "Latest: " + reqLabel(q) + (q.note ? "\nTheir message: “" + q.note + "”" : "") + (q.abe && q.abe.w ? "\nI read the page: " + (q.abe.v === "safe" ? "it looks fine. " : q.abe.v === "unsafe" ? "not OK. " : "not sure. ") + q.abe.w : "") + (now2 ? "\nRight now: " + now2 : "") + more,
           ask: { question: "Your answer?", options: [{ label: "Yes for 30 minutes", text: "say yes for 30 minutes" }, { label: "Yes for 1 hour", text: "say yes for 1 hour" }, ...(q.kind === "time" ? [] : [{ label: "Yes, always", text: "say yes always" }]), { label: "No", text: "say no" }] },
           actions: [], last: { request: q.key, target: q.pkg ? { kind: "app", pkg: q.pkg, label: q.label } : q.host ? { kind: "site", host: q.host, label: q.host } : last.target },
         };
@@ -1409,7 +1409,10 @@ export function assistantReply(input, ctx) {
     const low = raw.toLowerCase().replace(/[!.?,]+/g, " ").replace(/\s+/g, " ").trim();
     const nameOf = ctx.deviceName ? " on " + ctx.deviceName : "";
     if (/^(hi|hello|hey|hiya|yo|shalom|good (morning|afternoon|evening|night))( abe| there)?$/.test(low)) {
-      return { say: "Hi! What would you like to do" + nameOf + "?", ask: { question: "For example:", optional: true, options: [{ label: "What’s waiting?", text: "show the requests" }, { label: "How is it set up?", text: "how is his phone set up" }, { label: "What can you do?", text: "help" }] }, actions: [] };
+      const waiting = Array.isArray(ctx.requests) ? ctx.requests : [];
+      const fine = waiting.filter((q) => q.abe && q.abe.v === "safe").length;
+      const news = waiting.length ? " " + waiting.length + (waiting.length === 1 ? " request is" : " requests are") + " waiting" + (fine ? " (I read the pages: " + fine + " look" + (fine === 1 ? "s" : "") + " fine)" : "") + "." : "";
+      return { say: "Hi!" + news + " What would you like to do" + nameOf + "?", ask: { question: "For example:", optional: true, options: [{ label: "What’s waiting?", text: "show the requests" }, { label: "How is it set up?", text: "how is his phone set up" }, { label: "What can you do?", text: "help" }] }, actions: [] };
     }
     if (/^(ok(ay)? )?(thanks?( you)?( so much| a lot)?|thx|ty|great|perfect|awesome|cool|nice|good job|well done|got it|ok(ay)?|that'?s (it|all|great|perfect))( abe)?( thanks?( you)?)?$/.test(low)) {
       return { say: /^(ok(ay)?|got it)$/.test(low) ? "OK." : "You’re welcome. Anything else, just say.", actions: [] };

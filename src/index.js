@@ -2578,6 +2578,8 @@ export function abeApproves(d, added, now) {
     try { host = new URL(r.url).hostname.toLowerCase().replace(/^www\./, ""); } catch { continue; }
     const kind = abeSiteKind(host);
     if (!host || RISKY.has(kind)) continue;
+    // A site the parent blocked by name stays the parent's call.
+    if ((d.config.dnsBlocklist || []).some((x) => { const b = String((x && x.host) || x || "").toLowerCase().replace(/^www\./, ""); return b && (host === b || host.endsWith("." + b)); })) continue;
     const whole = kind === "education" || kind === "government";
     const key = whole ? "domain:" + host : "exact:" + host + ":" + (now + done.length);
     const entry = whole ? { type: "domain", url: host, label: host, blockImages: false, installable: true } : { type: "exact", url: r.url, label: r.abe.t || host, blockImages: false, installable: true };
