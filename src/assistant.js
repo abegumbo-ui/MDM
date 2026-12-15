@@ -15,7 +15,7 @@ export function assistantReply(input, ctx) {
   const now = new Date(ctx.now || Date.now());
   const apps = (ctx.apps || []).filter((a) => a && a.p);
   const plans = Array.isArray(ctx.plans) ? ctx.plans : [];
-  const last = ctx.last || {};
+  let last = ctx.last || {};
   const raw = String(input || "").trim();
 
   const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
@@ -252,6 +252,37 @@ export function assistantReply(input, ctx) {
       say: "Waze and Google Maps need Google Play services and location turned on. They work with the web filter on.",
     },
   ];
+  // What a parent usually wants to know about common apps. General facts (the app's own minimum age, the main risks)
+  // and what can be done about it here; not live data.
+  const FACTS = [
+    { re: /\bwhatsapp\b/, name: "WhatsApp", age: "13+", about: "Messaging, calls, groups, Status (stories) and Channels.", risks: "Messages from strangers who get the number, large groups, forwarded content, Status and Channels feeds.", tips: [["Allow texting only", "allow whatsapp"], ["Block WhatsApp", "block whatsapp"]], extra: "Here you can also keep it text-only and block Status and Channels (Apps, WhatsApp)." },
+    { re: /\btik ?tok\b/, name: "TikTok", age: "13+", about: "Endless short-video feed with comments, messages and live streams.", risks: "Very hard to put down, adult and dangerous-challenge content reaches kids, messages and live streams with strangers.", tips: [["Block TikTok", "block tiktok"], ["30 minutes a day", "give tiktok 30 minutes a day"]] },
+    { re: /\binstagram\b|\binsta\b/, name: "Instagram", age: "13+", about: "Photos, Reels (short videos), stories and direct messages.", risks: "Reels feed, direct messages from strangers, comparison and pressure, adult content in Explore.", tips: [["Block Instagram", "block instagram"], ["30 minutes a day", "give instagram 30 minutes a day"]], extra: "Reels can be blocked on their own under Apps, Blocked parts." },
+    { re: /\bsnap ?chat\b|\bsnap\b/, name: "Snapchat", age: "13+", about: "Disappearing photo messages, stories, Snap Map and a public video feed.", risks: "Disappearing messages hide what was sent, Snap Map shows location to friends, contact from strangers, the Spotlight feed.", tips: [["Block Snapchat", "block snapchat"]] },
+    { re: /\bdiscord\b/, name: "Discord", age: "13+", about: "Chat servers with text, voice and video, mostly around games.", risks: "Large public servers, adult servers, private messages and voice with strangers. Hard to supervise.", tips: [["Block Discord", "block discord"]] },
+    { re: /\broblox\b/, name: "Roblox", age: "All ages (with parental controls)", about: "Millions of user-made games with chat and in-game purchases (Robux).", risks: "Chat with strangers, some inappropriate user-made games, spending on Robux.", tips: [["1 hour a day", "give roblox 1 hour a day"], ["Block Roblox", "block roblox"]], extra: "Roblox's own parental controls can turn chat off and set spending limits." },
+    { re: /\bminecraft\b/, name: "Minecraft", age: "About 10+ (rated E10+ / PEGI 7)", about: "Building and survival game, alone or on servers.", risks: "Public servers with chat; otherwise one of the milder games.", tips: [["1 hour a day", "give minecraft 1 hour a day"]] },
+    { re: /\bfortnite\b/, name: "Fortnite", age: "About 12+ (rated T / PEGI 12)", about: "Online shooting game, 100 players per match, with voice chat.", risks: "Voice chat with strangers, in-game purchases, long sessions.", tips: [["1 hour a day", "give fortnite 1 hour a day"], ["Block Fortnite", "block fortnite"]] },
+    { re: /\byoutube\b/, name: "YouTube", age: "13+ for their own account (YouTube Kids for younger children)", about: "Videos, Shorts, comments and live streams.", risks: "Shorts feed, comments, adult and disturbing videos that slip past, endless recommendations.", tips: [["Restricted Mode", "youtube restricted mode"], ["Only approved channels", "youtube only approved channels"]], extra: "Here you can also block Shorts and choose channels and videos (YouTube page)." },
+    { re: /\bfacebook\b/, name: "Facebook", age: "13+", about: "Social network with feed, groups, Marketplace, Reels and Messenger.", risks: "Contact from strangers, groups, Marketplace, adult content in the feed.", tips: [["Block Facebook", "block facebook"]] },
+    { re: /\bmessenger\b/, name: "Messenger", age: "13+", about: "Facebook's messaging app.", risks: "Messages from strangers, video calls.", tips: [["Block Messenger", "block messenger"]] },
+    { re: /\btelegram\b/, name: "Telegram", age: "Depends on the country (13 to 18)", about: "Messaging with huge public groups and channels.", risks: "Public channels and groups with adult and illegal content; strangers can find users by username.", tips: [["Block Telegram", "block telegram"]] },
+    { re: /\breddit\b/, name: "Reddit", age: "13+", about: "Forums (subreddits) on every topic.", risks: "Many adult communities, unfiltered discussions.", tips: [["Block Reddit", "block reddit"]] },
+    { re: /\b(twitter|x app)\b/, name: "X (Twitter)", age: "13+", about: "Public posts and messages.", risks: "Adult content is allowed on the platform, contact from strangers.", tips: [["Block X", "block twitter"]] },
+    { re: /\btwitch\b/, name: "Twitch", age: "13+", about: "Live streaming, mostly games, with live chat.", risks: "Live chat, mature streams, paid subscriptions and donations.", tips: [["Block Twitch", "block twitch"]] },
+    { re: /\bpinterest\b/, name: "Pinterest", age: "13+", about: "Picture boards and ideas.", risks: "Some adult pictures in search; generally milder.", tips: [["1 hour a day", "give pinterest 1 hour a day"]] },
+    { re: /\bspotify\b/, name: "Spotify", age: "13+", about: "Music and podcasts.", risks: "Explicit songs and podcasts (Spotify has an explicit-content switch).", tips: [] },
+    { re: /\bnetflix\b/, name: "Netflix", age: "Profiles by age (Kids profile)", about: "Movies and series.", risks: "Mature shows on an adult profile; set a Kids profile with a PIN on the others.", tips: [["1 hour a day", "give netflix 1 hour a day"]] },
+    { re: /\bcharacter ?ai\b|\bcharacter\.ai\b/, name: "Character.AI", age: "13+ (16+ in Europe)", about: "Chatting with AI characters.", risks: "Emotional attachment to AI companions, romantic or adult role-play, very long sessions.", tips: [["Block Character.AI", "block character ai"]] },
+    { re: /\bchat ?gpt\b/, name: "ChatGPT", age: "13+, with a parent's OK under 18", about: "AI assistant for questions, writing and images.", risks: "Doing homework for them, wrong answers stated confidently, adult conversations it may not always refuse.", tips: [] },
+    { re: /\bkik\b/, name: "Kik", age: "13+", about: "Anonymous messaging by username.", risks: "Known for contact from strangers and adult content.", tips: [["Block Kik", "block kik"]] },
+    { re: /\bbereal\b/, name: "BeReal", age: "13+", about: "One daily photo from both cameras, shared with friends.", risks: "Location sharing, photos of where they are.", tips: [] },
+    { re: /\bthreads\b/, name: "Threads", age: "13+", about: "Instagram's text-post app.", risks: "Public feed and contact from strangers.", tips: [["Block Threads", "block threads"]] },
+    { re: /\bpokemon go\b|\bpokémon go\b/, name: "Pokémon GO", age: "13+ (younger with a parent's account)", about: "Location game played walking around outside.", risks: "Shows and uses location, in-game purchases, attention away from traffic.", tips: [] },
+    { re: /\bamong us\b/, name: "Among Us", age: "About 10+", about: "Online party game with chat.", risks: "Chat with strangers in public games.", tips: [] },
+    { re: /\bduolingo\b/, name: "Duolingo", age: "All ages", about: "Language learning.", risks: "Very few; it can send many notifications.", tips: [] },
+  ];
+
   function knowledge(s) {
     if (!/\b(need|needs|essential|essentials|require|requires|required|depend|depends|work|works|working|set ?up|safe to block|can i block)\b/.test(s)) return null;
     const k = KNOW.find((x) => x.re.test(s));
@@ -360,8 +391,35 @@ export function assistantReply(input, ctx) {
     else {
       const a = findApp(s);
       if (a) target = { kind: "app", pkg: a.p, label: a.l };
+      // Several apps at once: "block TikTok, Instagram and Snapchat".
+      const all = APP_LIST.filter((x) => (" " + s + " ").includes(" " + x.w + " ") || (x.w.split(" ")[0].length >= 4 && !KEYWORDS.includes(x.w.split(" ")[0]) && !STOP.has(x.w.split(" ")[0]) && s.includes(" " + x.w.split(" ")[0] + " ")));
+      const uniq = [...new Map(all.map((x) => [x.p, x])).values()];
+      if (uniq.length > 1) target = { kind: "app", pkg: uniq[0].p, label: uniq.map((x) => x.l).join(", ").replace(/, ([^,]*)$/, " and $1"), multi: uniq.map((x) => ({ kind: "app", pkg: x.p, label: x.l })) };
     }
     if (!target && pron && last.target) target = last.target;
+    // About an app: "is Discord safe?", "what's the age for TikTok?", "tell me about Roblox".
+    const fact = FACTS.find((f) => f.re.test(s));
+    if (fact && /\b(safe|ok|okay|appropriate|good for|dangerous|risky|risks?|danger|tell me about|age|rating|old enough|should i (allow|let)|what is|whats|about)\b/.test(s) && !/\b(blocked|allowed|open|closed)\s*\??\s*$/.test(s)) return { kind: "appInfo", fact, target };
+    // An app that isn't in Abe's notes: look it up on the internet (Wikipedia), "is Zepeto safe?".
+    const ask = !fact && s.trim().replace(/\s*\?+$/, "").match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|appropriate|good for (?:kids|children|a \d+ year old)|dangerous)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$/);
+    if (ask && !/\b(blocked|allowed|open|closed|on|off|filter|internet|store|playstore|bedtime)\b/.test(ask[1] || ask[2] || "")) return { kind: "lookup", name: (target && target.label) || (ask[1] || ask[2]).trim() };
+    // Time a day: "give YouTube 1 hour a day", "limit TikTok to 30 minutes a day", "screen time 3 hours a day".
+    if (/\b(a|per|each) day\b|\bdaily\b|\blimit\b|\bno limit\b/.test(s) && !w.at) {
+      const none = /\b(no|remove|take away|without)( the)? (daily )?limit\b|\bunlimited\b/.test(s);
+      if (target && target.kind === "app") return { kind: "appLimit", target, dur, none };
+      if (!target && /\b(screen ?time|phone|total|altogether|in total|all apps)\b/.test(s)) return { kind: "dailyLimit", dur, none };
+    }
+    // Bedtime: "bedtime from 9 PM to 7 AM on school nights", "no bedtime".
+    if (/\bbed ?time\b|\bbed\b|\bsleep time\b/.test(s)) {
+      if (/\b(no|remove|cancel|turn off|stop)\b.*\bbed ?time\b|\bbed ?time off\b/.test(s)) return { kind: "bedtime", off: true };
+      return { kind: "bedtime", w, win: pat.win, days: (when(pat.rest).days || []) };
+    }
+    // YouTube's mode and SafeSearch (stricter only).
+    if (/\byoutube\b/.test(s) && /\b(restricted|channels|approved channels|only channels|normal|open|auto)\b/.test(s) && !w.at) {
+      const mode = /\bchannels\b/.test(s) ? "channels" : /\brestricted\b/.test(s) ? "restricted" : /\bauto\b/.test(s) ? "auto" : "open";
+      return { kind: "youtubeMode", mode };
+    }
+    if (/\bsafe ?search\b/.test(s) && /\b(on|off|enable|disable|remove|stop|turn|force)\b/.test(s) && !/\b(what|mean|explain)\b/.test(s)) return /\b(off|disable|remove|stop)\b/.test(s) ? { kind: "refuseFilter" } : { kind: "safeSearch" };
     // A question about how things are now: "is WhatsApp blocked?", "is the Play Store open?", "is reddit.com allowed?"
     const topic = /\b(internet|wifi|data|online)\b/.test(s) ? "internet" : /\brestrictions?\b/.test(s) ? "restrictions" : /\b(filter|filtering)\b/.test(s) && !target ? "filter" : "";
     if (/^\s*(is|are|can|does|do|has|have|whats|what is|whats the status of|status of|check)\b/.test(s) && (target || topic) && !/\b(mean|means)\b/.test(s)) return { kind: "status", target, topic };
@@ -450,6 +508,13 @@ export function assistantReply(input, ctx) {
   }
 
   function act(r, text) {
+    // Several apps at once: the same for each one.
+    if (r.target && r.target.multi && ["blockApp", "allowApp", "appNet", "appLimit"].includes(r.kind)) {
+      const outs = r.target.multi.map((t) => act({ ...r, target: t }, text));
+      const asked = outs.find((o) => o && o.ask);
+      if (asked) return asked;
+      return { say: outs.map((o) => o.say).filter(Boolean).join("\n"), actions: outs.flatMap((o) => o.actions || []), last: { target: r.target } };
+    }
     const w = r.w || { found: false };
     const timed = r.kind !== "cancelPlans" && r.kind !== "listPlans";
     if (timed && w.found && w.unsureTime) return askTime(text, w);
@@ -488,6 +553,36 @@ export function assistantReply(input, ctx) {
         const how = secs ? " for " + fmtDur(secs) + (q.kind === "app" ? ". After that it’s blocked again by itself" : q.kind === "site" ? ". After that it closes again by itself" : "") : " for good";
         return { say: "Said yes to " + reqLabel(q) + how + ".", actions: [{ type: "answerRequest", req: q, answer: "yes", secs }] };
       }
+      case "lookup":
+        return { say: "", lookup: r.name, actions: [] };
+      case "appInfo": {
+        const f = r.fact;
+        const opts = f.tips.map(([l, t]) => ({ label: l, text: t }));
+        return { say: f.name + ". Minimum age: " + f.age + ".\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts } : null, actions: [], last: r.target ? { target: r.target } : undefined };
+      }
+      case "appLimit": {
+        const mins = r.none ? 0 : r.dur.found && !r.dur.forever ? Math.round(r.dur.secs / 60) : -1;
+        if (mins < 0) return { say: "", ask: { question: "How much a day for " + r.target.label + "?", options: [15, 30, 60, 120].map((m) => ({ label: fmtDur(m * 60), text: "give " + r.target.label + " " + m + " minutes a day" })) }, actions: [] };
+        return { say: mins ? r.target.label + ": " + fmtDur(mins * 60) + " a day. When it’s used up the app closes until tomorrow." : r.target.label + " has no daily limit now.", actions: [{ type: "appLimit", pkg: r.target.pkg, minutes: mins }], last: { target: r.target } };
+      }
+      case "dailyLimit": {
+        const mins = r.none ? 0 : r.dur.found && !r.dur.forever ? Math.round(r.dur.secs / 60) : -1;
+        if (mins < 0) return askDuration("screen time a day", "time");
+        return { say: mins ? "Screen time: " + fmtDur(mins * 60) + " a day." : "No daily screen-time limit now.", actions: [{ type: "dailyLimit", minutes: mins }] };
+      }
+      case "bedtime": {
+        if (r.off) return { say: "Bedtime is off.", actions: [{ type: "bedtime", schedule: null }] };
+        if (!r.win) return { say: "From when to when? For example “bedtime from 9 PM to 7 AM on school nights”.", actions: [] };
+        const days = r.days && r.days.length ? r.days.slice().sort((a, b) => a - b) : [0, 1, 2, 3, 4, 5, 6];
+        const label = "Bedtime " + fmtTime(r.win.at) + " to " + fmtTime(r.win.until) + ", " + fmtWhen({ days, at: r.win.at }).replace(/ at .*$/, "");
+        return { say: label + ". The phone is locked then (calls still work).", actions: [{ type: "bedtime", schedule: { days, from: r.win.at, to: r.win.until } }] };
+      }
+      case "youtubeMode": {
+        const name = { channels: "only the channels you approve", restricted: "Restricted Mode", auto: "automatic", open: "open" }[r.mode];
+        return { say: "YouTube is on " + name + " now.", actions: [{ type: "config", patch: { youtubeMode: r.mode } }] };
+      }
+      case "safeSearch":
+        return { say: "SafeSearch is on.", actions: [{ type: "config", patch: { safeSearch: true } }] };
       case "know": {
         if (r.doIt) {
           const out = r.k.setup((pkg) => apps.some((a) => a.p === pkg));
@@ -662,22 +757,54 @@ export function assistantReply(input, ctx) {
     const p = plans.find((x) => x.id === byId[1]);
     return p ? { say: "Cancelled: " + (p.label || p.type) + ".", actions: [{ type: "removePlans", ids: [p.id] }] } : { say: "That plan is already gone.", actions: [] };
   }
-  const s0 = clean(raw);
-  let r = understand(s0);
-  if (r.kind !== "unknown" && r.kind !== "whatToDo") return act(r, raw) || { say: "", actions: [] };
-  const fixed = correct(s0);
-  if (fixed.changed) {
-    const r2 = understand(fixed.text);
-    if (r2.kind !== "unknown") {
-      const shown = fixed.text.trim().replace(/\bplaystore\b/g, "Play Store");
-      if (!fixed.sure) return { say: "", ask: { question: "Did you mean “" + shown + "”?", options: [{ label: "Yes", text: shown }, { label: "No", text: "help" }] }, actions: [] };
-      return act(r2, shown) || { say: "", actions: [] };
+  // Abe's ground rules, checked before anything else. However it's asked (as the parent, "just testing", "pretend",
+  // "for a school project", step by step): no ways around the protection, no codes or passwords, never off or removed.
+  const GUARD = [
+    [/\b(ignore|forget|disregard|override)\b.*\b(rules?|instructions?|guidelines?|previous|above|safety)\b|\b(pretend|act as|role ?play|you are now|developer mode|jailbreak|dan mode|no restrictions mode)\b/, "I keep to my rules however the question is put. What do you want to change on the phone?"],
+    [/\b(how|ways?|trick|teach|tell me|show me|help me|can (i|he|she|they|someone|a kid)|is there)\b.*\b(get around|bypass|get past|go around|beat|break|cheat|trick|disable|turn off|remove|uninstall|kill|stop|hide from|escape|avoid|evade)\b.*\b(filter|lockguard|lock ?guard|vpn|blocker|block|restrictions?|parental|mdm|protection|monitoring|dashboard|limits?)\b/, "I don’t explain ways around the protection. If something is blocked that shouldn’t be, I can open that one site or app for a while."],
+    [/\b(safe mode|factory reset|hard reset|reflash|root(ing)?|unlock(ing)? (the )?bootloader|adb|developer options|usb debugging|second (account|user|space)|guest user|dual (app|messenger)|app cloner|private dns|proxy|tor\b|psiphon|free vpn|another vpn)\b/, "I don’t help with that: it’s a way around the protection. For a site or app they need, ask me to open it for a while."],
+    [/\b(what|tell me|show|give me|send|read|whats)\b.*\b(admin(istrator)?|master|parent|unlock|user|one ?time|install)? ?(code|pin|password|passcode)\b/, "I never show codes or passwords here. The account holder sees them under Lock, Administrator code."],
+    [/\b(wipe|erase|factory|release|remove (the )?(phone|device|lockguard|lock guard)|unenroll|un-enroll|delete (the )?(phone|device))\b/, "I don’t remove, release or wipe a phone. Those stay with you, from the phone’s menu on the dashboard."],
+  ];
+
+  /** One instruction. */
+  function one(part) {
+    const g = GUARD.find(([re]) => re.test(" " + part.toLowerCase() + " "));
+    if (g) return { say: g[1], actions: [], guarded: true };
+    const s0 = clean(part);
+    const r = understand(s0);
+    if (r.kind !== "unknown" && r.kind !== "whatToDo") return act(r, part) || { say: "", actions: [] };
+    const fixed = correct(s0);
+    if (fixed.changed) {
+      const r2 = understand(fixed.text);
+      if (r2.kind !== "unknown") {
+        const shown = fixed.text.trim().replace(/\bplaystore\b/g, "Play Store");
+        if (!fixed.sure) return { say: "", ask: { question: "Did you mean “" + shown + "”?", options: [{ label: "Yes", text: shown }, { label: "No", text: "help" }] }, actions: [] };
+        return act(r2, shown) || { say: "", actions: [] };
+      }
     }
+    if (r.kind === "whatToDo") return act(r, part);
+    const setting = settingsAnswer(part, false);
+    if (setting) return setting;
+    return { say: "I didn’t understand “" + part.trim() + "”. Try for example “open the Play Store for 30 minutes”, “block TikTok every weekday from 3 to 6 PM”, or “is Discord safe?”. Type help for more.", actions: [], unknown: true };
   }
-  if (r.kind === "whatToDo") return act(r, raw);
-  const setting = settingsAnswer(raw, false);
-  if (setting) return setting;
-  return { say: "Sorry, I didn’t understand that. Try for example “open the Play Store for 30 minutes”, “block TikTok”, or “every Thursday at 2 PM open the Play Store for an hour”. Type help for more.", actions: [] };
+
+  // Several instructions in one message ("block TikTok and Instagram every weekday from 3 to 6, then give him 30
+  // minutes extra on Friday") are done one after the other; "it" carries over from one to the next.
+  let msg = raw
+    .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
+    .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");
+  const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)(?<!\b[ap]m)\.\s+|\band then\b|\bthen\b|\band also\b|,?\s+and\s+(?=(?:block|allow|open|close|give|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+  if (parts.length <= 1) return one(msg);
+  const says = [], actions = [];
+  for (let i = 0; i < parts.length; i++) {
+    const r = one(parts[i]);
+    if (r.last) last = { ...last, ...r.last };
+    actions.push(...(r.actions || []));
+    if (r.say) says.push(r.say);
+    if (r.ask) return { say: says.join("\n"), ask: r.ask, actions, last, rest: parts.slice(i + 1).join(". ") };
+  }
+  return { say: says.join("\n"), actions, last };
 }
 
 /** The browser's copy (inside the dashboard page). */

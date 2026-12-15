@@ -4961,7 +4961,10 @@ async function runAssistant(d,actions){
  for(const a of actions||[]){
   if(a.type==='command'){await call('POST','/api/devices/'+d.id+'/command',{type:a.cmd,args:a.args||{}});done.push('sent')}
   else if(a.type==='config'){Object.assign(c,a.patch);save=true}
-  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'?'broken':'block',label:a.label};save=true}
+  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label};save=true}
+  else if(a.type==='appLimit'){c.screenTime=c.screenTime||{};c.screenTime.appLimits=c.screenTime.appLimits||{};if(a.minutes)c.screenTime.appLimits[a.pkg]=a.minutes;else delete c.screenTime.appLimits[a.pkg];save=true}
+  else if(a.type==='dailyLimit'){c.screenTime=c.screenTime||{};c.screenTime.dailyLimit=a.minutes||0;save=true}
+  else if(a.type==='bedtime'){c.screenTime=c.screenTime||{};if(a.schedule)c.screenTime.bedtime=a.schedule;else delete c.screenTime.bedtime;save=true}
   else if(a.type==='appNet'){c.networkBlocklist=c.networkBlocklist||{};if(a.on)delete c.networkBlocklist[a.pkg];else c.networkBlocklist[a.pkg]={paused:false};save=true}
   else if(a.type==='noInternet'){c.networkBlocklist=c.networkBlocklist||{};c.networkBlocklist[a.pkg]={paused:false};save=true}
   else if(a.type==='site'){
@@ -5025,6 +5028,16 @@ function assistantCard(d){
   if(acts.some(function(a){return a.type==='site'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
   const entry={text:r.say||'',ask:r.ask||null,links:links,at:Date.now()};mem.log.push(entry);draw();
+  // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
+  if(r.lookup){
+   try{const q=encodeURIComponent(r.lookup.replace(/\s+/g,' ').trim());
+    let s=await (await fetch('https://en.wikipedia.org/w/api.php?action=query&list=search&format=json&origin=*&srlimit=1&srsearch='+q+'%20app')).json();
+    const title=s&&s.query&&s.query.search&&s.query.search[0]&&s.query.search[0].title;
+    if(!title)throw new Error('none');
+    const sum=await (await fetch('https://en.wikipedia.org/api/rest_v1/page/summary/'+encodeURIComponent(title))).json();
+    entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+'\nIt isn’t in my own notes, so check its age rating on Google Play. To block it: “block '+r.lookup+'”.'}
+   catch(e){entry.text='I couldn’t find “'+r.lookup+'” online, and it isn’t in my notes. Its page on Google Play shows the age rating.'}
+   draw()}
   try{if(acts.length){await runAssistant(d,acts);drawPlans()}}
   catch(e){entry.text=(entry.text?entry.text+'\n':'')+'Couldn’t do it: '+e.message;entry.links=[];draw()}
   keep();
