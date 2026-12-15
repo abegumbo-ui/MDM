@@ -186,6 +186,11 @@ section.cols>.card{margin:0}
 .amsg{padding:8px 12px;border-radius:14px;max-width:88%;white-space:pre-wrap;line-height:1.4}
 .amsg.me{align-self:flex-end;background:var(--primary);color:var(--on-primary)}
 .amsg.bot{align-self:flex-start;background:var(--secondary-container);color:var(--on-secondary-container)}
+.adid{margin-top:8px;padding:8px 10px;border-radius:12px;background:var(--surface);color:var(--on-surface);border:1px solid var(--outline-variant,rgba(127,127,127,.25))}
+.adid .it{display:flex;gap:8px;align-items:flex-start;padding:2px 0}
+.adid .ok{color:var(--good,#1a7f37);font-weight:700}
+.adid .ft{display:flex;align-items:center;gap:8px;margin-top:6px}
+.exp{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#f5a62333;color:#b26a00;margin-left:8px;vertical-align:middle}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
 .search-results>div:first-child{border-top:0}
@@ -4987,13 +4992,38 @@ async function runAssistant(d,actions){
   else if(a.type==='removePlans'){c.plans=(c.plans||[]).filter(function(p){return a.ids.indexOf(p.id)<0});save=true}}
  if(save)await saveConfigFor(d,'Saved. The phone gets it '+pickup()+'.');
  return done.length||save}
+/** Undo for what Abe sent straight to the phone. */
+const ABE_OPPOSITE={openStore:'closeStore',closeStore:'openStore',lock:'unlock',unlock:'lock'};
+/** One line per change Abe made, for the "Done" box. */
+function abeDescribe(a){
+ const m={allow:'allowed',block:'blocked',broken:'set to look broken',soft:'shows "not allowed, ask a parent"'};
+ if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),locate:'Asked the phone where it is',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
+ if(a.type==='app')return (a.label||a.pkg)+' '+(m[a.mode]||a.mode)+(a.until?' until '+new Date(a.until).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'');
+ if(a.type==='appNet'||a.type==='noInternet')return (a.label||a.pkg)+(a.on?': internet back on':': no internet');
+ if(a.type==='appLimit')return (a.pkg)+(a.minutes?': '+fmtMin(a.minutes)+' a day':': no daily limit');
+ if(a.type==='dailyLimit')return a.minutes?'Screen time: '+fmtMin(a.minutes)+' a day':'No daily screen-time limit';
+ if(a.type==='bedtime')return a.schedule?'Bedtime '+a.schedule.from+' to '+a.schedule.to:'Bedtime off';
+ if(a.type==='site')return (a.host||a.url||'Site')+' '+(a.allow===false||a.mode==='block'?'blocked':'allowed');
+ if(a.type==='plan')return 'Planned: '+(a.plan&&a.plan.label||'a plan');
+ if(a.type==='removePlans')return 'Plan cancelled';
+ if(a.type==='answerRequest')return 'Request answered: '+(a.answer==='yes'?'yes':'no');
+ if(a.type==='config'){const k=Object.keys(a.patch||{});const p=a.patch||{};
+  if('internetOffUntil' in p)return p.internetOffUntil?'Internet off until '+new Date(p.internetOffUntil).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'Internet back on';
+  if('browserFilter' in p)return 'Web filter: '+p.browserFilter;
+  if('youtubeMode' in p)return 'YouTube: '+p.youtubeMode;
+  if('safeSearch' in p)return 'SafeSearch on';
+  if('grayscale' in p)return p.grayscale&&p.grayscale.mode!=='off'?'Black-and-white screen on':'Colours back on';
+  if('restrictionsOffUntil' in p)return 'Restrictions back on';
+  if('pauseUntil' in p)return 'Filter back on';
+  return 'Changed: '+k.join(', ')}
+ return 'Done'}
 function assistantCard(d){
  const mem=assistantMem[d.id]||(assistantMem[d.id]={log:[],last:null,loaded:false});
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
  const keep=function(){const out=mem.log.filter(function(x){return x.text||x.ask}).slice(-120).map(function(x){return {at:x.at||Date.now(),me:!!x.me,text:x.text||(x.ask&&x.ask.question)||''}});
   call('PUT','/api/devices/'+d.id+'/assistant',{log:out}).catch(function(){})};
- const card=h('div',{class:'card assistant'},h('h2',null,'Abe, your assistant'),
-  h('div',{class:'mute small'},'Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blocked?”, “what does SafeSearch mean?”. Type help for more.'));
+ const card=h('div',{class:'card assistant'},h('h2',null,'Abe, your assistant',h('span',{class:'exp'},'Experimental')),
+  h('div',{class:'mute small'},'Experimental: after each answer you see exactly what it changed, with Undo. Tell it what to do on this phone, in your own words: “open the Play Store for 10 minutes and 30 seconds”, “every Thursday at 2 PM open the Play Store for an hour”, “is WhatsApp blocked?”, “what does SafeSearch mean?”. Type help for more.'));
  const log=h('div',{class:'alog'}),plansBox=h('div');
  const drawPlans=function(){
   plansBox.textContent='';const list=(d.config.plans||[]);if(!list.length)return;
@@ -5005,6 +5035,12 @@ function assistantCard(d){
   for(const x of mem.log.slice(-14)){
    const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
    if(x.text)b.append(h('div',null,x.text));
+   if(x.did&&x.did.length){const box=h('div',{class:'adid'},h('div',{style:'font-weight:600;margin-bottom:2px'},x.undone?'Undone':'Done'));
+    for(const t of x.did)box.append(h('div',{class:'it'},h('span',{class:'ok'},x.undone?'↺':'✓'),h('span',{style:x.undone?'text-decoration:line-through;opacity:.6':''},t)));
+    const ft=h('div',{class:'ft'},h('span',{class:'mute small grow'},new Date(x.at).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'})));
+    if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
+    else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
+    box.append(ft);b.append(box)}
    if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(btn(l.label,'outline',function(){goTo(l.g,l.s)}));b.append(lr)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
     if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
@@ -5038,7 +5074,18 @@ function assistantCard(d){
     entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+'\nIt isn’t in my own notes, so check its age rating on Google Play. To block it: “block '+r.lookup+'”.'}
    catch(e){entry.text='I couldn’t find “'+r.lookup+'” online, and it isn’t in my notes. Its page on Google Play shows the age rating.'}
    draw()}
-  try{if(acts.length){await runAssistant(d,acts);drawPlans()}}
+  // Undo: put this phone's settings back exactly as they were, and send the opposite of anything sent to the phone.
+  const before=JSON.parse(JSON.stringify(d.config||{}));
+  try{if(acts.length){await runAssistant(d,acts);drawPlans();
+    entry.did=acts.map(abeDescribe);
+    const cannot=acts.filter(function(a){return a.type==='answerRequest'||(a.type==='command'&&!ABE_OPPOSITE[a.cmd])});
+    const cfgChanged=acts.some(function(a){return a.type!=='command'&&a.type!=='answerRequest'});
+    if(cannot.length===acts.length)entry.noUndo='Can’t be undone (already on the phone).';
+    else{entry.undo=async function(){
+      if(cfgChanged){for(const k of Object.keys(d.config))delete d.config[k];Object.assign(d.config,before);await saveConfigFor(d,'Undone. The phone gets it '+pickup()+'.')}
+      for(const a of acts)if(a.type==='command'&&ABE_OPPOSITE[a.cmd])await call('POST','/api/devices/'+d.id+'/command',{type:ABE_OPPOSITE[a.cmd],args:{}})};
+     if(cannot.length)entry.noUndo='Some of it can’t be undone.'}
+    draw()}}
   catch(e){entry.text=(entry.text?entry.text+'\n':'')+'Couldn’t do it: '+e.message;entry.links=[];draw()}
   keep();
   // Everything on the dashboard shows the change right away (the Apps list, the status chips...).
