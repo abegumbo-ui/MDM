@@ -872,7 +872,7 @@ export function assistantReply(input, ctx) {
     if (inst && !/youtu|https?:|\bvideo\b|\bsong\b/i.test(part)) {
       const name = inst[1].trim();
       if (/play\.google\.com|^[a-z][\w]*(\.[\w]+)+$/i.test(name)) return { say: "Installing it on the phone. It waits for your OK when it’s done.", actions: [{ type: "command", cmd: "installApp", args: { link: name, approve: false } }] };
-      return { say: "", ask: { question: "Install “" + name + "” from Google Play?", options: [{ label: "Install and allow it", text: "install by name: " + name + " | approve" }, { label: "Install, wait for my OK", text: "install by name: " + name }] }, actions: [] };
+      return { say: "", storeSearch: name, ask: { question: "Install “" + name + "” from Google Play?", options: [{ label: "Install and allow it", text: "install by name: " + name + " | approve" }, { label: "Install, wait for my OK", text: "install by name: " + name }] }, actions: [] };
     }
     let s0 = clean(part.replace(/\bnite\b/gi, "night").replace(/\btonite\b/gi, "tonight").replace(/\bnights\b/gi, "night"));
     // Sure typo fixes first ("blok" -> "block", "evry" -> "every"), so a misspelled word never changes the meaning.

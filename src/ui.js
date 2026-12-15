@@ -195,7 +195,7 @@ section.cols>.card{margin:0}
 #abeFab svg,.abeAv svg{width:100%;height:100%;display:block}
 .abeAv{display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none}
 #abePanel{position:fixed;right:16px;top:132px;width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;z-index:91;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
-#abePanel .card{margin:0}
+#abePanel .card{margin:0}.abeApps{margin-top:8px;display:flex;flex-direction:column;gap:6px}.abeApp{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px}.abeApp img{width:40px;height:40px;border-radius:10px;flex:none}.abeAppT{flex:1;min-width:0;display:flex;flex-direction:column}.abeAppT b,.abeAppT small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.abeAppT small{opacity:.7}.abeAppB{display:flex;flex-direction:column;gap:4px;align-items:flex-end}.abeAppB button{padding:4px 10px;font-size:13px}
 .abeX{position:absolute;top:10px;right:12px;z-index:1;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--on-surface-variant)}
 @media (max-width:600px){#abeFab{right:12px;top:60px;width:50px;height:50px}#abePanel{right:12px;top:118px;max-height:calc(100vh - 130px)}}
 .exp{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#f5a62333;color:#b26a00;margin-left:8px;vertical-align:middle}
@@ -5081,6 +5081,21 @@ function assistantCard(d){
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
    if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(btn(l.label,'outline',function(){goTo(l.g,l.s)}));b.append(lr)}
+   if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
+    for(const a of x.apps){const row=h('div',{class:'abeApp'});
+     const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
+     const meta=[a.dev,a.rating?('★ '+a.rating):'',a.age,a.downloads].filter(Boolean).join(' · ');
+     row.append(h('div',{class:'abeAppT'},h('b',null,a.name||a.pkg),h('small',null,meta)));
+     const go=h('div',{class:'abeAppB'});
+     if(x.picked===a.pkg)go.append(h('small',null,x.pickedText||'Sent'));
+     else if(a.installed)go.append(h('small',null,'Already on the phone'));
+     else if(!a.free)go.append(h('small',null,'Not free'));
+     else if(!x.picked){const pick=async function(approve){x.picked=a.pkg;x.pickedText='Sending…';draw();
+       try{await runAssistant(d,[{type:'command',cmd:'installApp',args:{packageName:a.pkg,approve:approve}}]);
+        x.pickedText=approve?'Installing, allowed':'Installing, waits for your OK'}catch(e){x.pickedText='Didn’t send: '+e.message;x.picked=null}draw()};
+      go.append(btn('Install','tonal',function(){pick(true)}),btn('Wait for OK','outline',function(){pick(false)}))}
+     row.append(go);box.append(row)}
+    b.append(box)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
     if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
      for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text)});if(o.info)ob.title=o.info;row.append(ob)}
@@ -5114,6 +5129,15 @@ function assistantCard(d){
     entry.text=title+' (from Wikipedia): '+String(sum.extract||'').slice(0,600)+'\nIt isn’t in my own notes, so check its age rating on Google Play. To block it: “block '+r.lookup+'”.'}
    catch(e){entry.text='I couldn’t find “'+r.lookup+'” online, and it isn’t in my notes. Its page on Google Play shows the age rating.'}
    draw()}
+  // "Install chess": in the app, the phone searches Google Play and the matches are shown to pick from.
+  if(r.storeSearch&&window.LockGuardApp&&typeof window.LockGuardApp.searchStore==='function'){
+   const fallback=entry.ask;entry.ask=null;entry.text='Looking on Google Play for “'+r.storeSearch+'”…';draw();
+   const cb='s'+Date.now();window.__abeStoreCb=window.__abeStoreCb||{};
+   window.__abeStore=window.__abeStore||function(id,list,err){const f=window.__abeStoreCb[id];if(f){delete window.__abeStoreCb[id];f(list,err)}};
+   window.__abeStoreCb[cb]=function(list,err){
+    if(err||!list||!list.length){entry.text=err?'Google Play didn’t answer ('+err+'). I can still let the phone pick the best match:':'Google Play has nothing called “'+r.storeSearch+'”.';entry.ask=err?fallback:null;draw();return}
+    entry.text='Here’s what Google Play has for “'+r.storeSearch+'”. Pick one:';entry.apps=list;draw()};
+   window.LockGuardApp.searchStore(r.storeSearch,cb)}
   // "That isn't what I meant": undo the last change first (then do what was meant, if it was said).
   if(r.undoLast){const prev=mem.log.slice(0,-1).reverse().find(function(x){return x.undo&&!x.undone});
    if(prev){try{await prev.undo();prev.undone=true;draw()}catch(e){entry.text='Sorry, I couldn’t undo the last change: '+e.message;draw()}}
