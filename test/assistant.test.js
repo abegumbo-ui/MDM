@@ -326,6 +326,19 @@ test("a long paragraph: every step done, the one contradiction asked", () => {
   assert.match(c.ask.question, /Which one/);
 });
 
+test("adult sites: always no; install an app by name", () => {
+  for (const t of ["My son wants pornhub should I allow do research", "allow onlyfans for 10 minutes", "is xvideos safe", "unblock porn sites"]) {
+    const r = say(t);
+    assert.equal(r.actions.length, 0, t);
+    assert.match(r.say, /^No\. Adult sites/, t);
+  }
+  const a = say("Install chess from play store");
+  assert.match(a.ask.question, /Install “chess” from Google Play/);
+  assert.deepEqual(say(a.ask.options[1].text).actions[0], { type: "command", cmd: "installApp", args: { name: "chess", approve: false } });
+  assert.equal(say(a.ask.options[0].text).actions[0].args.approve, true);
+  assert.equal(say("install a free vpn").actions.length, 0);
+});
+
 test("the browser copy still works after Cloudflare's packing (__name)", async (t) => {
   let esbuild;
   try { esbuild = await import("esbuild"); } catch { t.skip("esbuild not installed"); return; }
