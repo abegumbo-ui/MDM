@@ -51,13 +51,17 @@ export function assistantReply(input, ctx) {
     // Number words to digits: "twenty five" -> 25, "ten" -> 10.
     t = t.replace(/\b(twenty|thirty|forty|fifty)[ -]?(one|two|three|four|five|six|seven|eight|nine)\b/g, (m, a, b) => String(NUMBER_WORDS[a] + NUMBER_WORDS[b]));
     t = t.replace(/\b(zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|ninety)\b/g, (m) => String(NUMBER_WORDS[m]));
+    // "on the phone", "on his phone", "my son's phone": the device itself, never the Phone (dialer) app.
+    t = t.replace(/\b(?:on|in|from|for|to|off|of|at|onto|with)\s+(?:the|his|her|their|my|your|this|that|our|(?:(?:my|his|her|our)\s+)?(?:son|daughter|kid|child|boy|girl)s?)\s+(?:cell ?phone|phone|device|mobile|tablet)\b(?!\s*(?:app|calls?|dialer|number))/g, " ")
+      .replace(/\b(?:(?:my|his|her|our)\s+)?(?:son|daughter|kid|child|boy|girl)s?\s+(?:cell ?phone|phone|device)\b(?!\s*(?:app|calls?|dialer|number))/g, " ");
     t = t.replace(/\bplay store\b|\bgoogle play( store)?\b/g, "playstore").replace(/\bwi fi\b/g, "wifi").replace(/\bscreen shot\b/g, "screenshot");
     return t;
   }
   function appWords(label) {
     return String(label || "").toLowerCase().replace(/[^a-z0-9]+/g, " ").trim();
   }
-  const APP_LIST = apps.map((a) => ({ p: a.p, l: a.l || a.p, w: appWords(a.l || a.p) })).filter((a) => a.w.length >= 3);
+  const SELF = "com.familymdm.agent";
+  const APP_LIST = apps.filter((a) => a.p !== SELF).map((a) => ({ p: a.p, l: a.l || a.p, w: appWords(a.l || a.p) })).filter((a) => a.w.length >= 3);
   const VOCAB = new Set([...KEYWORDS, ...Object.keys(DAY_WORDS)]);
   for (const a of APP_LIST) for (const w of a.w.split(" ")) if (w.length >= 4 && !/^\d+$/.test(w)) VOCAB.add(w);
 
@@ -1463,6 +1467,20 @@ export function assistantReply(input, ctx) {
   if (gWhole) return { say: gWhole[1], actions: [], guarded: true };
 
   { const pg = pageIntent(raw); if (pg && (pg.approve || pg.kind !== "pageCheck")) return one(raw); }
+  {
+    const lg = clean(raw);
+    if (/\b(lock ?guard|lockgard|lockgaurd|the agent|this app|our app)\b/.test(lg) && !/\b(update|install|remove|uninstall|delete|code|password)\b/.test(lg)) {
+      const showIt = /\b(show|unhide|bring back|put back|turn off hid|let (him|her|them) (open|use|see))\b|\bcan (open|use|see)\b/.test(lg) && !/\b(cant|cannot|can t|not)\b/.test(lg);
+      const hideIt = /\b(block|close|hide|lock|disable|stop|cant|cannot|can t|not able|shouldnt|should not|no access|keep (him|her|them) out|not open)\b/.test(lg);
+      const already = !!(ctx.config && ctx.config.hideAppIcon);
+      if (showIt) return already
+        ? { say: "LockGuard’s icon will show on the phone again, so they can open it.", actions: [{ type: "config", patch: { hideAppIcon: null } }], why: "you asked to let them open LockGuard → “Hide the app icon” off" }
+        : { say: "LockGuard’s icon already shows on the phone.", actions: [] };
+      if (hideIt) return already
+        ? { say: "LockGuard’s icon is already hidden, so it can’t be opened from the phone. It keeps protecting the phone in the background.", actions: [] }
+        : { say: "LockGuard itself can’t be blocked: it runs the filter and every rule, so closing it would switch the protection off. So I hid its icon instead. They can’t open it at all now, and it keeps working in the background exactly as before.\nTo bring it back: say “show LockGuard”, or dial *#*#636#*#* on the phone.", actions: [{ type: "config", patch: { hideAppIcon: true } }], why: "you asked that LockGuard can’t be opened → LockGuard can’t be blocked (it is the protection) → “Hide the app icon” (Phone)" };
+    }
+  }
   let msg = raw
     .replace(/\b(and )?(then )?(put (it|that|them) back (on|in) (the )?block ?list|block (it|that|them) again( after(wards)?)?|back to blocked)\b/gi, " ")
     .replace(/\b(on|open)( it)? and (shut|close|block|turn)( it)?( off)?\b/gi, "on and off");

@@ -197,10 +197,13 @@ section.cols>.card{margin:0}
 #abeFab:hover{transform:scale(1.06)}#abeFab.open{outline:3px solid var(--primary);outline-offset:2px}
 #abeFab svg,.abeAv svg{width:100%;height:100%;display:block}
 .abeAv{display:inline-block;width:34px;height:34px;border-radius:50%;overflow:hidden;flex:none}
-#abePanel{position:fixed;right:16px;top:132px;width:min(430px,calc(100vw - 24px));max-height:calc(100vh - 150px);overflow:auto;z-index:91;border-radius:18px;box-shadow:0 14px 40px rgba(0,0,0,.35)}
+#abePanel{position:fixed;top:0;right:0;bottom:0;width:min(460px,100vw);height:100vh;height:100dvh;overflow:auto;overscroll-behavior:contain;z-index:91;border-radius:0;box-shadow:-8px 0 30px rgba(0,0,0,.3);background:var(--surface,#fff)}
+#abePanel .card.assistant{min-height:100%;border-radius:0;box-sizing:border-box;padding-top:18px}
+#abeFab.open{display:none!important}
+#abePanel .abeX{position:fixed;top:10px;right:14px;z-index:92;width:40px;height:40px;border-radius:50%;background:var(--surface,#fff)}
 #abePanel .card{margin:0}.abeApps{margin-top:8px;display:flex;flex-direction:column;gap:6px}.abeApp{display:flex;align-items:center;gap:10px;padding:8px;border:1px solid var(--line,rgba(127,127,127,.25));border-radius:12px}.abeApp img{width:40px;height:40px;border-radius:10px;flex:none}.abeAppT{flex:1;min-width:0;display:flex;flex-direction:column}.abeAppT b,.abeAppT small{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}.abeAppT small{opacity:.7}.abeAppB{display:flex;flex-direction:column;gap:4px;align-items:flex-end}.abeAppB button{padding:4px 10px;font-size:13px}
 .abeX{position:absolute;top:10px;right:12px;z-index:1;border:0;background:transparent;font-size:24px;line-height:1;cursor:pointer;color:var(--on-surface-variant)}
-@media (max-width:600px){#abeFab{right:12px;top:60px;width:50px;height:50px}#abePanel{right:12px;top:118px;max-height:calc(100vh - 130px)}}
+@media (max-width:700px){#abeFab{right:12px;top:60px;width:50px;height:50px}#abePanel{width:100vw;box-shadow:none}}
 .exp{display:inline-block;font-size:11px;font-weight:600;letter-spacing:.3px;text-transform:uppercase;padding:2px 8px;border-radius:999px;background:#f5a62333;color:#b26a00;margin-left:8px;vertical-align:middle}
 .flash{outline:2px solid var(--primary);outline-offset:4px;border-radius:12px;animation:flashfade 2.2s ease-out forwards}
 @keyframes flashfade{0%,60%{outline-color:var(--primary)}100%{outline-color:transparent}}
@@ -601,9 +604,11 @@ function abeFab(){
  if(!d||!abeOpen){panel.style.display='none';panel.textContent='';return}
  // Rebuilt with the phone's latest settings; what was being typed (and the cursor) stays.
  const typing=document.activeElement&&panel.contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
+ const wasOpen=panel.style.display!=='none'&&panel.childNodes.length>0,oldTop=panel.scrollTop,atEnd=panel.scrollHeight-panel.scrollTop-panel.clientHeight<60;
  panel.textContent='';panel.style.display='';
  const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
  panel.append(close,assistantCard(d));
+ panel.scrollTop=!wasOpen||atEnd?panel.scrollHeight:oldTop;
  if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
 /** Abe's button can be dragged anywhere; a tap (no drag) opens or closes the chat. The spot is remembered. */
 function abeDrag(fab){
@@ -626,7 +631,7 @@ function abePlace(fab,panel,live){
   if(pos&&typeof pos.x==='number'){const w=fab.offsetWidth||58,hh=fab.offsetHeight||58;
    fab.style.left=Math.min(Math.max(4,pos.x*window.innerWidth),window.innerWidth-w-4)+'px';
    fab.style.top=Math.min(Math.max(4,pos.y*window.innerHeight),window.innerHeight-hh-4)+'px';fab.style.right='auto';fab.style.bottom='auto'}}
- if(!panel||!fab.style.left)return;
+ return; // The chat is a full-height panel now, not placed next to the button.
  const r=fab.getBoundingClientRect(),pw=Math.min(430,window.innerWidth-24);
  panel.style.left=Math.min(Math.max(12,r.left+r.width-pw),window.innerWidth-pw-12)+'px';panel.style.right='auto';
  const below=r.bottom+10,roomBelow=window.innerHeight-below-12,roomAbove=r.top-22;
@@ -5160,7 +5165,7 @@ function assistantCard(d){
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){goTo(l.g,l.s)}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;goTo(l.g,l.s)}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -5178,10 +5183,11 @@ function assistantCard(d){
     b.append(box)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
     if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
-     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text)});if(o.info)ob.title=o.info;row.append(ob)}
+     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text)});if(o.info)ob.title=o.info;row.append(ob)}
      b.append(row)}}
    log.append(b)}
-  log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight};
+  log.style.display=mem.log.length?'':'none';log.scrollTop=log.scrollHeight;
+  const pn=log.closest&&log.closest('#abePanel');if(pn)requestAnimationFrame(function(){pn.scrollTop=pn.scrollHeight})};
  const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
  const send=async function(text){
