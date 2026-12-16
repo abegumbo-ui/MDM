@@ -376,3 +376,23 @@ test("block every app except X (never the opposite) and the step-by-step setup g
   assert.equal(rp.youtubeDns, undefined);
   assert.match(relaxed.say, /never loosen/);
 });
+
+test("questions about the phone: has it, how many, blocked, online, battery, where, screen time", () => {
+  const now = Date.parse("2026-12-15T15:00:00");
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.zhiliaoapp.musically", l: "TikTok", k: "SOCIAL" }, { p: "com.roblox.client", l: "Roblox", k: "GAME_ADVENTURE" }, { p: "com.android.settings", l: "Settings", s: true }];
+  const phone = { lastSeen: now - 3 * 60000, battery: { pct: 62 }, location: { lat: 40.1, lon: -74.2, acc: 20, at: now - 600000 }, usage: { "2026-12-15": { total: 135, apps: [{ p: "com.zhiliaoapp.musically", l: "TikTok", m: 70 }] } }, hidden: ["com.roblox.client"], filterRunning: true };
+  const go = (t) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog, now, deviceName: "Dovid's phone", phone });
+  assert.match(go("does he have tiktok").say, /^Yes, TikTok is on/);
+  assert.match(go("does he have snapchat?").say, /^No, I don’t see “snapchat”/);
+  assert.match(go("how many apps does he have").say, /^3 apps of his own/);
+  assert.match(go("which apps are blocked").say, /Roblox/);
+  assert.doesNotMatch(go("what can he use").say, /Roblox/);
+  assert.match(go("any social media on the phone?").say, /TikTok/);
+  assert.match(go("how many games does he have").say, /^1 game:/);
+  assert.match(go("is the phone on").say, /online/);
+  assert.match(go("whats his battery").say, /62%/);
+  assert.match(go("where is he").say, /maps\.google\.com/);
+  assert.match(go("how much tiktok today").say, /1 h 10 min/);
+  assert.match(go("is roblox blocked").say, /blocked right now/);
+  assert.equal(go("block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
+});
