@@ -85,3 +85,22 @@ test("round 11: follow-ups that lean on the last message", () => {
   r = talk(["block tiktok", "how much time did he spend on it today"]);
   assert.match(r.say, /TikTok: 1 h 10 min today/);
 });
+
+test("round 12: leave X alone, several settings at once, everyday shapes", () => {
+  const apps = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.roblox.client", l: "Roblox" }, { p: "com.zhiliaoapp.musically", l: "TikTok" }, { p: "com.instagram.android", l: "Instagram" }, { p: "com.snapchat.android", l: "Snapchat" }, { p: "com.google.android.youtube", l: "YouTube" }];
+  const r = (x) => assistantReply(x, { apps, plans: [], config: {}, now });
+  let a = r("block insta snap and tiktok but leave whatsapp alone");
+  assert.deepEqual(a.actions.map((x) => x.pkg).sort(), ["com.instagram.android", "com.snapchat.android", "com.zhiliaoapp.musically"]);
+  assert.match(a.say, /WhatsApp stays/);
+  a = r("turn on strict filter and safe search and block images");
+  assert.deepEqual(a.actions.map((x) => Object.keys(x.patch)[0]), ["browserFilter", "safeSearch", "blockImages"]);
+  assert.equal(a.actions[0].patch.browserFilter, "strict");
+  assert.equal(r("block images").actions[0].patch.blockImages, true);
+  a = r("he can use youtube after his homework from 5 to 7 but not on fridays");
+  assert.match(a.say, /Fri: closed all day/);
+  a = r("roblox only on weekends for 2 hours");
+  assert.deepEqual(a.actions.map((x) => x.type), ["app", "plan", "appLimit"]);
+  a = r("ok so i want tiktok blocked on school days and roblox only on weekends for 2 hours and no internet after 10 at night and also give whatsapp 1 hour a day");
+  assert.ok(a.actions.length >= 5); assert.match(a.ask.question || a.say, /until when/i);
+  assert.deepEqual(a.actions[0].plan.days, [1, 2, 3, 4, 5]);
+});
