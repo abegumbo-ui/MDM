@@ -33,6 +33,63 @@ export function assistantReply(input0, ctx0) {
   const vendor = (p) => /samsung|sec\./.test(p) ? "Samsung" : /^com\.google\./.test(p) ? "Google" : /^com\.android\./.test(p) ? "Android" : p.split(".").slice(-2, -1)[0] || p;
   const sameName = (label) => appsO.filter((a) => (a.l || "").toLowerCase() === String(label || "").toLowerCase());
   const named = (a) => sameName(a.l).length > 1 ? a.l + " (" + vendor(a.p) + ")" : a.l;
+  let kindNote = "";
+  // Kinds of apps: "block all his messaging apps", "which of his apps are games". What kind each app is comes from
+  // Google Play (the phone looks it up: k), what the app tells Android (c), and well-known names.
+  const KINDS = [
+    { id: "messaging", name: "messaging apps", words: /\b(?:messaging|messenger|chat(?:ting)?|texting|message)\s*apps?\b|\bmessengers\b|\bmessaging\b/, play: /^COMMUNICATION$/, pk: /whatsapp|telegram|signal|orca|mlite|messenger|viber|wechat|\.line\.|kik|discord|snapchat|textnow|textfree|threema|session|element|skype|mms|messaging|chomp|textra|wickr|imo\b|botim|groupme|teams/, not: /browser|chrome|firefox|opera|brave|edge|dialer|contacts|\.phone|incallui|gmail|email|mail\b|outlook|meet|duo|tachyon|zoom|vpn/ },
+    { id: "social", name: "social media apps", words: /\bsocial(?:\s+media)?(?:\s+apps?)?\b/, play: /^SOCIAL$/, pk: /facebook\.katana|facebook\.lite|instagram|musically|ugc\.trill|snapchat|twitter|reddit|pinterest|tumblr|bereal|barcelona|threads|tiktok|likee|lemon8|yubo|wizz/ },
+    { id: "games", name: "games", words: /\bgames?\b|\bgaming\s+apps?\b/, play: /^GAME/, c: 0, pk: /roblox|minecraft|supercell|fortnite|candycrush|pubg|tencent\.ig|freefire|subwaysurf|8ballpool|pokemongo/ },
+    { id: "video", name: "video and streaming apps", words: /\b(?:video|streaming|tv|movie)\s*apps?\b|\bstreaming\b/, play: /^(VIDEO_PLAYERS|ENTERTAINMENT)$/, c: 2, pk: /youtube(?!.*music)|netflix|disney|hulu|avod|primevideo|twitch|plex|peacock|paramount|cbs\.app|wbd|crunchyroll|tubi|pluto/ },
+    { id: "music", name: "music apps", words: /\b(?:music|audio|podcast)\s*apps?\b/, play: /^MUSIC_AND_AUDIO$/, c: 1, pk: /spotify|youtube\.music|soundcloud|pandora|deezer|tidal|audible|podcast|shazam|24six/ },
+    { id: "browsers", name: "web browsers", words: /\b(?:web\s+)?browsers?\b/, pk: /browser|chrome|firefox|opera|brave|\.edge|emmx|duckduckgo|vivaldi|sbrowser|kiwi|tor\b|torbrowser|ucmobile/, not: /lockguard|familymdm/ },
+    { id: "shopping", name: "shopping apps", words: /\bshopping(?:\s+apps?)?\b|\bstore apps\b/, play: /^SHOPPING$/, pk: /amazon\.mshop|temu|shein|ebay|aliexpress|walmart|etsy|wish|target/ },
+    { id: "dating", name: "dating apps", words: /\bdating(?:\s+apps?)?\b/, play: /^DATING$/, pk: /tinder|bumble|hinge|grindr|okcupid|badoo|pof|match\./ },
+    { id: "photos", name: "photo and camera apps", words: /\b(?:photo|camera|picture|editing)\s*apps?\b/, play: /^(PHOTOGRAPHY|ART_AND_DESIGN)$/, c: 3, pk: /camera|gallery|photos|picsart|snapseed|lightroom|vsco|faceapp|capcut/ },
+    { id: "news", name: "news apps", words: /\bnews(?:\s+apps?)?\b/, play: /^NEWS_AND_MAGAZINES$/, c: 5, pk: /cnn|\.news|nytimes|foxnews|bbc|flipboard|ground\.news/ },
+    { id: "email", name: "email apps", words: /\b(?:e-?mail|mail)\s*apps?\b/, pk: /gmail|outlook|mail|yahoo\.mobile\.client\.android\.mail|protonmail|spark/ },
+    { id: "education", name: "school and learning apps", words: /\b(?:school|learning|education(?:al)?|study|homework)\s*apps?\b/, play: /^EDUCATION$/, pk: /duolingo|khan|classroom|quizlet|photomath|kahoot|brainly|canvas/ },
+    { id: "maps", name: "maps and driving apps", words: /\b(?:maps?|navigation|driving|gps)\s*apps?\b/, play: /^(MAPS_AND_NAVIGATION|AUTO_AND_VEHICLES)$/, c: 6, pk: /maps|waze|navigation|gps/ },
+  ];
+  const kindHas = (K, a) => {
+    if (!a || !a.p || a.p === "com.familymdm.agent") return false;
+    const id = (a.p + " " + (a.l || "")).toLowerCase();
+    if (K.not && K.not.test(id)) return false;
+    if (K.pk && K.pk.test(id)) return true;
+    if (K.play && typeof a.k === "string" && K.play.test(a.k)) return true;
+    if (typeof K.c === "number" && a.c === K.c && !a.s) return true;
+    return false;
+  };
+  const kindSaid = (s) => KINDS.find((K) => K.words.test(s) && !(K.id === "games" && /\bgame\s+(?:of|night|time)\b/.test(s)));
+  {
+    const s = textO.toLowerCase();
+    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) ? kindSaid(s) : null;
+    // A name on this phone ("YouTube Music") wins over a kind ("music apps") only when the kind word isn't followed by "apps".
+    if (K) {
+      const list = appsO.filter((a) => kindHas(K, a));
+      const listNames = list.map((a) => named(a));
+      const asks = /^\s*(?:which|what|list|name|show(?: me)?|tell me|does he have|do they have|are there|how many)\b|\b(?:which|what) (?:of )?(?:his|her|their|the) apps\b/.test(s) && !/\b(?:block|allow|unblock|close|open|lock|limit|turn)\b/.test(s);
+      if (asks) return { say: list.length ? "His " + K.name + " (" + list.length + "):\n" + listNames.map((n) => "• " + n).join("\n") + "\nI know what kind each app is from Google Play (the phone looks it up), from what the app tells Android, and from well-known names. New apps are looked up within about 10 minutes." : "I don’t see any " + K.name + " on this phone. New apps are looked up on Google Play within about 10 minutes, so ask again later if one was just installed.", actions: [], last: list.length ? { target: { kind: "app", pkg: list[0].p, label: list[0].l } } : undefined };
+      if (list.length && /\b(?:block|allow|unblock|close|open|lock|limit|let|give|no internet|turn off|stop|hide|minutes?|hours?|every|from|until|till)\b/.test(s)) {
+        // Say the apps by name and let everything else (times, schedules, limits, clashes) work as usual.
+        const phrase = new RegExp("\\b(?:all\\s+(?:of\\s+)?)?(?:(?:his|her|their|the|my son'?s|my daughter'?s|my kid'?s)\\s+)?(?:own\\s+)?(?:" + K.words.source.replace(/^\\b|\\b$/g, "") + ")", "i");
+        const pm = textO.match(phrase);
+        if (pm && !ctxO.__kind) {
+          // Each app on its own (names like "Block Puzzle" can't confuse it), then put together.
+          const parts = list.map((a) => ({ a, r: assistantReply(textO.replace(phrase, a.l), { ...ctxO, __kind: true }) }));
+          const askP = parts.find((x) => x.r.ask && !(x.r.actions || []).length);
+          if (askP) return { ...askP.r, say: "His " + K.name + ": " + listNames.join(", ") + "." + (askP.r.say ? "\n" + askP.r.say : ""), ask: { ...askP.r.ask, options: askP.r.ask.options.map((o) => (o.text ? { ...o, text: o.text.split(askP.a.l).join(pm[0]) } : o)) } };
+          const lines = [];
+          for (const x of parts) for (const l of String(x.r.say || "").split("\n")) if (l && !lines.includes(l)) lines.push(l);
+          const texting = K.id === "messaging" ? list.filter((x) => x.s || /messaging|mms/.test(x.p)) : [];
+          if (texting.length && parts.some((x) => (x.r.actions || []).some((y) => y.mode === "block"))) lines.push(texting.map((x) => named(x)).join(" and ") + (texting.length === 1 ? " is" : " are") + " his normal texting app" + (texting.length === 1 ? "" : "s") + "; say “allow " + texting[0].l + "” to keep his texts working.");
+          return { say: "His " + K.name + ": " + listNames.join(", ") + ".\n" + lines.join("\n"), actions: parts.flatMap((x) => x.r.actions || []), last: parts[0].r.last, why: "a kind of app → each of his " + K.name };
+        }
+      } else if (!list.length && /\b(?:block|allow|unblock|close|open|lock|limit)\b/.test(s)) {
+        return { say: "I don’t see any " + K.name + " on this phone, so there’s nothing to change. New apps are looked up on Google Play within about 10 minutes.", actions: [] };
+      }
+    }
+  }
   const lowO = textO.toLowerCase();
   // "Is he on the latest LockGuard?"
   if (/\b(lock ?guard|the agent|our app|the app)\b/.test(lowO) && /\b(latest|newest|up to date|updated?|version|build)\b/.test(lowO) && !/\b(update (it|lockguard|the app) now|install)\b/.test(lowO) && !/\b(turn(?:ed)? (?:it |them )?(?:on|off)|switch(?:ed)? (?:on|off)|enable|disable|automatic\w*|auto)\b/.test(lowO)) {
@@ -364,6 +421,7 @@ export function assistantReply(input0, ctx0) {
     if (/\b(?:his|her|their|an?|the|my son'?s?|my daughter'?s?)\s+app\b|\bsomething\b|\bapps?\b/.test(lowO)) return { say: "Which app? Say for example “update WhatsApp”, or “update all his apps”.", actions: [], ask: { question: "Update which?", options: [{ label: "All his apps", text: "update all his apps" }] } };
   }
   let r = abeCore(textO, { ...ctxO, apps: coreApps });
+  if (kindNote && r.say && (r.actions || []).length) r.say = kindNote + "\n" + r.say;
   r = { ...r, actions: (r.actions || []).slice() };
 
   // YouTube means every YouTube app on the phone (the official one, YouTube Morphe, ReVanced...), and, when it's blocked,

@@ -174,6 +174,7 @@ final class PolicyApplier {
             out.put(pkg, entry(pkg, LABELS.containsKey(pkg) ? LABELS.get(pkg) : label, system, hidden));
             if (category >= 0) out.get(pkg).put("c", category); // what kind of app it says it is (0 = game, 2 = video...)
         }
+        AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
         JSONArray arr = new JSONArray();
         for (JSONObject o : out.values()) arr.put(o);
         return arr;
