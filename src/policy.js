@@ -363,7 +363,13 @@ export function normalizeAppUpdates(v) {
     user: ["all", "chosen", "off"].includes(o.user) ? o.user : "all",
     userApps: pkgList(o.userApps, 300),
     never: pkgList(o.never, 300),
+    // Apps whose updates need the parent's OK (they show with Ask), while other apps update as the mode says.
+    ask: pkgList(o.ask, 300),
     auto: o.auto === "night" ? "night" : "off",
+    // Apps they may not update: "ask" shows them on the phone with an Ask button (a request to the parent), "hide" leaves them out.
+    others: o.others === "hide" ? "hide" : "ask",
+    // Abe answers those requests by himself when it's safe (the same app, a newer version, not on the Never list).
+    abeApproves: o.abeApproves === true,
   };
 }
 

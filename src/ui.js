@@ -3010,6 +3010,9 @@ function renderAppRequests(m,dv){
    const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss('yes')})};
    // Asked to update one app: the phone can update just that app itself, without opening the Play Store at all.
    if(r.pkg)row.append(btn('Update '+(r.label||r.pkg)+' for them','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});snack('The phone updates '+(r.label||r.pkg)+' at its next check-in.');await dismiss('yes')}));
+   // From the Updates screen: let them update this app themselves from now on.
+   if(r.pkg&&r.update)row.append(btn('Always let them update it','tonal',async function(){const au=Object.assign({user:'all',userApps:[],never:[],auto:'off'},dv.config.appUpdates||{});if(au.user!=='all'){au.user='chosen';au.userApps=[...new Set([...(au.userApps||[]),r.pkg])]}au.never=(au.never||[]).filter(function(p){return p!==r.pkg});dv.config.appUpdates=au;
+    await saveConfigFor(dv,(r.label||r.pkg)+' can be updated on the phone from now on.');await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});await dismiss('yes')}));
    row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes')}),open('Open until I close it',0));
   }else{
    // Always, or for a while: after the time is up the phone blocks it again by itself (appsUntil).
@@ -4704,10 +4707,17 @@ function renderUpdatesSection(m,dv){
  for(const md of modes)seg.append(btn(md[1],au.user===md[0]?'':'outline',function(){if(au.user===md[0])return;au.user=md[0];save(md[0]==='all'?'They can update every app now.':md[0]==='chosen'?'They can update only the apps you choose.':'Updates are hidden on the phone; you update from here.')}));
  rules.append(seg,h('div',{class:'mute small',style:'margin-top:6px'},(modes.find(function(x){return x[0]===au.user})||modes[0])[2]));
  if(au.user==='chosen')rules.append(appList('userApps','Apps they may update','Only these show on their Apps screen.','Let them update it',' can be updated on the phone now.',' is no longer updated on the phone.'));
+ rules.append(appList('ask','Ask me first','They can\'t update these themselves: they show with an Ask button, and the request comes to you (or Abe, if he may approve). Overnight updates still include them.','Ask me first',' updates need your OK now.',' updates as the other apps do again.'));
  rules.append(appList('never','Never update','These stay on the version they have now: hidden from their list and skipped by overnight updates. You can still update one by hand below.','Keep it as it is',' stays on its current version.',' updates normally again.'));
  rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update overnight by themselves'),
   h('div',{class:'mute'},'Between 1 and 5 AM, while the phone is charging and on Wi-Fi, every app with an update installs by itself (except the "Never update" ones). Nobody has to tap anything.')),
   sw(au.auto==='night',function(on){au.auto=on?'night':'off';save(on?'Apps update by themselves overnight.':'Overnight updates are off.')})));
+ if(au.user!=='all')rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show the other apps with an Ask button'),
+  h('div',{class:'mute'},'On: apps they may not update still show on their Apps screen, grayed, with Ask. Tapping it says you restricted that update and sends you a request. Off: those apps are left out of their list.')),
+  sw(au.others!=='hide',function(on){au.others=on?'ask':'hide';save(on?'The other apps show with an Ask button.':'The other apps are hidden from their list.')})));
+ rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Abe approves safe update requests by himself'),
+  h('div',{class:'mute'},'When they ask to update an app they may not update, Abe updates it straight away if it\'s safe: the same app they already have, getting a newer version, and not on your "Never update" list. Anything else comes to you. You see what Abe approved in the phone\'s log.')),
+  sw(au.abeApproves===true,function(on){au.abeApproves=on;save(on?'Abe approves safe update requests by himself.':'Every update request comes to you.')})));
  m.append(rules);
 
  // 2. What is waiting on the phone (it checks by itself every 12 hours and reports here).

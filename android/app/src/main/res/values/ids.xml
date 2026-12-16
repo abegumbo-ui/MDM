@@ -4,4 +4,5 @@
     <item name="update_row_pkg" type="id" />
     <item name="update_row_size" type="id" />
     <item name="update_row_actions" type="id" />
+    <item name="update_row_locked" type="id" />
 </resources>

@@ -3,10 +3,10 @@ import assert from "node:assert/strict";
 import { normalizeAppUpdates, normalizeConfig, buildAgentPolicy, normalizeStore } from "../src/policy.js";
 
 test("app updates settings: safe defaults, bad values dropped", () => {
-  assert.deepEqual(normalizeAppUpdates(undefined), { user: "all", userApps: [], never: [], auto: "off" });
+  assert.deepEqual(normalizeAppUpdates(undefined), { user: "all", userApps: [], never: [], ask: [], auto: "off", others: "ask", abeApproves: false });
   assert.deepEqual(
     normalizeAppUpdates({ user: "chosen", userApps: ["com.waze", "not a package", 5], never: ["com.whatsapp"], auto: "night" }),
-    { user: "chosen", userApps: ["com.waze"], never: ["com.whatsapp"], auto: "night" });
+    { user: "chosen", userApps: ["com.waze"], never: ["com.whatsapp"], ask: [], auto: "night", others: "ask", abeApproves: false });
   assert.equal(normalizeAppUpdates({ user: "everything", auto: "always" }).user, "all");
   assert.equal(normalizeAppUpdates({ user: "off", auto: "always" }).auto, "off");
 });

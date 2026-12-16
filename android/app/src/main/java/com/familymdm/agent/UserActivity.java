@@ -486,7 +486,7 @@ public class UserActivity extends Activity {
             }
         }
 
-        if ("off".equals(AppUpdatePolicy.userMode(this))) {
+        if ("off".equals(AppUpdatePolicy.userMode(this)) && !AppUpdatePolicy.showOthers(this)) {
             LinearLayout off = Ui.card(this, root);
             off.addView(Ui.titleText(this, "App updates"));
             off.addView(Ui.body(this, "Your parent takes care of app updates on this phone.", true));
@@ -537,6 +537,11 @@ public class UserActivity extends Activity {
                 public void cancel(String pkg) {
                     UpdateQueue.cancel(pkg);
                 }
+
+                @Override
+                public void ask(String pkg, String label) {
+                    askForUpdate(pkg, label);
+                }
             };
             java.util.Set<String> shown = new java.util.HashSet<>();
             if (updatesList == null) for (UpdateQueue.Item q : UpdateQueue.active()) { // still running from before
@@ -545,7 +550,8 @@ public class UserActivity extends Activity {
                 Ui.add(root, row, 8);
             }
             if (updatesList != null) for (PlayUpdates.UpdateInfo u : updatesList) {
-                LinearLayout row = UpdateRows.row(this, u.getPkg(), u.getLabel(), u.getSize(), actions);
+                boolean locked = !AppUpdatePolicy.userMay(this, u.getPkg()) && UpdateQueue.get(u.getPkg()) == null;
+                LinearLayout row = UpdateRows.row(this, u.getPkg(), u.getLabel(), u.getSize(), actions, locked);
                 updateRows.add(row);
                 Ui.add(root, row, 8);
             }
@@ -598,7 +604,10 @@ public class UserActivity extends Activity {
             updatesList = null;
             if (result != null) {
                 updatesList = new java.util.ArrayList<>();
+                // Theirs to update first; then (when the parent shows them) the others, grayed with Ask. Never-update apps stay out.
                 for (PlayUpdates.UpdateInfo u : result) if (AppUpdatePolicy.userMay(this, u.getPkg())) updatesList.add(u);
+                if (AppUpdatePolicy.showOthers(this)) for (PlayUpdates.UpdateInfo u : result)
+                    if (!AppUpdatePolicy.userMay(this, u.getPkg()) && !AppUpdatePolicy.never(this, u.getPkg())) updatesList.add(u);
             }
             build();
         }));
@@ -609,10 +618,32 @@ public class UserActivity extends Activity {
         UpdateQueue.add(this, pkg, label);
     }
 
+    /** An app they may not update themselves: Abe updates it if that's safe and allowed, otherwise the parent gets a request. */
+    private void askForUpdate(String pkg, String label) {
+        if (AppUpdatePolicy.abeMayApprove(this, pkg)) {
+            Agent.addEvent(this, "updates", "Abe approved updating " + label + " (the same app, a newer version)");
+            UpdateQueue.add(this, pkg, label);
+            toast("Abe approved it: it's the same app, just a newer version. Updating now.");
+            return;
+        }
+        new Sheet.Builder(this).setTitle("Your parent decides on this update")
+                .setMessage("Updates for " + label + " are restricted on this phone. Ask your parent to approve it? They get your request on their dashboard, and you get a notification with the answer.")
+                .setPositiveButton("Ask my parent", (d, w) -> {
+                    Agent.addUpdateRequest(this, pkg, label);
+                    Agent.prefs(this).edit().putLong("askedUpdate." + pkg, System.currentTimeMillis()).apply();
+                    AgentService.requestSync();
+                    toast("Sent. You get a notification with the answer.");
+                    refreshUpdateRows();
+                })
+                .setNegativeButton("Not now", null)
+                .show();
+    }
+
     /** Every app in the list that isn't updated yet; the queue runs them two at a time. */
     private void updateAll() {
         if (updatesList == null) return;
         for (PlayUpdates.UpdateInfo u : new java.util.ArrayList<>(updatesList)) {
+            if (!AppUpdatePolicy.userMay(this, u.getPkg())) continue; // Update all = only theirs; the others need Ask
             UpdateQueue.Item it = UpdateQueue.get(u.getPkg());
             if (it == null || it.state == UpdateQueue.State.FAILED) updateOneNow(u.getPkg(), u.getLabel());
         }

@@ -35,6 +35,9 @@ final class UpdateRows {
         void update(String pkg, String label);
 
         void cancel(String pkg);
+
+        /** An app they may not update themselves: ask the parent (or Abe) instead. */
+        default void ask(String pkg, String label) {}
     }
 
     /** A circle round the icon: a full faint track, plus an arc for the progress (spins when unknown). */
@@ -109,6 +112,11 @@ final class UpdateRows {
 
     /** Builds a row; call {@link #refresh} on it whenever the queue changes. */
     static LinearLayout row(Context c, String pkg, String label, long size, Actions actions) {
+        return row(c, pkg, label, size, actions, false);
+    }
+
+    /** locked: they may not update it themselves; the row is grayed and its button is Ask. */
+    static LinearLayout row(Context c, String pkg, String label, long size, Actions actions, boolean locked) {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -184,7 +192,11 @@ final class UpdateRows {
         row.addView(words, wl);
 
         // right side: Update button, or a round X / retry / check
-        Button update = Ui.button(c, "Update", Ui.OUTLINED, v -> actions.update(pkg, label));
+        Button update = locked ? Ui.button(c, "Ask", Ui.TONAL, v -> actions.ask(pkg, label)) : Ui.button(c, "Update", Ui.OUTLINED, v -> actions.update(pkg, label));
+        if (locked) {
+            iv.setAlpha(0.45f);
+            title.setAlpha(0.6f);
+        }
         update.setTag("update");
         update.setMinWidth(0);
         update.setMinimumWidth(0);
@@ -200,6 +212,7 @@ final class UpdateRows {
         row.setTag(R.id.update_row_pkg, pkg);
         row.setTag(R.id.update_row_size, size);
         row.setTag(R.id.update_row_actions, actions);
+        if (locked) row.setTag(R.id.update_row_locked, Boolean.TRUE);
         refresh(row);
         return row;
     }
@@ -229,6 +242,13 @@ final class UpdateRows {
         String sizeLine = size > 0 ? mb(size) : "";
         if (st == null) {
             ring.set(-1f);
+            if (Boolean.TRUE.equals(rowView.getTag(R.id.update_row_locked))) {
+                boolean asked = System.currentTimeMillis() - Agent.prefs(c).getLong("askedUpdate." + pkg, 0) < 24 * 3600_000L;
+                sizeText.setText(asked ? "Asked · waiting for your parent" : "Your parent decides on this update");
+                update.setText(asked ? "Asked" : "Ask");
+                update.setEnabled(!asked);
+                return;
+            }
             sizeText.setText(sizeLine.isEmpty() ? "New version ready" : sizeLine);
             return;
         }

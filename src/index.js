@@ -1585,7 +1585,7 @@ async function adminApiInner(request, env, url, session) {
       const reqKey = url.searchParams.get("key");
       const answer = url.searchParams.get("answer");
       const req = (d.appRequests || []).find((r) => r.key === reqKey);
-      if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now());
+      if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" && !req.pkg ? "the Play Store" : req.kind === "store" && req.update ? "updating " + (req.label || req.pkg) : req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now());
       d.appRequests = (d.appRequests || []).filter((r) => r.key !== reqKey);
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -2451,15 +2451,15 @@ async function agentApi(request, env, url, ctx) {
           continue;
         }
         if (!kind) continue;
-        const reqKey = kind === "app" ? "app:" + r.pkg : kind;
+        const reqKey = kind === "app" ? "app:" + r.pkg : kind === "store" && PKG_RE.test(r.pkg || "") ? "store:" + r.pkg : kind;
         if (keys.has(reqKey)) continue;
         keys.add(reqKey);
         const mins = askedMinutes(r);
-        added.push(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) } : kind !== "app" ? { key: reqKey, kind, at: now } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
+        added.push(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}) } : kind !== "app" ? { key: reqKey, kind, at: now } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
         dirty = true;
       }
     }
