@@ -195,6 +195,14 @@ export const CASES = [
   ["lock the phone until 5", CMD("lock")],
   ["allow roblox until 6pm", A("com.roblox.client")],
   ["block tiktok", ALL(B("com.zhiliaoapp.musically"), NOT(PLAN))],
+  // round 3: store kinds, questions
+  ["open app store with just messaging allowed hide the other catogories from there for 1hour", ALL(CFG("COMMUNICATION"), PLAN, NOT(CMD("locate")))],
+  ["turn on our app store with only games and education", CFG("EDUCATION")],
+  ["our app store but no social media", CFG("SOCIAL")],
+  ["any requests?", SAY(/request/i)],
+  ["he's complaining that chrome is slow", SAY(/Faster internet/)],
+  ["how do i add another phone", SAY(/Add a device/)],
+  ["only allow updates for apps that are not ai or browser", CFG("appUpdates")],
 ];
 
 
