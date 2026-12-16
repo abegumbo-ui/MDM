@@ -1482,7 +1482,11 @@ export function assistantReply(input0, ctx0) {
     else if (ds.join() === "1,2,3,4,5") days = "every weekday";
     else if (ds.join() === "0,6") days = "every Saturday and Sunday";
     else days = "every " + ds.map((d) => DAY_NAMES[d]).join(ds.length === 2 ? " and " : ", ");
-    const endDay = w.to ? ", until " + new Date(w.to + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" }) : "";
+    const dd = (x) => new Date(x + "T12:00:00").toLocaleDateString("en-US", { weekday: "short", month: "short", day: "numeric" });
+    // Today only ("this afternoon"), or a start later than today ("starting Monday", "next month").
+    const onlyToday = w.from && w.to && w.from === w.to && w.to === ymd(now);
+    if (onlyToday) days = "today";
+    const endDay = onlyToday ? "" : (w.from && w.from > ymd(now) ? ", starting " + dd(w.from) : "") + (w.to ? ", until " + dd(w.to) : "");
     if (w.every) {
       const ev = w.every % 60 === 0 ? (w.every === 60 ? "every hour" : "every " + w.every / 60 + " hours") : "every " + w.every + " minutes";
       return ev + " from " + fmtTime(w.at) + " to " + fmtTime(w.until || "23:59") + ", " + days + endDay;
@@ -2070,15 +2074,58 @@ export function assistantReply(input0, ctx0) {
       }
     }
     const end = new Date(now);
+    let from = "";
+    const MON = "janfebmaraprmayjunjulaugsepoctnovdec";
+    const monthIdx = (w) => MON.indexOf(String(w).slice(0, 3)) / 3;
+    const dateOf = (mon, day) => { const d = new Date(now.getFullYear(), mon, day); if (d < new Date(now.getFullYear(), now.getMonth(), now.getDate())) d.setFullYear(d.getFullYear() + 1); return d; };
+    const WD = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    // "starting Monday", "from tomorrow", "beginning January 5": the first day.
+    let mf = rest.match(/\b(?:starting|start(?:ing)? on|beginning|from|as of)\s+(?:on\s+)?(?:(tomorrow)|(?:this |next )?(sunday|monday|tuesday|wednesday|thursday|friday|saturday)|(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?)\b/);
+    if (mf) {
+      const d = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      if (mf[1]) d.setDate(d.getDate() + 1);
+      else if (mf[2]) { const k = WD.indexOf(mf[2]); d.setDate(d.getDate() + (((k - d.getDay()) + 7) % 7 || 7)); }
+      else { const x = dateOf(monthIdx(mf[3]), Number(mf[4])); d.setTime(x.getTime()); }
+      from = ymd(d);
+      cut(mf[0]);
+    }
+    // "until the end of January / the month / the week / the year", "through Jan 10", "till March 3"
+    mf = rest.match(/\b(?:until|till|til|through|thru|to)\s+the end of (?:the |this )?(month|week|year|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\b/);
+    if (mf) {
+      let d;
+      if (mf[1] === "month") d = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+      else if (mf[1] === "week") { d = new Date(now.getFullYear(), now.getMonth(), now.getDate()); d.setDate(d.getDate() + (6 - d.getDay())); }
+      else if (mf[1] === "year") d = new Date(now.getFullYear(), 11, 31);
+      else { const mi = monthIdx(mf[1]); d = new Date(now.getFullYear() + (mi < now.getMonth() ? 1 : 0), mi + 1, 0); }
+      to = ymd(d);
+      cut(mf[0]);
+    }
+    // "next month" / "next week": that whole calendar month or week (it used to mean 30 days from today).
+    mf = !to && !from && rest.match(/\b(?:all |during |for )?next (month|week)\b/);
+    if (mf) {
+      const a = new Date(now.getFullYear(), now.getMonth(), now.getDate());
+      let b;
+      if (mf[1] === "month") { a.setMonth(a.getMonth() + 1, 1); b = new Date(a.getFullYear(), a.getMonth() + 1, 0); }
+      else { a.setDate(a.getDate() + (7 - a.getDay())); b = new Date(a); b.setDate(b.getDate() + 6); }
+      from = ymd(a); to = ymd(b);
+      cut(mf[0]);
+    }
+    // "this afternoon / this evening / this morning" with repeats: today only, until the end of that part of the day.
+    mf = rest.match(/\b(this (afternoon|evening|morning)|today)\b/);
+    if (mf && (every || onOff)) {
+      to = ymd(now); from = ymd(now);
+      if (!win && mf[2]) win = { at: "", until: mf[2] === "afternoon" ? "18:00" : mf[2] === "evening" ? "21:00" : "12:00" };
+      cut(mf[0]);
+    }
     // "every night for a week" is a date range; "open it for 1 day" (nothing repeating) is a length of time.
     const repeats = every || onOff || win || /\b(every|each|daily|nightly|weekdays?|weekends?|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|next)\b|\bat \d/.test(rest);
-    m = (repeats && rest.match(/\bfor (?:the )?(?:next )?(a|an|one|\d+) (days?|weeks?|months?)\b/)) || rest.match(/\b(this|next|all) (week|month)\b/);
+    m = to ? null : (repeats && rest.match(/\bfor (?:the )?(?:next )?(a|an|one|\d+) (days?|weeks?|months?)\b/)) || rest.match(/\b(this|next|all) (week|month)\b/);
     if (m) {
       const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1, u = m[2][0];
       end.setDate(end.getDate() + (u === "d" ? n : u === "w" ? 7 * n : 30 * n) - 1);
       to = ymd(end);
       cut(m[0]);
-    } else if ((m = rest.match(/\buntil (?:the )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?\b/))) {
+    } else if ((m = rest.match(/\b(?:until|till|til|through|thru|to|-)\s+(?:the )?(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?\b/))) {
       const mon = "janfebmaraprmayjunjulaugsepoctnovdec".indexOf(m[1]) / 3;
       const d = new Date(now.getFullYear(), mon, Number(m[2]));
       if (d < now) d.setFullYear(d.getFullYear() + 1);
@@ -2086,7 +2133,7 @@ export function assistantReply(input0, ctx0) {
       cut(m[0]);
     }
     if (onOff && every) every *= 2;
-    return { every, onOff, win, to, rest };
+    return { every, onOff, win, to, from, rest };
   }
 
   function toMin(hhmm) {
@@ -2152,7 +2199,7 @@ export function assistantReply(input0, ctx0) {
     let dur = duration(pat.rest);
     let w = when(pat.rest);
     if (vague && !w.at && !pat.win) w = { found: true, needTime: true, days: w.days || [] };
-    if (pat.every || pat.to || pat.win) {
+    if (pat.every || pat.to || pat.from || pat.win) {
       // "on and off every 30 minutes": open 30 minutes, closed 30 minutes, over and over.
       if (pat.onOff && pat.every && !dur.found) dur = { found: true, secs: (pat.every / 2) * 60, forever: false };
       let at = pat.win ? pat.win.at : w.at;
@@ -2161,7 +2208,7 @@ export function assistantReply(input0, ctx0) {
       // "from 3 to 6 PM": how long each time (past midnight too: "from 10 PM to 7 AM").
       const winSecs = pat.win ? (((toMin(pat.win.until) - toMin(pat.win.at)) + 1440) % 1440 || 1440) * 60 : 0;
       if (!at) w = { found: true, needTime: true, days: w.days || [] };
-      else if (pat.every || pat.to || w.recurring) w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.every ? (pat.win ? pat.win.until : "23:59") : "", from: ymd(now), to: pat.to, windowSecs: pat.every ? 0 : winSecs };
+      else if (pat.every || pat.to || pat.from || w.recurring) w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.every ? (pat.win ? pat.win.until : "23:59") : "", from: pat.from || ymd(now), to: pat.to, windowSecs: pat.every ? 0 : winSecs };
       else {
         // One time ("tomorrow from 3 to 5"), or every day when no day is named ("from 10 PM to 7 AM").
         let once = when(pat.rest + " at " + at);
