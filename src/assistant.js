@@ -16,6 +16,19 @@ export function assistantReply(input0, ctx0) {
   const ctxO = ctx0 || {};
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
+  // "how long has he been on it today", "how much time is left on it": "it" is the app from the last message.
+  if (/\b(?:how long|how much time|how many (?:minutes|hours)|time left|minutes left)\b/i.test(textO) && /\b(?:on|in|with|using|use[ds]?|for)\s+(?:it|that app|that one)\b/i.test(textO)) {
+    let lbl = ctxO.last && ctxO.last.target && ctxO.last.target.kind !== "store" && ctxO.last.target.label;
+    if (!lbl) {
+      const mineH = (Array.isArray(ctxO.history) ? ctxO.history : []).filter((x) => x && x.me && x.text);
+      for (let i = mineH.length - 1; i >= 0 && !lbl; i--) {
+        const w = String(mineH[i].text).toLowerCase();
+        const hit = (ctxO.apps || []).filter((x) => x.l && x.l.length > 2 && w.includes(String(x.l).toLowerCase())).sort((x, y) => y.l.length - x.l.length)[0];
+        if (hit) lbl = hit.l;
+      }
+    }
+    if (lbl) textO = textO.replace(/\b(on|in|with|using|use[ds]?|for)\s+(?:it|that app|that one)\b/i, "$1 " + lbl);
+  }
   // "let him use his phone until 10 tonight", "he can stay up till 10:30": tonight only, the evening lock starts later.
   {
     const su = textO.toLowerCase().match(/\b(?:let (?:him|her|them) (?:use (?:his|her|their|the) phone|stay (?:up|on)|have (?:his|her|their|the) phone)|(?:he|she|they) (?:can|may) (?:stay up|stay on|use (?:his|her|their|the) phone|have (?:his|her|their|the) phone)|push (?:back )?(?:the )?(?:lock|bedtime)(?: tonight)? to|move (?:the )?(?:lock|bedtime)(?: tonight)? to|later bedtime(?: tonight)?,? (?:at|till|until)?)\s*(?:tonight\s+)?(?:until|till|to|at)?\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:tonight)?\s*$/);
@@ -2996,6 +3009,58 @@ export function assistantReply(input0, ctx0) {
     if (/^what (did|have) you (just )?(do|done|change|changed)( just now)?$/.test(low)) {
       const d = his.slice().reverse().find((x) => x.did && x.did.length);
       return { say: d ? "Last change:\n" + d.did.map((x) => "• " + x).join("\n") + (d.undone ? "\n(It was undone.)" : "\nIt has Undo, or say “undo that”.") : "I haven’t changed anything yet in this chat.", actions: [] };
+    }
+    // ---- Round 11: follow-ups that lean on the last request ----
+    // The last request in full words: a follow-up like "and instagram" is rebuilt from the one before it.
+    const FOLLOW_RE = /^(?:and|also|what about|how about|same (?:for|with)|the same (?:for|with)|do (?:the )?same (?:for|to|with)|same thing (?:for|with)|now)\s+(.{2,40})$/;
+    const fullPrev = (k) => {
+      const m = mine.slice(0, mine.length - k);
+      for (let i = m.length - 1; i >= 0; i--) {
+        const t = String(m[i].text || "").toLowerCase().trim();
+        const f = FOLLOW_RE.exec(t);
+        if (!f) return t;
+        for (let j = i - 1; j >= 0; j--) {
+          const b = String(m[j].text || "").toLowerCase().trim();
+          if (FOLLOW_RE.test(b)) continue;
+          const ap = findApp(" " + b.replace(/[!.?,]/g, " ") + " ");
+          return ap && b.includes(ap.w) ? b.replace(ap.w, f[1].replace(/\s+(too|as well|also)$/, "")) : t;
+        }
+        return t;
+      }
+      return "";
+    };
+    if (!ctx.__follow && mine.length) {
+      // "make it an hour", "actually just for an hour", "only 20 minutes", "for 2 hours instead": the last request with this length.
+      const lowT = low.replace(/^(?:actually|no|wait|ok|okay|hmm|um)[,!.\s]+/, "").replace(/^(?:actually|no|wait)\s+/, "");
+      const ln = lowT.match(/^(?:make it|change it to|change that to|just|only|but only|but just)?\s*(?:just\s+|only\s+)?(?:for\s+)?((?:an?|one|two|three|half an?|\d+(?:\.\d+)?)\s*(?:minutes?|mins?|m|hours?|hrs?|h|days?|weeks?))(?:\s+(?:instead|then|only|please|max))*$/);
+      if (ln && /\b(?:make it|change|just|only|for|instead)\b|^(?:an?|\d)/.test(lowT)) {
+        const prev = fullPrev(0);
+        if (prev && /\b(?:block|allow|open|close|lock|give|let|unblock|turn off|no internet)\b/.test(prev)) {
+          const durTxt = ln[1].replace(/^(?:an?|one)\s+/, "1 ").replace(/^two\s+/, "2 ").replace(/^three\s+/, "3 ").replace(/^half an?\s+hour$/, "30 minutes");
+          const base = prev.replace(/\s+(?:for\s+)?(?:an?|one|two|\d+(?:\.\d+)?)\s*(?:minutes?|mins?|m|hours?|hrs?|h|days?|weeks?)\b(?:\s+(?:a|per|each) day)?/g, "").replace(/\s+(?:until|till)\s+.+$/, "").trim();
+          const daily = /\b(?:a|per|each) day\b/.test(prev);
+          const text = /^give\s+(?:him|her|them)\s+\S/.test(base) && !daily ? base.replace(/^give\s+(him|her|them)\s+(?:on\s+)?/, "give $1 " + durTxt + " on ") : base + " " + (daily ? durTxt + " a day" : "for " + durTxt);
+          const r = assistantReply(text, { ...ctx, last, __follow: true });
+          return { ...r, undoLast: !!(r.actions && r.actions.length), why: "“" + raw + "” changes the length of “" + prev + "”, so I redid it as “" + text + "”" };
+        }
+      }
+      // "how long has he been on it today", "is it blocked", "unblock it", "how much time is left on it": "it" = the app just talked about.
+      if (/\b(?:it|that app|that one)\b/.test(low) && !(last.target && (last.target.pkg || last.target.host))) {
+        const prev = fullPrev(0);
+        const ap = prev ? findApp(" " + prev.replace(/[!.?,]/g, " ") + " ") : null;
+        if (ap && ap.w && !/\b(?:the phone|internet|play ?store|store)\b/.test(prev)) {
+          const text = low.replace(/\b(?:that app|that one|it)\b/, ap.w);
+          if (text !== low) {
+            const r = assistantReply(text, { ...ctx, last: { ...last, target: { kind: "app", pkg: ap.p, label: ap.l } }, __follow: true });
+            return { ...r, why: "“it” = " + ap.l + " from your last message" };
+          }
+        }
+      }
+    }
+    // "is it locked", "how long is it locked", "is the phone locked"
+    if (/^(?:for )?(?:how long|until when|till when|when)\b.*\blocked\b|^is (?:it|the phone|his phone|her phone) (?:still )?locked\b|\bwhen does (?:it|the phone) unlock\b/.test(low) && typeof ctx.status === "function") {
+      const st = ctx.status({ kind: "lock" });
+      if (st) return { say: st, actions: [] };
     }
     // "What about Instagram?", "and YouTube", "same for Snapchat", "do the same for reddit.com": the last change again, for that.
     const fu = !ctx.__follow && /^(?:and|also|what about|how about|same (?:for|with)|the same (?:for|with)|do (?:the )?same (?:for|to|with)|same thing (?:for|with)|now)\s+(.{2,40})$/.exec(low);

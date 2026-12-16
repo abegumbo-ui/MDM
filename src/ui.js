@@ -5182,6 +5182,7 @@ function assistantStatus(d,q){
   if(match(c.dnsAllowlist))return host+' is on your allowed list, so it opens in every app (adult sites stay blocked by the filter).';
   if(match(c.dnsBlocklist))return host+' is on your blocked list, so it’s blocked in every app.';
   return host+' isn’t on your own lists, so the web filter decides (level: '+(c.browserFilter||'off')+'). Say “allow '+host+'” or “block '+host+'” to decide yourself.'}
+ if(q.kind==='lock')return lockedNow(d)?'The phone is locked until '+hm(d.info.lock.until)+'.':'The phone isn’t locked (as of its last check-in, '+(d.lastSeen?Math.max(1,Math.round((Date.now()-d.lastSeen)/60000))+' min ago':'a while ago')+').';
  if(q.kind==='internet')return (c.internetOffUntil||0)>now?'The internet is off until '+hm(c.internetOffUntil)+'.':'The internet is on.';
  if(q.kind==='restrictions')return (c.restrictionsOffUntil||0)>now?'All restrictions are off until '+hm(c.restrictionsOffUntil)+'.':'Restrictions are on.';
  if(q.kind==='filter')return (c.pauseUntil||0)>now?'The web filter is paused until '+hm(c.pauseUntil)+'.':'The web filter is on (level: '+(c.browserFilter||'off')+').';

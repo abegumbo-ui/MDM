@@ -68,3 +68,20 @@ test("round 10: Shabbos, calls, grounding, call log, purchases, bedtime, unlock 
   assert.match(r("when does his bedtime start", { screenTime: { bedtime: { from: "21:00", to: "07:00", days: [0, 1, 2, 3, 4] } } }).say, /9 PM to 7 AM, on Sunday/);
   assert.equal(r("he finished his homework so unlock everything for an hour").actions[0].args.minutes, 60);
 });
+
+test("round 11: follow-ups that lean on the last message", () => {
+  const apps = [{ p: "com.roblox.client", l: "Roblox" }, { p: "com.zhiliaoapp.musically", l: "TikTok" }, { p: "com.whatsapp", l: "WhatsApp" }, { p: "com.instagram.android", l: "Instagram" }];
+  const k = new Date(now).toISOString().slice(0, 10);
+  const phone = { lastSeen: now, usage: { [k]: { total: 5000, apps: [{ p: "com.zhiliaoapp.musically", l: "TikTok", m: 70 }] } } };
+  const talk = (lines) => { const history = []; let last = null, r; for (const x of lines) { r = assistantReply(x, { apps, plans: [], config: {}, now, history, last, phone }); history.push({ me: true, text: x }, { me: false, text: r.say || "" }); if (r.last) last = { ...(last || {}), ...r.last }; } return r; };
+  let r = talk(["give him 30 minutes on roblox", "make it an hour"]);
+  assert.equal(r.undoLast, true); assert.match(r.say, /Roblox for 1 hour/);
+  r = talk(["block whatsapp", "make it 2 hours"]);
+  assert.equal(r.undoLast, true); assert.match(r.say, /WhatsApp for 2 hours/);
+  r = talk(["give tiktok 30 minutes a day", "make it an hour"]);
+  assert.match(r.say, /TikTok: 1 hour a day/);
+  r = talk(["block tiktok", "and instagram", "actually just for an hour"]);
+  assert.match(r.say, /Instagram for 1 hour/);
+  r = talk(["block tiktok", "how much time did he spend on it today"]);
+  assert.match(r.say, /TikTok: 1 h 10 min today/);
+});
