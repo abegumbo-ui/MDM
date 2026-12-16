@@ -211,9 +211,19 @@ export function assistantReply(input0, ctx0) {
   {
     const sx = textO.trim();
     const starts = /^\s*(?:please\s+)?(?:help\s+(?:me\s+)?(?:to\s+)?)?(?:set\s*up|setup|configure|start setting up)\b.*\b(?:filter|phone|lockguard|protection|restrictions?|him|her|everything|it)\b|\bhelp me (?:set|get started|start)\b|\bwhere do i (?:start|begin)\b|\bget(?:ting)? started\b|\bset (?:it|everything|his phone|her phone) up\b/i.test(sx);
+    const ageStart = !/^setup:/i.test(sx) && /\b(?:\d{1,2}\s*(?:-|\s)?\s*(?:years?|yrs?|y\/?o)\b|(?:son|daughter|kid|child|boy|girl|he|she)(?:'s| is|s)\s+\d{1,2}\b(?!\s*(?:am|pm|:|min|hours?)))/i.test(sx) && !/^(?:block|unblock|allow|open|close|lock|limit|give|let|turn|set (?:a|the)|install|update|is |are |can |should |what |which |how )/i.test(sx) && !/\b(?:should i|is it|is .{1,30} (?:safe|ok|okay)|old enough|allowed to)\b/i.test(sx);
     const st = /^setup:/i.test(sx) ? Object.fromEntries(sx.slice(6).split(";").map((x) => x.split("=").map((y) => y.trim())).filter((x) => x[0])) : null;
-    if (starts || st) {
+    if (starts || st || ageStart) {
       const s = st || {};
+      if (!s.g && !st && /\b(?:daughter|girl|she|her|she'?s)\b/i.test(sx)) s.g = "f";
+      const fem = (r) => {
+        if (s.g !== "f" || !r) return r;
+        const sw = (x) => String(x).replace(/\bhe’s\b/g, "she’s").replace(/\bHe’s\b/g, "She’s").replace(/\bhe\b/g, "she").replace(/\bHe\b/g, "She").replace(/\bhim\b/g, "her").replace(/\bhis\b/g, "her").replace(/\bHis\b/g, "Her").replace(/\bhimself\b/g, "herself");
+        const o = { ...r, say: sw(r.say || "") };
+        if (r.ask) o.ask = { ...r.ask, question: sw(r.ask.question || ""), options: (r.ask.options || []).map((x) => ({ ...x, label: sw(x.label || ""), ...(x.shown ? { shown: sw(x.shown) } : {}) })) };
+        return o;
+      };
+      const out = (() => {
       const LV = {
         verystrict: { label: "Very strict", line: "only the apps you pick, only websites you approve, no pictures on web pages" },
         strict: { label: "Strict", line: "only websites you approve, no pictures on web pages; social media, games, video, dating and shopping apps blocked" },
@@ -221,6 +231,54 @@ export function assistantReply(input0, ctx0) {
         relaxed: { label: "Relaxed", line: "filtered web (adult, gambling, drugs, scams blocked), SafeSearch, dating apps blocked, everything else open" },
       };
       const step = (o) => "setup: " + Object.entries({ ...s, ...o }).map(([k, v]) => k + "=" + v).join("; ");
+      // ---- Start from the child, like the big parental-control apps do: age first, then what he's up to. ----
+      // "my son is 11 and plays Roblox all day", "set up my 9 year old's phone", or the buttons.
+      const AGE_RE = /\b(\d{1,2})\s*(?:-|\s)?\s*(?:years?|yrs?|y\/?o)\b(?:\s*old)?|\b(?:is|he'?s|she'?s|hes|shes|turned|turning|age|aged)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|min|minutes|hours?|hrs?|apps?|%))/i;
+      const descr = st ? "" : sx;
+      if (!s.age && descr) { const m = descr.match(AGE_RE); const n = m ? +(m[1] || m[2]) : 0; if (n >= 3 && n <= 19) s.age = String(n); else if (/\b(?:toddler|little one|young kid|small child)\b/i.test(descr)) s.age = "6"; else if (/\bteen(?:ager)?\b/i.test(descr)) s.age = "14"; }
+      if (!s.c && descr) {
+        const c = [];
+        if (/\b(?:games?|gaming|gamer|roblox|fortnite|minecraft|playstation|xbox|brawl|clash)\b/i.test(descr)) c.push("games");
+        if (/\b(?:social|tik ?tok|insta(?:gram)?|snap(?:chat)?|facebook|twitter|reels|discord)\b/i.test(descr)) c.push("social");
+        if (/\byou ?tube\b|\bvideos?\b|\bshorts\b/i.test(descr)) c.push("yt");
+        if (/\b(?:all day|too much|addicted|always on|glued|hours? (?:a|every) day|never off|screen ?time)\b/i.test(descr)) c.push("time");
+        if (/\b(?:night|late|sleep|bed(?:time)?|stays up|up all night)\b/i.test(descr)) c.push("night");
+        if (/\b(?:porn|inappropriate|bad (?:stuff|sites|things)|adult|explicit|dirty|content)\b/i.test(descr)) c.push("content");
+        if (/\b(?:strangers?|chat(?:ting)?|messag\w*|dms?|predators?)\b/i.test(descr)) c.push("strangers");
+        if (/\b(?:school|homework|class|zoom|classroom)\b/i.test(descr)) c.push("school");
+        if (/\b(?:first phone|new phone|just got)\b/i.test(descr)) c.push("first");
+        if (c.length) s.c = c.join("|");
+      }
+      const age = +s.age || 0, C = new Set(String(s.c || "").split("|").filter(Boolean));
+      const recLevel = (a) => (a && a <= 7 ? "verystrict" : a && a <= 11 ? "strict" : a && a <= 14 ? "balanced" : a ? "relaxed" : "strict");
+      if (!s.level && !s.age && !s.skipAge) {
+        return { say: "Let’s set up " + (ctxO.deviceName || "his phone") + " together. Nothing changes until the end, and one tap undoes all of it.\n\nHow old is he? You can also tell me in your own words, like “he’s 11, just got his first phone and plays Roblox all day”, and I’ll suggest what fits.", actions: [],
+          ask: { question: "How old?", options: [["Under 8", 6], ["8 to 10", 9], ["11 to 12", 12], ["13 to 15", 14], ["16 or older", 16]].map(([l, a]) => ({ label: l, text: step({ age: String(a) }), shown: l })).concat([{ label: "Skip, just ask how strict", text: step({ skipAge: "1" }), shown: "Skip the age" }]) }, why: "setting up, step 1: his age" };
+      }
+      if (!s.level && s.age && !s.pick) {
+        const rec = recLevel(age);
+        const ageTxt = age <= 6 && !/\d/.test(String(s.age)) ? "a young child" : (age === 8 || age === 11 || age === 18 ? "an " : "a ") + age + "-year-old";
+        const said = [];
+        if (C.has("games")) said.push("games take a lot of his time");
+        if (C.has("social")) said.push("social media is a worry");
+        if (C.has("yt")) said.push("YouTube is part of it");
+        if (C.has("time")) said.push("he’s on it too much");
+        if (C.has("night")) said.push("nights are a problem");
+        if (C.has("content")) said.push("you want bad content kept out");
+        if (C.has("strangers")) said.push("strangers messaging him is a worry");
+        if (C.has("school")) said.push("he needs it for school");
+        if (C.has("first")) said.push("it’s his first phone");
+        const why = age <= 7 ? "At that age most parents keep only the few apps they pick and approve every website." : age <= 11 ? "At that age the usual advice is no social media (most of it is 13+ by its own rules), games limited, and only websites you approve." : age <= 14 ? "At that age most families block social media and dating apps, filter the web and limit games, and loosen up as he shows he can handle it." : "At that age most parents keep the web filtered and bad apps blocked, but leave the rest open so he learns to manage it himself.";
+        const plan = { verystrict: "Only the apps you pick, only websites you approve, YouTube only through our app.", strict: "Social media, games, video, dating and shopping apps blocked; only websites you approve; YouTube only through our app.", balanced: "Social media and dating apps blocked; adult, gambling, drug and scam sites blocked; SafeSearch; games limited.", relaxed: "Adult, gambling, drug and scam sites blocked; SafeSearch; dating apps blocked; the rest stays open." }[rec];
+        return { say: "Thanks. For " + ageTxt + (said.length ? (", where " + said.join(", ").replace(/, ([^,]*)$/, " and $1")) : "") + ", here’s what I’d suggest:\n• " + plan + "\n" + why + (C.has("strangers") ? "\nBecause of strangers, I’d also keep chat apps to ones you approve." : "") + "\n\nWhat do you want?", actions: [],
+          ask: { question: "Which way?", options: [
+            { label: "Your suggestion (" + ({ verystrict: "Very strict", strict: "Strict", balanced: "Balanced", relaxed: "Relaxed" })[rec] + ")", text: step({ pick: "rec", level: rec }), shown: "Your suggestion" },
+            ...(rec !== "verystrict" ? [{ label: "Block all apps except the ones I pick", text: step({ pick: "all", level: "verystrict" }), shown: "Block all apps except the ones I pick" }] : []),
+            ...(rec !== "balanced" ? [{ label: "Just block social media", text: step({ pick: "social", level: "balanced" }), shown: "Just block social media" }] : []),
+            ...(rec !== "relaxed" ? [{ label: "Only filter the web, apps stay", text: step({ pick: "web", level: "relaxed" }), shown: "Only filter the web" }] : []),
+            { label: "Show me all the levels", text: step({ pick: "levels" }), shown: "Show me all the levels" },
+          ] }, why: "setting up: age " + age + " → suggested " + rec };
+      }
       if (!LV[s.level]) return { say: "Let’s set up " + (ctxO.deviceName || "his phone") + " together, step by step. Nothing changes until the end, and you can undo all of it with one tap.\n\nFirst: how strict should it be?\n" + Object.values(LV).map((L) => "• " + L.label + ": " + L.line + ".").join("\n"), actions: [], ask: { question: "How strict?", options: Object.entries(LV).map(([k, L]) => ({ label: L.label, text: step({ level: k }), shown: L.label, info: L.line })) }, why: "setting up, step 1: how strict" };
       const user = appsO.filter((a) => !a.s);
       if (s.level === "verystrict" && s.keep === undefined) {
@@ -239,6 +297,18 @@ export function assistantReply(input0, ctx0) {
       }
       if (!s.newapps) {
         return { say: "Last question: when he installs a new app, should it wait for your OK before he can open it?", actions: [], ask: { question: "New apps:", options: [{ label: "Wait for my OK (recommended)", text: step({ newapps: "ask" }), shown: "New apps wait for my OK" }, { label: "Keep how it is now", text: step({ newapps: "keep" }), shown: "Keep how new apps work now" }] }, why: "setting up, step 4: new apps" };
+      }
+      // Games time and bedtime, suggested by age (only when an age was given, or he has games that stay open).
+      const gamesOpen = (s.level === "balanced" || s.level === "relaxed") && appsO.some((a) => /^GAME/.test(a.k || "") || /\b(?:roblox|minecraft|fortnite|brawl|clash|among us|pubg|candy)\b/i.test(a.l || ""));
+      if (!s.lim && gamesOpen) {
+        const d = (age && age <= 12) || C.has("games") || C.has("time") ? 60 : 120;
+        return { say: "His games stay open at this level. Should they have a daily limit?" + (C.has("games") || C.has("time") ? " You said games take a lot of his time, so I’d say yes." : ""), actions: [],
+          ask: { question: "Games each day:", options: [[60, "1 hour a day"], [90, "1½ hours a day"], [120, "2 hours a day"]].sort((x, y) => (x[0] === d ? -1 : y[0] === d ? 1 : 0)).map(([m, l]) => ({ label: l + (m === d ? " (suggested)" : ""), text: step({ lim: String(m) }), shown: "Games: " + l })).concat([{ label: "No limit", text: step({ lim: "none" }), shown: "No limit on games" }]) }, why: "setting up: games limit" };
+      }
+      if (!s.bed && (age || C.has("night"))) {
+        const B = age && age <= 9 ? ["8pm", "7am", "8:00 PM to 7:00 AM"] : age && age <= 12 ? ["9pm", "7am", "9:00 PM to 7:00 AM"] : age && age <= 15 ? ["10pm", "7am", "10:00 PM to 7:00 AM"] : ["11pm", "6am", "11:00 PM to 6:00 AM"];
+        return { say: "Bedtime: the phone locks at night (calls still work)." + (C.has("night") ? " You said nights are a problem, so I’d set one." : "") + " For his age I’d suggest " + B[2] + ".", actions: [],
+          ask: { question: "Bedtime:", options: [{ label: B[2] + " (suggested)", text: step({ bed: B[0] + "-" + B[1] }), shown: "Bedtime " + B[2] }, { label: "9:00 PM to 7:00 AM", text: step({ bed: "9pm-7am" }), shown: "Bedtime 9 PM to 7 AM" }, { label: "10:00 PM to 7:00 AM", text: step({ bed: "10pm-7am" }), shown: "Bedtime 10 PM to 7 AM" }, { label: "No bedtime", text: step({ bed: "none" }), shown: "No bedtime" }].filter((o, i, arr) => arr.findIndex((x) => x.text === o.text) === i) }, why: "setting up: bedtime" };
       }
       // Everything chosen: one change, never looser than what the phone has now (Abe never loosens the protection).
       const cur = ctxO.config || {};
@@ -276,9 +346,16 @@ export function assistantReply(input0, ctx0) {
         lines.push(s.yt === "ours" ? "YouTube: only our YouTube inside LockGuard, with the videos and channels you approve. The other YouTube apps are blocked, and no other app can play YouTube." : "YouTube: blocked in every app.");
       } else lines.push("YouTube: the regular app stays, in Restricted Mode.");
       if (patch.approveNew) lines.push("New apps wait for your OK.");
+      for (const [want, txt] of [[s.lim && s.lim !== "none", "limit games to " + s.lim + " minutes a day"], [s.bed && s.bed !== "none", "bedtime from " + String(s.bed).replace("-", " to ") + " every night"]]) {
+        if (!want || ctxO.__setup) continue;
+        const r2 = assistantReply(txt, { ...ctxO, __setup: true, __kind: false });
+        if (r2 && r2.actions && r2.actions.length) { actions.push(...r2.actions); lines.push(String(r2.say || "").replace(/^His games: [^\n]*\n/, "")); }
+      }
       if (kept.length) lines.push("I kept " + kept.join(" and ") + " as strict as it already was (I never loosen the protection).");
       lines.push("You can change any of it later, or tap Undo to put everything back.");
       return { say: lines.join("\n"), actions, why: "setting up: " + LV[s.level].label + ", YouTube " + s.yt };
+      })();
+      return fem(out);
     }
   }
   {

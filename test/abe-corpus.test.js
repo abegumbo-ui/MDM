@@ -125,7 +125,9 @@ export const CASES = [
   ["hi", SAY(/./)],
   ["thanks", SAY(/./)],
   ["what can you do", SAY(/./)],
-  ["help me set up his phone", ASKQ(/strict/i)],
+  ["help me set up his phone", ASKQ(/How old/i)],
+  ["my son is 11 and plays roblox all day", ASKQ(/Which way/)],
+  ["setting up a phone for my 7 year old", ASKQ(/Which way/)],
   ["undo that", SAY(/./)],
 ];
 
