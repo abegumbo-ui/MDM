@@ -22,3 +22,16 @@ test("stay up later tonight: unlock after the usual lock, lock again later, toni
   assert.equal(ps[1].type, "lock"); assert.equal(ps[1].at, "22:00"); assert.equal(ps[1].seconds, 9 * 3600); assert.ok(ps[1].date);
   assert.match(say("let him stay up until 8").say, /Nothing locks/);
 });
+
+test("date ranges: starting a day, until the end of a month, next month, from-to dates, this afternoon", () => {
+  const ap = [{ p: "com.roblox.client", l: "Roblox" }];
+  const plan = (x) => { const r = assistantReply(x, { apps: ap, plans: [], config: {}, now }); return (r.actions.find((a) => a.type === "plan") || {}).plan || {}; };
+  let p = plan("starting monday block roblox on school days from 7 am to 3 pm until the end of january");
+  assert.equal(p.from, "2026-12-21"); assert.equal(p.to, "2027-01-31"); assert.deepEqual(p.days, [1, 2, 3, 4, 5]); assert.equal(p.seconds, 8 * 3600);
+  p = plan("every weekday next month lock the phone at 10 pm for 8 hours");
+  assert.equal(p.from, "2027-01-01"); assert.equal(p.to, "2027-01-31");
+  p = plan("from december 20 to january 2 no internet every night from 11 pm to 7 am");
+  assert.equal(p.from, "2026-12-20"); assert.equal(p.to, "2027-01-02");
+  p = plan("open the play store on and off every 30 minutes this afternoon");
+  assert.equal(p.to, "2026-12-16"); assert.equal(p.until, "18:00");
+});
