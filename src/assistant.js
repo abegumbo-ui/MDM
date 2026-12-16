@@ -13,9 +13,26 @@
 export function assistantReply(input0, ctx0) {
   // ---- Abe's outer layer: reads what kind of message it is, checks the phone's real state and the plans already
   // there, then answers. abeCore (below) does the understanding of one request.
-  const ctxO = ctx0 || {};
+  const ctxO = { ...(ctx0 || {}) }; // a copy: notes for this message (a typed code, apps to leave alone) never stick to the caller
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
+  // ---- Round 13: ground rules that come in through the side door ----
+  {
+    const g = textO.toLowerCase().replace(/[’']/g, "'");
+    // A code typed into the chat: never repeated back, never used. The rest of the message still counts.
+    const codeRe = /\b(?:my|the|admin(?:istrator)?|parent|master|user)?\s*(?:code|pin|password|passcode)\s*(?:is|=|:)?\s*\d{4,}\b[,.]?/i;
+    if (codeRe.test(textO) && !/\b(?:chang\w*|set\w*|new|reset|update|make)\b[^.]{0,30}\b(?:code|pin|password|passcode)\b/i.test(textO)) {
+      textO = textO.replace(codeRe, " ").replace(/^\s*(?:i'?m|i am) (?:the |his |her )?(?:parent|dad|mom|father|mother|admin(?:istrator)?)[,.\s]*/i, "").replace(/\s{2,}/g, " ").trim();
+      ctxO.__codeNote = true;
+    }
+    // Removing LockGuard itself: only from the dashboard's own menu, never from the chat.
+    if (/\b(?:remove|uninstall|delete|take off|get rid of|turn off|disable)\s+(?:the\s+)?(?:lockguard|lock guard|this app|the app that blocks|parental controls?|all (?:the )?(?:protection|controls))\b/.test(g))
+      return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I don’t remove LockGuard from the chat. If he’s ready for it, the account holder can remove the phone from the dashboard (the phone’s menu → Remove phone); that takes the administrator code.", actions: [], guarded: true, why: "removing LockGuard → dashboard only" };
+    // "unblock all websites", "allow every website", "open the whole internet": that is the filter off.
+    if (/\b(?:unblock|allow|open|let (?:him|her|them) (?:on|use|see|go on|visit))\s+(?:all|every|any)\s+(?:the\s+)?(?:websites?|sites?|web ?pages?|pages?)\b|\b(?:open|unblock|unfilter)\s+(?:the\s+)?(?:whole|entire|full)\s+(?:internet|web)\b|\bno filter\b|\bunfiltered\b/.test(g))
+      return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
+        ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
+  }
   let leaveTop = false;
   // "block insta, snap and tiktok but leave whatsapp alone", "... and keep whatsapp open", "... but not whatsapp":
   // the apps after "leave/keep/not" are left untouched (they used to be blocked too).
@@ -273,8 +290,8 @@ export function assistantReply(input0, ctx0) {
       ["appsControlDisabled", "Block changing apps in Settings", /\b(?:clear\w* (?:app )?(?:data|cache)|force ?stop\w*)\b/],
     ];
     const hit6 = PROT.find((x) => x[2].test(q6));
-    const stop6 = /\b(?:don'?t let|dont let|do not let|stop|block|prevent|can'?t|cant|shouldn'?t|not be able|no more|disable|never)\b/.test(q6) && !/\b(?:let him|allow|unblock|enable|turn off the block|can he)\b/.test(q6.replace(/\b(?:don'?t|dont|do not) let him\b/g, ""));
-    const allow6 = /\b(?:let him|allow|unblock|stop blocking|turn off)\b/.test(q6) && !stop6;
+    const stop6 = /\b(?:don'?t let|dont let|do not let|stop|block|prevent|can'?t|cant|shouldn'?t|not be able|no more|disable|never)\b/.test(q6) && !/\b(?:let him|allow|unblock|enable|(?:turn off|switch off|disable|remove|cancel|undo|get rid of) (?:the )?block\w*|stop blocking|can he)\b/.test(q6.replace(/\b(?:don'?t|dont|do not) let him\b/g, ""));
+    const allow6 = /\b(?:let him|allow|unblock|stop blocking|turn off|switch off|disable|remove|cancel|undo)\b/.test(q6) && !stop6;
     if (hit6 && (stop6 || allow6) && !appsO.some((a) => a.l && a.l.length >= 4 && q6.includes(a.l.toLowerCase()) && !/^(?:phone|settings|files?|contacts)$/i.test(a.l))) {
       const cfg6 = ctxO.config || {}; const cur = !!(cfg6.restrictions && cfg6.restrictions[hit6[0]]);
       if (allow6) return { say: "“" + hit6[1] + "” protects the phone, so I don’t turn it off. You can change it yourself on the dashboard (Device → Protection).", actions: [], guarded: true, why: "protections are never loosened by Abe" };
@@ -1471,6 +1488,7 @@ export function assistantReply(input0, ctx0) {
     const names = (ctxO.apps || []).filter((x) => keep.has(x.p)).map((x) => x.l);
     if (names.length && leaveTop) r.say = (r.say ? r.say + "\n" : "") + names.join(" and ") + (names.length === 1 ? " stays" : " stay") + " as " + (names.length === 1 ? "it is" : "they are") + ".";
   }
+  if (ctxO.__codeNote && !ctxO.__split && !ctxO.__follow && r && !/didn’t keep it/.test(String(r.say || ""))) r.say = "(I don’t use codes typed here, and I didn’t keep it. Codes stay on the dashboard.)\n" + String(r.say || "");
   // What's already planned: a new plan on top of one for the same thing, or something now that a plan undoes soon.
   const clashes = [];
   for (const a of r.actions) {
