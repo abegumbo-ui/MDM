@@ -52,3 +52,19 @@ test("round 9: free day, camera, Shorts/Reels, search history, age question", ()
   assert.match(r("i want to see what he searched on google").say, /not the words he typed/);
   assert.match(r("my kid is 9 what should i block").say, /9-year-old/);
 });
+
+test("round 10: Shabbos, calls, grounding, call log, purchases, bedtime, unlock for a while", () => {
+  const r = (x, cfg, phone) => assistantReply(x, { apps: [], plans: [], config: cfg || {}, phone, now });
+  assert.equal(r("no screens during shabbos").actions[0].patch.quietMode.on, true);
+  assert.equal(r("turn off shabbos mode", { quietMode: { on: true } }).actions[0].patch.quietMode.on, false);
+  assert.deepEqual(r("block calls from strangers").actions[0].patch, { callsIn: "contacts" });
+  assert.equal(r("he can only text family").actions.length, 0);
+  assert.equal(r("ground him for the weekend").ask.options.length, 2);
+  assert.ok(r("make the phone go off at 9 every night").ask);
+  assert.match(r("who did he call today").say, /call log is off/);
+  const calls = [{ type: "out", name: "Grandma", number: "1", secs: 120, at: now - 3600000 }, { type: "in", name: "", number: "555", secs: 0, at: now - 7200000 }];
+  assert.match(r("who did he call today", {}, { callLog: true, calls }).say, /to Grandma \(2 min\)/);
+  assert.match(r("stop letting him buy stuff in apps").say, /Require authentication/);
+  assert.match(r("when does his bedtime start", { screenTime: { bedtime: { from: "21:00", to: "07:00", days: [0, 1, 2, 3, 4] } } }).say, /9 PM to 7 AM, on Sunday/);
+  assert.equal(r("he finished his homework so unlock everything for an hour").actions[0].args.minutes, 60);
+});

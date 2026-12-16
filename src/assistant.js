@@ -327,6 +327,79 @@ export function assistantReply(input0, ctx0) {
       }
     }
   }
+  // ---- Round 10: Shabbos mode, who can call, grounding, the call log, purchases, "phone off at 9" ----
+  if (!ctxO.__r10) {
+    const s10 = textO.toLowerCase().replace(/[’']/g, "'").replace(/[.!]+$/, "").trim();
+    const cfg10 = ctxO.config || {};
+    const again = (x) => assistantReply(x, { ...ctxO, __r10: true });
+    // Shabbos mode: "no screens during shabbos", "turn on shabbat mode", "turn off shabbos mode"
+    if (/\b(?:shabb?[ao]s|shabbat|sabbath|shabes)\b/.test(s10)) {
+      const qm = cfg10.quietMode && typeof cfg10.quietMode === "object" ? cfg10.quietMode : {};
+      if (/\b(?:is|when|what time|does)\b.*\?|^(?:is|when|what)\b/.test(s10)) return { say: qm.on ? "Shabbos mode is on: " + (qm.how === "times" ? "between the times you set" : "from " + (qm.beforeMin == null ? 18 : qm.beforeMin) + " minutes before sunset on Friday to " + (qm.afterMin == null ? 50 : qm.afterMin) + " minutes after sunset on Saturday, worked out where the phone is") + ". Only calls and the apps you chose open then." : "Shabbos mode is off.", actions: [], ask: { question: "", optional: true, options: [{ label: "Open Shabbos mode", text: "go:time/shabbos" }] } };
+      const off = /\b(?:turn off|switch off|disable|stop|cancel|no more|remove|end)\b/.test(s10) && !/\bno (?:screens?|phone|apps?|internet)\b/.test(s10);
+      return { say: off ? "Shabbos mode is off." : "Shabbos mode is on: from " + (qm.beforeMin == null ? 18 : qm.beforeMin) + " minutes before sunset on Friday until " + (qm.afterMin == null ? 50 : qm.afterMin) + " minutes after sunset on Saturday (worked out where the phone is), only calls and the apps you choose open. You can change the minutes and the allowed apps on the Shabbos mode page.",
+        actions: [{ type: "config", patch: { quietMode: { ...qm, on: !off } } }], ask: off ? undefined : { question: "", optional: true, options: [{ label: "Choose the allowed apps", text: "go:time/shabbos" }] }, why: "Shabbos → quietMode" };
+    }
+    // Who can call: "block calls from strangers", "only contacts can call him", "he can only call family"
+    const callIn = /\b(?:block|stop|no)\s+(?:calls?|phone calls)\s+from\s+(?:strangers|unknown(?: numbers?| people)?|people (?:he|she) doesn't know|numbers? not in (?:his|her) contacts)\b|\bonly (?:his |her )?(?:contacts|family|people in (?:his|her) contacts|people (?:he|she) knows?) (?:can|may|should) call\b/.test(s10);
+    const callOut = /\b(?:he|she|they) (?:can|may|should) only call (?:his |her )?(?:contacts|family|people in (?:his|her) contacts|us)\b|\bonly let (?:him|her|them) call (?:his |her )?(?:contacts|family|us)\b/.test(s10);
+    if (callIn || callOut) {
+      const patch = {}; if (callIn && cfg10.callsIn !== "contacts") patch.callsIn = "contacts"; if (callOut && cfg10.callsOut !== "contacts") patch.callsOut = "contacts";
+      if (!Object.keys(patch).length) return { say: "That’s already set: only the phone’s contacts (and the numbers on your list) " + (callIn ? "can call him" : "can be called") + ".", actions: [], ask: { question: "", optional: true, options: [{ label: "Open Who can call", text: "go:calls/rules" }] } };
+      return { say: (callIn ? "Only the phone’s contacts (and the numbers on your list) can call now; other calls are rejected without ringing." : "") + (callOut ? (callIn ? "\n" : "") + "He can only call the phone’s contacts and the numbers on your list now." : "") + " Emergency numbers always work." + (/\bfamily\b/.test(s10) ? " To limit it to family only, add their numbers on the Who can call page and pick “Only the numbers below”." : ""),
+        actions: [{ type: "config", patch }], ask: { question: "", optional: true, options: [{ label: "Open Who can call", text: "go:calls/rules" }] }, why: "who can call → callsIn/callsOut" };
+    }
+    // Texts can't be limited by number: say so and offer what works.
+    if (/\b(?:can|may|should) only (?:text|message|sms)\b|\bonly (?:text|message) (?:family|contacts)\b|\bblock texts? from\b/.test(s10))
+      return { say: "Ordinary texts can’t be limited to certain people from here; only calls can. What I can do: limit calls to his contacts, and turn on the texts log so you see who he texts.", actions: [],
+        ask: { question: "", options: [{ label: "Calls: contacts only", text: "only his contacts can call" }, { label: "Turn on the texts log", text: "go:calls/texts" }] }, why: "texts can't be limited by number" };
+    // "ground him for the weekend", "no phone this weekend"
+    if (/\b(?:ground(?:ed)?|no phone|take (?:away )?(?:his|her|the) phone|lock (?:the|his|her) phone)\b.*\b(?:the|this) weekend\b|\bground (?:him|her|them) for the weekend\b/.test(s10)) {
+      const d = new Date(nowO).getDay();
+      if (d === 5 || d === 6 || d === 0) return again("lock the phone until monday at 7 am");
+      return { say: "From when?", actions: [], ask: { question: "", options: [{ label: "Right now until Monday 7 AM", text: "lock the phone until monday at 7 am" }, { label: "Friday 3 PM to Monday 7 AM", text: "__ground_fri" }] } };
+    }
+    if (s10 === "__ground_fri") {
+      const n = new Date(nowO), fri = new Date(n.getFullYear(), n.getMonth(), n.getDate() + ((5 - n.getDay() + 7) % 7));
+      const ymd10 = fri.getFullYear() + "-" + String(fri.getMonth() + 1).padStart(2, "0") + "-" + String(fri.getDate()).padStart(2, "0");
+      return { say: "Planned: the phone locks this Friday at 3 PM and unlocks Monday at 7 AM (64 hours). Calls still work.", actions: [{ type: "plan", plan: { id: Math.random().toString(36).slice(2, 10), on: true, date: ymd10, at: "15:00", type: "lock", seconds: 64 * 3600, label: "Lock the phone this Friday at 3:00 PM until Monday 7:00 AM" } }], why: "grounded for the weekend → one lock plan" };
+    }
+    // "make the phone go off at 9 every night", "phone off at 9"
+    const off9 = s10.match(/\b(?:make )?(?:the |his |her )?phone (?:go|goes|turn|shut|switch)?\s*off at (\d{1,2}(?::\d\d)?\s*(?:am|pm)?)(.*)$/) || s10.match(/^(?:turn|shut|switch) (?:the |his |her )?phone off (?:every (?:night|day) )?at (\d{1,2}(?::\d\d)?\s*(?:am|pm)?)(.*)$/);
+    if (off9) return again("lock the phone every night after " + off9[1]);
+    // The call log: "who did he call today", "who called him", "any missed calls"
+    if (/\bwho (?:did (?:he|she) call|has (?:he|she) called|called (?:him|her)|has called (?:him|her))\b|\b(?:his|her) (?:calls|call log|call history)\b|\bmissed calls\b|\bany (?:calls|blocked calls)\b/.test(s10) && !/\b(?:can|may|should|let|block|only)\b/.test(s10)) {
+      const ph = ctxO.phone || {};
+      if (!ph.callLog) return { say: "The call log is off for this phone, so I can’t see his calls. Turn it on and calls show up after the next check-in.", actions: [], ask: { question: "", options: [{ label: "Turn on the call log", text: "__calllog_on" }] } };
+      const today = new Date(nowO); today.setHours(0, 0, 0, 0);
+      const wantToday = /\btoday\b/.test(s10);
+      let list = (ph.calls || []).filter((x) => !wantToday || x.at >= today.getTime());
+      if (/\bmissed\b/.test(s10)) list = list.filter((x) => x.type === "missed");
+      if (/\bwho called\b/.test(s10)) list = list.filter((x) => x.type === "in" || x.type === "missed" || x.type === "blocked");
+      if (/\bwho did (?:he|she) call\b|\bhas (?:he|she) called\b/.test(s10)) list = list.filter((x) => x.type === "out");
+      if (!list.length) return { say: "No calls like that" + (wantToday ? " today" : " in the recent log") + ".", actions: [], ask: { question: "", optional: true, options: [{ label: "Open the call log", text: "go:calls/calllog" }] } };
+      const W = { in: "from", out: "to", missed: "missed from", blocked: "blocked from" };
+      const tm = (t) => new Date(t).toLocaleString("en-US", { weekday: wantToday ? undefined : "short", hour: "numeric", minute: "2-digit" });
+      return { say: list.slice(-8).reverse().map((x) => "• " + tm(x.at) + " " + (W[x.type] || "call") + " " + (x.name || x.number || "a hidden number") + (x.secs ? " (" + Math.max(1, Math.round(x.secs / 60)) + " min)" : "")).join("\n"), actions: [], ask: { question: "", optional: true, options: [{ label: "Open the call log", text: "go:calls/calllog" }] }, why: "read the call log" };
+    }
+    if (s10 === "__calllog_on") return { say: "The call log is on. Calls show up after the phone’s next check-in.", actions: [{ type: "config", patch: { callLog: true } }] };
+    // In-app purchases
+    if (/\b(?:buy(?:ing)?|purchas\w*|spend(?:ing)? money|in[- ]app|credit card|robux|v-?bucks|gems)\b/.test(s10) && /\b(?:stop|block|no|don't|prevent|not|can't|cannot)\b/.test(s10)) {
+      return { say: "Purchases inside apps (Robux, V-Bucks, gems...) are paid through Google Play with the card on his Google account, and LockGuard can’t see them. What works:\n• In the Play Store: Settings → Authentication → “Require authentication for purchases: For all purchases through Google Play”, with a password only you know.\n• Or remove the card from his Google account.\n• Our App store only installs free apps.\nIf he doesn’t need the Play Store, I can close it.",
+        actions: [], ask: { question: "", optional: true, options: [{ label: "Close the Play Store", text: "close the play store" }] }, why: "purchases go through Google Play → explain + offer" };
+    }
+    // "when does his bedtime start", "what time is bedtime"
+    if (/\b(?:when|what time)\b.*\bbed ?time\b|\bbed ?time\b.*\b(?:start|begin|end)s?\b\??$/.test(s10)) {
+      const b = (cfg10.screenTime && cfg10.screenTime.bedtime) || cfg10.bedtime;
+      const clk = (hm) => { const [a, m] = String(hm).split(":").map(Number); return (a % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (a < 12 ? " AM" : " PM"); };
+      const DN = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+      if (b && b.on !== false && b.from && b.to) return { say: "Bedtime is " + clk(b.from) + " to " + clk(b.to) + (Array.isArray(b.days) && b.days.length && b.days.length < 7 ? ", on " + b.days.map((d) => DN[d]).join(", ") : ", every day") + ". The phone is locked then (calls still work).", actions: [], ask: { question: "", optional: true, options: [{ label: "Change it", text: "go:time/limits" }] } };
+      return { say: "There’s no bedtime set. Tell me one, like “bedtime 9 PM to 7 AM on school nights”.", actions: [] };
+    }
+    // "he finished his homework so unlock everything for an hour": lift every limit for that long.
+    const unl = s10.match(/\bunlock (?:everything|it all|all (?:his |her |the )?apps|the whole phone)\s+for\s+(.+)$/);
+    if (unl) return again("give him " + unl[1].replace(/^(?:an?|one)\s+/, "1 ").replace(/^half an? hour$/, "30 minutes") + " extra");
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
