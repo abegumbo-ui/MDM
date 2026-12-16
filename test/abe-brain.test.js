@@ -347,3 +347,32 @@ test("kinds of apps: messaging, games, music... from Google Play's kind, Android
   assert.deepEqual(go("block games on weekdays from 3 to 6").actions.map((a) => a.plan.at + ":" + a.plan.seconds), ["15:00:10800", "15:00:10800"]);
   assert.match(go("does he have any dating apps").say, /don’t see any dating apps/);
 });
+
+test("block every app except X (never the opposite) and the step-by-step setup guide", () => {
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.waze", l: "Waze" }, { p: "com.android.chrome", l: "Chrome", s: true }, { p: "com.roblox.client", l: "Roblox" }, { p: "com.google.android.youtube", l: "YouTube" }];
+  const go = (t, cfg) => assistantReply(t, { apps: ap, plans: [], config: cfg || {}, catalog, now: Date.parse("2026-12-15T15:00:00") });
+  const ex = go("block every app except whatsapp and waze");
+  const blocked = ex.actions.filter((a) => a.mode === "block").map((a) => a.pkg);
+  assert.deepEqual(blocked.sort(), ["com.google.android.youtube", "com.roblox.client"]);
+  assert.ok(!blocked.includes("com.whatsapp") && !blocked.includes("com.android.chrome"));
+  assert.deepEqual(go("he can only use whatsapp").actions.filter((a) => a.mode === "block").map((a) => a.pkg).sort(), ["com.google.android.youtube", "com.roblox.client", "com.waze"]);
+  assert.equal(go("block everything except snapzzzz").actions.length, 0);
+  const g1 = go("help me set up the filter");
+  assert.equal(g1.ask.options.length, 4);
+  const g2 = go(g1.ask.options[0].text);
+  assert.ok(g2.ask.multi);
+  const g3 = go(g2.ask.multi.text.replace("{list}", "com.whatsapp"));
+  assert.match(g3.ask.question, /YouTube/);
+  const g4 = go(g3.ask.options.find((o) => /our/i.test(o.label)).text);
+  const done = go(g4.ask.options[0].text);
+  const cfg = done.actions.find((a) => a.type === "config").patch;
+  assert.equal(cfg.youtubeAddon, true);
+  assert.equal(cfg.approveNew, true);
+  assert.deepEqual(done.actions.filter((a) => a.mode === "block").map((a) => a.pkg).sort(), ["com.google.android.youtube", "com.roblox.client", "com.waze"]);
+  // Never looser than now: a phone on "approved sites only" stays there with Relaxed.
+  const relaxed = go("setup: level=relaxed; yt=restricted; newapps=keep", { browserFilter: "off", youtubeDns: "strict" });
+  const rp = relaxed.actions[0].patch;
+  assert.equal(rp.browserFilter, undefined);
+  assert.equal(rp.youtubeDns, undefined);
+  assert.match(relaxed.say, /never loosen/);
+});

@@ -61,6 +61,117 @@ export function assistantReply(input0, ctx0) {
     return false;
   };
   const kindSaid = (s) => KINDS.find((K) => K.words.test(s) && !(K.id === "games" && /\bgame\s+(?:of|night|time)\b/.test(s)));
+  // "Block every app except WhatsApp and Waze" / "he can only use WhatsApp and Waze": every app he installed is blocked but those.
+  // (Phone, Messages, Settings and other built-in apps keep working.) Names, or kinds of apps ("except messaging apps").
+  const keepApps = (list) => {
+    const keep = new Set(), missing = [];
+    for (let chunk of String(list).split(/\s*(?:,|&|\+|\band\b|\bor\b|\bplus\b)\s*/i)) {
+      chunk = chunk.replace(/^(?:the|his|her|their|for)\s+/i, "").replace(/\s+(?:apps?|app on (?:the|his) phone)$/i, "").trim().toLowerCase();
+      if (!chunk) continue;
+      const K = kindSaid(chunk + " apps");
+      if (K && !appsO.some((a) => (a.l || "").toLowerCase() === chunk)) { for (const a of appsO) if (kindHas(K, a)) keep.add(a.p); continue; }
+      let hit = appsO.filter((a) => (a.l || "").toLowerCase() === chunk);
+      if (!hit.length && chunk.length >= 3) hit = appsO.filter((a) => (a.l || "").toLowerCase().includes(chunk) || (chunk.includes((a.l || "").toLowerCase()) && (a.l || "").length >= 3));
+      if (hit.length) hit.forEach((a) => keep.add(a.p)); else missing.push(chunk);
+    }
+    return { keep, missing };
+  };
+  const blockAllBut = (keep, missing) => {
+    const user = appsO.filter((a) => !a.s);
+    const off = user.filter((a) => !keep.has(a.p));
+    const kept = appsO.filter((a) => keep.has(a.p)).map((a) => named(a));
+    const lines = [];
+    if (missing.length) lines.push("I couldn’t find " + missing.map((m) => "“" + m + "”").join(", ") + " on this phone, so nothing was kept for " + (missing.length === 1 ? "it" : "them") + ".");
+    lines.push(off.length ? "Blocked " + off.length + " app" + (off.length === 1 ? "" : "s") + ": " + off.map((a) => named(a)).join(", ") + "." : "There’s nothing else to block: he has no other apps of his own.");
+    if (kept.length) lines.push("Still open: " + kept.join(", ") + ", plus the phone’s own apps (Phone, Messages, Settings, Camera…).");
+    return { say: lines.join("\n"), actions: [...off.map((a) => ({ type: "app", pkg: a.p, label: a.l, mode: "block" })), ...appsO.filter((a) => keep.has(a.p)).map((a) => ({ type: "app", pkg: a.p, label: a.l, mode: "allow" }))], why: "every app of his blocked, except the ones you named" };
+  };
+  {
+    const sx = textO.trim();
+    const allBut = sx.match(/\b(?:block|close|lock|hide|turn off|shut)\s+(?:off\s+)?(?:every(?:thing|\s+(?:single\s+)?app)?|all(?:\s+(?:of\s+)?(?:his|her|their|the))?(?:\s+(?:other\s+)?apps?)?|(?:his|her|their|the)\s+(?:other\s+)?apps)(?:\s+on\s+(?:the|his|her|their)\s+phone)?\s*,?\s*(?:except(?:\s+for)?|but(?:\s+not)?|other\s+than|besides|apart\s+from|aside\s+from|save\s+for|excluding)\s+(.+?)[.!]?$/i)
+      || (!/updat|site|web|page|categor|kind|store|internet/i.test(sx) && sx.match(/\b(?:only\s+(?:allow|let\s+(?:him|her|them)\s+(?:use|have|open)|keep)|(?:he|she|they)\s+(?:can|may|should)\s+only\s+(?:use|have|open)|allow\s+only|nothing\s+but)\s+(.+?)(?:\s+(?:and\s+)?nothing\s+else|\s+apps?)?[.!]?$/i));
+    if (allBut && !/\b(?:for|until|till|every|from|at)\s+\d/.test(sx)) {
+      const { keep, missing } = keepApps(allBut[1]);
+      if (!keep.size && missing.length) return { say: "I couldn’t find " + missing.map((m) => "“" + m + "”").join(", ") + " on this phone, so I didn’t block anything (that would have blocked every app). Which apps should stay open?", actions: [] };
+      return blockAllBut(keep, missing);
+    }
+  }
+
+  // ---- Setting up the phone, step by step: "help me set up the filter" ----
+  // Each answer carries what was chosen so far ("setup: level=strict; keep=...; yt=ours"), so it works the same on the phone and the dashboard.
+  {
+    const sx = textO.trim();
+    const starts = /^\s*(?:please\s+)?(?:help\s+(?:me\s+)?(?:to\s+)?)?(?:set\s*up|setup|configure|start setting up)\b.*\b(?:filter|phone|lockguard|protection|restrictions?|him|her|everything|it)\b|\bhelp me (?:set|get started|start)\b|\bwhere do i (?:start|begin)\b|\bget(?:ting)? started\b|\bset (?:it|everything|his phone|her phone) up\b/i.test(sx);
+    const st = /^setup:/i.test(sx) ? Object.fromEntries(sx.slice(6).split(";").map((x) => x.split("=").map((y) => y.trim())).filter((x) => x[0])) : null;
+    if (starts || st) {
+      const s = st || {};
+      const LV = {
+        verystrict: { label: "Very strict", line: "only the apps you pick, only websites you approve, no pictures on web pages" },
+        strict: { label: "Strict", line: "only websites you approve, no pictures on web pages; social media, games, video, dating and shopping apps blocked" },
+        balanced: { label: "Balanced", line: "filtered web (adult, gambling, drugs, scams blocked), SafeSearch, social media and dating apps blocked" },
+        relaxed: { label: "Relaxed", line: "filtered web (adult, gambling, drugs, scams blocked), SafeSearch, dating apps blocked, everything else open" },
+      };
+      const step = (o) => "setup: " + Object.entries({ ...s, ...o }).map(([k, v]) => k + "=" + v).join("; ");
+      if (!LV[s.level]) return { say: "Let’s set up " + (ctxO.deviceName || "his phone") + " together, step by step. Nothing changes until the end, and you can undo all of it with one tap.\n\nFirst: how strict should it be?\n" + Object.values(LV).map((L) => "• " + L.label + ": " + L.line + ".").join("\n"), actions: [], ask: { question: "How strict?", options: Object.entries(LV).map(([k, L]) => ({ label: L.label, text: step({ level: k }), shown: L.label, info: L.line })) }, why: "setting up, step 1: how strict" };
+      const user = appsO.filter((a) => !a.s);
+      if (s.level === "verystrict" && s.keep === undefined) {
+        if (!user.length) s.keep = "";
+        else return { say: "Very strict: which apps should he keep? Everything else he installed gets blocked. The phone’s own apps (Phone, Messages, Camera, Settings…) always keep working.", actions: [], ask: { question: "Tick the apps he keeps:", multi: { done: "Keep these", text: step({ keep: "{list}" }), none: step({ keep: "" }), noneLabel: "None of them" }, options: user.map((a) => ({ label: named(a), value: a.p, pkg: a.p })) }, why: "setting up, step 2: which apps" };
+      }
+      const yt = appsO.filter((a) => /youtube/.test(a.p) || /\byoutube\b/i.test(a.l || ""));
+      if (!s.yt) {
+        const tight = s.level === "verystrict" || s.level === "strict";
+        const opts = [
+          { k: "none", label: "No YouTube at all", pro: "nothing to watch, nothing to slip through", con: "no videos, even for school" },
+          { k: "ours", label: "Only our YouTube", pro: "only videos and channels you approve, inside LockGuard; regular YouTube apps are blocked", con: "you approve every channel or video, so it’s more work for you" },
+          ...(tight ? [] : [{ k: "restricted", label: "Regular YouTube, Restricted Mode", pro: "he can watch almost anything that isn’t marked mature, no work for you", con: "Restricted Mode misses a lot, and comments and shorts stay open" }]),
+        ];
+        return { say: "Now YouTube" + (yt.length ? " (on the phone: " + yt.map((a) => named(a)).join(", ") + ")" : "") + ". " + (tight ? "For a strict phone I’d go with no YouTube, or only our YouTube with videos you approve." : "Here are the choices:") + "\n" + opts.map((o) => "• " + o.label + ". Good: " + o.pro + ". But: " + o.con + ".").join("\n"), actions: [], ask: { question: "Which YouTube?", options: opts.map((o) => ({ label: o.label, text: step({ yt: o.k }), shown: o.label, info: o.pro })) }, why: "setting up, step 3: YouTube" };
+      }
+      if (!s.newapps) {
+        return { say: "Last question: when he installs a new app, should it wait for your OK before he can open it?", actions: [], ask: { question: "New apps:", options: [{ label: "Wait for my OK (recommended)", text: step({ newapps: "ask" }), shown: "New apps wait for my OK" }, { label: "Keep how it is now", text: step({ newapps: "keep" }), shown: "Keep how new apps work now" }] }, why: "setting up, step 4: new apps" };
+      }
+      // Everything chosen: one change, never looser than what the phone has now (Abe never loosens the protection).
+      const cur = ctxO.config || {};
+      const groupsAll = Array.isArray(ctxO.appGroups) && ctxO.appGroups.length ? ctxO.appGroups : ["social", "games", "video", "dating", "shopping"];
+      const P = {
+        verystrict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockWaStatus: true, blockWaChannels: true, inAppBrowsers: "all" },
+        strict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true },
+        balanced: { browserFilter: "strict", safeSearch: true, youtubeDns: "moderate", blockImageSearch: true, blockAppGroups: ["social", "dating"], noIncognito: true, blockAds: true },
+        relaxed: { browserFilter: "moderate", safeSearch: true, youtubeDns: "moderate", blockAppGroups: ["dating"] },
+      }[s.level];
+      const RANK = { custom: 0, moderate: 1, strict: 2, off: 3 }, YRANK = { off: 0, moderate: 1, strict: 2 };
+      const patch = {}, kept = [];
+      for (const [k, v] of Object.entries(P)) {
+        if (k === "browserFilter") { const c = cur.browserFilter || "off"; if (cur.openWeb || (RANK[v] ?? 0) > (RANK[c] ?? 3) || !cur.browserFilter) patch.browserFilter = v; else if (v !== c) kept.push("the web filter"); continue; }
+        if (k === "youtubeDns") { if ((YRANK[v] ?? 0) >= (YRANK[cur.youtubeDns] ?? 0)) patch.youtubeDns = v; else kept.push("YouTube Restricted Mode at Strict"); continue; }
+        if (k === "blockAppGroups") { const had = Array.isArray(cur.blockAppGroups) ? cur.blockAppGroups : []; patch.blockAppGroups = [...new Set([...had, ...v])]; continue; }
+        if (k === "inAppBrowsers") { if (cur.inAppBrowsers !== "all") patch.inAppBrowsers = v; continue; }
+        if (k === "noIncognito") { patch.chromePolicy = { ...(cur.chromePolicy || {}), noIncognito: true }; continue; }
+        if (v === true) patch[k] = true;
+      }
+      if (s.newapps === "ask") patch.approveNew = true;
+      if (s.yt === "ours") patch.youtubeAddon = true;
+      if (s.yt === "restricted" && (YRANK[patch.youtubeDns || cur.youtubeDns] ?? 0) < 1) patch.youtubeDns = "moderate";
+      const actions = [{ type: "config", patch }];
+      const lines = ["Done. " + (ctxO.deviceName || "The phone") + " is set up as " + LV[s.level].label + ": " + LV[s.level].line + "."];
+      if (s.level === "verystrict") {
+        const keepSet = new Set(String(s.keep || "").split(/[|,]/).filter(Boolean));
+        const r = blockAllBut(keepSet, []);
+        actions.push(...r.actions);
+        lines.push(r.say);
+      }
+      if (s.yt === "none" || s.yt === "ours") {
+        for (const a of yt) if (!actions.some((x) => x.pkg === a.p)) actions.push({ type: "app", pkg: a.p, label: a.l, mode: "block" });
+        patch.youtubeOnlyApps = { on: true, allow: [] };
+        lines.push(s.yt === "ours" ? "YouTube: only our YouTube inside LockGuard, with the videos and channels you approve. The other YouTube apps are blocked, and no other app can play YouTube." : "YouTube: blocked in every app.");
+      } else lines.push("YouTube: the regular app stays, in Restricted Mode.");
+      if (patch.approveNew) lines.push("New apps wait for your OK.");
+      if (kept.length) lines.push("I kept " + kept.join(" and ") + " as strict as it already was (I never loosen the protection).");
+      lines.push("You can change any of it later, or tap Undo to put everything back.");
+      return { say: lines.join("\n"), actions, why: "setting up: " + LV[s.level].label + ", YouTube " + s.yt };
+    }
+  }
   {
     const s = textO.toLowerCase();
     const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) ? kindSaid(s) : null;
