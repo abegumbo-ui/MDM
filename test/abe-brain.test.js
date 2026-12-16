@@ -275,8 +275,8 @@ test("the parent's real chat: two Phone apps, LockGuard's version, hide the icon
   assert.match(go("hide the icon of whatsapp").say, /^Hid WhatsApp: the icon is gone/);
   assert.equal(go("name the youtube apps on this phone").say, "On this phone (2):\n• YouTube\n• YouTube Music");
   const yt = go("um when youtube opens block it with our screen and say go to sleep, ask for more time tomorrow");
-  assert.deepEqual(yt.actions.map((a) => a.type + ":" + (a.pkg || Object.keys(a.patch)[0])), ["app:com.google.android.youtube", "config:blockMessages"]);
-  assert.equal(yt.actions[1].patch.blockMessages["com.google.android.youtube"], "go to sleep, ask for more time tomorrow");
+  assert.deepEqual(yt.actions.map((a) => a.type + ":" + (a.pkg || Object.keys(a.patch)[0])), ["app:com.google.android.youtube", "config:youtubeOnlyApps", "config:blockMessages"]);
+  assert.equal(yt.actions[2].patch.blockMessages["com.google.android.youtube"], "go to sleep, ask for more time tomorrow");
 });
 
 test("lists apps: by a word, by how the name starts, all of them", () => {
@@ -285,4 +285,14 @@ test("lists apps: by a word, by how the name starts, all of them", () => {
   assert.equal(go("name me all  the apps that start with you"), "Apps that start with “you” (2):\n• YouTube\n• YouTube Music");
   assert.equal(go("which apps have music in the name"), "Apps that have “music” (1):\n• YouTube Music");
   assert.match(go("list all the apps"), /^All the apps on this phone \(3\):/);
+});
+
+test("YouTube means every YouTube app (Morphe too), and blocking it keeps YouTube to the allowed apps", () => {
+  const ap = [{ p: "app.morphe.android.youtube", l: "YouTube Morphe" }, { p: "app.morphe.android.apps.youtube.music", l: "YouTube Music Morphe" }, { p: "com.whatsapp", l: "WhatsApp" }];
+  const go = (t, c) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog, status: (q) => q.label + " is allowed.", ...(c || {}) });
+  assert.deepEqual(go("block youtube").actions, [{ type: "app", pkg: "app.morphe.android.youtube", label: "YouTube Morphe", mode: "block" }, { type: "config", patch: { youtubeOnlyApps: { on: true, allow: [] } } }]);
+  assert.deepEqual(go("block youtube music").actions.map((a) => a.pkg || "cfg"), ["app.morphe.android.apps.youtube.music", "cfg"]);
+  assert.deepEqual(go("allow youtube").actions.map((a) => a.pkg), ["app.morphe.android.youtube"]);
+  assert.deepEqual(go("allow youtube", { config: { youtubeOnlyApps: { on: true, allow: [] } } }).actions[1], { type: "config", patch: { youtubeOnlyApps: { on: true, allow: ["app.morphe.android.youtube"] } } });
+  assert.equal(go("is youtube blocked").say, "YouTube Morphe is allowed.");
 });

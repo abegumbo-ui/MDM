@@ -124,14 +124,60 @@ export function assistantReply(input0, ctx0) {
     if (tg) return { ...st, say: "Here’s how it is right now: " + (st.say || ""), why: "you told me what he said (not an order) → I checked the phone first" };
   }
 
-  let r = abeCore(textO, ctxO);
+  // Abe's understanding sees every YouTube app under its plain name ("YouTube", "YouTube Music"); afterwards it means all of them.
+  const ytKind = (s) => (/youtube/i.test(s) ? (/music/i.test(s) ? "music" : /kids/i.test(s) ? "kids" : "yt") : null);
+  const coreApps = (ctxO.apps || []).filter((a) => !a || !a.p || !(ytKind(a.p + " " + (a.l || "")) === "yt" || ytKind(a.p + " " + (a.l || "")) === "music"))
+    .concat([["yt", "com.google.android.youtube", "YouTube"], ["music", "com.google.android.apps.youtube.music", "YouTube Music"]]
+      .filter(([k]) => (ctxO.apps || []).some((x) => x && x.p && ytKind(x.p + " " + (x.l || "")) === k)).map(([, p, l]) => ({ p, l })));
+  if (/^\s*(is|are|was|has)\b.*\byoutube\b.*\b(blocked|allowed|open|closed|on|off|working)\b/.test(lowO) && typeof ctxO.status === "function") {
+    const want = /youtube music/.test(lowO) && !/youtube(?! music)/.test(lowO) ? ["music"] : /youtube music/.test(lowO) ? ["yt", "music"] : ["yt"];
+    const list = (ctxO.apps || []).filter((x) => x && x.p && x.p !== "com.familymdm.agent" && want.includes(ytKind(x.p + " " + (x.l || ""))));
+    const yo = (ctxO.config || {}).youtubeOnlyApps || {};
+    if (list.length) return { say: list.map((x) => ctxO.status({ kind: "app", pkg: x.p, label: named(x) }) || named(x)).join("\n") + (yo.on ? "\nYouTube only works in the apps you allow" + ((yo.allow || []).length ? "" : " (just our YouTube in LockGuard right now)") + "." : ""), actions: [], last: { target: { kind: "app", pkg: list[0].p, label: list[0].l } } };
+  }
+  let r = abeCore(textO, { ...ctxO, apps: coreApps });
   r = { ...r, actions: (r.actions || []).slice() };
 
+  // YouTube means every YouTube app on the phone (the official one, YouTube Morphe, ReVanced...), and, when it's blocked,
+  // YouTube's addresses too: only the apps the parent allows (and LockGuard's own YouTube) can reach it.
+  const ytDone = new Set();
+  {
+    const kindOf = ytKind;
+    const saidYt = /youtube(?! music)/.test(lowO.replace(/\bour youtube\b/g, "")), saidMusic = /youtube music/.test(lowO);
+    const fam = (k) => appsO.filter((x) => kindOf(x.p + " " + x.l) === k);
+    const out = [];
+    let touched = false;
+    for (const a of r.actions) {
+      const k = a.type === "app" ? kindOf(a.pkg + " " + a.label) : null;
+      if (!k || k === "kids") { out.push(a); continue; }
+      if ((k === "yt" && !saidYt && saidMusic) || (k === "music" && !saidMusic && saidYt)) continue; // "YouTube Music" is not "YouTube"
+      if (ytDone.has(k + a.mode)) continue;
+      ytDone.add(k + a.mode);
+      touched = true;
+      const list = fam(k);
+      for (const x of list.length ? list : [{ p: a.pkg, l: a.label }]) out.push({ ...a, pkg: x.p, label: x.l });
+    }
+    if (touched) {
+      const cfg = ctxO.config || {};
+      const yo = cfg.youtubeOnlyApps || { on: false, allow: [] };
+      const blockedNow = out.filter((a) => a.type === "app" && kindOf(a.pkg + " " + a.label) && a.mode !== "allow").map((a) => a.pkg);
+      const allowedNow = out.filter((a) => a.type === "app" && kindOf(a.pkg + " " + a.label) && a.mode === "allow").map((a) => a.pkg);
+      const names = (ps) => [...new Set(out.filter((a) => ps.includes(a.pkg)).map((a) => named({ p: a.pkg, l: a.label })))];
+      if (blockedNow.length) {
+        out.push({ type: "config", patch: { youtubeOnlyApps: { on: true, allow: (yo.allow || []).filter((p) => !blockedNow.includes(p)) } } });
+        r.say = "Blocked " + names(blockedNow).join(", ") + "." + (yo.on ? "" : "\nAnd YouTube now only works in the apps you allow, so no other app can play it either. Our YouTube (inside LockGuard) still works if it’s on.");
+      } else if (allowedNow.length) {
+        if (yo.on) out.push({ type: "config", patch: { youtubeOnlyApps: { on: true, allow: [...new Set((yo.allow || []).concat(allowedNow))] } } });
+        r.say = "Allowed " + names(allowedNow).join(", ") + "." + (yo.on ? " They can reach YouTube again." : "");
+      }
+      r.actions = out;
+    }
+  }
   // Two apps with the same name ("Phone" by Samsung and by Google): ask which, with their icons.
   {
     const byLabel = new Map();
     for (const a of r.actions) if (a.type === "app" && a.label) byLabel.set(a.label.toLowerCase(), (byLabel.get(a.label.toLowerCase()) || []).concat(a));
-    for (const [, list] of byLabel) if (list.length > 1 && new Set(list.map((a) => a.pkg)).size > 1 && !/\b(both|all of them|every)\b/.test(lowO)) {
+    for (const [, list] of byLabel) if (list.length > 1 && new Set(list.map((a) => a.pkg)).size > 1 && !/\b(both|all of them|every)\b/.test(lowO) && !/youtube/i.test(list[0].label + list[0].pkg)) {
       const v = /\bsamsung\b/.test(lowO) ? "Samsung" : /\bgoogle\b/.test(lowO) ? "Google" : "";
       const keep = v ? list.filter((a) => vendor(a.pkg) === v) : [];
       if (keep.length === 1) { r.actions = r.actions.filter((a) => !list.includes(a) || a === keep[0]); r.say = (r.say || "").split("\n").filter((l, i, arr) => arr.indexOf(l) === i).join("\n").replace(" " + keep[0].label + ".", " " + named({ p: keep[0].pkg, l: keep[0].label }) + "."); continue; }

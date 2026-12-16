@@ -391,7 +391,7 @@ test("Abe knows every switch on the dashboard (on and off, any wording), and nev
   }
   assert.ok(right / total >= 0.97, right + " of " + total);
   const two = assistantReply("Turn YouTube on as a separate app and block regular youtube", c);
-  assert.deepEqual(two.actions.map((a) => a.patch || a.mode), [{ youtubeAddon: true }, "block"]);
+  assert.deepEqual(two.actions.map((a) => a.patch || a.mode), [{ youtubeAddon: true }, "block", { youtubeOnlyApps: { on: true, allow: [] } }]);
   assert.equal(assistantReply("block youtube", c).actions[0].type, "app");
   assert.deepEqual(assistantReply("disable fingerprint unlock", c).actions[0].patch, { disableBiometricUnlock: true });
   assert.deepEqual(assistantReply("turn off show which wi-fi the phone is on", c).actions[0].patch, { reportWifi: false });
