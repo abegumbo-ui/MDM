@@ -316,6 +316,12 @@ export const CASES = [
   ["block calls from unknown numbers", (r) => ANY(r) || !!r.ask],
   ["only let him call family", (r) => ANY(r) || !!r.ask],
   ["lock the phone every day from 6 pm to 7 pm", SAY(/for 1 hour/)],
+  // time windows: same half of the day, the day named first, bedtime at night, school nights
+  ["open the play store every day from 6 to 7", SAY(/for 1 hour, every day at 6:00 PM/)],
+  ["allow roblox on saturday from 2 to 4", SAY(/Saturday at 2:00 PM/)],
+  ["bedtime from 9 to 7", SAY(/9:00 PM to 7:00 AM/)],
+  ["bedtime 9 to 7 on school nights", SAY(/Sunday, Monday, Tuesday, Wednesday, Thursday/)],
+  ["block tiktok from 8 to 3 on weekdays", SAY(/7 hours, every weekday at 8:00 AM/)],
 ];
 
 

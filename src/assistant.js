@@ -2031,8 +2031,11 @@ export function assistantReply(input0, ctx0) {
       const t1 = timeOfDay(" at " + m[1] + " "), t2 = timeOfDay(" at " + m[2] + " ");
       if (t1 && t2) {
         let [h1, m1] = t1.at.split(":").map(Number), [h2, m2] = t2.at.split(":").map(Number);
+        const h1o = h1;
         // "at night from 10 to 7": 10 PM to 7 AM.
-        if (!t1.sure && (h1 < 7 || (/\b(night|evening|tonight)\b/.test(s) && h1 < 12))) h1 += 12;
+        if (!t1.sure && (h1 < 7 || (/\b(night|nights|evening|tonight|bedtime|bed|sleep|asleep|lights out|school nights?)\b/.test(s) && h1 < 12))) h1 += 12;
+        // "from 6 to 7" (no AM/PM on either): 6 PM to 7 PM, same half of the day; it used to read 6 PM to 7 AM (13 hours).
+        if (!t1.sure && !t2.sure && h1 >= 12 && h1o < 12 && h2 > h1o && h2 < 12) h2 += 12;
         if (!t2.sure && (h2 < h1 || (h2 === h1 && m2 <= m1)) && h2 < 12 && !(h1 >= 18 && h2 <= 9)) h2 += 12; // "10 PM to 7" ends at 7 AM
         const f = (h, mm) => String(h).padStart(2, "0") + ":" + String(mm).padStart(2, "0");
         win = { at: f(h1, m1), until: f(Math.min(h2, 23), h2 > 23 ? 59 : m2) };
@@ -2134,7 +2137,9 @@ export function assistantReply(input0, ctx0) {
       else if (pat.every || pat.to || w.recurring) w = { found: true, at, days: w.days && w.days.length ? w.days : [0, 1, 2, 3, 4, 5, 6], recurring: true, every: pat.every, until: pat.every ? (pat.win ? pat.win.until : "23:59") : "", from: ymd(now), to: pat.to, windowSecs: pat.every ? 0 : winSecs };
       else {
         // One time ("tomorrow from 3 to 5"), or every day when no day is named ("from 10 PM to 7 AM").
-        const once = when(pat.rest + " at " + at);
+        let once = when(pat.rest + " at " + at);
+        // "on Saturday from 2 to 4": the day named before the hours (it used to become every day).
+        if (!(once.days && once.days.length) && w.days && w.days.length) once = { ...w, found: true, needTime: false, at };
         w = /\b(today|tonight|tomorrow)\b/.test(pat.rest) || (once.days && once.days.length && !once.recurring) ? { ...once, windowSecs: winSecs } : { found: true, at, days: [0, 1, 2, 3, 4, 5, 6], recurring: true, windowSecs: winSecs };
       }
     }
@@ -2172,7 +2177,9 @@ export function assistantReply(input0, ctx0) {
     // Bedtime: "bedtime from 9 PM to 7 AM on school nights", "no bedtime".
     if (/\bbed ?time\b|\bbed\b|\bsleep time\b/.test(s)) {
       if (/\b(no|remove|cancel|turn off|stop)\b.*\bbed ?time\b|\bbed ?time off\b/.test(s)) return { kind: "bedtime", off: true };
-      return { kind: "bedtime", w, win: pat.win, days: (when(pat.rest).days || []) };
+      // "school nights" = the nights before a school day (Sunday to Thursday); "weekend nights" = Friday and Saturday.
+      const bdays = /\bschool ?nights?\b/.test(s) ? [0, 1, 2, 3, 4] : /\bweekend nights?\b/.test(s) ? [5, 6] : (when(pat.rest).days || []);
+      return { kind: "bedtime", w, win: pat.win, days: bdays };
     }
     // WhatsApp's own parts: Status, Channels, pictures/videos/voice notes. Chats and calls keep working.
     if (/\bwhats ?app\b/.test(s) && /\b(text only|texting only|just (?:chats?|texts?)|only (?:chats?|texts?)|status|statuses|stories|channels?|pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(is|are)\b.*\?\s*$/.test(s)) {
