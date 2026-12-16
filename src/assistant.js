@@ -20,6 +20,12 @@ export function assistantReply(input0, ctx0) {
   // "um", "so", "when YouTube opens block it", "with our screen": said the way people talk.
   textO = textO.replace(/^\s*(?:um+|uh+|so|ok(?:ay)?|well|hey abe|abe)[,.]?\s+/i, "")
     .replace(/\bwhen(?:ever)?\s+(.+?)\s+(?:opens?|is opened|starts?)\b[, ]*(?:on (?:the|his|her) phone)?[, ]*(block|close|shut)\s+it\b/i, "$2 $1");
+  // "Don't let him use Maps", "he shouldn't be able to open WhatsApp": block it (never read as "let him use").
+  if (!/updat/i.test(textO)) textO = textO
+    .replace(/\b(?:do not|don[’']?t|dont|never)\s+(?:let|allow)\s+(?:him|her|them|my (?:son|daughter|kid|child))\s+(?:to\s+)?(?:use|open|have|play|access|go on|get on|watch|be on)\s+/i, "block ")
+    .replace(/\b(?:he|she|they|my (?:son|daughter|kid|child))\s+(?:shouldn[’']?t|should not|mustn[’']?t|must not|is not allowed to|isn[’']?t allowed to|may not|is not to)\s+(?:be able to\s+)?(?:use|open|have|play|access|go on|get on|watch|be on)\s+/i, "block ")
+    .replace(/^\s*(?:do not|don[’']?t|dont)\s+allow\s+(?!(?:him|her|them)\b)/i, "block ")
+    .replace(/^\s*(?:please\s+)?(?:do not|don[’']?t|dont|never)\s+(?:block|close|lock)\s+/i, "unblock ");
   const viaScreen = /\s+with\s+(?:our|the|a|your|my|lockguard'?s?)\s+(?:own\s+)?(?:block(?:ed)?\s+)?(?:screen|page)\b/i;
   const saidScreen = viaScreen.test(textO);
   textO = textO.replace(viaScreen, "");
@@ -321,6 +327,30 @@ export function assistantReply(input0, ctx0) {
     };
   }
 
+  // What he may update himself on the phone (Apps → Updates): only some apps, never some, or none; and "the store just for updates".
+  if (/\bupdat/.test(lowO) && !/\b(?:this phone|the phone|the agent|lock ?guard|automatic\w*|by itself|system|android|security|software|firmware)\b/.test(lowO)) {
+    const au = { user: "all", userApps: [], never: [], auto: "off", ...(cfgO.appUpdates || {}) };
+    const found = [];
+    for (const a of appsO) {
+      if (!a || !a.p) continue;
+      const w = String(a.l || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      if (w.length >= 3 && (" " + lowO.replace(/[^a-z0-9 ]/g, " ") + " ").includes(" " + w + " ") && !found.some((f) => f.p === a.p)) found.push(a);
+    }
+    const names = found.map((a) => named(a)).join(" and ");
+    const now = /\bnow\b|\bright away\b/.test(lowO) ? found.map((a) => ({ type: "command", cmd: "updateApp", args: { packageName: a.p } })) : [];
+    if (/\b(?:no|stop|turn off|disable)\s+(?:any\s+|all\s+)?updates?\b|\b(?:don[’']?t|dont|do not|never)\s+(?:let\s+(?:him|her|them)\s+)?update\s+(?:anything|any apps?|his apps|apps)\b|\b(?:can[’']?t|cannot|shouldn[’']?t|should not|must not|not allowed to)\s+update\s+anything\b/.test(lowO) && !found.length)
+      return { say: "He can’t update apps himself now. You still can, from Apps → Updates here or by telling me.", actions: [{ type: "config", patch: { appUpdates: { ...au, user: "off" } } }] };
+    if (found.length && /\b(?:don[’']?t|dont|do not|never|no)\b[^.]*\bupdat|\bupdat\w*\b[^.]*\b(?:never|not allowed)\b|\bkeep\b[^.]*\bfrom updating\b/.test(lowO))
+      return { say: names + " never update" + (found.length === 1 ? "s" : "") + " now, not even by itself. Say “let " + found[0].l + " update” to undo that.", actions: [{ type: "config", patch: { appUpdates: { ...au, never: [...new Set((au.never || []).concat(found.map((a) => a.p)))], userApps: (au.userApps || []).filter((p) => !found.some((a) => a.p === p)) } } }] };
+    if (found.length && /\bonly\b|\bjust\b/.test(lowO) && /\b(?:allow|let|can|may|keep|able)\b/.test(lowO))
+      return { say: "He can update only " + names + " himself now; other apps wait for you." + (now.length ? " Updating " + names + " right away too." : ""), actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: found.map((a) => a.p), never: (au.never || []).filter((p) => !found.some((a) => a.p === p)) } } }, ...now] };
+    if (found.length && /\b(?:allow|let)\b[^.]*\bupdat/.test(lowO) && au.user !== "all")
+      return { say: names + " can be updated by him now." + (now.length ? " Updating right away too." : ""), actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: [...new Set((au.userApps || []).concat(found.map((a) => a.p)))], never: (au.never || []).filter((p) => !found.some((a) => a.p === p)) } } }, ...now] };
+    if (/\b(?:app ?store|store|stor)\b/.test(lowO) && !PLAY.test(lowO) && /\b(?:just|only|keep)\b[^.]*\bupdates?\b|\bupdates? only\b|\bfor updates\b/.test(lowO)) {
+      const st = storeNow();
+      return { say: (cfgO.hideAppIcon ? "LockGuard’s icon was hidden, and the store is inside LockGuard, so I’m showing it again. " : "") + "Our App store is on for updates: he can update his apps there" + (au.user === "chosen" ? " (only the ones you chose)" : "") + ", and any new app he finds waits for your OK.", actions: [{ type: "config", patch: { ...(cfgO.hideAppIcon ? { hideAppIcon: false } : {}), store: { ...st, on: true, ask: true }, ...(au.user === "off" ? { appUpdates: { ...au, user: "all" } } : {}) } }] };
+    }
+  }
   // "My son wants to update WhatsApp", "update all his apps": our own updater does it in the background, not the Play Store.
   if (/\bupdat(?:e|es|ing)\b/.test(lowO) && !/\b(?:automatic|automatically|auto|lock ?guard|agent|setting|schedule|plan|filter|rule|code|address|list|dashboard|pi\b|policy)\b/.test(lowO) && !/\b(?:is|are|does|do|has|have)\b[^?]*\?\s*$/.test(lowO) && !/\b(?:block|stop|don'?t|do not|never|no)\b.*\bupdat/.test(lowO)) {
     if (/\b(?:all|every|everything|each)\b/.test(lowO)) return { say: "Updating every app that has an update waiting, in the background with our own updater (not the Play Store). Apps you set to “Never update” are skipped. You can watch it under Apps → Updates.", actions: [{ type: "command", cmd: "updateApp", args: { packageName: "*" } }] };
