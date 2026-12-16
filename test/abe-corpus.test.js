@@ -229,6 +229,26 @@ export const CASES = [
   ["tiktok???", (r) => !!r.ask],
   ["roblox for 1h", A("com.roblox.client")],
   ["1 hour roblox", A("com.roblox.client")],
+  // round 5: reasons first, extra time, punishments, questions about him
+  ["what apps does he have", SAY(/WhatsApp|Roblox/)],
+  ["how many games does he have", SAY(/game|Roblox/i)],
+  ["which apps are blocked", SAY(/./)],
+  ["whats he allowed to use", SAY(/./)],
+  ["what did he ask for today", SAY(/./)],
+  ["approve it", (r) => ANY(r) || !!r.ask],
+  ["say no to his request", (r) => ANY(r) || !!r.ask || /request/i.test(r.say || "")],
+  ["give whatsapp back on friday", SAY(/what time/i)],
+  ["no games before homework, so till 5 on weekdays", (r) => PLAN(r) || !!r.ask],
+  ["he has a test tomorrow, no phone tonight after 8", (r) => PLAN(r) || CMD("lock")(r) || !!r.ask],
+  ["its his birthday, give him an extra hour", (r) => CMD("addTime")(r) || ANY(r)],
+  ["he was good today give him 30 more minutes", (r) => CMD("addTime")(r) || ANY(r)],
+  ["punish him, no phone for 2 days", (r) => ANY(r) || !!r.ask],
+  ["lock his phone until tomorrow morning", (r) => ANY(r) || !!r.ask],
+  ["is he on his phone right now", SAY(/./)],
+  ["what is he doing", SAY(/./)],
+  ["when was he last online", SAY(/./)],
+  ["how long was he on tiktok today", SAY(/./)],
+  ["he has a test tomorrow, no phone tonight after 8", SAY(/11 hours/)],
 ];
 
 
