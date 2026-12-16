@@ -33,6 +33,73 @@ export function assistantReply(input0, ctx0) {
   const vendor = (p) => /samsung|sec\./.test(p) ? "Samsung" : /^com\.google\./.test(p) ? "Google" : /^com\.android\./.test(p) ? "Android" : p.split(".").slice(-2, -1)[0] || p;
   const sameName = (label) => appsO.filter((a) => (a.l || "").toLowerCase() === String(label || "").toLowerCase());
   const named = (a) => sameName(a.l).length > 1 ? a.l + " (" + vendor(a.p) + ")" : a.l;
+  // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
+  {
+    const N = "(?:do not|don[’']?t|dont|never|no longer)";
+    const WHO = "(?:him|her|them|my (?:son|daughter|kid|child|boy|girl))";
+    const R0 = [
+      [new RegExp("^\\s*" + N + "\\s+(?:let|allow)\\s+" + WHO + "\\s+(?:to\\s+)?(?:on|onto|near|in|into|get|have|go (?:on|into)|get (?:on|into)|play|use|open|watch|download|install)\\s+(.+)$", "i"), "block $1"],
+      [new RegExp("^\\s*(?:he|she|they|my (?:son|daughter|kid|child))\\s+(?:is not|isn[’']?t|isnt|are not|aren[’']?t|arent|is no longer)\\s+allowed\\s+(?:to\\s+(?:use|have|play|open|watch|go on|be on)\\s+|on\\s+|in\\s+|near\\s+)?(.+)$", "i"), "block $1"],
+      [new RegExp("^\\s*(?:he|she|they)\\s+(?:can[’']?t|cannot|can not|cant|shouldn[’']?t|shouldnt|should not|mustn[’']?t|must not|may not)\\s+(?:have|use|play|open|watch|go on|be on|get on|get)\\s+(.+)$", "i"), "block $1"],
+      [new RegExp("^\\s*(.+?)\\s+(?:shouldn[’']?t|shouldnt|should not|must not|mustn[’']?t|can[’']?t|cannot|cant|won[’']?t|wont)\\s+(?:work|open|be (?:used|allowed|open|on (?:his|her|the) phone)|run)\\b.*$", "i"), "block $1"],
+      [new RegExp("^\\s*(?:allow|keep|leave|let him (?:have|use|keep))\\s+(.+?)\\s*,?\\s+(?:but|and|then)\\s+(?:block|close|lock|shut|kill)\\s+(?:everything|every(?:thing| other app| app)|all(?: the)?(?: other)?(?: apps)?|the rest)(?:\\s+else)?$", "i"), "block every app except $1"],
+      [new RegExp("^\\s*(?:block|close|lock)\\s+(?:everything|all(?: the)?(?: apps)?|every app)\\s+(?:but|except(?: for)?|other than|apart from|besides)\\s+(.+)$", "i"), "block every app except $1"],
+      // "let him play X for an hour", "let him on X": X, not the Play Store
+      [new RegExp("^\\s*(?:let|allow)\\s+" + WHO + "\\s+(?:to\\s+)?(?:play|use|open|have|watch|go on|get on|on|onto|back on)\\s+(.+)$", "i"), "allow $1"],
+      // "extra 15 minutes on Minecraft", "15 more minutes of roblox"
+      [/^\s*(?:an?\s+)?(?:extra|another|more)\s+(\d+\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?))\s+(?:on|of|for|to)\s+(.+)$/i, "allow $2 for $1"],
+      [/^\s*(\d+\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?))\s+(?:more|extra)\s+(?:on|of|for|to)\s+(.+)$/i, "allow $2 for $1"],
+      // "can he have Netflix tonight for 2 hours"
+      [/^\s*(?:can|may|could)\s+(?:he|she|they)\s+(?:have|use|play|watch|get|go on)\s+(.+?)\s+(?:tonight\s+|today\s+|now\s+)?for\s+(\d+\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?|an? hour|half an hour))\s*\??$/i, "allow $1 for $2"],
+      // "should he have WhatsApp at 12": advice
+      [/^\s*(?:should|can|is it ok (?:for|if))\s+(?:he|she|my (?:son|daughter|kid))\s+(?:have|get|use|be on)\s+(.+?)\s+at\s+(\d{1,2})\s*\??$/i, "is $1 safe for a $2 year old"],
+      // "no updates for games", "no updates for roblox"
+      [/^\s*no\s+(?:more\s+)?updates?\s+(?:for|to|on)\s+(.+)$/i, "don't let him update $1"],
+      // questions in loose words
+      [/^\s*what(?:[’']?s|s| is| has)?\s+(?:he|she|they)\s+been\s+(?:doing|up to|on)\b.*$/i, "screen time today"],
+      [/^\s*when\s+(?:did|was)\s+(?:he|she|they)\s+last\s+(?:use|on|online|using)\b.*$/i, "when was he last online"],
+      [/^\s*what(?:[’']?s|s| is)\s+on\s+(?:his|her|their|the)\s+phone\s*\??$/i, "what apps does he have"],
+      [/^\s*(?:find|locate|track)\s+(?:his|her|their|the|my (?:son|daughter|kid)'?s?)\s*(?:phone|device)?\s*$/i, "where is he"],
+      [/^\s*(?:find|locate|track)\s+(?:him|her|them|my (?:son|daughter|kid))\s*$/i, "where is he"],
+    ];
+    for (const [re, to] of R0) {
+      const m = textO.match(re);
+      if (!m) continue;
+      textO = to.replace(/\$(\d)/g, (z, n) => String(m[+n] || "").trim().replace(/\s*[.!?]+$/, ""));
+      break;
+    }
+    // A website named without ".com" ("block reddit") when no app on the phone has that name.
+    const SITES = { reddit: "reddit.com", wikipedia: "wikipedia.org", twitter: "x.com", facebook: "facebook.com", amazon: "amazon.com", ebay: "ebay.com", pinterest: "pinterest.com", tumblr: "tumblr.com", twitch: "twitch.tv", chatgpt: "chatgpt.com", "khan academy": "khanacademy.org", khanacademy: "khanacademy.org", quizlet: "quizlet.com", espn: "espn.com", cnn: "cnn.com", "fox news": "foxnews.com", imdb: "imdb.com", quora: "quora.com", "9gag": "9gag.com", omegle: "omegle.com", "character ai": "character.ai", poki: "poki.com", "cool math games": "coolmathgames.com", coolmathgames: "coolmathgames.com", kahoot: "kahoot.it", duolingo: "duolingo.com", linkedin: "linkedin.com" };
+    const ws = textO.match(/^\s*(block|unblock|allow|open|close)\s+(?:the\s+)?(?:website\s+|site\s+)?([a-z0-9 ]{2,20}?)(?:\s+(?:website|site|\.com))?(\s+.*)?$/i);
+    if (ws && SITES[ws[2].toLowerCase()] && !appsO.some((a) => (a.l || "").toLowerCase().startsWith(ws[2].toLowerCase()))) textO = ws[1] + " " + SITES[ws[2].toLowerCase()] + (ws[3] || "");
+  }
+  // ---- Kinds of websites: "block news sites", "close shopping websites", "open news sites again" ----
+  {
+    const sk = textO.toLowerCase();
+    const SK = [["social", "social media", /\bsocial(?: media| network(?:ing)?)?\b/], ["news", "news", /\bnews\b/], ["shopping", "shopping", /\bshopping\b|\bstores?\b|\bonline shops?\b/], ["games", "games", /\bgam(?:e|es|ing)\b/], ["video", "video and streaming", /\bvideos?\b|\bstreaming\b|\bmovies?\b/], ["dating", "dating", /\bdating\b/],
+      ["adult", "adult", /\badult\b|\bporn\w*\b|\bxxx\b/], ["gambling", "gambling", /\bgambl\w*\b|\bbetting\b|\bcasinos?\b/], ["drugs", "drugs and vaping", /\bdrugs?\b|\bvap\w*\b/], ["scams", "scam and malware", /\bscams?\b|\bmalware\b|\bphishing\b/], ["piracy", "piracy and torrent", /\bpiracy\b|\btorrents?\b/]];
+    const sites = /\b(?:sites?|websites?|web ?pages?|on the (?:web|internet)|online)\b/.test(sk);
+    const verb = sk.match(/^\s*(?:please\s+)?(block|close|ban|stop|filter|unblock|open|allow|let)\b/);
+    const hit = sites && verb ? SK.filter(([, , re]) => re.test(sk)) : [];
+    if (hit.length && !(hit.some(([k]) => k === "adult") && !/^(?:block|close|ban|stop|filter)$/.test(verb[1]))) {
+      const cfg = ctxO.config || {}, lvl = cfg.browserFilter || "off";
+      const closing = /^(?:block|close|ban|stop|filter)$/.test(verb[1]);
+      const always = new Set(["adult", "gambling", "drugs", "scams", "piracy"]);
+      const nameList = (xs) => xs.map(([, n]) => n).join(", ").replace(/, ([^,]*)$/, " and $1");
+      if (!closing) {
+        const never = hit.filter(([k]) => always.has(k) || k === "dating");
+        if (never.length) return { say: nameList(never).replace(/^./, (c) => c.toUpperCase()) + " sites always stay closed. That’s one of my ground rules, and no setting opens them.", actions: [], guarded: true, why: "open " + nameList(never) + " sites → never" };
+      }
+      if (lvl === "off" && !cfg.openWeb) return { say: closing ? "They’re already closed: " + (ctxO.deviceName || "this phone") + " opens only websites you approved, so " + nameList(hit) + " sites never open." : "This phone opens only websites you approved, so there are no kinds of site to open. Tell me the site (like “allow cnn.com”) and I’ll approve it.", actions: [], why: "web: approved sites only" };
+      const key = lvl === "custom" ? "filterKinds" : "filterExtras";
+      const had = Array.isArray(cfg[key]) ? cfg[key] : (key === "filterKinds" ? ["adult"] : []);
+      const set = new Set(had);
+      const changed = [];
+      for (const [k] of hit) { if (closing && !set.has(k)) { set.add(k); changed.push(k); } else if (!closing && set.has(k)) { set.delete(k); changed.push(k); } }
+      if (!changed.length) return { say: nameList(hit).replace(/^./, (c) => c.toUpperCase()) + " sites are already " + (closing ? "closed" : "open") + " on " + (ctxO.deviceName || "this phone") + ".", actions: [], why: "web kinds: nothing to change" };
+      return { say: (closing ? "Closing " : "Opening ") + nameList(hit.filter(([k]) => changed.includes(k))) + " sites in every browser on " + (ctxO.deviceName || "the phone") + ". The phone gets the list at its next check-in.", actions: [{ type: "config", patch: { [key]: [...set] } }], why: (closing ? "close" : "open") + " kinds of site → " + key };
+    }
+  }
   // Everyday ways of saying things, turned into the words Abe works with. Polite openings first ("can you…", "pls").
   if (/^\s*(?:(?:hey|hi|yo)\s*,?\s+)?(?:can|could|would|will)\s+(?:you|u|ya)\s+(?:please\s+|pls\s+)?(?:block|unblock|allow|open|close|lock|unlock|limit|give|let|turn|set|make|install|update|stop|hide|show|put|take|cut|shut|disable|enable|remove|add)\b/i.test(textO)) textO = textO.replace(/\?+\s*$/, "");
   textO = textO.replace(/^\s*(?:(?:hey|hi|yo)\s*,?\s+)?(?:(?:can|could|would|will)\s+(?:you|u|ya)\s+(?:please\s+|pls\s+|plz\s+)?|please\s+|pls\s+|plz\s+|i\s+(?:want|need|would like|'d like|wanna)\s+(?:you\s+)?to\s+|go ahead and\s+|just\s+)+(?=(?:block|unblock|allow|open|close|lock|unlock|limit|give|let|turn|set|make|install|update|stop|start|hide|show|put|take|cut|shut|kill|disable|enable|remove|get rid|add)\b)/i, "")
@@ -360,7 +427,7 @@ export function assistantReply(input0, ctx0) {
   }
   {
     const s = textO.toLowerCase();
-    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) ? kindSaid(s) : null;
+    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) && !/\b(?:sites?|websites?|web ?pages?|pages|online)\b/.test(s) ? kindSaid(s) : null;
     // A name on this phone ("YouTube Music") wins over a kind ("music apps") only when the kind word isn't followed by "apps".
     if (K) {
       const list = appsO.filter((a) => kindHas(K, a));
