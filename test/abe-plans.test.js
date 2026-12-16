@@ -35,3 +35,20 @@ test("date ranges: starting a day, until the end of a month, next month, from-to
   p = plan("open the play store on and off every 30 minutes this afternoon");
   assert.equal(p.to, "2026-12-16"); assert.equal(p.until, "18:00");
 });
+
+test("round 9: free day, camera, Shorts/Reels, search history, age question", () => {
+  const ap = [{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.google.android.apps.youtube.music", l: "YouTube Music" }, { p: "com.instagram.android", l: "Instagram" }];
+  const r = (x, cfg) => assistantReply(x, { apps: ap, plans: [], config: cfg || {}, now });
+  let a = r("he is sick today let him have the phone all day");
+  assert.equal(a.actions[0].cmd, "addTime"); assert.equal(a.actions[0].args.minutes, 539);
+  assert.equal(r("remove all the limits for today").actions[0].cmd, "addTime");
+  assert.equal(r("turn off the camera").actions[0].patch.restrictions.cameraDisabled, true);
+  assert.equal(r("turn the camera back on").actions[0].patch.restrictions.cameraDisabled, false);
+  a = r("block shorts");
+  assert.deepEqual(a.actions[0].patch.blockedParts.map((x) => x.pkg + ":" + x.desc), ["com.google.android.youtube:Shorts"]);
+  assert.deepEqual(r("unblock shorts", { blockedParts: a.actions[0].patch.blockedParts }).actions[0].patch.blockedParts, []);
+  assert.equal(r("he keeps watching youtube shorts what can i do").actions.length, 0);
+  assert.equal(r("block reels").actions[0].patch.blockedParts[0].pkg, "com.instagram.android");
+  assert.match(r("i want to see what he searched on google").say, /not the words he typed/);
+  assert.match(r("my kid is 9 what should i block").say, /9-year-old/);
+});
