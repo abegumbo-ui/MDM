@@ -1345,6 +1345,10 @@ function renderDeviceDetail(m,d){
 // as an installed app -- nothing useful ever comes from seeing it in its own app list, and there's
 // no sane action to take on it here (it can't be blocked off or uninstalled from itself).
 const SELF_PACKAGE='com.familymdm.agent';
+// What Abe may answer about this phone (read-only): when it checked in, battery, network, last location, screen time, what is blocked.
+function abePhoneFacts(d){const i=d.info||{},ap=d.applied||{},loc=(d.locations||[]).slice(-1)[0]||null,us={};
+ for(const k of Object.keys(d.usage||{}).sort().slice(-8)){const u=d.usage[k]||{};us[k]={total:u.total||0,apps:(u.apps||[]).map(function(a){return {p:a.p,l:a.l,m:a.m}})}}
+ return {lastSeen:d.lastSeen||0,battery:i.battery||null,network:i.wifi||null,location:loc?{lat:loc.lat,lon:loc.lon,acc:loc.acc,at:loc.at}:null,usage:us,hidden:ap.hide||[],appsUntil:ap.appsUntil||{},model:[i.manufacturer,i.model].filter(Boolean).join(' '),android:i.android||'',build:i.versionCode||0,filterRunning:i.filterRunning}}
 function allApps(dv){
  const seen=new Map();
  for(const a of dv.packages){
@@ -5316,7 +5320,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:shown||text,at:Date.now()});
   let r;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];

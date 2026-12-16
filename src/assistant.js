@@ -179,8 +179,8 @@ export function assistantReply(input0, ctx0) {
     if (K) {
       const list = appsO.filter((a) => kindHas(K, a));
       const listNames = list.map((a) => named(a));
-      const asks = /^\s*(?:which|what|list|name|show(?: me)?|tell me|does he have|do they have|are there|how many)\b|\b(?:which|what) (?:of )?(?:his|her|their|the) apps\b/.test(s) && !/\b(?:block|allow|unblock|close|open|lock|limit|turn)\b/.test(s);
-      if (asks) return { say: list.length ? "His " + K.name + " (" + list.length + "):\n" + listNames.map((n) => "• " + n).join("\n") + "\nI know what kind each app is from Google Play (the phone looks it up), from what the app tells Android, and from well-known names. New apps are looked up within about 10 minutes." : "I don’t see any " + K.name + " on this phone. New apps are looked up on Google Play within about 10 minutes, so ask again later if one was just installed.", actions: [], last: list.length ? { target: { kind: "app", pkg: list[0].p, label: list[0].l } } : undefined };
+      const asks = /^\s*(?:which|what|list|name|show(?: me)?|tell me|does he have|does she have|do they have|has he got|are there|is there|any|got any|how many|count|does he use|does he play)\b|\bon (?:his|her|their|the) phone\??$|\b(?:which|what) (?:of )?(?:his|her|their|the) apps\b/.test(s) && !/\b(?:block|allow|unblock|close|open|lock|limit|turn)\b/.test(s);
+      if (asks) return { say: list.length ? (/how many|count/.test(s) ? list.length + " " + (list.length === 1 ? K.name.replace(/s$/, "").replace(/ apps$/, " app") : K.name) + ":\n" : "His " + K.name + " (" + list.length + "):\n") + listNames.map((n) => "• " + n).join("\n") : "I don’t see any " + K.name + " on this phone. New apps are looked up on Google Play within about 10 minutes, so ask again later if one was just installed.", actions: [], last: list.length ? { target: { kind: "app", pkg: list[0].p, label: list[0].l } } : undefined };
       if (list.length && /\b(?:block|allow|unblock|close|open|lock|limit|let|give|no internet|turn off|stop|hide|minutes?|hours?|every|from|until|till)\b/.test(s)) {
         // Say the apps by name and let everything else (times, schedules, limits, clashes) work as usual.
         const phrase = new RegExp("\\b(?:all\\s+(?:of\\s+)?)?(?:(?:his|her|their|the|my son'?s|my daughter'?s|my kid'?s)\\s+)?(?:own\\s+)?(?:" + K.words.source.replace(/^\\b|\\b$/g, "") + ")", "i");
@@ -198,6 +198,90 @@ export function assistantReply(input0, ctx0) {
         }
       } else if (!list.length && /\b(?:block|allow|unblock|close|open|lock|limit)\b/.test(s)) {
         return { say: "I don’t see any " + K.name + " on this phone, so there’s nothing to change. New apps are looked up on Google Play within about 10 minutes.", actions: [] };
+      }
+    }
+  }
+  // ---- Questions about the phone itself: "does he have TikTok?", "how many apps does he have?", "what's blocked?",
+  // "when was he last online?", "battery?", "where is he?", "how long was he on his phone today?", "how long on TikTok?" ----
+  {
+    const ph = ctxO.phone || null;
+    const q = textO.toLowerCase().replace(/[’']/g, "'").replace(/[?!.]+\s*$/, "").trim();
+    const isQ = /\?\s*$/.test(textO) || /^(?:screen ?time|usage|battery|location|last seen|his |her |the phone'?s? )/.test(q) || /^(?:does|do|did|is|are|was|were|has|have|had|how|what|what's|whats|which|who|when|where|why|can|could|any|is there|are there|tell me|show me|list|name|give me|i want to know|i wanna know|check)\b/.test(q);
+    const wantsChange = /\b(?:block|unblock|allow|close|open it|lock|unlock|limit|hide|turn (?:on|off)|stop|let him|give|set|make|remove|delete|install|update)\b/.test(q) && !/\b(?:is|are|was)\b.*\b(?:blocked|closed|locked|hidden|allowed|limited|open)\b/.test(q);
+    const nm = ctxO.deviceName || "the phone";
+    const userApps = appsO.filter((a) => !a.s);
+    const hidden = new Set((ph && ph.hidden) || []);
+    const isBlocked = (a) => hidden.has(a.p) || a.h === true;
+    const dF = new Date(nowO);
+    const ymdF = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+    const clockF = (t) => { const d = new Date(t); const h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
+    const mins = (m) => { m = Math.round(m || 0); return m < 60 ? m + " min" : Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : ""); };
+    const agoT = (t) => { if (!t) return "never"; const m = Math.round((nowO - t) / 60000); return m < 1 ? "just now" : m < 60 ? m + " min ago" : m < 1440 ? Math.round(m / 60) + " h ago" : Math.round(m / 1440) + " days ago"; };
+    const findNamed = () => {
+      // Longest app names first, so "YouTube Music" wins over "YouTube".
+      const lab = appsO.slice().sort((x, y) => (y.l || "").length - (x.l || "").length);
+      for (const a of lab) { const l = (a.l || "").toLowerCase(); if (l.length >= 2 && new RegExp("(^|[^a-z0-9])" + l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "($|[^a-z0-9])").test(q)) return a; }
+      return null;
+    };
+    if (isQ && !wantsChange) {
+      // How many / which apps (no kind word: kinds are answered below).
+      const kindWord = typeof kindSaid === "function" && kindSaid(q);
+      const qualBlocked = /\b(?:blocked|closed|hidden|locked|can'?t (?:use|open)|not allowed)\b/.test(q);
+      const qualOpen = /\b(?:allowed|open|can (?:he |she |they )?use|unblocked|working)\b/.test(q);
+      if (!kindWord && (/\b(?:apps?|applications?|programs?)\b/.test(q) || /^(?:what|which)(?: things)? (?:can|may) (?:he|she|they) (?:use|open|play)\b|^what(?:'s|s| is) (?:open|blocked|closed|allowed)\b/.test(q)) && /\b(?:how many|what|which|list|name|show|all)\b/.test(q) && !/\b(?:start|starts|starting|begin|begins|beginning|end|ends|in (?:the|their|its) name|in it|contain|containing|called|named|with)\b/.test(q) && !(/\ball (?:of )?(?:the )?apps\b/.test(q) && !/how many|blocked|closed|hidden|allowed|open|can/.test(q)) && !findNamed()) {
+        let list = userApps, what = "apps of his own";
+        if (qualBlocked) { list = appsO.filter(isBlocked); what = "blocked apps"; }
+        else if (qualOpen) { list = userApps.filter((a) => !isBlocked(a)); what = "apps he can open"; }
+        const names = list.map((a) => named(a)).sort((x, y) => x.localeCompare(y));
+        if (!names.length) return { say: qualBlocked ? "Nothing is blocked on " + nm + " right now." : "I don’t see any " + what + " on " + nm + ".", actions: [], why: "a question about the phone → its app list" };
+        const sys = appsO.length - userApps.length;
+        return { say: (/how many/.test(q) ? names.length + " " + what + " on " + nm + (sys > 0 && what === "apps of his own" ? " (plus " + sys + " of the phone’s own, like Phone and Settings)" : "") + ":\n" : "His " + what + " (" + names.length + "):\n") + names.map((n) => "• " + n).join("\n"), actions: [], why: "a question about the phone → its app list" };
+      }
+      // Does he have X? / Is X on his phone? / Is X blocked?
+      if (/\b(?:have|got|installed|on (?:his|her|their|the) phone|on there|on it|blocked|closed|hidden|allowed|open|working)\b/.test(q) && /^(?:does|do|did|is|are|has|have|was|can|any|is there|are there)\b/.test(q) && !kindWord && !(ctxO.status && /\b(?:blocked|closed|hidden|allowed|open|working|limited|unblocked)\b/.test(q))) {
+        const a = findNamed();
+        if (a) {
+          const b = isBlocked(a);
+          const until = ph && ph.appsUntil && ph.appsUntil[a.p];
+          return { say: "Yes, " + named(a) + " is on " + nm + ". " + (b ? "It’s blocked right now." : until && until > nowO ? "It’s open until " + clockF(until) + "." : "He can open it.") + (ctxO.status ? "" : ""), actions: [], ask: { question: b ? "Change it?" : "Do something with it?", options: b ? [{ label: "Allow " + a.l, text: "allow " + a.l }, { label: "Allow for 30 minutes", text: "allow " + a.l + " for 30 minutes" }] : [{ label: "Block " + a.l, text: "block " + a.l }, { label: "Limit to 1 hour a day", text: "give " + a.l + " 1 hour a day" }] }, why: "a question about the phone → is that app on it" };
+        }
+        const m = q.match(/\b(?:have|got|installed|is there|are there|any)\s+(?:a |an |the )?([a-z0-9][a-z0-9 .+-]{1,30}?)(?:\s+(?:app|installed|on (?:his|her|the) phone|on there|on it))?$/);
+        if (m && !/\b(?:time|internet|wifi|battery|location|limit|rule|schedule|request|code|filter)\b/.test(m[1])) return { say: "No, I don’t see “" + m[1].trim() + "” on " + nm + ". If it was just installed, it shows up after the phone’s next check-in.", actions: [], why: "a question about the phone → that app isn’t on it" };
+      }
+      if (ph) {
+        // Online / last seen
+        if (/\b(?:online|offline|last seen|checked in|check in|connected|is (?:the |his |her )?phone (?:on|off|dead|alive|working)|turned (?:on|off)|reachable)\b/.test(q)) {
+          const on = ph.lastSeen && nowO - ph.lastSeen < 12 * 60000;
+          return { say: on ? nm + " is online: it checked in " + agoT(ph.lastSeen) + "." : nm + " is offline: it last checked in " + agoT(ph.lastSeen) + ". It may be off, or without internet. Changes you make are saved and take effect when it’s back.", actions: [], why: "a question about the phone → when it last checked in" };
+        }
+        if (/\bbatter|\bcharg/.test(q)) {
+          const bt = ph.battery;
+          return { say: bt && typeof bt.pct === "number" ? nm + "’s battery was at " + bt.pct + "%" + (bt.charging ? ", charging" : "") + " (" + agoT(ph.lastSeen) + ")." : "The phone hasn’t told me its battery yet.", actions: [], why: "a question about the phone → battery" };
+        }
+        if (/\b(?:where (?:is|was|are)|location|located|whereabouts|gps|on the map)\b/.test(q)) {
+          const L = ph.location;
+          return L && typeof L.lat === "number" ? { say: "Last known location " + agoT(L.at) + " (within about " + Math.round(L.acc || 0) + " m): https://maps.google.com/?q=" + L.lat.toFixed(5) + "," + L.lon.toFixed(5), actions: [], why: "a question about the phone → its last location" } : { say: "I don’t have a location from " + nm + " yet. Location has to be switched on for it (Dashboard → Location).", actions: [], why: "a question about the phone → location" };
+        }
+        if (/\b(?:wifi|wi-fi|network|data|cellular|internet connection|connected to)\b/.test(q) && /\b(?:what|which|is|on)\b/.test(q) && !/\b(?:turn|block|cut|off for)\b/.test(q)) {
+          const w = ph.network || {};
+          return { say: w.transport === "wifi" || w.ssid ? nm + " is on Wi-Fi" + (w.ssid ? " (" + w.ssid + ")" : "") + "." : w.transport === "mobile" ? nm + " is on mobile data" + (w.carrier ? " (" + w.carrier + ")" : "") + "." : "I don’t know which network it’s on yet.", actions: [], why: "a question about the phone → its network" };
+        }
+        // Screen time: today / yesterday / this week; one app.
+        if ((/\b(?:screen ?time|usage|how (?:long|much time)|how much (?:was|is|did)|time (?:on|spent)|spent|most used|used (?:the )?most|uses? (?:the )?most)\b/.test(q) || (/^how much\b/.test(q) && /\b(?:today|yesterday|this week|week)\b/.test(q))) && ph.usage) {
+          const days = Object.keys(ph.usage).sort().reverse();
+          const today = ymdF(dF);
+          const yd = ymdF(new Date(nowO - 86400000));
+          const which = /\byesterday\b/.test(q) ? [yd] : /\b(?:week|7 days|seven days)\b/.test(q) ? days.slice(0, 7) : [today];
+          const a = findNamed();
+          let total = 0; const per = {};
+          for (const dkey of which) { const u = ph.usage[dkey]; if (!u) continue; total += u.total || 0; for (const x of u.apps || []) { per[x.p] = per[x.p] || { l: x.l, m: 0 }; per[x.p].m += x.m || 0; } }
+          const when = which.length > 1 ? "in the last 7 days" : which[0] === yd ? "yesterday" : "today";
+          if (a) { const m = per[a.p] ? per[a.p].m : 0; return { say: named(a) + ": " + (m ? mins(m) : "not used") + " " + when + ".", actions: [], why: "a question about the phone → screen time for one app" }; }
+          const top = Object.values(per).sort((x, y) => y.m - x.m).slice(0, 5);
+          return { say: "Screen time " + when + ": " + mins(total) + "." + (top.length ? "\nMost used:\n" + top.map((x) => "• " + x.l + ": " + mins(x.m)).join("\n") : ""), actions: [], why: "a question about the phone → screen time" };
+        }
+        if (/\b(?:what (?:phone|model|kind of phone)|which phone|android version|what version|model)\b/.test(q)) return { say: nm + " is a " + (ph.model || "phone") + (ph.android ? ", Android " + ph.android : "") + (ph.build ? ", LockGuard build " + ph.build : "") + ".", actions: [], why: "a question about the phone → what phone it is" };
+        if (/\b(?:is (?:he|she|it|the phone) (?:protected|safe|filtered)|is the filter (?:on|working|running)|filter (?:on|running|working))\b/.test(q)) return { say: ph.filterRunning === false ? "The website filter is NOT running on " + nm + " right now. LockGuard restarts it by itself within a minute; if it stays off, tell me." : "Yes, the website filter is running on " + nm + (ph.lastSeen ? " (as of " + agoT(ph.lastSeen) + ")" : "") + ".", actions: [], why: "a question about the phone → is the filter on" };
       }
     }
   }
