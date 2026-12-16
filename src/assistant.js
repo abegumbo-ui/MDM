@@ -1417,7 +1417,7 @@ export function assistantReply(input0, ctx0) {
           const label = "Allow " + r.target.label + " for " + fmtDur(secs) + ", " + fmtWhen(w);
           return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("allowApp", w, { seconds: secs, pkg: r.target.pkg }, label) }], last: { target: r.target } };
         }
-        return { say: "Allowed " + r.target.label + (secs ? " for " + fmtDur(secs) + ". It’s blocked again after that by itself." : "."), actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "allow", until: secs ? Date.now() + secs * 1000 : 0 }], last: { target: r.target } };
+        return { say: "Allowed " + r.target.label + (secs ? " for " + fmtDur(secs) + ". It’s blocked again after that by itself." : "."), actions: [{ type: "app", pkg: r.target.pkg, label: r.target.label, mode: "allow", until: secs ? now.getTime() + secs * 1000 : 0 }], last: { target: r.target } };
       }
       case "blockApp": {
         const mode = r.broken ? "broken" : r.soft ? "soft" : "block";
@@ -1468,7 +1468,7 @@ export function assistantReply(input0, ctx0) {
       case "allowSite": {
         if (planned) return { say: "I can’t plan a website for later yet. Use Website hours under Browser, or allow it now.", actions: [] };
         const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
-        return { say: "Allowed " + r.target.host + (secs ? " for " + fmtDur(secs) + ". It closes again by itself." : " in every app.") + " Adult sites stay blocked by the filter either way.", actions: [{ type: "site", host: r.target.host, mode: "allow", until: secs ? Date.now() + secs * 1000 : 0 }], last: { target: r.target } };
+        return { say: "Allowed " + r.target.host + (secs ? " for " + fmtDur(secs) + ". It closes again by itself." : " in every app.") + " Adult sites stay blocked by the filter either way.", actions: [{ type: "site", host: r.target.host, mode: "allow", until: secs ? now.getTime() + secs * 1000 : 0 }], last: { target: r.target } };
       }
       case "blockSite":
         if (planned) return { say: "I can’t plan a website for later yet. Use Website hours under Browser, or block it now.", actions: [] };
