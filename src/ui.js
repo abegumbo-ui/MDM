@@ -5205,7 +5205,7 @@ function assistantCard(d){
       if(o.pkg){const im=h('img',{src:'/api/icon/'+o.pkg,alt:'',style:'width:22px;height:22px;border-radius:6px;vertical-align:middle;margin-right:6px'});im.onerror=function(){im.remove()};ob.prepend(im)}row.append(ob)}
      b.append(row)}}
    log.append(b)}
-  log.style.display=mem.log.length?'':'none';
+  log.style.display=mem.log.length||log.closest('#abePanel')?'':'none';
   const place=function(){if(mem.atEnd===false&&typeof mem.top==='number')log.scrollTop=mem.top;else log.scrollTop=log.scrollHeight};
   place();requestAnimationFrame(place)};
  log.addEventListener('scroll',function(){mem.top=log.scrollTop;mem.atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<40});
@@ -5302,7 +5302,7 @@ function assistantCard(d){
  if(SR)row.append(btn('🎤 Say it','outline',function(){try{const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.onresult=function(ev){send(ev.results[0][0].transcript)};rec.onerror=function(ev){snack('Didn’t hear that ('+ev.error+').',1)};rec.start();snack('Listening…')}catch(e){snack(e.message,1)}}));
  row.append(btn('Send','',function(){send(input.value)}));
  plansBox.className='abePlans';card.append(plansBox,log,row);draw();drawPlans();
- if(!mem.loaded){mem.loaded=true;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw()}}).catch(function(){})}
+ if(!mem.loaded){mem.loaded=true;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}}).catch(function(){})}
  return card}
 
 function renderHomeNew(m,d){

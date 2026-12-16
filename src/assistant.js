@@ -39,10 +39,23 @@ export function assistantReply(input0, ctx0) {
   const lm = lowO.match(/^(?:can you\s+|could you\s+|please\s+)?(?:name|list|show me|tell me|what are|which are|which)\s+(?:all\s+)?(?:the\s+|of the\s+)?(.+?)\s+apps?\b(?:\s+(?:are there|on (?:this|the|his|her) phone|does he have|do they have|installed))*\s*[?.!]*$/);
   if (lm) {
     const w = lm[1].replace(/\b(different|installed)\b/g, "").trim();
+    if (/^(?:the|all|all the|all of the|of the|every|me all|me all the|me the|me)?$/.test(w)) return { say: "All the apps on this phone (" + appsO.length + "):\n" + appsO.slice().sort((x, y) => (x.l || "").localeCompare(y.l || "")).map((x) => "• " + named(x)).join("\n"), actions: [] };
     const hits = appsO.filter((a) => (a.l || "").toLowerCase().includes(w) || a.p.toLowerCase().includes(w.replace(/\s+/g, "")));
     if (hits.length) return { say: "On this phone (" + hits.length + "):\n" + hits.map((a) => "• " + named(a)).join("\n"), actions: [], last: { target: { kind: "app", pkg: hits[0].p, label: hits[0].l } } };
     return { say: "There’s no app with “" + w + "” in its name on this phone.", actions: [] };
   }
+  // "Name all the apps that start with You", "which apps have 'game' in the name", "list all the apps".
+  const lm2 = lowO.match(/\b(?:name|list|show|tell|what are|which are|which|give)\b.*?\bapps?\b(?:\s+(?:on (?:this|the|his|her) phone|he has|installed))?\s+(?:that|which|whose names?)?\s*(start|begin|starts|begins|end|ends|contain|contains|have|has|with)\s+(?:with\s+)?(?:the (?:letters?|words?)\s+)?["“']?(.+?)["”']?(?:\s+in (?:the|their|its) names?)?\s*[?.!]*$/);
+  if (lm2) {
+    const how = lm2[1], w = lm2[2].replace(/\b(on (this|the|his|her) phone)\b/g, "").trim();
+    const L = (a) => (a.l || "").toLowerCase();
+    const test = /^(start|begin)/.test(how) ? (a) => L(a).startsWith(w) || L(a).split(/\s+/).some((x) => x.startsWith(w)) && L(a).startsWith(w.slice(0, 1)) : /^end/.test(how) ? (a) => L(a).endsWith(w) : (a) => L(a).includes(w);
+    const hits = appsO.filter(test).sort((a, b) => L(a).localeCompare(L(b)));
+    if (hits.length) return { say: "Apps that " + (/^(start|begin)/.test(how) ? "start with" : /^end/.test(how) ? "end with" : "have") + " “" + w + "” (" + hits.length + "):\n" + hits.map((a) => "• " + named(a)).join("\n"), actions: [] };
+    return { say: "No app on this phone " + (/^(start|begin)/.test(how) ? "starts with" : "has") + " “" + w + "”.", actions: [] };
+  }
+  if (/^(?:can you\s+|please\s+)?(?:name|list|show me|tell me|what are)\s+(?:me\s+)?all\s+(?:of\s+)?(?:the\s+)?apps\b(?:\s+on (?:this|the|his|her) phone)?\s*[?.!]*$/.test(lowO))
+    return { say: "All the apps on this phone (" + appsO.length + "):\n" + appsO.slice().sort((a, b) => (a.l || "").localeCompare(b.l || "")).map((a) => "• " + named(a)).join("\n"), actions: [] };
   // "Show me the icons so I can choose": the apps with the same name, to pick from.
   const dupGuess = (() => { if (!/\b(icons?|which one|choose|pick)\b/.test(lowO)) return null; const seen = new Map(); for (const a of appsO) seen.set((a.l || "").toLowerCase(), (seen.get((a.l || "").toLowerCase()) || 0) + 1); const said = [...seen].filter(([l, n]) => n > 1 && lowO.includes(l)).map(([l]) => l); const prev = (ctxO.history || []).slice(-6).map((x) => String(x.text || "").toLowerCase()).join(" "); const hist = [...seen].filter(([l, n]) => n > 1 && prev.includes(l)).map(([l]) => l); const l = said[0] || hist[hist.length - 1]; return l ? { label: appsO.find((a) => a.l.toLowerCase() === l).l, mode: /\ballow\b/.test(lowO) ? "allow" : /\bblock\b/.test(lowO) ? "block" : null } : null; })();
   if (((ctxO.last && ctxO.last.dup) || dupGuess) && /\b(icons?|which one|which of them|choose|pick|the samsung|the google)\b/.test(lowO)) {
