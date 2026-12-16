@@ -2730,7 +2730,47 @@ function buildTimeGroup(m,dv){
  const sub=getSub('time');
  if(sub==='limits'){renderTimeLimits(m,dv);renderFocusTimes(m,dv)}else if(sub==='shabbos')renderQuietMode(m,dv);else renderUsage(m,dv);
 }
-function fmtMin(n){n=Math.max(0,Math.round(n||0));const hh=Math.floor(n/60),mm=n%60;return hh?(hh+' h'+(mm?' '+mm+' min':'')):mm+' min'}
+/** A button that, when pressed, asks for any length of time right there (minutes, hours or days) and then calls go(minutes). */
+function timeBtn(label,go,max){
+ const b=btn(label,'outline',function(){
+  const num=h('input',{type:'number',min:'1',placeholder:'amount',style:'width:90px'}),unit=h('select',{style:'width:auto'});
+  for(const u of [['1','minutes'],['60','hours'],['1440','days']])unit.append(new Option(u[1],u[0]));
+  const ok=h('button',{type:'button',class:'btn'},'OK'),no=h('button',{type:'button',class:'btn outline'},'×');
+  const box=h('span',{style:'display:inline-flex;gap:6px;align-items:center;flex-wrap:wrap'},num,unit,ok,no);
+  b.replaceWith(box);num.focus();
+  const done=async function(){const m=Math.min(Math.round(Number(num.value)*Number(unit.value)),max||43200);if(!(m>=1)){num.focus();return}ok.disabled=true;try{await go(m)}finally{if(box.isConnected)box.replaceWith(b)}};
+  ok.onclick=done;no.onclick=function(){box.replaceWith(b)};
+  num.onkeydown=function(e){if(e.key==='Enter')done();if(e.key==='Escape')box.replaceWith(b)}});
+ return b}
+/** Minutes written in a drop-down's text ("15 minutes", "1.5 hours", "A whole day", "1 week"), or null. */
+function minutesOfText(s){const m=String(s).toLowerCase().match(/^(?:about |every )?(\d+(?:\.\d+)?|a|an|one)\s*(?:whole\s+)?(min|minutes?|hours?|hrs?|h|days?|weeks?)\b/);if(!m)return null;const n=/^\d/.test(m[1])?Number(m[1]):1;return Math.round(n*(/^w/.test(m[2])?10080:/^d/.test(m[2])?1440:/^h/.test(m[2])?60:1))}
+/** Every drop-down whose choices are minutes ("15 minutes", "1 hour"...) also gets "Custom…": any amount, typed right there. */
+function withCustomTime(sel){
+ if(sel.__custom||sel.multiple)return;
+ const opts=[...sel.options];let fits=0;
+ for(const o of opts){if(!/^\d+$/.test(o.value)||o.value==='0')continue;const m=minutesOfText(o.text);if(m==null)return;if(m!==Number(o.value))return;fits++}
+ if(fits<2)return;
+ sel.__custom=true;
+ const perDay=opts.some(function(o){return / a day\b/i.test(o.text)});
+ sel.append(new Option('Custom…','__custom'));
+ let prev=sel.value;
+ sel.addEventListener('focus',function(){prev=sel.value});
+ sel.addEventListener('change',function(e){
+  if(sel.value!=='__custom'){prev=sel.value;return}
+  e.stopImmediatePropagation();sel.value=prev;
+  if(sel.nextSibling&&sel.nextSibling.__customBox)return;
+  const num=h('input',{type:'number',min:'1',placeholder:'amount',style:'width:90px'}),unit=h('select',{style:'width:auto'});
+  for(const u of [['1','minutes'],['60','hours'],['1440','days']])unit.append(new Option(u[1],u[0]));
+  const ok=h('button',{type:'button',class:'btn tonal'},'Set');
+  const box=h('span',{style:'display:inline-flex;gap:6px;align-items:center;margin:4px 0 0 6px'},num,unit,ok);box.__customBox=true;
+  sel.after(box);num.focus();
+  const go=function(){const m=Math.min(Math.round(Number(num.value)*Number(unit.value)),43200);if(!(m>=1)){num.focus();return}
+   let o=[...sel.options].find(function(x){return x.value===String(m)});
+   if(!o){o=new Option(fmtMin(m)+(perDay?' a day':''),String(m));sel.insertBefore(o,sel.lastChild)}
+   sel.value=String(m);prev=sel.value;box.remove();sel.dispatchEvent(new Event('change'))};
+  ok.onclick=go;num.onkeydown=function(ev){if(ev.key==='Enter')go();if(ev.key==='Escape')box.remove()}},true)}
+if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined'&&document.documentElement)new MutationObserver(function(list){for(const r of list)for(const n of r.addedNodes){if(n.nodeType!==1)continue;if(n.tagName==='SELECT')withCustomTime(n);else if(n.querySelectorAll)n.querySelectorAll('select').forEach(withCustomTime)}}).observe(document.documentElement,{childList:true,subtree:true});
+function fmtMin(n){n=Math.max(0,Math.round(n||0));const dd=Math.floor(n/1440),hh=Math.floor((n%1440)/60),mm=n%60;if(dd)return dd+(dd===1?' day':' days')+(hh?' '+hh+' h':'')+(mm?' '+mm+' min':'');return hh?(hh+' h'+(mm?' '+mm+' min':'')):mm+' min'}
 function dayName(key){const p=key.split('-');const d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}
 function usageRows(box,rows,max){
  for(const r of rows){
@@ -2966,7 +3006,7 @@ function renderAppRequests(m,dv){
    const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss('yes')})};
    // Asked to update one app: the phone can update just that app itself, without opening the Play Store at all.
    if(r.pkg)row.append(btn('Update '+(r.label||r.pkg)+' for them','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});snack('The phone updates '+(r.label||r.pkg)+' at its next check-in.');await dismiss('yes')}));
-   row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),open('Open until I close it',0));
+   row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes')}),open('Open until I close it',0));
   }else{
    // Always, or for a while: after the time is up the phone blocks it again by itself (appsUntil).
    const allowApp=function(label,minutes){return btn(label,minutes?'tonal':'',async function(){
@@ -2975,6 +3015,7 @@ function renderAppRequests(m,dv){
    if(r.minutes>0)row.append(allowApp('Allow for '+fmtMin(r.minutes)+' (what they asked)',r.minutes));
    row.append(allowApp('Allow always',0));
    if(r.minutes!==60)row.append(allowApp('Allow for 1 hour',60));
+   row.append(timeBtn('Allow for…',async function(m){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg,until:Date.now()+m*60000};await saveConfigFor(dv,'Allowed for '+fmtMin(m)+'. It appears on the phone '+pickup()+'.');await dismiss('yes')}));
   }
   row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
   rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
@@ -3008,7 +3049,7 @@ function renderStore(m,dv){
    try{await saveConfigFor(dv,v?'The Play Store closes '+pickup()+'.':'The Play Store is no longer blocked.')}catch(e){snack(e.message,1)}render()})));
  const send=function(label,type,args){return btn(label,'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone does it '+pickupNext()+'.');load()})};
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Open it for a while'),
-  h('div',{class:'row',style:'margin-top:8px'},send('15 minutes','openStore',{minutes:15}),send('1 hour','openStore',{minutes:60}),send('2 hours','openStore',{minutes:120}),send('Until I close it','openStore',{minutes:0}),send('Close now','closeStore')));
+  h('div',{class:'row',style:'margin-top:8px'},send('15 minutes','openStore',{minutes:15}),send('1 hour','openStore',{minutes:60}),send('2 hours','openStore',{minutes:120}),timeBtn('Other time…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('Play Store opens for '+fmtMin(m)+'. The phone does it '+pickupNext()+'.');load()}),send('Until I close it','openStore',{minutes:0}),send('Close now','closeStore')));
  const out=h('div',{style:'margin-top:10px'});
  const mins=h('select',null,new Option('15 minutes','15'),new Option('30 minutes','30'),new Option('1 hour','60'),new Option('2 hours','120'));mins.value='60';
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'One-time code'),h('div',{class:'mute'},'He taps "Open Google Play Store" on the phone and types it. Works once, on this phone only, within the next hour.'),
@@ -4570,6 +4611,18 @@ function renderAppStore(m,dv){
   h('div',{class:'mute'},'LockGuard\'s own store on the phone (Ask → App store, and Apps). They search Google Play and install apps with no Google account, only within these rules. Anything outside them can be asked for, and you decide here.'));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone.')),
   sw(st.on,function(on){st.on=on;save(on?'The app store is on.':'The app store is off on this phone.')})));
+ {// Open it for a while: the store is off, and a plan turns it on for that long (the phone closes it again by itself).
+  const plans=(c.plans||[]).filter(function(p){return p&&p.type==='setting'&&p.set&&p.set.storeOn});
+  const openFor=async function(m){const d=new Date();const at=String(d.getHours()).padStart(2,'0')+':'+String(d.getMinutes()).padStart(2,'0');
+   const ymd=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
+   st.on=false;c.plans=(c.plans||[]).filter(function(p){return !(p&&p.type==='setting'&&p.set&&p.set.storeOn&&p.date)}).concat([{id:Math.random().toString(36).slice(2,10),on:true,type:'setting',date:ymd,at:at,seconds:Math.min(m,10080)*60,set:{storeOn:true},label:'Our App store open for '+fmtMin(m)}]);
+   await save('The app store is open for '+fmtMin(m)+', then it closes by itself. Phones apply it '+pickup()+'.')};
+  const row=h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap;gap:6px'});
+  for(const o of [[60,'1 hour'],[180,'3 hours'],[1440,'1 day']])row.append(btn(o[1],'tonal',function(){return openFor(o[0])}));
+  row.append(timeBtn('Other time…',openFor,10080));
+  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Open it for a while'),h('div',{class:'mute small'},'The store stays off, then opens for this long and closes again by itself.'),row);
+  for(const p of plans)card.append(h('div',{class:'row',style:'margin-top:6px;gap:8px;align-items:center'},h('div',{class:'grow small'},'Planned: '+(p.label||'store open')+(p.date?' (from '+p.at+' on '+p.date+')':p.days?' at '+p.at+', '+p.days.map(function(x){return ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][x]}).join(', '):'')),
+   btn('Cancel','outline',function(){c.plans=(c.plans||[]).filter(function(x){return x!==p});return save('That store plan is cancelled.')})))}
  {// "What happens now": every way an app can get onto this phone, worked out from the settings as they are now.
   const ageName=({0:'any age',3:'Everyone',7:'Everyone',10:'Everyone 10+',12:'Teen',13:'Teen (13+)',16:'Mature',17:'Mature 17+',18:'Adults only'})[st.maxAge]||('age '+st.maxAge);
   const kinds=st.mode==='chosen'?'the kinds you ticked':'every kind except the ones you ticked';

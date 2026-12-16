@@ -488,3 +488,11 @@ test("per site, pictures and videos each have their own choice (normal, allow/sh
   assert.deepEqual(p.pictureShowSites, ["showall.example"], "pictures shown as they are");
   assert.deepEqual(buildAgentPolicy(normalizeConfig({}), [], {}).pictureShowSites, [], "no sites, no list");
 });
+
+test("a setting plan can open our App store for its time", async () => {
+  const { applySettingPlans } = await import("../src/policy.js");
+  const now = Date.parse("2026-12-15T15:10:00Z");
+  const cfg = { store: { on: false }, plans: [{ id: "a", on: true, type: "setting", date: "2026-12-15", at: "15:00", seconds: 3600, set: { storeOn: true } }] };
+  assert.equal(applySettingPlans(cfg, now, 0).config.store.on, true);
+  assert.equal(applySettingPlans(cfg, now + 3600000, 0).config.store, cfg.store);
+});

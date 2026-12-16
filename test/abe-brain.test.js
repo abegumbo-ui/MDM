@@ -224,8 +224,10 @@ test("'on his phone' is the phone itself, and LockGuard can't be blocked (its ic
   assert.deepEqual(r("block tiktok on my son's phone").actions.map((a) => a.pkg), ["com.zhiliaoapp.musically"]);
   assert.deepEqual(r("block the phone app").actions.map((a) => a.pkg), ["com.samsung.android.dialer"]);
   const lg = r("I want to block the LockGuard app on the phone, meaning that my son can't open up the app at all");
-  assert.deepEqual(lg.actions, [{ type: "config", patch: { hideAppIcon: true } }]);
+  assert.deepEqual(lg.actions, []); // asks first, with the dialer code
   assert.match(lg.say, /can’t be blocked/);
+  assert.match(lg.say, /\*#\*#636#\*#\*/);
+  assert.deepEqual(lg.ask.options[0].reply.actions, [{ type: "config", patch: { hideAppIcon: true } }]);
   assert.equal(r("hide lockguard", { hideAppIcon: true }).actions.length, 0);
   assert.deepEqual(r("show lockguard again", { hideAppIcon: true }).actions, [{ type: "config", patch: { hideAppIcon: null } }]);
   assert.ok(!r("block lockguard").actions.some((a) => a.type === "app"));
@@ -295,4 +297,26 @@ test("YouTube means every YouTube app (Morphe too), and blocking it keeps YouTub
   assert.deepEqual(go("allow youtube").actions.map((a) => a.pkg), ["app.morphe.android.youtube"]);
   assert.deepEqual(go("allow youtube", { config: { youtubeOnlyApps: { on: true, allow: [] } } }).actions[1], { type: "config", patch: { youtubeOnlyApps: { on: true, allow: ["app.morphe.android.youtube"] } } });
   assert.equal(go("is youtube blocked").say, "YouTube Morphe is allowed.");
+});
+
+test("one schedule over several sentences, our App store, updates and any length of time", () => {
+  const ap = [{ p: "com.android.vending", l: "Google Play Store" }, { p: "com.whatsapp", l: "WhatsApp" }, { p: "com.familymdm.agent", l: "LockGuard" }];
+  const go = (t, c) => assistantReply(t, { apps: ap, plans: [], config: c || {}, catalog, now: Date.parse("2026-12-15T15:00:00") });
+  const r = go("keep the play store open 1 day and 32 minutes every day except for saturday and monday. and monday it should be only opened up for an hour and 32 minutes after, only after 6 oclock. but every other day it should just be regular time regular amount. it should be any time during the whole span of the day till 11");
+  assert.deepEqual(r.actions.map((a) => [a.plan.type, a.plan.at, a.plan.seconds, a.plan.days.join("")]), [["openStore", "00:00", 82800, "02345"], ["openStore", "18:00", 5520, "1"]]);
+  assert.match(r.say, /Sat: closed all day/);
+  assert.match(r.say, /You left Monday out/);
+  assert.deepEqual(go("open the play store for 1 day and 32 minutes").actions, [{ type: "command", cmd: "openStore", args: { minutes: 1472 } }]);
+  assert.deepEqual(go("open the play store for 36 minutes").actions, [{ type: "command", cmd: "openStore", args: { minutes: 36 } }]);
+  const st = go("my son wants to install apps but i dont trust him with the play store can you enable our app stor for him for 1 hour", { hideAppIcon: true });
+  assert.ok(!st.actions.some((a) => a.cmd === "openStore"));
+  assert.match(st.say, /showing the icon again/);
+  const pick = st.ask.options[0].reply;
+  assert.equal(pick.actions[0].patch.hideAppIcon, false);
+  assert.equal(pick.actions[1].plan.set.storeOn, true);
+  assert.equal(pick.actions[1].plan.seconds, 3600);
+  assert.deepEqual(go("my son wants to update whatsapp").actions, [{ type: "command", cmd: "updateApp", args: { packageName: "com.whatsapp" } }]);
+  assert.deepEqual(go("update all his apps").actions, [{ type: "command", cmd: "updateApp", args: { packageName: "*" } }]);
+  const ex = go("block whatsapp every day between 3 and 6 except friday").actions[0].plan;
+  assert.deepEqual([ex.at, ex.seconds, ex.days.join("")], ["15:00", 10800, "012346"]);
 });

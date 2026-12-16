@@ -460,6 +460,7 @@ export function normalizePlanSet(v) {
   if (v.grayscale === true) out.grayscale = true;
   if (v.blockImages === true) out.blockImages = true;
   if (v.safeSearch === true) out.safeSearch = true;
+  if (v.storeOn === true) out.storeOn = true; // our App store open during the plan
   // The parent's own words on the blocked screen while this plan is on ("I'm sorry, it's after 7").
   const bm = ((x) => String(x || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 200))(v.blockMessage);
   if (bm && out.apps) out.blockMessage = bm;
@@ -516,6 +517,7 @@ export function applySettingPlans(cfg, now = Date.now(), tz = 0) {
     if (s.grayscale) c.grayscale = { mode: "always" };
     if (s.blockImages) c.blockImages = true;
     if (s.safeSearch) c.safeSearch = true;
+    if (s.storeOn) c.store = { ...normalizeStore(c.store), on: true };
     if (s.blockMessage) { c.blockMessages = { ...(c.blockMessages || {}) }; for (const pkg of Object.keys(s.apps || {})) c.blockMessages[pkg] = s.blockMessage; }
   }
   return { config: c, next: next === Infinity ? 0 : next - off, active: active.map((a) => a.p.id) };
