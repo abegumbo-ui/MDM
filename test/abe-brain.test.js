@@ -357,7 +357,8 @@ test("block every app except X (never the opposite) and the step-by-step setup g
   assert.ok(!blocked.includes("com.whatsapp") && !blocked.includes("com.android.chrome"));
   assert.deepEqual(go("he can only use whatsapp").actions.filter((a) => a.mode === "block").map((a) => a.pkg).sort(), ["com.google.android.youtube", "com.roblox.client", "com.waze"]);
   assert.equal(go("block everything except snapzzzz").actions.length, 0);
-  const g1 = go("help me set up the filter");
+  const g0 = go("help me set up the filter");
+  const g1 = go(g0.ask.options.find((o) => /Skip/.test(o.label)).text);
   assert.equal(g1.ask.options.length, 4);
   const g2 = go(g1.ask.options[0].text);
   assert.ok(g2.ask.multi);
@@ -370,7 +371,7 @@ test("block every app except X (never the opposite) and the step-by-step setup g
   assert.equal(cfg.approveNew, true);
   assert.deepEqual(done.actions.filter((a) => a.mode === "block").map((a) => a.pkg).sort(), ["com.google.android.youtube", "com.roblox.client", "com.waze"]);
   // Never looser than now: a phone on "approved sites only" stays there with Relaxed.
-  const relaxed = go("setup: level=relaxed; yt=restricted; newapps=keep", { browserFilter: "off", youtubeDns: "strict" });
+  const relaxed = go("setup: level=relaxed; yt=restricted; newapps=keep; lim=none", { browserFilter: "off", youtubeDns: "strict" });
   const rp = relaxed.actions[0].patch;
   assert.equal(rp.browserFilter, undefined);
   assert.equal(rp.youtubeDns, undefined);
@@ -395,4 +396,27 @@ test("questions about the phone: has it, how many, blocked, online, battery, whe
   assert.match(go("how much tiktok today").say, /1 h 10 min/);
   assert.match(go("is roblox blocked").say, /blocked right now/);
   assert.equal(go("block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
+});
+
+test("setup starts from the child: age and what he's up to, then a suggestion, games limit and bedtime", () => {
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp", k: "COMMUNICATION" }, { p: "com.roblox.client", l: "Roblox", k: "GAME_ADVENTURE" }, { p: "com.google.android.youtube", l: "YouTube" }];
+  const go = (t) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog, now: Date.parse("2026-12-15T15:00:00"), appGroups: ["social", "games", "video", "dating", "shopping"] });
+  assert.match(go("help me set up the filter").ask.question, /How old/);
+  let r = go("my son is 13 and he plays roblox all day and stays up late");
+  assert.match(r.say, /13-year-old/);
+  assert.match(r.ask.options[0].label, /Balanced/);
+  r = go(r.ask.options[0].text);
+  r = go(r.ask.options[1].text); // only our YouTube
+  r = go(r.ask.options[0].text); // new apps wait
+  assert.match(r.ask.options[0].label, /1 hour a day \(suggested\)/);
+  r = go(r.ask.options[0].text);
+  assert.match(r.ask.options[0].label, /10:00 PM to 7:00 AM/);
+  r = go(r.ask.options[0].text);
+  assert.ok(r.actions.some((a) => a.type === "appLimit" && a.pkg === "com.roblox.client" && a.minutes === 60));
+  assert.ok(r.actions.some((a) => a.type === "bedtime" && a.schedule.from === "22:00"));
+  assert.ok(r.actions[0].patch.youtubeAddon);
+  const d = go("my daughter is 9 and just got her first phone");
+  assert.match(d.say, /her first phone/);
+  assert.doesNotMatch(d.say, /\bhis\b/);
+  assert.doesNotMatch(go("my son is 12 should i allow tiktok").say || "", /What do you want/);
 });
