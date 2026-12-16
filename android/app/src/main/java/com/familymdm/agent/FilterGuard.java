@@ -34,6 +34,11 @@ final class FilterGuard {
                 Log.w(TAG, "check failed: " + t);
             }
             try {
+                ensureAgent(app);
+            } catch (Throwable t) {
+                Log.w(TAG, "check-in check failed: " + t);
+            }
+            try {
                 AccessGate.check(app); Requests.checkAppsUntil(app); Plans.check(app); // LockGuard's accessibility must be on too (switched on, or asked for on the phone)
             } catch (Throwable t) {
                 Log.w(TAG, "accessibility check failed: " + t);
@@ -49,6 +54,21 @@ final class FilterGuard {
         handler = new Handler(Looper.getMainLooper());
         // First look soon after start: after an update Android may stop the filter a moment after starting it.
         handler.postDelayed(CHECK, 5_000);
+    }
+
+    private static long agentRestartedAt;
+
+    /**
+     * The check-in service must always run on a set-up phone. On the S25 (2026-12-15) it did not come back after an update while the
+     * rest of the app did, and the phone dropped off the dashboard. Now, if it is down, it is started again (and the dashboard told).
+     */
+    static void ensureAgent(Context c) {
+        if (AgentService.isRunning()) return;
+        if (!Agent.enrolled(c) && !Agent.standalone(c)) return;
+        if (System.currentTimeMillis() - agentRestartedAt < 25_000) return;
+        agentRestartedAt = System.currentTimeMillis();
+        Agent.startServiceIfEnrolled(c);
+        Agent.addEvent(c, "warning", "LockGuard's check-in had stopped; it was started again by itself");
     }
 
     /** True when the dashboard's rules want the filter on (the same flag PolicyApplier.applyDnsFilter keeps). */

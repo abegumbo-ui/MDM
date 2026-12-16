@@ -1386,7 +1386,7 @@ async function adminApiInner(request, env, url, session) {
     // Generated from inside one device's own page: only that device can redeem it, so handing the
     // code to a different device (or a sibling's phone) does nothing. Enroll codes can't work this
     // way -- a device has no identity yet before it enrolls -- so those stay usable by whoever is first.
-    if (["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && /^[0-9a-f]{1,32}$/.test(body.deviceId || "")) {
+    if ((["install", "uninstall", "freebrowse", "playstore"].includes(body.type) || (body.type === "enroll" && body.reconnect === true)) && /^[0-9a-f]{1,32}$/.test(body.deviceId || "")) {
       const owner = await getJSON(env, `device:${body.deviceId}`, null);
       if (!owner || !canSee(session, owner.ownerId, owner.id)) return json({ error: "Unknown device" }, 404);
       value.deviceId = body.deviceId;
@@ -1849,9 +1849,22 @@ async function agentApi(request, env, url, ctx) {
     const codeRec = /^[0-9A-F]{8}$/.test(code) ? await getJSON(env, `code:enroll:${code}`, null) : null;
     if (!codeRec) return json({ error: "Invalid or expired enrollment code" }, 403);
     await env.STATE.delete(`code:enroll:${code}`);
+    const info = body.info || {};
+    // "Reconnect this phone": the phone lost its sign-in; it goes back to its own record (settings, history kept) with a new one.
+    if (codeRec.deviceId) {
+      const old = await getJSON(env, `device:${codeRec.deviceId}`, null);
+      if (!old) return json({ error: "That phone is no longer on the dashboard. Make a new enrollment code." }, 404);
+      const sec = randomHex(24);
+      old.tokenHash = await sha256(sec);
+      old.lastSeen = Date.now();
+      old.info = { ...(old.info || {}), ...info };
+      old.events = [...(old.events || []), { at: Date.now(), k: "security", m: "Reconnected to the dashboard with a reconnect code (its old sign-in was lost)" }].slice(-500);
+      await putJSON(env, `device:${old.id}`, old);
+      await putJSON(env, `code:enrolled:${code}`, { name: old.name }, { expirationTtl: 3600 });
+      return json({ token: `${old.id}.${sec}`, pollSeconds: POLL_SECONDS, reconnected: true });
+    }
     const id = randomHex(8);
     const secret = randomHex(24);
-    const info = body.info || {};
     // So the setup program on the PC can tell the phone joined (see /agent/enroll-check).
     await putJSON(env, `code:enrolled:${code}`, { name: [info.manufacturer, info.model].filter(Boolean).join(" ") || id }, { expirationTtl: 3600 });
     await putJSON(env, `device:${id}`, {

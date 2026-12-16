@@ -28,6 +28,11 @@ import java.util.Set;
 public class AgentService extends Service {
     private static final String TAG = "MdmAgent";
     private static volatile AgentService instance;
+
+    /** True while the check-in service is up (FilterGuard starts it again when it is not). */
+    static boolean isRunning() {
+        return instance != null;
+    }
     private volatile boolean running;
     private volatile boolean ranCommands;
     private Thread thread;
@@ -216,6 +221,7 @@ public class AgentService extends Service {
                 }
                 sleepSeconds = Agent.syncPaused(this) ? 1800 : Agent.standalone(this) ? standaloneOnce() : syncOnce(REMOTE);
                 if (ranCommands) sleepSeconds = 3; // report what a command did right away
+                if (Agent.prefs(this).contains("unauthorizedSince")) Agent.prefs(this).edit().remove("unauthorizedSince").apply();
                 // On the backup only because the Pi was away a moment (a restart): Cloudflare says "every 5 minutes", but the phone
                 // tries the Pi again within a minute, so remote control, live view and quick changes are back soon.
                 // Only the first 15 minutes: a Pi that is off for longer would otherwise eat Cloudflare's free daily limit.
@@ -226,11 +232,18 @@ public class AgentService extends Service {
             } catch (Api.HttpException e) {
                 Log.w(TAG, "sync failed: " + e.getMessage());
                 if (e.code == 401) {
-                    // Dashboard no longer knows this device (record removed). Stop checking in.
-                    Agent.prefs(this).edit().remove("token").apply();
-                    stopSelf();
-                    return;
-                }
+                    // The dashboard says it doesn't know this phone. Removed for real only if that keeps up for 3 days: a server restoring
+                    // a copy, or one that is behind, must never cut a phone off for good (the S25 was, 2026-12-15, after an update).
+                    long first = Agent.prefs(this).getLong("unauthorizedSince", 0);
+                    long now = System.currentTimeMillis();
+                    if (first == 0) Agent.prefs(this).edit().putLong("unauthorizedSince", now).apply();
+                    else if (now - first > 3L * 24 * 3600_000L) {
+                        Agent.prefs(this).edit().remove("token").remove("unauthorizedSince").apply();
+                        stopSelf();
+                        return;
+                    }
+                    sleepSeconds = Math.max(sleepSeconds, 600); // try again every 10 minutes meanwhile
+                } else Agent.prefs(this).edit().remove("unauthorizedSince").apply();
             } catch (Exception e) {
                 Log.w(TAG, "sync failed: " + e);
             }
