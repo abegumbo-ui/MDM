@@ -33,6 +33,115 @@ export function assistantReply(input0, ctx0) {
   const vendor = (p) => /samsung|sec\./.test(p) ? "Samsung" : /^com\.google\./.test(p) ? "Google" : /^com\.android\./.test(p) ? "Android" : p.split(".").slice(-2, -1)[0] || p;
   const sameName = (label) => appsO.filter((a) => (a.l || "").toLowerCase() === String(label || "").toLowerCase());
   const named = (a) => sameName(a.l).length > 1 ? a.l + " (" + vendor(a.p) + ")" : a.l;
+  // Everyday ways of saying things, turned into the words Abe works with. Polite openings first ("can you…", "pls").
+  if (/^\s*(?:(?:hey|hi|yo)\s*,?\s+)?(?:can|could|would|will)\s+(?:you|u|ya)\s+(?:please\s+|pls\s+)?(?:block|unblock|allow|open|close|lock|unlock|limit|give|let|turn|set|make|install|update|stop|hide|show|put|take|cut|shut|disable|enable|remove|add)\b/i.test(textO)) textO = textO.replace(/\?+\s*$/, "");
+  textO = textO.replace(/^\s*(?:(?:hey|hi|yo)\s*,?\s+)?(?:(?:can|could|would|will)\s+(?:you|u|ya)\s+(?:please\s+|pls\s+|plz\s+)?|please\s+|pls\s+|plz\s+|i\s+(?:want|need|would like|'d like|wanna)\s+(?:you\s+)?to\s+|go ahead and\s+|just\s+)+(?=(?:block|unblock|allow|open|close|lock|unlock|limit|give|let|turn|set|make|install|update|stop|start|hide|show|put|take|cut|shut|kill|disable|enable|remove|get rid|add)\b)/i, "")
+    .replace(/\s+(?:please|pls|plz|thanks|thank you|thx|asap|now please|for me)\s*[.!]*\s*$/i, "");
+  {
+    const appWord = "([a-z0-9][\\w .+&'-]{0,40}?)";
+    const R = [
+      // "get rid of X", "kill X", "take away X", "disable X", "nuke X", "ban X", "shut X down", "X off", "make X not work"
+      [new RegExp("^(?:get rid of|kill|nuke|ban|take away|take off|remove access to|cut off|disable|knock out|shut down|switch off|turn off|deactivate)\\s+" + appWord + "(?:\\s+(?:for him|for her|from him|from her|on his phone|on her phone|completely|totally|for good|already|now))*$", "i"), "block $1"],
+      [new RegExp("^" + appWord + "\\s+(?:off|gone|out|no more|blocked|banned|is done|is over|has to go|must go)(?:\\s+(?:now|please|for good))?$", "i"), "block $1"],
+      [new RegExp("^make\\s+" + appWord + "\\s+(?:not work|stop working|unusable|go away|disappear)$", "i"), "block $1"],
+      [new RegExp("^(?:no more|enough)\\s+" + appWord + "(?:\\s+(?:for him|for her|now|today|anymore))*$", "i"), "block $1"],
+      [new RegExp("^i\\s+(?:don'?t|do not|dont)\\s+(?:want|need)\\s+(?:him|her|them|my (?:son|daughter|kid|child))\\s+(?:on|using|to use|having|playing|watching|with)\\s+" + appWord + "(?:\\s+(?:anymore|any more|now|again))*$", "i"), "block $1"],
+      [new RegExp("^(?:he|she|they)\\s+(?:can'?t|cannot|can not|shouldn'?t)\\s+(?:have|use|play|open|be on)\\s+" + appWord + "(?:\\s+(?:anymore|any more|now))*$", "i"), "block $1"],
+      // "X is fine now", "X is ok", "he can have X", "give him X back", "X back on", "turn X back on"
+      [new RegExp("^" + appWord + "\\s+(?:is|'s|are)\\s+(?:fine|ok|okay|alright|good|allowed)(?:\\s+(?:now|again|for him|for her))*$", "i"), "allow $1"],
+      [new RegExp("^(?:he|she|they)\\s+(?:can|may|could)\\s+(?:have|use|play|open|get|be on)\\s+" + appWord + "(?:\\s+(?:again|back|now))*$", "i"), "allow $1"],
+      [new RegExp("^(?:give|bring)\\s+(?:him|her|them)?\\s*" + appWord + "\\s+back(?:\\s+(?:on|now))?$", "i"), "allow $1"],
+      [new RegExp("^(?:turn|put|switch)\\s+" + appWord + "\\s+back\\s+on$", "i"), "allow $1"],
+      [new RegExp("^" + appWord + "\\s+(?:back on|on again|is back)$", "i"), "allow $1"],
+    ];
+    for (const [re, to] of R) {
+      const m = textO.match(re);
+      if (!m) continue;
+      const name = m[1].trim().toLowerCase().replace(/^(?:the|his|her)\s+/, "");
+      // Only when it names an app on the phone or a kind of app ("games"): "turn off the filter" stays what it is.
+      const known = appsO.some((a) => { const l = (a.l || "").toLowerCase(); return l && (l === name || (name.length >= 3 && l.startsWith(name))); })
+        || /^(?:(?:all|every|his|her|the)\s+)*(?:games?|social(?: media)?(?: apps?)?|(?:chat|messaging|video|streaming|music|dating|shopping) apps?|browsers?)$/.test(name)
+        || (typeof ctxO.findApp === "function" && ctxO.findApp(name));
+      if (!known) {
+        // A typo of an app name ("instgram") is fine too.
+        const close = appsO.find((a) => { const l = (a.l || "").toLowerCase(); if (!l || Math.abs(l.length - name.length) > 2) return false; let d = 0; for (let i = 0, j = 0; i < l.length || j < name.length; i++, j++) { if (l[i] !== name[j]) { d++; if (l[i + 1] === name[j]) i++; else if (l[i] === name[j + 1]) j++; } if (d > 2) return false; } return true; });
+        if (!close) continue;
+      }
+      textO = to.replace("$1", m[1].trim());
+      break;
+    }
+    // "no games", "no social media", "no tiktok" (a kind or an app on the phone; not "no internet", "no phone")
+    const no = textO.match(/^no\s+(?:more\s+)?([a-z][\w ]{1,30}?)(?:\s+(?:for him|for her|now|anymore))?$/i);
+    if (no && !/\b(?:internet|wifi|wi-fi|phone|screen|data|calls?|texts?|photos?|pictures?|thanks|thank you|need|problem|way|worries|idea|updates?|updating|i meant|that|wait|stop|sorry|it|one|apps?|new apps|ads|images|search|restricted|filter|vpn|limit|limits|time|bedtime|schedule|plans?|code|pin|password|access|more time|extra time|answer|reply|requests?|on|at|after|before|from|until|till|during|nights?|days?|weekends?|weekdays?)\b/i.test(no[1]) && (appsO.some((a) => (a.l || "").toLowerCase() === no[1].trim().toLowerCase()) || /^(?:games?|social(?: media)?|chat apps|messaging apps|video apps|streaming|music apps|dating apps|shopping apps|browsers?)$/i.test(no[1].trim()))) textO = "block " + no[1];
+    // "only X and Y allowed", "just whatsapp and waze": every other app blocked
+    textO = textO.replace(/^(?:only|just)\s+(.+?)\s+(?:allowed|are allowed|is allowed|can be used|stay(?:s)? open|on the phone)$/i, "block every app except $1");
+    // "<app> 1 hour", "roblox 30 min": give that much time now
+    const dur = textO.match(/^([a-z][\w .+&'-]{1,30}?)\s+(\d+(?:\.\d+)?\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?))$/i);
+    if (dur && appsO.some((a) => (a.l || "").toLowerCase() === dur[1].trim().toLowerCase())) textO = "allow " + dur[1] + " for " + dur[2];
+    // "he needs the play store for school 15 minutes": the Play Store, for that long (not school-app advice)
+    const ps = textO.match(/\b(?:play ?store|google play|the store)\b.*?\b(\d+\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?))\b/i);
+    if (ps && /\b(?:needs?|wants?|for school|for homework|has to|must)\b/i.test(textO) && !/\b(?:our|app stor\w*|trust|don'?t|dont|install|update|never)\b/i.test(textO) && !/^(?:open|allow|close|block|keep|let|give|unblock|lock|undo|that|no|never)\b/i.test(textO) && !/\b(?:every|each|at|on|until|till|from|after|before|tomorrow|tonight|day|days|and|seconds?)\b/i.test(textO.replace(ps[0], " "))) textO = "open the play store for " + ps[1];
+    // "what did he do on his phone today", "what's he been doing": screen time
+    if (/^what(?:'s| has| did| does)?\s+(?:he|she|they)\s+(?:been\s+)?(?:do|doing|did|up to|using|use)\b/i.test(textO) && !/\b(?:asked|ask|request)\b/i.test(textO)) textO = "screen time " + (/yesterday/i.test(textO) ? "yesterday" : /week/i.test(textO) ? "this week" : "today");
+  }
+  {
+    // "install waze" when Waze is already there: say so (and offer to update it) instead of installing again.
+    const inst = textO.match(/^(?:install|download|get|put)\s+(?:the\s+)?([a-z0-9][\w .+&'-]{1,40}?)(?:\s+app)?(?:\s+(?:on (?:his|her|the) phone|for (?:him|her)))?$/i);
+    if (inst) {
+      const nmI = inst[1].trim().toLowerCase();
+      const there = appsO.find((a) => (a.l || "").toLowerCase() === nmI);
+      if (there) return { say: named(there) + " is already on " + (ctxO.deviceName || "the phone") + ".", actions: [], ask: { question: "Do something with it?", options: [{ label: "Update it", text: "update " + there.l }, { label: "Allow it", text: "allow " + there.l }, { label: "Block it", text: "block " + there.l }] }, why: "install → it’s already on the phone" };
+    }
+  }
+  // "no tiktok on school nights", "no roblox after 9": block, with those times.
+  textO = textO.replace(/^no\s+(?:more\s+)?([a-z][\w .+&'-]{1,30}?)\s+(?=(?:on|during|after|before|from|every|each|at|between|until|till|over|for)\b)/i, (m0, x) => /^(?:internet|wifi|wi-fi|phone|screen)/i.test(x) ? m0 : "block " + x + " ");
+  // Everyday time words, turned into "every <days> at <time> for <hours>" (what the planner understands):
+  // "all day on weekends", "on Saturdays" (no time = the whole day), "school nights", "Shabbos", "from Friday 6pm to Saturday 9pm".
+  {
+    const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    const dayRe = "(sun|mon|tues|tue|wednes|wed|thurs|thur|thu|fri|satur|sat)(?:day)?s?";
+    const dayIdx = (w) => DAYS.findIndex((d) => d.startsWith(String(w).toLowerCase().slice(0, 3)));
+    const tm = (s) => { const m = String(s).toLowerCase().match(/^(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?$/); if (!m) return null; let h = +m[1] % 12; const ap = m[3] ? m[3][0] : null; if (ap === "p" || (!ap && +m[1] >= 1 && +m[1] <= 7)) h += 12; if (!ap && +m[1] === 12) h = 12; return h * 60 + (+m[2] || 0); };
+    const fmtHM = (m) => { const h = Math.floor(m / 60) % 24, mm = m % 60; return (h % 12 || 12) + (mm ? ":" + String(mm).padStart(2, "0") : "") + (h < 12 ? "am" : "pm"); };
+    const verb = /^(block|allow|close|open|lock|limit|no internet for|turn off|unblock)\b/i.test(textO) || /^block\b/i.test(textO);
+    const lower = textO.toLowerCase();
+    // Shabbos / Shabbat / Sabbath
+    if (verb && /\b(?:shabbos|shabbat|shabbes|shabos|sabbath)\b/.test(lower) && !/\d/.test(lower)) {
+      const base = textO.replace(/\s*\b(?:on|during|for|over|every|each)?\s*(?:shabbos|shabbat|shabbes|shabos|sabbath)\b/i, "").trim();
+      return { say: "For Shabbos, from when on Friday until when on Saturday night?", actions: [], ask: { question: "Shabbos hours:", options: [["Fri 4 PM to Sat 9 PM", 16 * 60, 29], ["Fri 5 PM to Sat 9 PM", 17 * 60, 28], ["Fri 6 PM to Sat 9 PM", 18 * 60, 27], ["Fri 7 PM to Sat 10 PM", 19 * 60, 27]].map(([l, at, hrs]) => ({ label: l, text: base + " every friday at " + fmtHM(at) + " for " + hrs + " hours" })) }, why: "Shabbos → asked for the hours" };
+    }
+    // School nights = Sunday to Thursday nights
+    if (verb && /\bschool ?nights?\b/.test(lower)) {
+      const rest = textO.replace(/\s*\b(?:on|during|every|each)?\s*school ?nights?\b/i, " every sunday monday tuesday wednesday thursday").replace(/\s+/g, " ").trim();
+      if (!/\d/.test(lower)) return { say: "School nights (Sunday to Thursday): from what time until the morning?", actions: [], ask: { question: "Which hours?", options: [["9 PM to 7 AM", "from 9pm to 7am"], ["10 PM to 7 AM", "from 10pm to 7am"], ["8 PM to 7 AM", "from 8pm to 7am"], ["11 PM to 6 AM", "from 11pm to 6am"]].map(([l, x]) => ({ label: l, text: rest + " " + x })) }, why: "school nights → asked for the hours" };
+      // At night: "from 9 to 7" means 9 PM to 7 AM.
+      textO = rest.replace(/\bfrom\s+(\d{1,2}(?::\d{2})?)\s+(?:to|till|until|-)\s+(\d{1,2}(?::\d{2})?)(?!\s*(?:am|pm|a\b|p\b))/i, "from $1pm to $2am");
+    }
+    // "from Friday 6pm to Saturday 9pm" (across days)
+    const span = textO.match(new RegExp("\\bfrom\\s+" + dayRe + "\\s+(?:at\\s+)?(\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a|p)?)\\s+(?:to|till|until|-)\\s+" + dayRe + "\\s+(?:at\\s+)?(\\d{1,2}(?::\\d{2})?\\s*(?:am|pm|a|p)?)", "i"));
+    if (verb && span) {
+      const d1 = dayIdx(span[1]), t1 = tm(span[2]), d2 = dayIdx(span[3]), t2 = tm(span[4]);
+      if (d1 >= 0 && d2 >= 0 && t1 != null && t2 != null) {
+        let mins = ((d2 - d1 + 7) % 7) * 1440 + (t2 - t1);
+        if (mins <= 0) mins += 7 * 1440;
+        const h = Math.floor(mins / 60), mm = mins % 60;
+        textO = textO.replace(span[0], "every " + DAYS[d1] + " at " + fmtHM(t1) + " for " + h + " hours" + (mm ? " and " + mm + " minutes" : "")).replace(/\s+every\s+week\b/i, "");
+      }
+    }
+    // Days with no time at all: the whole day. "block tiktok on weekends", "allow roblox on saturdays", "all day sunday"
+    if (verb && !/\d/.test(textO) && !/\b(?:for|until|till|tonight|tomorrow|morning|evening|night|afternoon|noon|midnight)\b/i.test(textO)) {
+      const w = textO.match(new RegExp("\\s*\\b(?:all day\\s+)?(?:on|every|each)?\\s*(?:the\\s+)?(weekends?|weekdays?|" + dayRe + "(?:\\s*(?:,|and|&)\\s*" + dayRe + ")*)(?:\\s+all day)?\\b", "i"));
+      if (w) {
+        const s = w[1].toLowerCase();
+        let days = /weekend/.test(s) ? [6, 0] : /weekday/.test(s) ? [1, 2, 3, 4, 5] : [...s.matchAll(new RegExp(dayRe, "gi"))].map((m) => dayIdx(m[1])).filter((x) => x >= 0);
+        // "on Saturdays", "every Saturday", weekends: every week. "on Saturday" (one): just the next one.
+        const every = /s\b/.test(s.replace(/\b(?:tues|wednes|thurs)day\b/g, "")) && !/^(?:sat|sun|mon|tue|wed|thu|fri)[a-z]*day$/.test(s) || /\b(?:every|each)\b/i.test(w[0]) || /week/.test(s) || days.length > 1;
+        if (days.length) textO = textO.replace(w[0], "").replace(/\s+all day\b/i, "").trim() + (every ? " every " : " ") + days.map((i) => DAYS[i]).join(" and ") + " at 12am for 24 hours";
+      }
+    } else if (verb && /\ball day\b/i.test(textO) && !/\b\d+\s*(?:h|hr|hour|min)/i.test(textO)) {
+      textO = textO.replace(/\s*\ball day\b/i, "") + " at 12am for 24 hours";
+    }
+  }
   let kindNote = "";
   // Kinds of apps: "block all his messaging apps", "which of his apps are games". What kind each app is comes from
   // Google Play (the phone looks it up: k), what the app tells Android (c), and well-known names.
