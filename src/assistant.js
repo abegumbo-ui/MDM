@@ -85,6 +85,25 @@ export function assistantReply(input0, ctx0) {
       }
     }
   }
+  // ---- Everyday questions and complaints ----
+  {
+    const q = textO.toLowerCase().replace(/[’]/g, "'").replace(/\s+/g, " ").trim();
+    if (/^(?:any|are there(?: any)?|got any|show(?: me)?(?: the)?|what are(?: the)?) (?:new )?requests?\??$|^anything (?:waiting|new)\??$|^what(?:'s| is) waiting\??$/.test(q)) textO = "what is he asking for";
+    // "he's complaining that Chrome is slow", "he says WhatsApp isn't working": the "is something stopping it?" check.
+    const cm = q.match(/^(?:my (?:son|daughter|kid)|he|she|they)(?:'s| is| are|s)? (?:complaining|saying|telling me|crying|upset|mad)(?: that| about| because)? (.+)$/);
+    const slowQ = /\b(?:slow|laggy|lagging|lags|takes forever|won'?t load|doesn'?t load|not loading|loads slowly|buffering)\b/.test(q) && /\b(?:he|she|they|my (?:son|daughter|kid)|internet|phone|chrome|browser|app|it|wifi|youtube|whatsapp)\b/.test(q);
+    if (slowQ) return { say: "If pages or apps are slow, it’s often the filter looking at every page. On a phone with a filtered web you can switch on “Faster internet (lighter filter)”: only site names go through the filter, so apps aren’t slowed down, and blocked sites and kinds of sites stay blocked. If it’s slow everywhere, check the phone’s Wi-Fi or signal first.", actions: [], ask: { question: "Want to look at it?", options: [{ label: "Open Faster internet (lighter filter)", go: { g: "overview", s: "status", t: "Faster internet (lighter filter)" } }] }, why: "slow → lighter filter (the parent decides: it loosens the filter)" };
+    if (cm) textO = "he says " + cm[1];
+    // "how do I add another phone": where that is on the dashboard
+    if (/\b(?:add|set ?up|connect|enroll|put (?:it|lockguard) on)\b[^.]*\b(?:another|a new|a second|second|new|other|my other|his brother'?s?|her sister'?s?|one more)\s+(?:phone|device|tablet|kid|child)\b/.test(q))
+      return { say: "To add another phone: on the dashboard open Add a device (in the menu). It shows the steps, an enrollment code and a QR code. On the new phone you install LockGuard and scan the code or type it in; the phone then shows up in your list. You can also copy this phone’s settings to it afterwards.", actions: [], why: "how to add a phone" };
+    // "he deleted the app" / "he uninstalled LockGuard"
+    if (/^(?:my (?:son|daughter|kid)|he|she|they) (?:deleted|removed|uninstalled|got rid of|took off)\b/.test(q)) {
+      const lg = /\block ?guard|\bthe (?:app|filter|protection)\b|\byour app\b|\bthis app\b/.test(q);
+      if (lg) return { say: "LockGuard can’t be removed from " + (ctxO.deviceName || "the phone") + " by him: it runs as the phone’s manager, so Android doesn’t offer Uninstall. If the phone stopped checking in, it may be off or offline" + (ctxO.phone && ctxO.phone.lastSeen ? " (last seen " + Math.max(1, Math.round((nowO - ctxO.phone.lastSeen) / 60000)) + " minutes ago)" : "") + ". If you think it was taken off another way, tell me and I’ll show what the phone last reported.", actions: [], why: "he removed LockGuard?" };
+      return { say: "Which app did he delete? If you want it to stay away, I can make sure it’s blocked if he puts it back, or make every new app wait for your OK.", actions: [], ask: { question: "What should I do?", options: [{ label: "New apps wait for my OK", text: "new apps wait for my approval" }, { label: "Never mind", text: "never mind" }] }, why: "he deleted an app" };
+    }
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
@@ -482,7 +501,7 @@ export function assistantReply(input0, ctx0) {
   }
   {
     const s = textO.toLowerCase();
-    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) && !/\b(?:sites?|websites?|web ?pages?|pages|online)\b/.test(s) && !/\bupdat/.test(s) ? kindSaid(s) : null;
+    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) && !/\b(?:sites?|websites?|web ?pages?|pages|online)\b/.test(s) && !/\bupdat/.test(s) && !/\b(?:app ?store|stor)\b/.test(s) ? kindSaid(s) : null;
     // A name on this phone ("YouTube Music") wins over a kind ("music apps") only when the kind word isn't followed by "apps".
     if (K) {
       const list = appsO.filter((a) => kindHas(K, a));
@@ -858,7 +877,9 @@ export function assistantReply(input0, ctx0) {
   }
 
   // Our own App store (inside LockGuard): not the Google Play Store. Shows LockGuard again if its icon is hidden, and asks how open.
-  if (OUR_STORE.test(lowO) && !/\b(?:is|are|was)\b.*\?\s*$/.test(lowO)) {
+  // "Open app store with just messaging allowed": a plain "app store" with kinds of apps can only be ours (the Play Store has no kinds to pick).
+  const ourByKinds = /\bapp ?stor(?:e)?\b/.test(lowO) && !PLAY.test(lowO) && /\b(?:messaging|social|games?|school|education|categor\w*|kinds?|tools|music|video|news|shopping|books|maps|weather|sports)\b/.test(lowO);
+  if ((OUR_STORE.test(lowO) || ourByKinds) && !/\b(?:is|are|was)\b.*\?\s*$/.test(lowO)) {
     const st = storeNow();
     const closing = /\b(?:close|turn off|hide|disable|block|shut|stop|no more)\b/.test(lowO) && !/\b(?:open|turn on|enable|unblock|let him|let her|let them)\b/.test(lowO);
     if (closing) return { say: st.on ? "Our App store is off now: it’s gone from LockGuard on the phone." : "Our App store is already off.", actions: st.on ? [{ type: "config", patch: { store: { ...st, on: false } } }] : [] };
@@ -870,6 +891,29 @@ export function assistantReply(input0, ctx0) {
       const at = nowD.getHours() * 60 + nowD.getMinutes();
       return { say: showNote + "Our App store is open for " + fmtD(secs) + what + ", then it closes by itself.", actions: [{ type: "config", patch: { ...show, store: { ...st, ...patch, on: false } } }, { type: "plan", plan: { id: planId(), on: true, type: "setting", date: ymdO(nowD), at: hhmm(at), seconds: Math.min(secs, 7 * 86400), set: { storeOn: true }, label: "Our App store open for " + fmtD(secs) } }] };
     };
+    // Kinds named for the store: "just messaging allowed, hide the other categories", "only games and school apps", "no social media in the store".
+    {
+      const CAT = { messaging: ["COMMUNICATION"], email: ["COMMUNICATION", "PRODUCTIVITY"], social: ["SOCIAL"], games: ["GAME"], video: ["VIDEO_PLAYERS", "ENTERTAINMENT"], music: ["MUSIC_AND_AUDIO"], shopping: ["SHOPPING"], photos: ["PHOTOGRAPHY", "ART_AND_DESIGN"], news: ["NEWS_AND_MAGAZINES"], education: ["EDUCATION", "BOOKS_AND_REFERENCE"], maps: ["MAPS_AND_NAVIGATION", "TRAVEL_AND_LOCAL"], dating: ["DATING"] };
+      const said = new Set();
+      for (const K of KINDS) if (CAT[K.id] && (K.words.test(lowO) || new RegExp("\\b" + K.id.replace(/s$/, "") + "s?\\b").test(lowO))) CAT[K.id].forEach((c) => said.add(c));
+      if (/\bschool\b|\blearning\b|\beducation/.test(lowO)) CAT.education.forEach((c) => said.add(c));
+      if (/\btools?\b|\butilit/.test(lowO)) said.add("TOOLS");
+      if (/\bweather\b/.test(lowO)) said.add("WEATHER");
+      if (/\bbooks?\b|\breading\b/.test(lowO)) said.add("BOOKS_AND_REFERENCE");
+      if (/\bsports?\b/.test(lowO)) said.add("SPORTS");
+      if (said.size) {
+        const names = { COMMUNICATION: "messaging", PRODUCTIVITY: "productivity", SOCIAL: "social media", GAME: "games", VIDEO_PLAYERS: "video", ENTERTAINMENT: "entertainment", MUSIC_AND_AUDIO: "music", SHOPPING: "shopping", PHOTOGRAPHY: "photos", ART_AND_DESIGN: "art and design", NEWS_AND_MAGAZINES: "news", EDUCATION: "school", BOOKS_AND_REFERENCE: "books", MAPS_AND_NAVIGATION: "maps", TRAVEL_AND_LOCAL: "travel", DATING: "dating", TOOLS: "tools", WEATHER: "weather", SPORTS: "sports" };
+        const list = (xs) => [...new Set(xs.map((c) => names[c] || c.toLowerCase()))].join(", ").replace(/, ([^,]*)$/, " and $1");
+        const without = /\b(?:no|not|except|without|but not|other than|besides|block|hide)\b[^.]*$/.test(lowO.replace(/\bhide the other\b.*$/, "")) && !/\b(?:just|only)\b/.test(lowO);
+        if (without) {
+          const cats = [...new Set([...(st.mode === "all" ? st.cats : []), ...said])];
+          return timed({ mode: "all", cats, ask: false }, ": every kind of app except " + list(cats));
+        }
+        const cats = [...said].filter((c) => c !== "DATING"); // dating apps never open in the store
+        if (!cats.length) return { say: "Dating apps never open in our App store. That’s one of my ground rules.", actions: [], guarded: true };
+        return timed({ mode: "chosen", cats, ask: false }, ": only " + list(cats) + " apps show; every other kind is hidden");
+      }
+    }
     const kindsNow = (st.mode === "chosen" ? "only the kinds you ticked" : "every kind except " + (st.cats.length ? st.cats.length + " you ticked" : "none")) + ", rated up to " + ({ 0: "any age", 3: "Everyone", 10: "Everyone 10+", 12: "Teen", 13: "Teen", 16: "Mature", 17: "Mature 17+", 18: "Adults" }[st.maxAge] || "age " + st.maxAge);
     if (/\b(?:only (?:what|the ones|apps|stuff) i (?:choose|pick|approve|say|allow)|ask me (?:first|before)|wait for my ok|each one|one by one)\b/.test(lowO)) return timed({ ask: true }, ": every app waits for your OK");
     if (/\b(?:safe (?:kinds|ones|stuff|apps)|kids? apps|school apps)\b/.test(lowO)) return timed({ mode: "chosen", cats: ["COMMUNICATION", "EDUCATION", "BOOKS_AND_REFERENCE", "TOOLS", "MAPS_AND_NAVIGATION", "WEATHER"], ask: false }, ": only messaging, school, books, tools, maps and weather apps");
@@ -2029,7 +2073,7 @@ export function assistantReply(input0, ctx0) {
       const on = /\b(back on|turn on|on again|restore|enable|give back|allow)\b/.test(s) && !/\b(off|no|block|cut)\b/.test(s);
       return { kind: "appNet", target, on, dur, w };
     }
-    if (/\b(internet|wifi|data|online)\b/.test(s)) {
+    if (/\b(internet|wifi|data|online)\b/.test(s) && !/\b(?:faster|quicker|lighter|speed)\b/.test(s)) {
       const on = /\b(back on|turn on|on again|restore|enable|give back)\b|\binternet on\b/.test(s) && !/\boff\b/.test(s);
       return { kind: "internet", on, dur, w };
     }
@@ -2048,7 +2092,7 @@ export function assistantReply(input0, ctx0) {
       const off = /\b(off|stop|colou?r back|normal)\b/.test(s) && !/\bno colou?rs?\b/.test(s);
       return { kind: "grayscale", on: !off, dur, w };
     }
-    if (/\b(where|locate|location|find (the |my )?phone|find (him|her|them))\b/.test(s)) return { kind: "command", cmd: "locate", say: "Asked the phone where it is. The place shows on the dashboard in a minute." };
+    if (/^\s*where\b|\bwhere(?:'s| is| are| was|s)\s+(?:he|she|they|the phone|his phone|her phone|my (?:son|daughter|kid))\b|\b(?:locate|location)\b|find (the |my |his |her )?phone|find (him|her|them)\b/.test(s)) return { kind: "command", cmd: "locate", say: "Asked the phone where it is. The place shows on the dashboard in a minute." };
     if (/\bscreenshot\b|\bwhat (is|s) (he|she|they) doing\b/.test(s)) return { kind: "command", cmd: "screenshot", say: "Asked the phone for a screenshot. It shows on the dashboard in a minute." };
     if (/\b(check in|checkin|sync|refresh)\b/.test(s)) return { kind: "command", cmd: "sync", say: "Asked the phone to check in now." };
 
@@ -2393,7 +2437,7 @@ export function assistantReply(input0, ctx0) {
           return { say: "Planned: " + label + ". Calls and texts still work.", actions: [{ type: "plan", plan: planOf("setting", w, { seconds: secs, set: { internetOff: true } }, label) }] };
         }
         if (planned) return { say: "I can only plan turning things off or stricter, which comes back by itself after. Say for example “no internet every night from 10 PM to 7 AM”.", actions: [] };
-        if (r.on) return { say: what + (r.kind === "internet" ? " is back on." : " are back on.").replace("filter are", "filter is"), actions: [{ type: "config", patch: { [key]: 0 } }] };
+        if (r.on) return { say: (what + (r.kind === "internet" ? " is back on." : " are back on.")).replace("filter are", "filter is"), actions: [{ type: "config", patch: { [key]: 0 } }] };
         if (!r.dur.found || r.dur.forever || !r.dur.secs) {
           if (r.dur.forever) return { say: "For safety this turns off only for a while (it comes back by itself). How long?", ask: { question: "For how long?", options: [["30 minutes"], ["1 hour"], ["2 hours"], ["24 hours"]].map(([l]) => ({ label: l, text: text.replace(/\b(forever|always|for good|indefinitely)\b/g, "").trim() + " for " + l })) }, actions: [] };
           return askDuration(text, "internet");
