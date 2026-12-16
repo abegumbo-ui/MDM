@@ -16,6 +16,29 @@ export function assistantReply(input0, ctx0) {
   const ctxO = ctx0 || {};
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
+  // "let him use his phone until 10 tonight", "he can stay up till 10:30": tonight only, the evening lock starts later.
+  {
+    const su = textO.toLowerCase().match(/\b(?:let (?:him|her|them) (?:use (?:his|her|their|the) phone|stay (?:up|on)|have (?:his|her|their|the) phone)|(?:he|she|they) (?:can|may) (?:stay up|stay on|use (?:his|her|their|the) phone|have (?:his|her|their|the) phone)|push (?:back )?(?:the )?(?:lock|bedtime)(?: tonight)? to|move (?:the )?(?:lock|bedtime)(?: tonight)? to|later bedtime(?: tonight)?,? (?:at|till|until)?)\s*(?:tonight\s+)?(?:until|till|to|at)?\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:tonight)?\s*$/);
+    if (su) {
+      let H = Number(su[1]) % 12 + (su[3] === "am" ? 0 : 12); const M = Number(su[2] || 0);
+      if (su[3] === "am" && Number(su[1]) === 12) H = 0;
+      const today = new Date(nowO), dow = today.getDay();
+      const toM = (s) => { const [a, b] = String(s || "0:0").split(":").map(Number); return a * 60 + (b || 0); };
+      const lock = (ctxO.plans || []).find((p) => p && p.on !== false && p.type === "lock" && (p.days || []).includes(dow) && toM(p.at) >= 17 * 60 && toM(p.at) < H * 60 + M);
+      const bed = ctxO.config && ctxO.config.bedtime;
+      const want = String(H).padStart(2, "0") + ":" + String(M).padStart(2, "0");
+      const clock = (hm) => { const [a, b] = hm.split(":").map(Number); return (a % 12 || 12) + (b ? ":" + String(b).padStart(2, "0") : "") + (a < 12 ? " AM" : " PM"); };
+      if (!lock) return { say: bed && bed.from ? "The phone’s bedtime (" + clock(bed.from) + ") is a daily setting. To give him until " + clock(want) + " tonight only, I can’t move it for one night yet; you could pause bedtime and turn it back on later." : "Nothing locks the phone before " + clock(want) + " tonight, so he can already use it until then.", actions: [], why: "no lock before then" };
+      const lockEndM = (toM(lock.at) + Math.round((Number(lock.seconds) || 0) / 60)) % 1440;
+      const lenMin = ((lockEndM - (H * 60 + M)) + 1440) % 1440 || 60;
+      const ymd = today.getFullYear() + "-" + String(today.getMonth() + 1).padStart(2, "0") + "-" + String(today.getDate()).padStart(2, "0");
+      const at1 = toM(lock.at) + 1, un = String(Math.floor(at1 / 60)).padStart(2, "0") + ":" + String(at1 % 60).padStart(2, "0");
+      const id = () => Math.random().toString(36).slice(2, 10);
+      return { say: "Tonight only: “" + (lock.label || "the evening lock") + "” still starts at " + clock(lock.at) + ", I unlock right after it, and lock again at " + clock(want) + " until " + clock(String(Math.floor(lockEndM / 60)).padStart(2, "0") + ":" + String(lockEndM % 60).padStart(2, "0")) + ". Tomorrow it’s back to normal.",
+        actions: [{ type: "plan", plan: { id: id(), on: true, date: ymd, at: un, type: "unlock", seconds: 0, label: "Unlock the phone, tonight at " + clock(un) } }, { type: "plan", plan: { id: id(), on: true, date: ymd, at: want, type: "lock", seconds: lenMin * 60, label: "Lock the phone, tonight at " + clock(want) } }],
+        why: "later lock tonight → unlock after the usual lock, lock again later" };
+    }
+  }
 
   // "um", "so", "when YouTube opens block it", "with our screen": said the way people talk.
   textO = textO.replace(/^\s*(?:um+|uh+|so|ok(?:ay)?|well|hey abe|abe)[,.]?\s+/i, "")
@@ -1236,6 +1259,10 @@ export function assistantReply(input0, ctx0) {
     if (a.type !== "plan" || !a.plan) continue;
     for (const p of ctxO.plans || []) if (p && p.on !== false && sameThing(p, a.plan) && overlap(p, a.plan)) clashes.push({ old: p, add: a.plan });
   }
+  // The exact same plan again: say it's already there, change nothing.
+  const strip = (p) => JSON.stringify({ ...p, id: 0, label: 0, on: 0 });
+  if (clashes.length && clashes.every((x) => strip(x.old) === strip(x.add)) && r.actions.every((a) => a.type === "plan"))
+    return { say: "That’s already planned: " + [...new Set(clashes.map((x) => "“" + (x.old.label || x.old.type) + "”"))].join(", ") + ". Nothing changed.", actions: [], why: "same plan already exists" };
   if (clashes.length && !ctxO.__keepBoth) {
     const olds = [...new Map(clashes.map((x) => [x.old.id, x.old])).values()];
     const others = r.actions;
