@@ -16,6 +16,22 @@ export function assistantReply(input0, ctx0) {
   const ctxO = ctx0 || {};
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
+  let leaveTop = false;
+  // "block insta, snap and tiktok but leave whatsapp alone", "... and keep whatsapp open", "... but not whatsapp":
+  // the apps after "leave/keep/not" are left untouched (they used to be blocked too).
+  {
+    const lv = textO.match(/^(.+?)[,;]?\s+(?:but|and|,)\s+(?:(?:leave|keep|don'?t touch|do not touch|not)\s+)(.+?)(?:\s+(?:alone|open|as (?:it is|is)|untouched|on|allowed|the way it is))?\s*[.!]?$/i);
+    if (lv && /\b(?:block|close|lock|hide|limit|turn off|no internet|shut)\b/i.test(lv[1]) && !/\b(?:except|but not|other than)\b/i.test(lv[1]) && !/\b(?:turn|filter|download|block|allow|open|give|set|install|update|lock|limit)\b/i.test(lv[2]) && lv[2].split(/\s+/).length <= 8) {
+      const keepWords = lv[2].toLowerCase();
+      const keepApps = (ctxO.apps || []).filter((x) => x.l && new RegExp("\\b" + String(x.l).toLowerCase().replace(/[^a-z0-9 ]/g, "").split(/\s+/)[0] + "\\b").test(keepWords));
+      if (keepApps.length) {
+        let main = lv[1];
+        for (const a of keepApps) main = main.replace(new RegExp("(?:,\\s*|\\s+and\\s+|\\s+)?\\b" + String(a.l).replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b", "i"), "");
+        if (keepApps.length) { ctxO.__leaveAlone = keepApps.map((a) => a.p); leaveTop = true; }
+        textO = main.trim();
+      }
+    }
+  }
   // "how long has he been on it today", "how much time is left on it": "it" is the app from the last message.
   if (/\b(?:how long|how much time|how many (?:minutes|hours)|time left|minutes left)\b/i.test(textO) && /\b(?:on|in|with|using|use[ds]?|for)\s+(?:it|that app|that one)\b/i.test(textO)) {
     let lbl = ctxO.last && ctxO.last.target && ctxO.last.target.kind !== "store" && ctxO.last.target.label;
@@ -28,6 +44,55 @@ export function assistantReply(input0, ctx0) {
       }
     }
     if (lbl) textO = textO.replace(/\b(on|in|with|using|use[ds]?|for)\s+(?:it|that app|that one)\b/i, "$1 " + lbl);
+  }
+  // ---- Round 12: everyday shapes of a request, then several requests in one message ----
+  {
+    let t12 = textO.replace(/^(?:ok(?:ay)?|so|alright|um+|well)[,\s]+(?:so[,\s]+)?/i, "");
+    // "i want tiktok blocked on school days" → "block tiktok on weekdays"
+    t12 = t12.replace(/^(?:i want|i'd like|i would like|i need|please make|make|let's (?:get|have))\s+(.+?)\s+(blocked|closed|allowed|unblocked|hidden)\b(.*)$/i, (m, obj, v, rest) => ({ blocked: "block", closed: "block", allowed: "allow", unblocked: "unblock", hidden: "hide" }[v.toLowerCase()]) + " " + obj + rest);
+    t12 = t12.replace(/\bon school ?days\b|\bon school nights\b(?=.*\b(?:block|allow|open|close)\b)|\bschool ?days\b/gi, "on weekdays");
+    // "he can use youtube after his homework from 5 to 7 but not on fridays" → "allow youtube every day except friday from 5 to 7"
+    t12 = t12.replace(/^(?:he|she|they) (?:can|may|is allowed to|are allowed to) (?:use|have|play|go on|watch)\s+(.+?)\s+(?:after (?:his|her|their) (?:homework|school|chores)\s+)?(from \d.+?)(?:,?\s+but not (?:on )?(\w+?)s?)?\s*$/i, (m, app, win, not) => "allow " + app + " every day" + (not ? " except " + not : "") + " " + win);
+    // "roblox only on weekends for 2 hours" → open only on Saturday and Sunday, 2 hours a day
+    const ow = t12.match(/^(?:let (?:him|her|them) (?:play|use|have)\s+|allow\s+)?(.+?)\s+only on (weekends|saturdays?|sundays?|fridays?)(?:\s+for\s+(.+?))?(?:\s+a day)?\s*$/i);
+    if (ow && !/,|\band\b|\bthen\b/i.test(ow[1]) && (ctxO.apps || []).some((x) => x.l && new RegExp("\\b" + String(x.l).toLowerCase().split(/\s+/)[0] + "\\b").test(ow[1].toLowerCase()))) {
+      const days = /weekend/i.test(ow[2]) ? "saturday and sunday" : ow[2].replace(/s$/i, "");
+      t12 = "block " + ow[1] + " and allow " + ow[1] + " every " + days + " from 12 am to 11:59 pm" + (ow[3] ? " and give " + ow[1] + " " + ow[3] + " a day" : "");
+    }
+    // "block images", "no pictures on web pages", "turn on block pictures": the web-page pictures switch.
+    if (/^(?:please\s+)?(?:turn on\s+)?(?:block|no|hide|stop showing|remove)\s+(?:all\s+)?(?:the\s+)?(?:images|pictures|photos|pics)(?:\s+on\s+(?:web ?pages|websites|the web|the internet|sites|the browser|google|chrome))?\s*$/i.test(t12))
+      return { say: "Pictures on web pages are hidden now (the filter blanks them). Apps’ own pictures aren’t affected.", actions: [{ type: "config", patch: { blockImages: true } }], why: "pictures → Block pictures on web pages" };
+    if (/^(?:please\s+)?(?:show|allow|turn on|unblock|bring back)\s+(?:the\s+)?(?:images|pictures|photos|pics)(?:\s+on\s+(?:web ?pages|websites|the web|sites))?(?:\s+again)?\s*$/i.test(t12) && !/\bturn on\b.*\b(?:block|no)\b/i.test(t12))
+      return { say: "Pictures on web pages show again.", actions: [{ type: "config", patch: { blockImages: false } }], why: "pictures back" };
+    if (t12 !== textO) textO = t12;
+
+    // Several requests in one message: "strict filter, safe search and no pictures", "block tiktok on weekdays and give
+    // whatsapp 1 hour a day and no internet after 10". Only when the whole message on its own isn't understood.
+    if (!ctxO.__split && /(?:,|\band\b|\bthen\b|\balso\b|;)/i.test(textO) && textO.length < 400) {
+      const whole = assistantReply(textO, { ...ctxO, __split: true });
+      const wholeOk = whole && (((whole.actions || []).length && !(whole.ask && !(whole.ask.options || []).length)) || (whole.ask && /\bwhich one\b/i.test(whole.ask.question || "")));
+      if (!wholeOk) {
+        const VERB = /^(?:block|unblock|allow|open|close|lock|unlock|give|let|turn (?:on|off)|set|no|limit|hide|show|make|install|update|cancel|bedtime|stop)\b/i;
+        let parts = textO.split(/\s*(?:[,;]\s*(?:and\s+)?(?:also\s+)?(?:then\s+)?|\s+and\s+(?:also\s+)?(?:then\s+)?|\s+then\s+|\s+also\s+)\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
+        if (parts.length >= 2 && parts.length <= 8) {
+          let verb = "";
+          parts = parts.map((p) => { const m = p.match(/^(turn on|turn off|block|unblock|allow|open|close|no|set|hide|show)\b/i); if (m) { verb = m[1]; return p; } return verb && !VERB.test(p) && !/\d|\b(?:only|every|a day|until|till|after|before)\b/i.test(p) && p.split(/\s+/).length <= 4 ? verb + " " + p : p; });
+          const outs = parts.map((p) => ({ p, r: assistantReply(p, { ...ctxO, __split: true }) }));
+          const did = outs.filter((o) => (o.r.actions || []).length);
+          const asks = outs.filter((o) => !(o.r.actions || []).length && o.r.ask && (o.r.ask.options || []).length);
+          if (did.length >= 2 || (did.length >= 1 && did.length + asks.length === outs.length)) {
+            const lost = outs.filter((o) => !(o.r.actions || []).length && !(o.r.ask && (o.r.ask.options || []).length));
+            const firstAsk = asks[0];
+            return {
+              say: did.map((o) => o.r.say).filter(Boolean).join("\n") + (lost.length ? "\nI didn’t understand: " + lost.map((o) => "“" + o.p + "”").join(", ") + ". Say it another way and I’ll add it." : "") + (firstAsk ? "\nAbout “" + firstAsk.p + "”: " + (firstAsk.r.say || firstAsk.r.ask.question || "") : ""),
+              actions: did.flatMap((o) => o.r.actions),
+              ...(firstAsk ? { ask: { ...firstAsk.r.ask, question: firstAsk.r.ask.question || "" } } : {}),
+              why: "several requests in one message → each on its own (" + outs.map((o) => "“" + o.p + "”").join(", ") + ")",
+            };
+          }
+        }
+      }
+    }
   }
   // "let him use his phone until 10 tonight", "he can stay up till 10:30": tonight only, the evening lock starts later.
   {
@@ -1397,6 +1462,15 @@ export function assistantReply(input0, ctx0) {
     else if (r.ask) r.last = { ...(r.last || {}), blockMsg };
   }
 
+  // Apps the parent said to leave alone are never touched, whatever else matched.
+  if (Array.isArray(ctxO.__leaveAlone) && ctxO.__leaveAlone.length && Array.isArray(r.actions)) {
+    const keep = new Set(ctxO.__leaveAlone);
+    const before = r.actions.length;
+    r.actions = r.actions.filter((x) => !(x && x.pkg && keep.has(x.pkg)));
+    if (r.actions.length !== before) r.say = String(r.say || "").split("\n").filter((l) => !(ctxO.apps || []).some((x) => keep.has(x.p) && l.includes(x.l))).join("\n");
+    const names = (ctxO.apps || []).filter((x) => keep.has(x.p)).map((x) => x.l);
+    if (names.length && leaveTop) r.say = (r.say ? r.say + "\n" : "") + names.join(" and ") + (names.length === 1 ? " stays" : " stay") + " as " + (names.length === 1 ? "it is" : "they are") + ".";
+  }
   // What's already planned: a new plan on top of one for the same thing, or something now that a plan undoes soon.
   const clashes = [];
   for (const a of r.actions) {
