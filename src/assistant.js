@@ -137,6 +137,28 @@ export function assistantReply(input0, ctx0) {
     const gv = textO.match(new RegExp("^\\s*(?:give|let)\\s+(?:him|her|them)\\s+(?:an?\\s+)?(?:extra\\s+|more\\s+)?" + D + "\\s+(?:more\\s+|extra\\s+)?(?:on|of|for|with|to play|to use)\\s+(.+?)\\s*$", "i"));
     if (gv) { const ap = fuzzy(gv[2]); if (ap) textO = "allow " + ap.l + " for " + gv[1]; }
   }
+  // Round 5: the reason first, then the request ("it's his birthday, give him an extra hour"), extra time, punishments, "till 5".
+  {
+    let s5 = textO;
+    // "30 more minutes", "an extra hour" → "30 minutes extra", "1 hour extra"
+    s5 = s5.replace(/\b(\d+(?:\.\d+)?|an?|one|two|half an?)\s+(?:more|extra|additional)\s+(minutes?|mins?|hours?|hrs?)\b/gi, (m, n, u) => (/^an?$|^one$/i.test(n) ? "1" : /^two$/i.test(n) ? "2" : /^half/i.test(n) ? "30" : n) + " " + (/^half/i.test(n) ? "minutes" : u) + " extra");
+    // A reason before the request: drop it when the request itself starts with give/let/lock/block…
+    const why5 = s5.match(/^\s*(?:it'?s|its|he|she|they|he's|hes|she's|today|since|because|cuz|as|so|well|ok|okay)\b[^]*?[,.!]?\s+((?:give|let|lock|block|unblock|allow|take|turn|no)\s+[^]*)$/i);
+    if (why5 && !appsO.some((a) => a.l && a.l.length >= 3 && why5[0].slice(0, why5[0].length - why5[1].length).toLowerCase().includes(a.l.toLowerCase()))) s5 = why5[1];
+    // "punish him, no phone for 2 days", "take his phone away for a day", "no phone tonight after 8"
+    s5 = s5.replace(/^\s*(?:punish (?:him|her|them)[,.]?\s*)/i, "");
+    let m5 = s5.match(/^\s*(?:no (?:phone|screens?|screen time)|take (?:his|her|their|the) phone away|ground (?:him|her|them)(?: from (?:his|her|the) phone)?)\s+for\s+(.+?)\s*$/i);
+    if (m5) s5 = "lock the phone for " + m5[1];
+    m5 = /\btonight\b/i.test(s5) ? s5.match(/^\s*no (?:phone|screens?|screen time)\s+(?:tonight\s+)?after\s+(\d{1,2}(?::\d\d)?\s*(?:am|pm)?)\s*(?:tonight)?\s*$/i) : null;
+    if (m5) { const hh = Number(m5[1].split(":")[0]) % 12 + (/am/i.test(m5[1]) ? 0 : 12); const mm = Number((m5[1].match(/:(\d\d)/) || [0, 0])[1]); const mins = ((24 * 60 - (hh * 60 + mm)) + 7 * 60) % (24 * 60) || 60; s5 = "lock the phone today at " + m5[1] + (/[ap]m/i.test(m5[1]) ? "" : " pm") + " for " + mins + " minutes"; }
+    // "no games before homework, so till 5 on weekdays": blocked from midnight until then on those days
+    s5 = s5.replace(/\b(?:before|until|till) (?:homework|school|dinner)(?:'s| is)?(?: (?:done|over|finished))?,?\s*(?:so\s+)?/i, "");
+    m5 = s5.match(/^\s*(?:no|block)\s+(.+?)\s+(?:till|until|before)\s+(\d{1,2}(?::\d\d)?)\s*(am|pm)?\s+(?:on\s+)?(weekdays|school days|weekends|every day|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?)\s*$/i);
+    if (m5) s5 = "block " + m5[1] + " on " + m5[4] + " from 12 am to " + m5[2] + " " + (m5[3] || (Number(m5[2].split(":")[0]) < 12 && Number(m5[2].split(":")[0]) > 0 ? "pm" : "am"));
+    // "is he on his phone right now": the last check-in
+    if (/^\s*(?:is|was) (?:he|she|they|my (?:son|daughter|kid)) (?:on|using|playing on) (?:his|her|their|the) phone(?: (?:right )?now| at the moment)?\s*\??\s*$/i.test(s5)) s5 = "when was he last online";
+    textO = s5;
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
