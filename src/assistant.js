@@ -33,6 +33,58 @@ export function assistantReply(input0, ctx0) {
   const vendor = (p) => /samsung|sec\./.test(p) ? "Samsung" : /^com\.google\./.test(p) ? "Google" : /^com\.android\./.test(p) ? "Android" : p.split(".").slice(-2, -1)[0] || p;
   const sameName = (label) => appsO.filter((a) => (a.l || "").toLowerCase() === String(label || "").toLowerCase());
   const named = (a) => sameName(a.l).length > 1 ? a.l + " (" + vendor(a.p) + ")" : a.l;
+  // ---- "until 7am", "till tomorrow", "until Friday", "for the rest of the day", and blocking an app FOR a while ----
+  // (A timed block is a one-time plan from now, so it opens again by itself; a plain "block X" stays blocked.)
+  if (!ctxO.__timed) {
+    const D0 = new Date(nowO);
+    const DAYS = ["sunday", "monday", "tuesday", "wednesday", "thursday", "friday", "saturday"];
+    const pad = (n) => String(n).padStart(2, "0");
+    const clock = (d) => (d.getHours() % 12 || 12) + (d.getMinutes() ? ":" + pad(d.getMinutes()) : "") + (d.getHours() < 12 ? " AM" : " PM");
+    const parseUntil = (u) => {
+      u = u.toLowerCase().replace(/[.!?]+$/, "").trim();
+      const t = new Date(nowO);
+      const tm = u.match(/(\d{1,2})(?::(\d{2}))?\s*(am|pm|a|p)?\b|\b(noon|midnight|morning|evening|tonight|night)\b/);
+      let h = null, m = 0, ap = null;
+      if (tm && tm[1]) { h = +tm[1]; m = +(tm[2] || 0); ap = tm[3] ? tm[3][0] : null; if (h > 23 || m > 59) return null; }
+      else if (tm && tm[4]) { const W = { noon: [12, "p"], midnight: [12, "a"], morning: [7, "a"], evening: [6, "p"], tonight: [9, "p"], night: [9, "p"] }[tm[4]]; h = W[0]; ap = W[1]; }
+      const dayW = u.match(/\b(sun|mon|tues?|wed(?:nes)?|thu(?:rs?)?|fri|sat(?:ur)?)(?:day)?\b/);
+      const tomorrow = /\btomorrow\b|\btmr\b|\btmrw\b/.test(u);
+      if (h == null && !dayW && !tomorrow && !/\b(?:end of (?:the )?day|rest of (?:the )?day|bedtime)\b/.test(u)) return null;
+      if (/\b(?:end of (?:the )?day|rest of (?:the )?day)\b/.test(u)) { t.setHours(24, 0, 0, 0); return t; }
+      let addDays = 0;
+      if (dayW) { const want = DAYS.findIndex((d) => d.startsWith(dayW[1].slice(0, 3))); addDays = (want - t.getDay() + 7) % 7 || 7; }
+      else if (tomorrow) addDays = 1;
+      if (h == null) { h = addDays && dayW ? 0 : 7; ap = "a"; } // "until Friday" = Friday 12 AM, "until tomorrow" = 7 AM
+      let H = h % 12 + (ap === "p" ? 12 : 0);
+      if (!ap && h === 12) H = 12;
+      t.setDate(t.getDate() + addDays); t.setHours(H, m, 0, 0);
+      if (!ap && !addDays && h <= 12) { if (t <= D0) t.setHours(H + 12); } // "until 5" = the next 5 o'clock
+      if (t <= D0) t.setDate(t.getDate() + 1);
+      return t;
+    };
+    const um = textO.match(/^(.*?)\s+(?:until|till|til|'til|untill|up to|through)\s+(.+?)\s*$/i) || textO.match(/^(.*?)\s+for\s+(the rest of (?:the )?day|the day)\s*$/i);
+    if (um && !/\b(?:every|each|daily|weekdays?|weekends?|from)\b/i.test(textO)) {
+      const target = parseUntil(um[2]);
+      if (target) {
+        // A block starts a minute from now (see below), so it ends right on time.
+        const mins = Math.max(1, Math.round((target - D0) / 60000) - (/^\s*(?:please\s+)?(?:block|close|shut|hide|disable|kill|ban)\b/i.test(um[1]) ? 1 : 0));
+        textO = um[1].trim() + " for " + mins + " minutes";
+        ctxO.__untilNote = clock(target) + (target.getDate() !== D0.getDate() ? " " + (Math.round((new Date(target).setHours(0, 0, 0, 0) - new Date(nowO).setHours(0, 0, 0, 0)) / 864e5) === 1 ? "tomorrow" : DAYS[target.getDay()].replace(/^./, (c) => c.toUpperCase())) : "");
+      }
+    }
+    // "block YouTube for 2 hours": a one-time plan from now, so it opens again by itself.
+    const tb = textO.match(/^\s*(?:please\s+)?(block|close|shut|hide|disable|lock|kill|ban)\s+(.+?)\s+for\s+(?:the next\s+)?(\d+(?:\.\d+)?\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|weeks?)(?:\s+and\s+\d+\s*(?:m|min|mins|minutes?))?|an? hour|half an hour|an hour and a half)\s*$/i);
+    if (tb && !/^(?:the |his |her )?(?:phone|device|screen|internet|wifi|wi-fi|data|everything)\b/i.test(tb[2]) && !/\b(?:every|each|daily|at|on|from)\b/i.test(tb[2])) {
+      const at = new Date(nowO + 60000);
+      const r2 = assistantReply("block " + tb[2] + " today at " + (at.getHours() % 12 || 12) + ":" + pad(at.getMinutes()) + (at.getHours() < 12 ? "am" : "pm") + " for " + tb[3], { ...ctxO, __timed: true });
+      if (r2 && r2.actions && r2.actions.some((a) => a.type === "plan")) {
+        const durTxt = String(tb[3]).replace(/^(\d+)\s*(?:m|min|mins)$/i, "$1 minutes").replace(/^(\d+)\s*(?:h|hr|hrs)$/i, "$1 hours").replace(/^1 hours$/, "1 hour").replace(/^1 minutes$/, "1 minute");
+        const until = ctxO.__untilNote || clock(new Date(nowO + 60000 + (r2.actions.find((a) => a.type === "plan").plan.seconds || 0) * 1000));
+        const names = [...String(r2.say || "").matchAll(/Block (.+?) for /g)].map((x) => x[1]);
+        return { ...r2, say: ("Blocked " + (names.length ? names.join(", ") : tb[2]) + (ctxO.__untilNote ? " until " + until : " for " + durTxt + " (until " + until + ")") + ". After that it opens again by itself.\n" + String(r2.say || "").replace(/^Planned: [^\n]*\n?/, "").replace(/^After each time it goes back to how it was\.?\n?/, "").trim()).trim(), why: "block for a while → a one-time plan from now" };
+      }
+    }
+  }
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
   {
     const N = "(?:do not|don[’']?t|dont|never|no longer)";
