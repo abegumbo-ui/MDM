@@ -995,6 +995,9 @@ export function assistantReply(input0, ctx0) {
       const w = String(a.l || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
       if (w.length >= 3 && (" " + lowO.replace(/[^a-z0-9 ]/g, " ") + " ").includes(" " + w + " ") && !found.some((f) => f.p === a.p)) found.push(a);
     }
+    // Apps named after a kind ("Browser" is Samsung's browser, "Messages", "Internet"): when that word names a kind of app here, it means the kind.
+    const GENERIC_U = /^(?:browser|internet|messages?|messaging|games?|music|video|videos|social|ai|assistant|email|mail|camera|gallery|phone|files?)$/;
+    if (KINDS.some((K) => K.words.test(lowO) || (K.id === "browsers" && /\bbrowsers?\b/.test(lowO)))) for (let i = found.length - 1; i >= 0; i--) if (GENERIC_U.test(String(found[i].l || "").toLowerCase().trim())) found.splice(i, 1);
     const names = found.map((a) => named(a)).join(" and ");
     const now = /\bnow\b|\bright away\b/.test(lowO) ? found.map((a) => ({ type: "command", cmd: "updateApp", args: { packageName: a.p } })) : [];
     const offWord = /\b(?:don[’']?t|dont|do not|stop|no|never|turn off|disable|not anymore)\b/.test(lowO);

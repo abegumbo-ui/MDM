@@ -17,3 +17,10 @@ test("update permissions by kind: ask first vs never; Abe approves; overnight; A
   assert.equal(au(go("show the apps he cant update with an ask button")).others, "ask");
   assert.deepEqual(au(go("only messaging apps can update")).userApps, ["com.whatsapp"]);
 });
+test("an app literally named Browser (Samsung's) doesn't turn 'not browsers' into 'only Browser'", () => {
+  const apps2 = [{ p: "com.sec.android.app.sbrowser", l: "Browser", k: "COMMUNICATION" }, { p: "com.android.chrome", l: "Chrome" }, { p: "com.google.android.apps.bard", l: "Gemini" }, { p: "com.whatsapp", l: "WhatsApp" }];
+  const r = assistantReply("only allow updates for apps that are not ai or browser", { apps: apps2, plans: [], config: {}, now: Date.now() });
+  const u = r.actions.find((a) => a.type === "config").patch.appUpdates;
+  assert.equal(u.user, "all");
+  assert.deepEqual(u.ask.sort(), ["com.android.chrome", "com.google.android.apps.bard", "com.sec.android.app.sbrowser"]);
+});
