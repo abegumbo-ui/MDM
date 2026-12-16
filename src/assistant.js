@@ -269,6 +269,64 @@ export function assistantReply(input0, ctx0) {
       return { say: (bad ? "Blocked " + day8 + " (he tried to open these): " : "Sites " + day8 + ", most used first: ") + rows.slice(0, 12).map((x) => x[0] + (x[2] > 0 ? " (blocked " + x[2] + "×)" : "")).join(", ") + (rows.length > 12 ? ", and " + (rows.length - 12) + " more" : "") + ".", actions: [], ask: { question: "See the full list?", options: [{ label: "Open Browser history", go: { g: "browser", s: "history", t: "Sites" } }] }, why: "site history from the phone" };
     }
   }
+  // ---- Round 9: a free day, "what should I block" with an age, camera, search history, YouTube Shorts ----
+  {
+    const s9 = textO.toLowerCase().replace(/[’']/g, "'").trim();
+    // "he's sick today, let him have the phone all day", "no limits today", "remove all the limits for today", "free day"
+    if (/\b(?:all day|for today|today|rest of the day|till tonight|until tonight)\b/.test(s9) && (/\b(?:no|remove|lift|drop|pause|skip|turn off|take off|cancel)\b.{0,20}\b(?:limits?|time limits?|restrictions on time|screen ?time)\b/.test(s9) || /\b(?:let|give)\s+(?:him|her|them)\s+(?:have\s+)?(?:the|his|her|their)\s+phone\s+(?:all day|for (?:the rest of )?(?:the )?day|today)\b/.test(s9) || /\bfree day\b|\bday off\b/.test(s9))) {
+      const end = new Date(nowO); end.setHours(23, 59, 0, 0);
+      const mins = Math.max(1, Math.round((end.getTime() - nowO) / 60000));
+      return { say: "OK: every time limit is lifted until midnight tonight (" + (mins >= 60 ? Math.floor(mins / 60) + " h " + (mins % 60) + " min" : mins + " min") + "), the same as giving extra time. Blocked apps and the web filter stay as they are. Tomorrow the limits are back by themselves.",
+        actions: [{ type: "command", cmd: "addTime", args: { minutes: mins } }], why: "a free day → extra time until midnight; blocks and filter untouched" };
+    }
+    // "my kid is 9 what should I block", "what should I block for a 12 year old": start the age-based setup.
+    const ag = s9.match(/\b(\d{1,2})\s*(?:-|\s)?\s*(?:years?|yrs?|y\/?o)\b|\b(?:kid|son|daughter|child|boy|girl|he|she)(?:'s| is|s)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|min|hours?))/);
+    if (ag && !ctxO.__setup && /\bwhat (?:should|do|can) i (?:block|do|set ?up|turn on|allow|limit|use)\b|\bwhat (?:do you )?(?:suggest|recommend)\b|\bwhere do i start\b/.test(s9)) {
+      const n = +(ag[1] || ag[2]);
+      if (n >= 3 && n <= 19) return assistantReply("set up the phone for my " + (/\b(?:daughter|girl|she)\b/.test(s9) ? "daughter" : "son") + " who is " + n, { ...ctxO, __setup: false });
+    }
+    // "turn off the camera", "no camera", "block the camera"
+    if (/^(?:please\s+)?(?:turn off|disable|block|no|switch off|take away|remove)\s+(?:the\s+|his\s+|her\s+)?camera\b/.test(s9) || /^(?:he|she) (?:shouldn't|can't|cannot|should not) (?:use|have) (?:the|a|his|her) camera\b/.test(s9))
+      return { say: "The camera is off on this phone now (the camera app and every app that uses the camera). Video calls lose their picture too.", actions: [{ type: "config", patch: { restrictions: { ...((ctxO.config && ctxO.config.restrictions) || {}), cameraDisabled: true } } }], why: "camera → Security restriction" };
+    if (/^(?:please\s+)?(?:turn on|enable|allow|unblock|give (?:him|her) back)\s+(?:the\s+|his\s+|her\s+)?camera\b|^(?:please\s+)?turn (?:the\s+|his\s+|her\s+)?camera (?:back )?on\b|^(?:he|she) can (?:use|have) (?:the|his|her) camera(?: again)?\b/.test(s9))
+      return { say: "The camera works again.", actions: [{ type: "config", patch: { restrictions: { ...((ctxO.config && ctxO.config.restrictions) || {}), cameraDisabled: false } } }], why: "camera → Security restriction" };
+    // "what did he search on google", "his search history"
+    if (/\b(?:search(?:ed|es)?|look(?:ed)? up|google(?:d)?)\b/.test(s9) && /\b(?:what|show|see|history|check)\b/.test(s9) && /\b(?:he|she|they|his|her|their|kid|son|daughter)\b/.test(s9) && !/\b(?:block|turn|set)\b/.test(s9)) {
+      const sites = (ctxO.phone && ctxO.phone.sites && ctxO.phone.sites.top) || [];
+      const searchy = sites.filter((x) => /(?:^|\.)(?:google|bing|duckduckgo|yahoo|youtube)\./.test(x[0]));
+      return { say: "I can see which sites he opened, not the words he typed: the filter never reads what’s inside a page or a search box." + (searchy.length ? " Today he used " + searchy.slice(0, 4).map((x) => x[0] + " (" + x[1] + "×)").join(", ") + "." : "") + " SafeSearch keeps adult results out of Google, Bing and YouTube searches.",
+        actions: [], ask: { question: "", optional: true, options: [{ label: "Open his web history", text: "go:browser/history" }] }, why: "search words aren't recorded → sites only" };
+    }
+    // "he keeps watching youtube shorts", "block reels", "no snapchat spotlight": block that part of the app (the phone covers that tab).
+    {
+      const PARTS = [
+        { re: /\bshorts\b/, app: /youtube/i, desc: "Shorts", name: "Shorts" },
+        { re: /\breels?\b/, app: /^(?:instagram|facebook)$/i, desc: "Reels", name: "Reels" },
+        { re: /\bspotlight\b/, app: /snapchat/i, desc: "Spotlight", name: "Spotlight" },
+        { re: /\b(?:explore|search and explore)\b/, app: /^instagram$/i, desc: "Search and explore", name: "Search and explore", need: /\binstagram\b/ },
+      ];
+      const part = PARTS.find((x) => x.re.test(s9) && (!x.need || x.need.test(s9)));
+      const undo = /\b(?:unblock|allow|let (?:him|her|them) (?:watch|use|have)|give (?:him|her|them) back|turn on)\b/.test(s9);
+      const asking = /\b(?:what (?:can|should|do) i|how (?:do|can) i|any ideas|what to do|help)\b|\?\s*$/.test(s9) && !/^(?:please\s+)?(?:block|stop|hide|turn off|unblock|allow)\b/.test(s9);
+      if (part && asking) return { say: "I can block just " + part.name + " and leave the rest of the app working: when he taps it, the phone covers that screen." + (part.name === "Shorts" ? " Or switch him to our YouTube, which you control by channel, or give YouTube a daily limit." : ""),
+        actions: [], ask: { question: "", options: [{ label: "Block " + part.name, text: "block " + part.name.toLowerCase() }].concat(part.name === "Shorts" ? [{ label: "Use our YouTube instead", text: "turn youtube on as a separate app and block regular youtube" }, { label: "YouTube 30 minutes a day", text: "give youtube 30 minutes a day" }] : []) } };
+      if (part && (/\b(?:block|stop|no more|keeps|addicted|too much|hide|turn off|get rid|take away|remove|no)\b/.test(s9) || undo)) {
+        const all = (ctxO.apps || []).filter((x) => part.app.test(String(x.l || "")) && (!/youtube/i.test(String(x.l || "")) || !/music|kids|studio|tv/i.test(String(x.l || ""))));
+        const named = all.filter((x) => new RegExp("\\b" + String(x.l || "").toLowerCase().split(/\s+/)[0] + "\\b").test(s9));
+        const apps = named.length ? named : all;
+        if (!apps.length) return { say: "There’s no app with " + part.name + " on this phone.", actions: [] };
+        const cur = Array.isArray(ctxO.config && ctxO.config.blockedParts) ? ctxO.config.blockedParts : [];
+        const keyOf = (x) => x.pkg + "|" + x.desc;
+        const mine = new Set(apps.map((x) => x.p + "|" + part.desc));
+        let next;
+        if (undo) next = cur.filter((x) => !mine.has(keyOf(x)));
+        else { next = cur.filter((x) => !mine.has(keyOf(x))); for (const x of apps) next.push({ pkg: x.p, desc: part.desc, mode: "cover", label: x.l + ": " + part.name }); }
+        const list = apps.map((x) => x.l).join(" and ");
+        return { say: undo ? part.name + " is open again in " + list + "." : "Blocked " + part.name + " in " + list + ". The rest of the app works; when he taps " + part.name + ", the phone covers that screen. If the app changes its buttons, it may need setting again (Phone → Tap to block).",
+          actions: [{ type: "config", patch: { blockedParts: next } }], why: (undo ? "unblock" : "block") + " one part of an app → blockedParts" };
+      }
+    }
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
