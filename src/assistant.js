@@ -135,6 +135,204 @@ export function assistantReply(input0, ctx0) {
     const yo = (ctxO.config || {}).youtubeOnlyApps || {};
     if (list.length) return { say: list.map((x) => ctxO.status({ kind: "app", pkg: x.p, label: named(x) }) || named(x)).join("\n") + (yo.on ? "\nYouTube only works in the apps you allow" + ((yo.allow || []).length ? "" : " (just our YouTube in LockGuard right now)") + "." : ""), actions: [], last: { target: { kind: "app", pkg: list[0].p, label: list[0].l } } };
   }
+  // Any length of time: "36 minutes", "1 day and 32 minutes", "an hour and a half", "2 weeks". 0 when none.
+  const durO = (s) => {
+    let t = " " + s + " ", secs = 0;
+    const take = (re, add) => { if (re.test(t)) { secs += add; t = t.replace(re, " "); } };
+    take(/\bhalf (?:an |a )?hour\b/, 1800);
+    take(/\b(?:an|a|one) hour\b/, 3600);
+    take(/\bfor (?:a|one) (?:whole |full )?day\b|\b(?:a|one) (?:whole|full) day\b/, 86400);
+    take(/\bfor (?:a|one) week\b/, 7 * 86400);
+    const re = /(\d+(?:\.\d+)?)\s*(weeks?|wks?|days?|hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?)\b/g;
+    let m;
+    while ((m = re.exec(t))) {
+      const n = parseFloat(m[1]), u = m[2];
+      secs += Math.round(n * (/^w/.test(u) ? 7 * 86400 : /^d/.test(u) ? 86400 : /^h/.test(u) ? 3600 : /^m/.test(u) ? 60 : 1));
+    }
+    if (secs >= 3600 && /\band (?:a )?half\b/.test(t)) secs += 1800;
+    return secs;
+  };
+  const fmtD = (secs) => {
+    const d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), mi = Math.floor((secs % 3600) / 60);
+    const p = [];
+    if (d) p.push(d + (d === 1 ? " day" : " days"));
+    if (h) p.push(h + (h === 1 ? " hour" : " hours"));
+    if (mi) p.push(mi + (mi === 1 ? " minute" : " minutes"));
+    return p.join(" and ") || "less than a minute";
+  };
+  const fmtT = (min) => { const h = Math.floor(min / 60) % 24, mm = min % 60; return (h % 12 === 0 ? 12 : h % 12) + ":" + String(mm).padStart(2, "0") + " " + (h >= 12 ? "PM" : "AM"); };
+  const hhmm = (min) => String(Math.floor(min / 60) % 24).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0");
+  const nowD = new Date(nowO);
+  const ymdO = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+  const DAYW = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 };
+  const DNAME = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"], DFULL = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"];
+  const dayList = (s) => { const out = []; for (const w of s.split(/[^a-z]+/)) { const k = w.replace(/s$/, ""); if (k in DAYW && !out.includes(DAYW[k])) out.push(DAYW[k]); } return out; };
+  const dayNames = (ds) => { const x = ds.slice().sort((a, b) => a - b); return x.length === 7 ? "Every day" : x.join() === "1,2,3,4,5" ? "Weekdays" : x.join() === "0,6" ? "Weekends" : x.map((d) => DNAME[d]).join(", "); };
+  const cfgO = ctxO.config || {};
+  const storeNow = () => { const st = cfgO.store && typeof cfgO.store === "object" ? cfgO.store : {}; return { on: st.on !== false, mode: st.mode === "chosen" ? "chosen" : "all", cats: Array.isArray(st.cats) ? st.cats : ["DATING"], maxAge: typeof st.maxAge === "number" ? st.maxAge : 13, allowApps: st.allowApps || [], blockApps: st.blockApps || [], ask: st.ask === true, anyHeld: st.anyHeld === true, details: st.details === true }; };
+  const OUR_STORE = /\b(?:our|lock ?guard'?s?|the lock ?guard|lockgard|own|the safe)\s+(?:own\s+)?(?:app\s*)?(?:store|stor|shop)\b|\b(?:app )?(?:store|stor) (?:in|inside) (?:lock ?guard|the app|our app)\b|\bour (?:app )?stor\b/;
+  const PLAY = /\b(?:google )?play ?(?:store|stor)\b|\bgoogle play\b|\bpgay\b/;
+  const planId = () => Math.random().toString(36).slice(2, 10);
+
+  // A schedule for one thing told over several sentences: "open the Play Store every day except Saturday and Monday.
+  // Monday only an hour and 32 minutes after 6. The other days any time till 11." Days left out, days with their own
+  // hours, "the other days", and hours added in a later sentence all land on the right days.
+  {
+    const s0 = lowO.replace(/\bo'?clock\b/g, "").replace(/[“”"]/g, "").replace(/\s+/g, " ");
+    let target = null;
+    if (OUR_STORE.test(s0)) target = { kind: "ourStore", label: "our App store" };
+    else if (PLAY.test(s0)) target = { kind: "store", label: "the Play Store" };
+    else {
+      let best = null;
+      for (const a of appsO) {
+        if (!a || !a.p || a.p === "com.familymdm.agent") continue;
+        const w = String(a.l || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+        if (w.length >= 3 && (" " + s0.replace(/[^a-z0-9 ]/g, " ") + " ").includes(" " + w + " ") && (!best || w.length > best.w.length)) best = { a, w };
+      }
+      if (best) target = { kind: "app", pkg: best.a.p, label: best.a.l };
+    }
+    const many = (s0.match(/\b(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\b|\bevery ?day\b|\bweekdays?\b|\bweekends?\b/g) || []).length;
+    const restWords = /\b(?:every other day|other days|the rest of the (?:days|week)|all (?:the )?other days|remaining days|any other day|the others?)\b/;
+    // Only for one thing ("the Play Store", one app): a message about several things goes step by step instead.
+    const things = appsO.filter((a) => { const w = String((a && a.l) || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim(); return w.length >= 3 && (" " + s0.replace(/[^a-z0-9 ]/g, " ") + " ").includes(" " + w + " "); }).length + (PLAY.test(s0) ? 1 : 0) + (OUR_STORE.test(s0) ? 1 : 0);
+    if (target && things <= 1 && !/\bthen\b/.test(s0) && (/\b(?:except|but not|other than|apart from|excluding|besides)\b/.test(s0) || restWords.test(s0)) && many >= 2) {
+      const blockIt = /\b(?:block|close|shut|lock|turn off|no)\b/.test(s0.split(/[.;!?]/)[0]) && !/\b(?:open|allow|unblock|let)\b/.test(s0.split(/[.;!?]/)[0]);
+      const clauses = s0.split(/[.;!?]+\s*|\s+but\s+|,\s*(?=and\s+(?:on\s+)?(?:every\s+)?(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*\b)/).map((x) => x.trim()).filter(Boolean);
+      const groups = [];
+      let general = null, last = null;
+      const notes = [];
+      const excluded = new Set();
+      const tm = (h, mm, ap) => ({ h: Number(h), m: Number(mm || 0), ap: ap || "" });
+      for (let c of clauses) {
+        let ex = [];
+        const exm = c.match(/\b(?:except|but not|other than|besides|apart from|excluding|not on)\s+(?:for\s+)?(?:on\s+)?((?:(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*(?:\s*(?:,|and|or|&)\s*)?)+)/);
+        if (exm) { ex = dayList(exm[1]); c = c.replace(exm[0], " "); ex.forEach((d) => excluded.add(d)); }
+        let g = null;
+        if (restWords.test(c)) { g = general || (general = { kind: "general", days: null }); c = c.replace(restWords, " "); }
+        else if (/\b(?:every ?day|daily|each day|all week|every single day)\b/.test(c)) g = general || (general = { kind: "general", days: [0, 1, 2, 3, 4, 5, 6] });
+        else if (/\bweekdays?\b/.test(c)) g = { kind: "named", days: [1, 2, 3, 4, 5] };
+        else if (/\bweekends?\b/.test(c)) g = { kind: "named", days: [0, 6] };
+        else { const ds = dayList(c); if (ds.length) g = { kind: "named", days: ds }; }
+        if (g && g.kind === "general" && ex.length) g.ex = (g.ex || []).concat(ex);
+        if (!g) g = last;
+        if (!g) continue;
+        if (!groups.includes(g)) groups.push(g);
+        last = g;
+        const NUMT = "(\\d{1,2})(?::(\\d{2}))?(?!\\d)\\s*(am|pm)?(?!\\s*(?:min|hour|hr|h\\b|day|week|sec|m\\b))";
+        const st = c.match(new RegExp("\\b(?:after|from|starting(?: at| from)?|beginning(?: at)?|at|between)\\s+" + NUMT));
+        const en = c.match(new RegExp("\\b(?:till|until|til|untill|to|before|up to)\\s+" + NUMT + "|\\b(midnight)\\b"));
+        const bt = c.match(new RegExp("\\bbetween\\s+" + NUMT + "\\s+and\\s+" + NUMT));
+        if (st) g.start = tm(st[1], st[2], st[3]);
+        if (en) g.end = en[4] ? tm(24, 0, "x") : tm(en[1], en[2], en[3]);
+        if (bt) { g.start = tm(bt[1], bt[2], bt[3]); g.end = tm(bt[4], bt[5], bt[6]); }
+        if (/\b(?:any ?time|all day|whole (?:span of the )?day|the whole day|all the time)\b/.test(c)) g.allDay = true;
+        const secs = durO(c.replace(/\b(?:after|from|at|till|until|to|before)\s+\d{1,2}(?::\d{2})?\s*(?:am|pm)?/g, " "));
+        if (secs) g.secs = secs;
+      }
+      const named = groups.filter((g) => g.kind === "named");
+      const namedDays = new Set(named.flatMap((g) => g.days));
+      if (general) {
+        if (!general.days) general.days = [0, 1, 2, 3, 4, 5, 6];
+        general.days = general.days.filter((d) => !excluded.has(d) && !namedDays.has(d));
+      }
+      const fixed = [...excluded].filter((d) => namedDays.has(d));
+      if (fixed.length) notes.push("You left " + fixed.map((d) => DFULL[d]).join(" and ") + " out of the daily hours and then gave " + (fixed.length === 1 ? "it its" : "them their") + " own, so " + fixed.map((d) => DFULL[d]).join(" and ") + " only " + (fixed.length === 1 ? "gets its" : "get their") + " own hours.");
+      const guessed = [];
+      const plans = [], lines = [];
+      let ok = true;
+      for (const g of groups) {
+        if (!g.days || !g.days.length) continue;
+        const toMin = (x, role, other) => {
+          if (x.ap === "x") return 24 * 60;
+          let h = x.h % 24;
+          if (x.ap === "pm" && h < 12) h += 12;
+          else if (x.ap === "am" && h === 12) h = 0;
+          else if (!x.ap && h >= 1 && h <= 11) {
+            const pm = role === "end" ? !/\bmorning\b/.test(s0) : h <= 7;
+            if (pm) { h += 12; guessed.push(x.h + " as " + x.h + " PM"); } else guessed.push(x.h + " as " + x.h + " AM");
+          }
+          return h * 60 + x.m;
+        };
+        let start = g.start ? toMin(g.start, "start") : g.allDay || g.end ? 0 : null;
+        if (start == null) { ok = false; break; }
+        let end = g.end ? toMin(g.end, "end", start) : null;
+        let secs;
+        if (end != null) {
+          let win = (end - start) * 60;
+          if (win <= 0) win += 86400;
+          secs = win;
+          if (g.secs && g.secs < win) secs = g.secs;
+          else if (g.secs && g.secs > win) notes.push(fmtD(g.secs) + " is longer than " + fmtT(start) + " to " + fmtT(end) + ", so on " + dayNames(g.days) + " it’s open that whole time.");
+        } else if (g.secs) {
+          secs = g.secs;
+          if (secs >= 86400) { notes.push(fmtD(secs) + " every day would never close, so on " + dayNames(g.days) + " it’s open the whole day."); secs = 86400 - 60; }
+        } else { ok = false; break; }
+        const endMin = (start + Math.round(secs / 60)) % (24 * 60);
+        const verb = blockIt ? "Block " : target.kind === "store" ? "Open " : "Open ";
+        const dn = dayNames(g.days);
+        const label = verb + target.label + " " + fmtT(start) + " to " + fmtT(endMin) + ", " + (/^(Every day|Weekdays|Weekends)$/.test(dn) ? dn.toLowerCase() : dn);
+        const base = { id: planId(), on: true, at: hhmm(start), days: g.days.slice().sort((a, b) => a - b), seconds: secs, label, from: ymdO(nowD) };
+        if (target.kind === "store") plans.push({ ...base, type: "openStore" });
+        else if (target.kind === "ourStore") plans.push({ ...base, type: "setting", set: { storeOn: true } });
+        else if (blockIt) plans.push({ ...base, type: "setting", set: { apps: { [target.pkg]: { mode: "block", label: target.label } } } });
+        else plans.push({ ...base, type: "allowApp", pkg: target.pkg });
+        lines.push("• " + dayNames(g.days) + ": " + (blockIt ? "blocked " : "open ") + fmtT(start) + " to " + fmtT(endMin));
+      }
+      if (ok && plans.length) {
+        const covered = new Set(plans.flatMap((p) => p.days));
+        const closed = [0, 1, 2, 3, 4, 5, 6].filter((d) => !covered.has(d));
+        if (closed.length) lines.push("• " + closed.map((d) => DNAME[d]).join(", ") + ": " + (blockIt ? "not blocked by this" : "closed all day"));
+        const actions = plans.map((plan) => ({ type: "plan", plan }));
+        if (target.kind === "ourStore" && storeNow().on) actions.unshift({ type: "config", patch: { store: { ...storeNow(), on: false } } });
+        const uniq = [...new Set(guessed)];
+        const say = "Here’s the schedule for " + target.label + ":\n" + lines.join("\n") + (notes.length ? "\n" + notes.join("\n") : "") + (uniq.length ? "\n(I took " + uniq.join(" and ") + ". Tell me if you meant otherwise.)" : "") + "\nThe phone does it by itself, even with no internet then." + (target.kind === "ourStore" && cfgO.hideAppIcon ? "\nLockGuard’s icon is hidden right now; the store is inside LockGuard, so say “show LockGuard” when he should reach it." : "");
+        return { say, actions, why: "one schedule told over several sentences → a plan for each group of days" };
+      }
+    }
+  }
+
+  // Our own App store (inside LockGuard): not the Google Play Store. Shows LockGuard again if its icon is hidden, and asks how open.
+  if (OUR_STORE.test(lowO) && !/\b(?:is|are|was)\b.*\?\s*$/.test(lowO)) {
+    const st = storeNow();
+    const closing = /\b(?:close|turn off|hide|disable|block|shut|stop|no more)\b/.test(lowO) && !/\b(?:open|turn on|enable|unblock|let him|let her|let them)\b/.test(lowO);
+    if (closing) return { say: st.on ? "Our App store is off now: it’s gone from LockGuard on the phone." : "Our App store is already off.", actions: st.on ? [{ type: "config", patch: { store: { ...st, on: false } } }] : [] };
+    const secs = durO(lowO);
+    const show = cfgO.hideAppIcon ? { hideAppIcon: false } : {};
+    const showNote = cfgO.hideAppIcon ? "LockGuard’s icon was hidden, and the store is inside LockGuard, so I’m showing the icon again. " : "";
+    const timed = (patch, what) => {
+      if (!secs) return { say: showNote + "Our App store is on" + what + ". It’s in LockGuard on the phone (Ask → App store).", actions: [{ type: "config", patch: { ...show, store: { ...st, ...patch, on: true } } }] };
+      const at = nowD.getHours() * 60 + nowD.getMinutes();
+      return { say: showNote + "Our App store is open for " + fmtD(secs) + what + ", then it closes by itself.", actions: [{ type: "config", patch: { ...show, store: { ...st, ...patch, on: false } } }, { type: "plan", plan: { id: planId(), on: true, type: "setting", date: ymdO(nowD), at: hhmm(at), seconds: Math.min(secs, 7 * 86400), set: { storeOn: true }, label: "Our App store open for " + fmtD(secs) } }] };
+    };
+    const kindsNow = (st.mode === "chosen" ? "only the kinds you ticked" : "every kind except " + (st.cats.length ? st.cats.length + " you ticked" : "none")) + ", rated up to " + ({ 0: "any age", 3: "Everyone", 10: "Everyone 10+", 12: "Teen", 13: "Teen", 16: "Mature", 17: "Mature 17+", 18: "Adults" }[st.maxAge] || "age " + st.maxAge);
+    if (/\b(?:only (?:what|the ones|apps|stuff) i (?:choose|pick|approve|say|allow)|ask me (?:first|before)|wait for my ok|each one|one by one)\b/.test(lowO)) return timed({ ask: true }, ": every app waits for your OK");
+    if (/\b(?:safe (?:kinds|ones|stuff|apps)|kids? apps|school apps)\b/.test(lowO)) return timed({ mode: "chosen", cats: ["COMMUNICATION", "EDUCATION", "BOOKS_AND_REFERENCE", "TOOLS", "MAPS_AND_NAVIGATION", "WEATHER"], ask: false }, ": only messaging, school, books, tools, maps and weather apps");
+    const opt = (label, patch, what) => ({ label, reply: timed(patch, what) });
+    return {
+      say: showNote + "That’s our own App store inside LockGuard, not the Google Play Store" + (secs ? ", for " + fmtD(secs) : "") + ". How open should it be?",
+      ask: { question: "What can he get from our App store?", options: [
+        opt("Only apps I approve, one by one", { ask: true, anyHeld: false }, ": every app waits for your OK"),
+        opt("Safe kinds only (messaging, school, tools, maps)", { mode: "chosen", cats: ["COMMUNICATION", "EDUCATION", "BOOKS_AND_REFERENCE", "TOOLS", "MAPS_AND_NAVIGATION", "WEATHER"], ask: false }, ": only messaging, school, books, tools, maps and weather apps"),
+        opt("As it’s set now (" + kindsNow + ")", {}, ""),
+        opt("Any app, but each waits for my OK before it opens", { anyHeld: true }, ": any app installs, then waits for your OK"),
+        { label: "Let me choose the kinds and ages", go: { g: "apps", s: "appstore", t: "App store" } },
+      ] },
+      actions: [],
+    };
+  }
+
+  // "My son wants to update WhatsApp", "update all his apps": our own updater does it in the background, not the Play Store.
+  if (/\bupdat(?:e|es|ing)\b/.test(lowO) && !/\b(?:automatic|automatically|auto|lock ?guard|agent|setting|schedule|plan|filter|rule|code|address|list|dashboard|pi\b|policy)\b/.test(lowO) && !/\b(?:is|are|does|do|has|have)\b[^?]*\?\s*$/.test(lowO) && !/\b(?:block|stop|don'?t|do not|never|no)\b.*\bupdat/.test(lowO)) {
+    if (/\b(?:all|every|everything|each)\b/.test(lowO)) return { say: "Updating every app that has an update waiting, in the background with our own updater (not the Play Store). Apps you set to “Never update” are skipped. You can watch it under Apps → Updates.", actions: [{ type: "command", cmd: "updateApp", args: { packageName: "*" } }] };
+    let best = null;
+    for (const a of appsO) {
+      if (!a || !a.p || a.p === "com.familymdm.agent") continue;
+      const w = String(a.l || "").toLowerCase().replace(/[^a-z0-9 ]/g, " ").replace(/\s+/g, " ").trim();
+      if (w.length >= 3 && (" " + lowO.replace(/[^a-z0-9 ]/g, " ") + " ").includes(" " + w + " ") && (!best || w.length > best.w.length)) best = { a, w };
+    }
+    if (best) return { say: "Updating " + named(best.a) + " in the background with our own updater (not the Play Store). If there’s no newer version, nothing changes.", actions: [{ type: "command", cmd: "updateApp", args: { packageName: best.a.p } }] };
+    if (/\b(?:his|her|their|an?|the|my son'?s?|my daughter'?s?)\s+app\b|\bsomething\b|\bapps?\b/.test(lowO)) return { say: "Which app? Say for example “update WhatsApp”, or “update all his apps”.", actions: [], ask: { question: "Update which?", options: [{ label: "All his apps", text: "update all his apps" }] } };
+  }
   let r = abeCore(textO, { ...ctxO, apps: coreApps });
   r = { ...r, actions: (r.actions || []).slice() };
 
@@ -409,8 +607,9 @@ export function assistantReply(input0, ctx0) {
 
   function fmtDur(secs) {
     if (secs <= 0) return "until you close it";
-    const h = Math.floor(secs / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
+    const d = Math.floor(secs / 86400), h = Math.floor((secs % 86400) / 3600), m = Math.floor((secs % 3600) / 60), s = secs % 60;
     const parts = [];
+    if (d) parts.push(d + (d === 1 ? " day" : " days"));
     if (h) parts.push(h + (h === 1 ? " hour" : " hours"));
     if (m) parts.push(m + (m === 1 ? " minute" : " minutes"));
     if (s) parts.push(s + (s === 1 ? " second" : " seconds"));
@@ -449,15 +648,18 @@ export function assistantReply(input0, ctx0) {
   /** "for 10 minutes and 30 seconds", "an hour and a half", "until I close it". secs = 0 with forever. */
   function duration(s) {
     if (/\buntil (i|you|we) (close|turn|say|stop)|\buntil (it is |its )?closed\b|\bforever\b|\balways\b|\bno (time )?limit\b|\bindefinitely\b|\bfor good\b/.test(s)) return { found: true, secs: 0, forever: true };
-    let secs = 0, found = false;
+    let secs = 0, found = false, hours = false;
     let t = s;
-    const take = (re, add) => { if (re.test(t)) { secs += add; found = true; t = t.replace(re, " "); } };
+    const take = (re, add) => { if (re.test(t)) { secs += add; found = true; if (add >= 3600) hours = true; t = t.replace(re, " "); } };
     take(/\bhalf (an |a )?hour\b/, 1800);
     take(/\bquarter (of an |of a )?hour\b/, 900);
     take(/\b(an|a) hour\b/, 3600);
     take(/\b(an|a) minute\b/, 60);
+    take(/\bfor (?:a|one|1) (?:whole |full )?day\b|\b(?:a|one) (?:whole|full) day\b/, 86400);
+    take(/\bfor (?:a|one|1) week\b/, 7 * 86400);
+    { const dm = /(\d+(?:\.\d+)?)\s*(days?|weeks?|wks?)\b(?!\s+a\s+week)/; let q; while ((q = t.match(dm))) { secs += Math.round(parseFloat(q[1]) * (q[2][0] === "w" ? 7 * 86400 : 86400)); found = true; hours = true; t = t.replace(q[0], " "); } }
     const re = /(\d+(?:\.\d+)?)\s*(hours?|hrs?|h|minutes?|mins?|m|seconds?|secs?|s)\b/g;
-    let m, hours = found;
+    let m;
     while ((m = re.exec(t))) {
       const n = parseFloat(m[1]), u = m[2][0];
       secs += Math.round(n * (u === "h" ? 3600 : u === "m" ? 60 : 1));
@@ -491,6 +693,15 @@ export function assistantReply(input0, ctx0) {
   /** When: days (repeating) or one date, and the time. */
   function when(s) {
     let days = [], recurring = false, date = "";
+    s = s.replace(/\b\d+(?:\.\d+)?\s*(?:days?|weeks?|wks?)\b|\bfor (?:a|one) (?:whole |full )?(?:day|week)\b/g, " "); // a length of time, not a day
+    let exDays = [];
+    {
+      const ex = s.match(/\b(?:except|but not|other than|besides|apart from|excluding|not on)\s+(?:for\s+)?(?:on\s+)?((?:(?:sun|mon|tue|wed|thu|fri|sat)[a-z]*(?:\s*(?:,|and|or|&)\s*)?)+)/);
+      if (ex) {
+        for (const w of ex[1].split(/[^a-z]+/)) { const k = w.replace(/s$/, ""); const d = { sunday: 0, sun: 0, monday: 1, mon: 1, tuesday: 2, tue: 2, tues: 2, wednesday: 3, wed: 3, thursday: 4, thu: 4, thur: 4, thurs: 4, friday: 5, fri: 5, saturday: 6, sat: 6 }[k]; if (d !== undefined && !exDays.includes(d)) exDays.push(d); }
+        s = s.replace(ex[0], " ");
+      }
+    }
     if (/\b(every ?day|daily|each day|all week)\b/.test(s)) { days = [0, 1, 2, 3, 4, 5, 6]; recurring = true; }
     else if (/\b(weekdays?|school days?|mondays? (to|through|till|until) fridays?)\b/.test(s)) { days = [1, 2, 3, 4, 5]; recurring = true; }
     else if (/\bweekends?\b/.test(s)) { days = [0, 6]; recurring = true; }
@@ -499,6 +710,7 @@ export function assistantReply(input0, ctx0) {
       if (/\b(sat)\b/.test(s) && !days.includes(6)) days.push(6);
       if (days.length && (/\b(every|each)\b/.test(s) || /\b\w+days\b/.test(s.replace(/\b(today|weekdays?)\b/g, "")))) recurring = true;
     }
+    if (exDays.length) { if (!days.length) days = [0, 1, 2, 3, 4, 5, 6]; days = days.filter((d) => !exDays.includes(d)); recurring = true; }
     const tod = timeOfDay(s);
     const anyDay = days.length || /\b(today|tonight|tomorrow)\b/.test(s);
     if (!anyDay && !tod) return { found: false };
@@ -1010,7 +1222,9 @@ export function assistantReply(input0, ctx0) {
       }
     }
     const end = new Date(now);
-    m = rest.match(/\bfor (?:the )?(?:next )?(a|an|one|\d+) (days?|weeks?|months?)\b/) || rest.match(/\b(this|next|all) (week|month)\b/);
+    // "every night for a week" is a date range; "open it for 1 day" (nothing repeating) is a length of time.
+    const repeats = every || onOff || win || /\b(every|each|daily|nightly|weekdays?|weekends?|mondays|tuesdays|wednesdays|thursdays|fridays|saturdays|sundays|next)\b|\bat \d/.test(rest);
+    m = (repeats && rest.match(/\bfor (?:the )?(?:next )?(a|an|one|\d+) (days?|weeks?|months?)\b/)) || rest.match(/\b(this|next|all) (week|month)\b/);
     if (m) {
       const n = /^\d+$/.test(m[1]) ? Number(m[1]) : 1, u = m[2][0];
       end.setDate(end.getDate() + (u === "d" ? n : u === "w" ? 7 * n : 30 * n) - 1);
@@ -1260,7 +1474,7 @@ export function assistantReply(input0, ctx0) {
   function askDuration(text, what) {
     const opts = [[15 * 60, "15 minutes"], [30 * 60, "30 minutes"], [3600, "1 hour"], [2 * 3600, "2 hours"]].map(([, l]) => ({ label: l, text: text.trim() + " for " + l }));
     if (what !== "time" && what !== "internet" && what !== "block") opts.push({ label: "Until I close it", text: text.trim() + " until I close it" });
-    return { say: "", ask: { question: what === "time" ? "How much extra time?" : "For how long?", options: opts }, actions: [] };
+    return { say: "Pick one, or type any length, like “36 minutes” or “1 day and 32 minutes”.", ask: { question: what === "time" ? "How much extra time?" : "For how long?", options: opts }, actions: [] };
   }
   function planOf(type, w, extra, label) {
     const plan = { id: Math.random().toString(36).slice(2, 10), on: true, at: w.at, type, label, ...extra };
@@ -1796,7 +2010,7 @@ export function assistantReply(input0, ctx0) {
         : { say: "LockGuard’s icon already shows on the phone.", actions: [] };
       if (hideIt) return already
         ? { say: "LockGuard’s icon is already hidden, so it can’t be opened from the phone. It keeps protecting the phone in the background.", actions: [] }
-        : { say: "LockGuard itself can’t be blocked: it runs the filter and every rule, so closing it would switch the protection off. So I hid its icon instead. They can’t open it at all now, and it keeps working in the background exactly as before.\nTo bring it back: say “show LockGuard”, or dial *#*#636#*#* on the phone.", actions: [{ type: "config", patch: { hideAppIcon: true } }], why: "you asked that LockGuard can’t be opened → LockGuard can’t be blocked (it is the protection) → “Hide the app icon” (Phone)" };
+        : { ask: { question: "Hide LockGuard’s icon?", options: [{ label: "Hide it", reply: { say: "Done: LockGuard’s icon is hidden. It keeps protecting the phone in the background.\nTo open it: dial *#*#636#*#* in the phone’s own Phone app and LockGuard opens. Not every dialer accepts codes like that; if yours doesn’t, just tell me “show LockGuard” here.", actions: [{ type: "config", patch: { hideAppIcon: true } }] } }, { label: "Keep it showing", reply: { say: "OK, LockGuard’s icon stays.", actions: [] } }] }, say: (/\bblock\b/.test(lg) ? "LockGuard itself can’t be blocked: it runs the filter and every rule, so closing it would switch the protection off. I can hide its icon instead.\n" : "") + "With the icon hidden they can’t open LockGuard, and it keeps working in the background. You can still open it by dialing *#*#636#*#* in the phone’s own Phone app (most dialers accept it; if yours doesn’t, tell me “show LockGuard” here).", actions: [] };
     }
   }
   let msg = raw
