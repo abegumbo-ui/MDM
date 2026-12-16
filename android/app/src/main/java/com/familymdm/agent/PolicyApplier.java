@@ -156,6 +156,7 @@ final class PolicyApplier {
             boolean system = (ri.activityInfo.applicationInfo.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
             out.put(pkg, entry(pkg, label(pm, ri), system, false));
             if (ri.activityInfo.applicationInfo.category >= 0) out.get(pkg).put("c", ri.activityInfo.applicationInfo.category);
+            if (!system) { int day = installDay(pm, pkg); if (day > 0) out.get(pkg).put("i", day); } // so Abe can answer "what did he install this week"
         }
         for (String pkg : Agent.getSet(c, "hidden")) {
             if (out.containsKey(pkg)) continue;
@@ -201,6 +202,21 @@ final class PolicyApplier {
             arr.put(entry(ai.packageName, ai.loadLabel(pm).toString(), true, hidden));
         }
         return arr;
+    }
+
+    private static final Map<String, Integer> INSTALL_DAYS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** The day an app was first installed (days since 1970, UTC), cached: it only changes if the app is removed and installed again. */
+    private static int installDay(PackageManager pm, String pkg) {
+        Integer d = INSTALL_DAYS.get(pkg);
+        if (d != null) return d;
+        int day = 0;
+        try {
+            day = (int) (pm.getPackageInfo(pkg, 0).firstInstallTime / 86_400_000L);
+        } catch (Exception ignored) {
+        }
+        INSTALL_DAYS.put(pkg, day);
+        return day;
     }
 
     private static String label(PackageManager pm, ResolveInfo ri) {

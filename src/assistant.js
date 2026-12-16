@@ -111,6 +111,50 @@ export function assistantReply(input0, ctx0) {
       }
     }
   }
+  // ---- Round 14: what's new on the phone, the most used app, what's planned today ----
+  {
+    const q14 = textO.toLowerCase().replace(/[’']/g, "'").replace(/[?!.]+\s*$/, "").trim();
+    const today14 = Math.floor(nowO / 86400000); // the phone reports install days the same way (UTC)
+    // "what apps did he install this week", "what's new on his phone", "any new apps", "did he download anything today"
+    if (/\b(?:what|which|any|did (?:he|she|they))\b.*\b(?:install(?:ed)?|download(?:ed)?|new apps?|added|get|got)\b|^what'?s new on (?:his|her|their|the) phone\b|^(?:any )?new apps\b/.test(q14) && !/\b(?:can|should|let|allow|block|how do)\b/.test(q14)) {
+      const days = /\btoday\b/.test(q14) ? 1 : /\byesterday\b/.test(q14) ? 2 : /\bthis month|last month|30 days\b/.test(q14) ? 30 : 7;
+      const mine14 = (ctxO.apps || []).filter((a) => !a.s);
+      const dated = mine14.filter((a) => Number.isInteger(a.i));
+      if (!dated.length) return { say: "His phone hasn’t sent install dates yet (that comes with the newest LockGuard). Apps he has now: " + mine14.map((a) => a.l).slice(0, 15).join(", ") + (mine14.length > 15 ? "…" : "") + ".", actions: [] };
+      const fresh = dated.filter((a) => today14 - a.i < days).sort((a, b) => b.i - a.i);
+      const when = days === 1 ? "today" : days === 2 ? "since yesterday" : days === 30 ? "in the last 30 days" : "in the last 7 days";
+      if (!fresh.length) return { say: "No new apps " + when + ".", actions: [] };
+      const ago = (i) => { const d = today14 - i; return d <= 0 ? "today" : d === 1 ? "yesterday" : d + " days ago"; };
+      const held = new Set(((ctxO.phone && ctxO.phone.hidden) || []));
+      return { say: "New " + when + " (" + fresh.length + "):\n" + fresh.map((a) => "• " + a.l + " (" + ago(a.i) + ")" + (held.has(a.p) ? ", hidden" : "")).join("\n"), actions: [],
+        ask: fresh.length ? { question: "", optional: true, options: fresh.slice(0, 3).map((a) => ({ label: "Is " + a.l + " safe?", text: "is " + a.l + " safe" })) } : undefined, why: "install dates from the phone" };
+    }
+    // "what's the most used app", "what does he use the most", "top apps"
+    if (/\b(?:most used|uses? (?:the )?most|spends? the most time|top apps?|favou?rite app)\b/.test(q14)) {
+      const us = (ctxO.phone && ctxO.phone.usage) || {};
+      const keys = Object.keys(us).sort();
+      const range = /\bweek\b/.test(q14) ? keys.slice(-7) : /\byesterday\b/.test(q14) ? keys.slice(-2, -1) : keys.slice(-1);
+      const tot = {};
+      for (const k of range) for (const a of (us[k] && us[k].apps) || []) { tot[a.p] = tot[a.p] || { l: a.l, m: 0 }; tot[a.p].m += Number(a.m) || 0; }
+      const top = Object.values(tot).sort((x, y) => y.m - x.m).slice(0, 5);
+      if (!top.length) return { say: "I don’t have his screen time for that yet.", actions: [] };
+      const f = (m) => m >= 60 ? Math.floor(m / 60) + " h " + (m % 60 ? (m % 60) + " min" : "") : m + " min";
+      const label = /\bweek\b/.test(q14) ? "this week" : /\byesterday\b/.test(q14) ? "yesterday" : "today";
+      return { say: "Most used " + label + ":\n" + top.map((x, i) => (i + 1) + ". " + x.l + ": " + f(x.m).trim()).join("\n"), actions: [], why: "screen time from the phone" };
+    }
+    // "is anything scheduled for today", "what's planned today", "what happens tonight"
+    if (/\b(?:scheduled|planned|plans?|happening|happens)\b.*\b(?:today|tonight|tomorrow)\b|\b(?:today|tonight|tomorrow)'?s? (?:schedule|plans?)\b/.test(q14)) {
+      const tom = /\btomorrow\b/.test(q14);
+      const d = new Date(nowO); if (tom) d.setDate(d.getDate() + 1);
+      const ymd14 = d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
+      const on = (ctxO.plans || []).filter((p) => p && p.on !== false && (p.date ? p.date === ymd14 : (p.days || []).includes(d.getDay())) && (!p.from || p.from <= ymd14) && (!p.to || p.to >= ymd14));
+      const clk = (hm) => { const [a, m] = String(hm || "0:0").split(":").map(Number); return (a % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (a < 12 ? " AM" : " PM"); };
+      const bt = ctxO.config && ctxO.config.screenTime && ctxO.config.screenTime.bedtime;
+      const lines = on.sort((a, b) => String(a.at).localeCompare(String(b.at))).map((p) => "• " + clk(p.at) + ": " + String(p.label || p.type).replace(/,? (?:every|today|tomorrow|on \w+).*$/i, ""));
+      if (bt && bt.from && (!Array.isArray(bt.days) || !bt.days.length || bt.days.includes(d.getDay()))) lines.push("• " + clk(bt.from) + ": bedtime starts (until " + clk(bt.to) + ")");
+      return { say: lines.length ? (tom ? "Tomorrow" : "Today") + ":\n" + lines.join("\n") : "Nothing planned for " + (tom ? "tomorrow" : "today") + ".", actions: [], why: "plans for that day" };
+    }
+  }
   // "let him use his phone until 10 tonight", "he can stay up till 10:30": tonight only, the evening lock starts later.
   {
     const su = textO.toLowerCase().match(/\b(?:let (?:him|her|them) (?:use (?:his|her|their|the) phone|stay (?:up|on)|have (?:his|her|their|the) phone)|(?:he|she|they) (?:can|may) (?:stay up|stay on|use (?:his|her|their|the) phone|have (?:his|her|their|the) phone)|push (?:back )?(?:the )?(?:lock|bedtime)(?: tonight)? to|move (?:the )?(?:lock|bedtime)(?: tonight)? to|later bedtime(?: tonight)?,? (?:at|till|until)?)\s*(?:tonight\s+)?(?:until|till|to|at)?\s*(\d{1,2})(?::(\d\d))?\s*(am|pm)?\s*(?:tonight)?\s*$/);

@@ -125,3 +125,17 @@ test("round 13: ground rules through the side door", () => {
   assistantReply("my pin is 4321 block tiktok", ctx);
   assert.equal(ctx.__codeNote, undefined); // the caller's object is never changed
 });
+
+test("round 14: new apps (install days from the phone), most used, what's planned today", () => {
+  const day = Math.floor(now / 86400000);
+  const apps = [{ p: "com.whatsapp", l: "WhatsApp", i: day - 200 }, { p: "com.zhiliaoapp.musically", l: "TikTok", i: day - 2 }, { p: "com.roblox.client", l: "Roblox", i: day }, { p: "com.android.chrome", l: "Chrome", s: true }];
+  const k = new Date(now).toISOString().slice(0, 10);
+  const phone = { usage: { [k]: { apps: [{ p: "com.zhiliaoapp.musically", l: "TikTok", m: 70 }, { p: "com.whatsapp", l: "WhatsApp", m: 40 }] } } };
+  const plans = [assistantReply("block tiktok every weekday from 3 to 6", { apps, plans: [], config: {}, now }).actions[0].plan];
+  const r = (x) => assistantReply(x, { apps, plans, config: {}, phone, now });
+  assert.match(r("what apps did he install this week").say, /Roblox \(today\)\n• TikTok \(2 days ago\)$/);
+  assert.match(r("did he download anything today").say, /New today \(1\)/);
+  assert.match(r("what's the most used app").say, /1\. TikTok: 1 h 10 min/);
+  assert.match(r("is anything scheduled for today").say, /3 PM: Block TikTok/);
+  assert.match(assistantReply("what's new on his phone", { apps: [{ p: "a.b", l: "X" }], now }).say, /hasn’t sent install dates/);
+});
