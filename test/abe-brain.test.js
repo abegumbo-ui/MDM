@@ -278,3 +278,11 @@ test("the parent's real chat: two Phone apps, LockGuard's version, hide the icon
   assert.deepEqual(yt.actions.map((a) => a.type + ":" + (a.pkg || Object.keys(a.patch)[0])), ["app:com.google.android.youtube", "config:blockMessages"]);
   assert.equal(yt.actions[1].patch.blockMessages["com.google.android.youtube"], "go to sleep, ask for more time tomorrow");
 });
+
+test("lists apps: by a word, by how the name starts, all of them", () => {
+  const ap = [{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.google.android.apps.youtube.music", l: "YouTube Music" }, { p: "com.whatsapp", l: "WhatsApp" }];
+  const go = (t) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog }).say;
+  assert.equal(go("name me all  the apps that start with you"), "Apps that start with “you” (2):\n• YouTube\n• YouTube Music");
+  assert.equal(go("which apps have music in the name"), "Apps that have “music” (1):\n• YouTube Music");
+  assert.match(go("list all the apps"), /^All the apps on this phone \(3\):/);
+});
