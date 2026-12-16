@@ -320,3 +320,19 @@ test("one schedule over several sentences, our App store, updates and any length
   const ex = go("block whatsapp every day between 3 and 6 except friday").actions[0].plan;
   assert.deepEqual([ex.at, ex.seconds, ex.days.join("")], ["15:00", 10800, "012346"]);
 });
+
+test("what he may update, and 'don't let him' never reads as allowing", () => {
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.google.android.apps.tachyon", l: "Meet" }, { p: "com.google.android.apps.maps", l: "Maps" }];
+  const go = (t) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog });
+  const only = go("only allow whatsapp and meet to update now");
+  assert.deepEqual(only.actions[0].patch.appUpdates.userApps, ["com.whatsapp", "com.google.android.apps.tachyon"]);
+  assert.equal(only.actions[0].patch.appUpdates.user, "chosen");
+  assert.deepEqual(only.actions.slice(1).map((a) => a.args.packageName), ["com.whatsapp", "com.google.android.apps.tachyon"]);
+  assert.deepEqual(go("dont let him update maps").actions[0].patch.appUpdates.never, ["com.google.android.apps.maps"]);
+  assert.equal(go("no updates").actions[0].patch.appUpdates.user, "off");
+  assert.equal(go("open the app store just keep updates for him").actions[0].patch.store.ask, true);
+  assert.equal(go("dont let him use maps").actions[0].mode, "block");
+  assert.equal(go("he shouldnt be able to use maps").actions[0].mode, "block");
+  assert.equal(go("don't let him open whatsapp").actions[0].mode, "block");
+  assert.notEqual(go("dont block whatsapp").actions[0].mode, "block");
+});
