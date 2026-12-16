@@ -132,7 +132,15 @@ final class Api {
         // (a phone that enrolled on Cloudflare would otherwise stay there for good: the Pi only copies back after such a note).
         // Cloudflare only acts on this once it has accepted the phone's own token, so a revoked phone changes nothing.
         if ((down || unknownToPi) && path.endsWith("/agent/sync")) copy.put("viaBackup", true);
-        JSONObject r = postOnce(b + path, copy, bearer);
+        JSONObject r;
+        try {
+            r = postOnce(b + path, copy, bearer);
+        } catch (HttpException e) {
+            // The backup not knowing this phone while the Pi was simply off says nothing about the phone (the backup's copy can be
+            // behind): never let that sign the phone out. Only "Unauthorized" from the Pi itself (and then the backup too) counts.
+            if (e.code == 401 && !unknownToPi) throw new HttpException(503, "the backup does not know this phone yet; the Raspberry Pi is off");
+            throw e;
+        }
         if (!onBackup) backupSince = System.currentTimeMillis();
         onBackup = true;
         return r;

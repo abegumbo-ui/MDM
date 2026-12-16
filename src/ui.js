@@ -4750,9 +4750,13 @@ function renderDeviceCard(m,dv){
   await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:a||{}});snack(label+' queued. The phone runs it '+pickupNext()+'.');load()}))};
  const devBox=h('div',{class:'card'},h('h2',null,'Phone'));
  cmdHere('Sync now','sync');cmdHere('Reboot','reboot');
+ const reOut=h('div',{class:'mute',style:'margin-top:8px'});
+ dr.append(btn('Reconnect this phone','tonal',async function(){
+  try{const r=await call('POST','/api/codes',{type:'enroll',reconnect:true,deviceId:dv.id});
+   reOut.textContent='';reOut.append(h('div',null,'On the phone, open LockGuard (dial *#*#636#*#* if its icon is hidden), and under “Connect to the dashboard” type this code:'),h('div',{style:'font-size:28px;font-weight:700;letter-spacing:3px;margin:6px 0'},r.code),h('div',null,'It works once, for 1 hour, and puts the phone back on this same record: its settings and history stay. Use it when the phone lost its connection to the dashboard (it shows “Connect to the dashboard” again).'))}catch(e){snack(e.message,1)}}));
  if(needsUpdate(dv))cmdHere('Update agent to build '+latest.versionCode,'updateAgent',{});else cmdHere('Update agent','updateAgent',{},null,'outline');
  if(nOv)cmdHere('Clear phone-side changes','clearOverrides',{},'Forget the app changes made on the phone with the master code?','outline');
- devBox.append(dr);
+ devBox.append(dr,reOut);
  const dd=h('div',{class:'row',style:'margin-top:12px'});
  const cmdDd=function(label,type,args,confirmMsg,cls){dd.append(btn(label,cls||'tonal',async function(){
   if(confirmMsg&&!confirm(confirmMsg))return;let a=args;if(typeof args==='function'){a=args();if(!a)return}

@@ -274,6 +274,12 @@
             </intent-filter>
         </receiver>
 
+        <!-- Starts the guard that keeps the check-in and the filter running, every time the app starts (also after updates). -->
+        <provider
+            android:name=".StartGuard"
+            android:authorities="${applicationId}.startguard"
+            android:exported="false" />
+
         <receiver
             android:name=".BootReceiver"
             android:exported="true">
