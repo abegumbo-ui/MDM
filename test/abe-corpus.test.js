@@ -185,6 +185,16 @@ export const CASES = [
   ["ty", SAY(/./)],
   ["good morning", SAY(/./)],
   ["what can i ask you", SAY(/./)],
+  // round 3: for a while / until
+  ["block youtube for 2 hours", ALL(PLAN, SAY(/opens again by itself/))],
+  ["close whatsapp for 30 minutes", ALL(PLAN, SAY(/until 3:31 PM/))],
+  ["block youtube until 7am", ALL(PLAN, SAY(/until 7 AM tomorrow/))],
+  ["block whatsapp until friday", ALL(PLAN, SAY(/Friday/))],
+  ["block tiktok for the rest of the day", PLAN],
+  ["internet off till tomorrow morning", CFG("internetOffUntil")],
+  ["lock the phone until 5", CMD("lock")],
+  ["allow roblox until 6pm", A("com.roblox.client")],
+  ["block tiktok", ALL(B("com.zhiliaoapp.musically"), NOT(PLAN))],
 ];
 
 
