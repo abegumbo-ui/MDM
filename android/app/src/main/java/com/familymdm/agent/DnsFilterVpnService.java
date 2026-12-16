@@ -361,6 +361,7 @@ public class DnsFilterVpnService extends VpnService {
         if (qname == null) return false;
         // The dashboard itself: never blocked by any rule on this list, whatever else is on or off (see DashboardHost/DashboardMatch).
         if (DashboardHost.isDashboardHost(c, qname)) return false;
+        if (YoutubeOnly.blocks(c, pkg, qname)) return true; // YouTube only in the apps the parent allows
         if (NetworkBlocklist.isBlocked(c, pkg) || !Protection.internetAllowed(c, pkg)) {
             // A network-blocked app only ever gets what's on its own allow list -- the
             // device-wide DnsAllowlist does NOT apply here, on purpose (see PerAppDnsAllowlist).

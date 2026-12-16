@@ -3145,16 +3145,30 @@ function ytWhich(c,k){
  return !skipped&&(c.youtubeDns||'off')!=='off'?'filtered':'free'}
 function ytWhichShort(c,k){return {free:'regular',filtered:'regular, filtered',ours:'ours',off:'off'}[ytWhich(c,k)]}
 /** Changes the settings in c (the caller saves). Restricted Mode is never turned down from here, because it is one setting for the whole phone. */
-function setYtWhich(c,k,v){
- const a=YT_APPS[k],old=(c.apps||{})[a.pkg]||{};
+/** Every YouTube (or YouTube Music) app on the phone: the official one and modded ones like YouTube Morphe or ReVanced. */
+function ytPkgs(dv,k){
+ const a=YT_APPS[k],out=[a.pkg];
+ for(const p of (dv&&dv.packages)||[]){const s=(p.p+' '+(p.l||'')).toLowerCase();
+  if(p.p===a.pkg||p.p==='com.familymdm.agent'||!/youtube/.test(s))continue;
+  if((k==='music')!==/music/.test(s))continue;
+  if(/kids/.test(s)&&k==='yt')continue;
+  out.push(p.p)}
+ return out}
+function setYtWhich(c,k,v,pkgs){
+ const a=YT_APPS[k];
  c.apps=c.apps||{};
  const skip=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{});
- if(v==='ours'){c.apps[a.pkg]={mode:'block',label:old.label||a.label};skip.delete(a.pkg);c[a.addon]=true}
- else{
-  c.apps[a.pkg]=Object.assign({mode:'allow',label:old.label||a.label},old.schedule?{schedule:old.schedule}:{});
-  delete nb[a.pkg];c[a.addon]=false;
-  if(v==='free')skip.add(a.pkg);
-  else{skip.delete(a.pkg);if((c.youtubeDns||'off')==='off')c.youtubeDns='moderate'}}
+ for(const pkg of pkgs||[a.pkg]){
+  const old=(c.apps||{})[pkg]||{},label=old.label||(pkg===a.pkg?a.label:pkg);
+  if(v==='ours'){c.apps[pkg]={mode:'block',label:label};skip.delete(pkg)}
+  else{
+   c.apps[pkg]=Object.assign({mode:'allow',label:label},old.schedule?{schedule:old.schedule}:{});
+   delete nb[pkg];
+   if(v==='free')skip.add(pkg);else skip.delete(pkg)}}
+ if(v==='ours')c[a.addon]=true;
+ else{c[a.addon]=false;if(v!=='free'&&(c.youtubeDns||'off')==='off')c.youtubeDns='moderate';
+  // "YouTube only in the apps I allow" stays on; the regular apps chosen here are added to that list.
+  if(c.youtubeOnlyApps&&c.youtubeOnlyApps.on)c.youtubeOnlyApps={on:true,allow:[...new Set((c.youtubeOnlyApps.allow||[]).concat(pkgs||[a.pkg]))]}}
  c.filterSkipApps=[...skip];c.networkBlocklist=nb}
 function ytWhichCard(m,dv,k){
  if(dv.isBrowser||dv.isWindows)return;
@@ -3165,9 +3179,30 @@ function ytWhichCard(m,dv,k){
   ['free','Regular '+L+', no filter','The real '+L+' app as it is. Nothing is filtered or limited for it.'],
   ['filtered','Regular '+L+', filtered','The real '+L+' app, with YouTube\'s Restricted Mode turned on for the phone. YouTube itself hides what it thinks is unsuitable; it is not perfect.'],
   ['ours','Our '+L,'The real app is switched off. They use our '+L+' icon instead: '+(k==='yt'?'only the channels and videos you allow':'only the songs you approve')+', or whatever you choose below.']],cur==='off'?'':cur,function(v){
-  setYtWhich(c,k,v);
+  setYtWhich(c,k,v,ytPkgs(dv,k));
+  // Our YouTube chosen: nothing else on the phone may reach YouTube either (the other kind, if it's the regular app and allowed, still can).
+  if(v==='ours'){const other=ytPkgs(dv,k==='yt'?'music':'yt').filter(function(p){const m=((c.apps||{})[p]||{}).mode;return m!=='block'&&(p===YT_APPS[k==='yt'?'music':'yt'].pkg||(dv.packages||[]).some(function(x){return x.p===p}))});
+   const own=new Set(ytPkgs(dv,k));c.youtubeOnlyApps={on:true,allow:[...new Set(((c.youtubeOnlyApps||{}).allow||[]).filter(function(p){return !own.has(p)}).concat(other))]}}
   save(v==='ours'?'Our '+L+' icon goes on the phone and the real app is switched off, at its next check-in.':v==='filtered'?'The real '+L+' is on, with Restricted Mode. Phones apply it '+pickup()+'.':'The real '+L+' is on, with no filter. Phones apply it '+pickup()+'.')}));
  if(cur==='off')card.append(h('div',{class:'mute',style:'margin-top:8px'},'Right now the real '+L+' and our icon are both off, so they cannot use '+L+'. Pick one above.'));
+ const mods=ytPkgs(dv,k).filter(function(p){return p!==a.pkg});
+ if(mods.length){const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p};
+  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Other '+L+' apps on this phone, set the same way by the choice above: '+mods.map(function(p){return lab(p)+' ('+(((c.apps||{})[p]||{}).mode==='block'?'blocked':'allowed')+')'}).join(', ')+'.'))}
+ if(k==='yt'){
+  // YouTube only in the apps the parent allows: everything else (modded YouTube apps, other players) can't reach YouTube.
+  const yo=c.youtubeOnlyApps||{on:false,allow:[]},allow=yo.allow||[];
+  const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||((c.apps||{})[p]||{}).label||p};
+  const box=h('div',{style:'margin-top:12px;border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:10px'});
+  box.append(simpleSwitch('YouTube only works in the apps I allow','Every other app can’t reach YouTube at all: modded YouTube apps (Morphe, ReVanced), other video players, apps with YouTube inside. Our YouTube and YouTube Music (in LockGuard) always work. Needs the website filter on the phone.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
+  if(yo.on){
+   box.append(h('div',{class:'small',style:'margin-top:6px;font-weight:500'},'Allowed: '+(['Our YouTube (LockGuard)'].concat(allow.map(lab)).join(', '))));
+   for(const p of allow)box.append(h('div',{class:'row',style:'margin-top:4px;gap:8px;align-items:center'},h('div',{class:'grow small'},lab(p)),btn('Remove','outline',function(){c.youtubeOnlyApps={on:true,allow:allow.filter(function(x){return x!==p})};save(lab(p)+' can’t reach YouTube any more.')})));
+   const pick=h('select',{style:'flex:1;min-width:0'},h('option',{value:''},'Add an app…'));
+   const cands=((dv.packages||[]).filter(function(x){return !x.s&&x.p!=='com.familymdm.agent'&&allow.indexOf(x.p)<0})).sort(function(x,y){const yx=/youtube/i.test(x.p+x.l)?0:1,yy=/youtube/i.test(y.p+y.l)?0:1;return yx-yy||String(x.l).localeCompare(String(y.l))});
+   for(const x of cands)pick.append(h('option',{value:x.p},x.l||x.p));
+   pick.onchange=function(){if(!pick.value)return;c.youtubeOnlyApps={on:true,allow:allow.concat(pick.value)};save(lab(pick.value)+' can reach YouTube.')};
+   box.append(h('div',{class:'row',style:'margin-top:6px'},pick))}
+  card.append(box)}
  if((cur==='free'||cur==='filtered')&&c[a.addon]===true)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Our '+L+' icon is also on the phone. Choosing one above turns the other off.'));
  if(cur==='filtered'){
   const rm=c.youtubeDns==='strict'?'strict':'moderate';

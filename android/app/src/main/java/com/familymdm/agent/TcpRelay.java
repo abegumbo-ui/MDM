@@ -204,6 +204,7 @@ final class TcpRelay {
                 } else {
                     blocked = hostname != null && !Protection.paused(context) && ((!Protection.skips(context, tcb.pkg) && (((DnsBlocklist.blocks(context, hostname) || BrowserCategoryFilter.blocks(context, tcb.pkg, hostname) || BlockedWords.blocksHost(context, hostname)) && !DnsAllowlist.allows(context, hostname)) || SiteSchedules.closed(context, hostname))) || AppSiteBlocks.blocks(context, tcb.pkg, hostname));
                 }
+                if (!blocked && YoutubeOnly.blocks(context, tcb.pkg, hostname)) blocked = true; // YouTube only in the apps the parent allows
                 logAndMaybeBlock(tcb, hostname, blocked);
                 if (blocked) return; // logAndMaybeBlock already RST + removed it
             }

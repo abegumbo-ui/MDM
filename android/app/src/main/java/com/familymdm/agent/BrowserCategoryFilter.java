@@ -145,7 +145,7 @@ final class BrowserCategoryFilter {
         long now = System.currentTimeMillis();
         if (now - quicAt < 2000) return quicVal; // asked for every QUIC packet: worked out at most every 2 seconds
         boolean v = on(c) || approvedOnly(c) || !DnsBlocklist.list(c).isEmpty() || !BlockedWords.list(c).isEmpty()
-                || SiteSchedules.any(c) || AppSiteBlocks.any(c);
+                || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c);
         quicVal = v;
         quicAt = now;
         return v;
