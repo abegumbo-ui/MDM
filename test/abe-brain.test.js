@@ -336,3 +336,14 @@ test("what he may update, and 'don't let him' never reads as allowing", () => {
   assert.equal(go("don't let him open whatsapp").actions[0].mode, "block");
   assert.notEqual(go("dont block whatsapp").actions[0].mode, "block");
 });
+
+test("kinds of apps: messaging, games, music... from Google Play's kind, Android's, and names", () => {
+  const ap = [{ p: "com.whatsapp", l: "WhatsApp", k: "COMMUNICATION" }, { p: "org.telegram.messenger", l: "Telegram", k: "COMMUNICATION" }, { p: "com.android.chrome", l: "Chrome", k: "COMMUNICATION", s: true }, { p: "com.google.android.apps.messaging", l: "Messages", k: "COMMUNICATION", s: true }, { p: "com.roblox.client", l: "Roblox", k: "GAME_ADVENTURE" }, { p: "com.example.puzzle", l: "Block Puzzle", c: 0 }, { p: "com.spotify.music", l: "Spotify", k: "MUSIC_AND_AUDIO" }];
+  const go = (t) => assistantReply(t, { apps: ap, plans: [], config: {}, catalog, now: Date.parse("2026-12-15T15:00:00") });
+  const m = go("block all his messaging apps");
+  assert.deepEqual(m.actions.map((a) => a.pkg), ["com.whatsapp", "org.telegram.messenger", "com.google.android.apps.messaging"]);
+  assert.match(m.say, /normal texting app/);
+  assert.match(go("which of his apps are games").say, /Roblox[\s\S]*Block Puzzle/);
+  assert.deepEqual(go("block games on weekdays from 3 to 6").actions.map((a) => a.plan.at + ":" + a.plan.seconds), ["15:00:10800", "15:00:10800"]);
+  assert.match(go("does he have any dating apps").say, /don’t see any dating apps/);
+});

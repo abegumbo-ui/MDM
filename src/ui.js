@@ -1349,7 +1349,7 @@ function allApps(dv){
  const seen=new Map();
  for(const a of dv.packages){
   if(a.p===SELF_PACKAGE)continue;
-  const o=seen.get(a.p)||{p:a.p,l:a.l,s:a.s,prot:a.protected,hiddenOn:0};if(a.h)o.hiddenOn++;seen.set(a.p,o)}
+  const o=seen.get(a.p)||{p:a.p,l:a.l,s:a.s,prot:a.protected,hiddenOn:0,c:a.c,k:a.k};if(a.h)o.hiddenOn++;seen.set(a.p,o)}
  for(const p in dv.config.apps)if(p!==SELF_PACKAGE&&!seen.has(p))seen.set(p,{p:p,l:dv.config.apps[p].label||p,s:false,prot:false,hiddenOn:0});
  // Allowed apps first (what you actually came here to check), then everything else alphabetically.
  return [...seen.values()].sort(function(a,b){
@@ -5304,7 +5304,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:text,at:Date.now()});
   let r;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];

@@ -1999,7 +1999,7 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.packages)) {
       const pk = body.packages
         .filter((p) => p && typeof p.p === "string")
-        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }) }))
+        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }) }))
         .sort((a, b) => a.p.localeCompare(b.p));
       if (JSON.stringify(pk) !== JSON.stringify(d.packages)) {
         // A new app on a phone that already reported its apps: tell the parent.
