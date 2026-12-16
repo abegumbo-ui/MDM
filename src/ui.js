@@ -5312,6 +5312,8 @@ function assistantCard(d){
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
+  // The phone is off or out of reach: say so, and that it happens the moment it's back.
+  if(acts.length&&!isOnline(d))r.say=(r.say?r.say+'\n\n':'')+'Heads-up: '+(d.name||'the phone')+' is offline right now (last seen '+ago(d.lastSeen)+'), maybe off or without internet. This is saved and takes effect as soon as it’s back online.'+(acts.some(function(a){return a.type==='command'})?' Anything timed (like “for 30 minutes”) starts counting when the phone gets it.':'');
   // Where to see what changed: a button to the page that shows it.
   const links=[];
   if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'});
