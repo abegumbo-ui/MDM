@@ -195,6 +195,36 @@ export function assistantReply(input0, ctx0) {
     m6 = textO.toLowerCase().match(/^\s*take (?:away )?(.+?)(?: away)?\s+(?:till|until)\s+(.+)$/);
     if (m6 && !ctxO.__r6) return assistantReply("block " + m6[1] + " until " + m6[2], { ...ctxO, __r6: true });
   }
+  // Round 7: fillers, changing your mind in one message, "normal amount", "is the internet on".
+  {
+    // "at all ever", "at all", "ever again": just emphasis
+    textO = textO.replace(/\b(?:at all(?: ever)?|ever again|anymore|any more|whatsoever|period)\b\s*[.!]*\s*$/i, "").replace(/\s+ever\s*$/i, "").trim();
+    // "i don't want him on X" → block X
+    let m7 = textO.match(/^\s*i (?:don'?t|dont|do not) want (?:him|her|them|my (?:son|daughter|kid)) (?:on|using|having|to (?:use|have|go on))\s+(.+?)\s*$/i);
+    if (m7) textO = "block " + m7[1];
+    // "allow tiktok. actually no, block it" / "open youtube for 30 min wait make it 20": the last word wins
+    const fix7 = textO.match(/^(.*?)(?:[.,!]\s*|\s+)(?:actually(?: no)?|no wait|wait|scratch that|i mean|sorry|oops|never ?mind that)[,.]?\s+(.+)$/i);
+    if (fix7 && /\b(?:allow|block|open|close|give|lock|unlock|make it|unblock|turn)\b/i.test(fix7[2])) {
+      const first = fix7[1], second = fix7[2];
+      const named7 = appsO.find((a) => a.l && a.l.length >= 3 && first.toLowerCase().includes(a.l.toLowerCase()));
+      let s7 = second.replace(/^\s*(?:no|not that)[,.]?\s*/i, "");
+      const mk = s7.match(/^\s*make it\s+(\d+\s*(?:m|min|mins|minutes?|h|hrs?|hours?)?)\s*$/i);
+      if (named7 && !mk) s7 = s7.replace(/\b(?:it|that|that one)\b/i, named7.l);
+      if (mk) s7 = first.replace(/\d+(?:\.\d+)?\s*(?:m|min|mins|minutes?|h|hrs?|hours?)\b/i, /[a-z]/i.test(mk[1]) ? mk[1] : mk[1] + " minutes");
+      textO = s7;
+    }
+    // "a normal amount of screen time", "a healthy amount": ask how much, with sensible choices
+    if (/\b(?:normal|healthy|reasonable|good|right|regular|sensible) (?:amount|limit|level)\b[^.]*\bscreen ?time\b|\bscreen ?time\b[^.]*\b(?:normal|healthy|reasonable)\b/i.test(textO))
+      return { say: "Doctors usually suggest about 1 to 2 hours a day of free time on screens for school-age kids, not counting schoolwork. How much a day should he get?", actions: [], ask: { question: "Daily screen time:", options: [{ label: "1 hour a day", text: "limit his screen time to 1 hour a day" }, { label: "2 hours a day", text: "limit his screen time to 2 hours a day" }, { label: "3 hours a day", text: "limit his screen time to 3 hours a day" }] }, why: "normal amount → suggest and ask" };
+    // "is the internet on?" from the settings as they are now
+    if (/^\s*(?:is|does) (?:the |his |her )?(?:internet|wifi|wi-fi|data)\s+(?:on|working|off|blocked|cut)\b[^.]*\??\s*$|^\s*(?:does he|can he) (?:have|get|use) (?:the )?internet\b/i.test(textO)) {
+      if (typeof ctxO.status === "function") { const live = ctxO.status({ kind: "internet" }); if (live) return { say: live, actions: [], why: "internet state from the phone" }; }
+      const c7 = ctxO.config || {};
+      const off = Number(c7.internetOffUntil) > nowO, paused = Number(c7.pauseUntil) > nowO;
+      const t7 = (ms) => new Date(ms).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+      return { say: off ? "The internet is off on " + (ctxO.deviceName || "this phone") + " until " + t7(c7.internetOffUntil) + ". Calls and texts still work." : "The internet is on" + (paused ? ", and the web filter is paused until " + t7(c7.pauseUntil) : ", with the web filter on") + ".", actions: [], ask: off ? { question: "Turn it back on now?", options: [{ label: "Yes, internet back on", text: "turn the internet back on" }] } : undefined, why: "internet state from the settings" };
+    }
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
@@ -402,6 +432,20 @@ export function assistantReply(input0, ctx0) {
     return false;
   };
   const kindSaid = (s) => KINDS.find((K) => K.words.test(s) && !(K.id === "games" && /\bgame\s+(?:of|night|time)\b/.test(s)));
+  // "block all games except Minecraft", "no social media except WhatsApp": a kind of app, minus the ones named.
+  {
+    const mk7 = textO.match(/^\s*(?:block|no|close|turn off|shut off)\s+(?:all\s+(?:the\s+|his\s+)?|every\s+|his\s+)?(.+?)\s+(?:except|but(?: not)?|other than|besides|apart from)\s+(.+?)\s*$/i);
+    const K7 = mk7 && kindSaid(mk7[1].toLowerCase() + (/apps?$/i.test(mk7[1]) ? "" : " apps"));
+    if (K7 && !/^(?:everything|every ?thing|all|apps|all apps|every app)$/i.test(mk7[1].trim())) {
+      const members = appsO.filter((a) => kindHas(K7, a));
+      const keepNames = mk7[2].toLowerCase().split(/\s*(?:,|&|\band\b|\bor\b)\s*/).map((x) => x.trim()).filter(Boolean);
+      const keep = members.filter((a) => keepNames.some((n) => (a.l || "").toLowerCase().includes(n) || n.includes((a.l || "").toLowerCase())));
+      const block = members.filter((a) => !keep.includes(a));
+      if (!members.length) return { say: "I don’t see any " + K7.name + " on " + (ctxO.deviceName || "this phone") + " right now.", actions: [], why: "no " + K7.name };
+      if (!keep.length) return { say: "I couldn’t find “" + mk7[2] + "” among his " + K7.name + " (" + members.map((a) => a.l).join(", ") + "). Which one should stay open?", actions: [], ask: { question: "Keep which one open?", options: members.slice(0, 4).map((a) => ({ label: a.l, text: "block all " + K7.name + " except " + a.l })) }, why: "except not found" };
+      return { say: (block.length ? "Blocked " + block.map((a) => a.l).join(", ") + ". " : "") + keep.map((a) => a.l).join(" and ") + " stay" + (keep.length === 1 ? "s" : "") + " open.", actions: block.map((a) => ({ type: "app", pkg: a.p, label: a.l, mode: "block" })), why: K7.name + " except " + keep.map((a) => a.l).join(", ") };
+    }
+  }
   // "Block every app except WhatsApp and Waze" / "he can only use WhatsApp and Waze": every app he installed is blocked but those.
   // (Phone, Messages, Settings and other built-in apps keep working.) Names, or kinds of apps ("except messaging apps").
   const keepApps = (list) => {
@@ -2122,6 +2166,8 @@ export function assistantReply(input0, ctx0) {
     // YouTube's mode and SafeSearch (stricter only).
     if (/\byoutube\b/.test(s) && /\b(restricted|channels|approved channels|only channels|normal|open|auto)\b/.test(s) && !w.at) {
       const mode = /\bchannels\b/.test(s) ? "channels" : /\brestricted\b/.test(s) ? "restricted" : /\bauto\b/.test(s) ? "auto" : "open";
+      // "open YouTube for 20 minutes" opens the app for a while; only "YouTube mode open/normal" changes the mode.
+      if (!(mode === "open" && !/\bmode\b|\bnormal\b|\bunrestricted\b/.test(s)))
       return { kind: "youtubeMode", mode };
     }
     if (/\bsafe ?search\b/.test(s) && /\b(on|off|enable|disable|remove|stop|turn|force)\b/.test(s) && !/\b(what|mean|explain)\b/.test(s)) return /\b(off|disable|remove|stop)\b/.test(s) ? { kind: "refuseFilter" } : { kind: "safeSearch" };
