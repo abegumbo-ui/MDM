@@ -225,6 +225,27 @@ export function assistantReply(input0, ctx0) {
       return { say: off ? "The internet is off on " + (ctxO.deviceName || "this phone") + " until " + t7(c7.internetOffUntil) + ". Calls and texts still work." : "The internet is on" + (paused ? ", and the web filter is paused until " + t7(c7.pauseUntil) : ", with the web filter on") + ".", actions: [], ask: off ? { question: "Turn it back on now?", options: [{ label: "Yes, internet back on", text: "turn the internet back on" }] } : undefined, why: "internet state from the settings" };
     }
   }
+  // Round 8: "no phone at the dinner table from 6 to 7", "black and white at night", "what sites did he go on".
+  {
+    let s8 = textO.replace(/\s+(?:at|during|for) (?:the )?(?:dinner(?: table)?|supper|lunch|breakfast|family time|meals?|shabbos meal)\b/i, "");
+    // "no phone from 6 to 7 every day" → lock the phone then
+    let m8 = s8.match(/^\s*(?:no (?:phone|screens?|screen time)|phones? (?:away|off|down))\s+(.*\bfrom\b.+)$/i);
+    if (m8) s8 = "lock the phone " + m8[1] + (/\b(?:every|each|daily|weekdays?|weekends?|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|today|tonight|tomorrow)\b/i.test(m8[1]) ? "" : " every day");
+    // "at night" with no hours: 9 PM to 7 AM (said in the answer)
+    if (/\b(?:black and white|grayscale|greyscale|gray|grey)\b/i.test(s8) && /\bat night\b|\bevery night\b|\bnightly\b/i.test(s8) && !/\d/.test(s8)) s8 = s8.replace(/\b(?:at|every) night\b|\bnightly\b/i, "every day from 9 pm to 7 am");
+    textO = s8;
+    // "what sites did he go on today", "did he try to go on anything bad": the list the phone keeps
+    if (/\b(?:what|which) (?:web ?)?sites?\b|\bwebsites? (?:did|has) he\b|\b(?:browsing|web) history\b|\b(?:try|tried|trying) to (?:go on|open|get on|visit)\b|\bbad (?:sites?|stuff)\b[^.]*\?|\banything bad\b/i.test(textO)) {
+      const st8 = ctxO.phone && ctxO.phone.sites;
+      if (!st8 || !st8.top || !st8.top.length)
+        return { say: ctxO.config && ctxO.config.recordSites ? "The phone hasn’t sent a list of sites yet. It comes with the next check-in." : "The phone isn’t keeping a list of the sites it opens. Switch on “Keep a list of the sites this phone opens” (Browser → History) and it starts from the next check-in.", actions: [], ask: { question: "Open it?", options: [{ label: "Open Browser history", go: { g: "browser", s: "history", t: "Keep a list of the sites this phone opens" } }] }, why: "site history" };
+      const bad = /\b(?:bad|blocked|tried|try|trying|anything)\b/i.test(textO);
+      const rows = bad ? st8.top.filter((x) => x[2] > 0) : st8.top;
+      const day8 = st8.day === new Date(nowO).toISOString().slice(0, 10) ? "today" : "on " + st8.day;
+      if (bad && !rows.length) return { say: "Nothing he opened " + day8 + " was blocked.", actions: [], why: "no blocked sites" };
+      return { say: (bad ? "Blocked " + day8 + " (he tried to open these): " : "Sites " + day8 + ", most used first: ") + rows.slice(0, 12).map((x) => x[0] + (x[2] > 0 ? " (blocked " + x[2] + "×)" : "")).join(", ") + (rows.length > 12 ? ", and " + (rows.length - 12) + " more" : "") + ".", actions: [], ask: { question: "See the full list?", options: [{ label: "Open Browser history", go: { g: "browser", s: "history", t: "Sites" } }] }, why: "site history from the phone" };
+    }
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
@@ -2542,7 +2563,8 @@ export function assistantReply(input0, ctx0) {
       case "whatToDo":
         return { say: "", ask: { question: "What should I do with " + r.target.label + "?", options: [{ label: "Open it for 1 hour", text: (r.target.kind === "store" ? "open the play store" : "allow " + r.target.label) + " for 1 hour" }, { label: r.target.kind === "store" ? "Close it" : "Block it", text: (r.target.kind === "store" ? "close the play store" : "block " + r.target.label) }] }, actions: [], last: { target: r.target } };
       case "lock": {
-        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : 0;
+        // "lock the phone every day from 6 to 7": the window is the length (it used to lock at 6 with no end).
+        const secs = r.dur.found && !r.dur.forever ? r.dur.secs : (planned && w.windowSecs ? w.windowSecs : 0);
         const mins = secs ? Math.max(1, Math.ceil(secs / 60)) : 0;
         if (planned) {
           const label = "Lock the phone" + (mins ? " for " + fmtDur(mins * 60) : "") + ", " + fmtWhen(w);

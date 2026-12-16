@@ -294,6 +294,28 @@ export const CASES = [
   ["turn off the internet till dinner", (r) => !!r.ask || ANY(r)],
   ["open roblox for 30 min wait make it 20", SAY(/20 minutes/)],
   ["open youtube for 20 minutes", NOT(CFG("youtubeMode"))],
+  // round 8: filter, sites, dinner, black and white at night
+  ["turn on safesearch", (r) => ANY(r) || /SafeSearch/.test(r.say || "")],
+  ["block ads", (r) => ANY(r) || /ads/i.test(r.say || "")],
+  ["make youtube restricted", CFG("youtubeMode")],
+  ["no pictures on websites", (r) => ANY(r) || !!r.ask],
+  ["block porn", (r) => /always blocked|already/i.test(r.say || "") || ANY(r)],
+  ["make the filter stricter", (r) => ANY(r) || !!r.ask],
+  ["only let him on sites i approve", (r) => ANY(r) || !!r.ask],
+  ["allow khanacademy.org", (r) => ANY(r) || !!r.ask],
+  ["block reddit", (r) => ANY(r) || !!r.ask],
+  ["unblock wikipedia", (r) => ANY(r) || !!r.ask],
+  ["what sites did he go on today", SAY(/./)],
+  ["did he try to go on anything bad", SAY(/./)],
+  ["turn on bedtime 9 to 7", (r) => ANY(r) || !!r.ask],
+  ["no phone at the dinner table from 6 to 7 every day", (r) => PLAN(r) || ANY(r) || !!r.ask],
+  ["turn the screen black and white at night", (r) => ANY(r) || PLAN(r) || !!r.ask],
+  ["can you see his messages", SAY(/./)],
+  ["take a screenshot", CMD("screenshot")],
+  ["where was he yesterday", SAY(/./)],
+  ["block calls from unknown numbers", (r) => ANY(r) || !!r.ask],
+  ["only let him call family", (r) => ANY(r) || !!r.ask],
+  ["lock the phone every day from 6 pm to 7 pm", SAY(/for 1 hour/)],
 ];
 
 
