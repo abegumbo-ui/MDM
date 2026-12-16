@@ -104,6 +104,39 @@ export function assistantReply(input0, ctx0) {
       return { say: "Which app did he delete? If you want it to stay away, I can make sure it’s blocked if he puts it back, or make every new app wait for your OK.", actions: [], ask: { question: "What should I do?", options: [{ label: "New apps wait for my OK", text: "new apps wait for my approval" }, { label: "Never mind", text: "never mind" }] }, why: "he deleted an app" };
     }
   }
+  // Texting shorthand and common misspellings of the words Abe needs ("rn", "evrything", "pls"), and "Block. TikTok."
+  {
+    const W = { rn: "right now", atm: "right now", rite: "right", u: "you", ur: "your", r: "are", thx: "thanks", ty: "thanks", tysm: "thanks", pls: "please", plz: "please", cuz: "because", bc: "because", b4: "before", "2day": "today", "2nite": "tonight", tmr: "tomorrow", tmrw: "tomorrow", tom: "tomorrow", hrs: "hours", hr: "hour", mins: "minutes", min: "minutes", evrything: "everything", everthing: "everything", everyting: "everything", evrythng: "everything", everyhting: "everything", eveything: "everything", exept: "except", excpet: "except", excep: "except", expect: "except", evry: "every", everyday: "every day", blok: "block", blcok: "block", bloc: "block", unblok: "unblock", unblck: "unblock", alow: "allow", allw: "allow", aloud: "allowed", fone: "phone", phon: "phone", internt: "internet", interent: "internet", intrnet: "internet", wifi: "wifi", nite: "night", tonite: "tonight", minuts: "minutes", minits: "minutes", ours: "hours", houres: "hours", giv: "give", hes: "he's", shes: "she's", dont: "don't", cant: "can't", wont: "won't", isnt: "isn't", doesnt: "doesn't", shouldnt: "shouldn't", whats: "what's", wheres: "where's" };
+    // "expect" only when it plainly means "except" ("everything expect whatsapp").
+    textO = textO.split(/(\s+)/).map((w) => {
+      const m = w.match(/^([A-Za-z0-9]+)([.,!?]*)$/);
+      if (!m) return w;
+      const k = m[1].toLowerCase();
+      if (!(k in W)) return w;
+      if (k === "expect" && !/\b(?:everything|every app|all)\s+expect\b/i.test(textO)) return w;
+      if ((k === "u" || k === "r") && textO.trim().split(/\s+/).length < 3) return w;
+      if (k === "tom" && !/\b(?:until|till|for|by)\s+tom\b/i.test(textO)) return w;
+      return W[k] + m[2];
+    }).join("");
+    // "Block. TikTok." / "TURN OFF YOUTUBE": short commands typed with stops or capitals.
+    if (textO.trim().split(/\s+/).length <= 5) textO = textO.replace(/([A-Za-z])\.\s+(?=[A-Za-z])/g, "$1 ").replace(/[.!]+\s*$/, "");
+    if (/^[^a-z]*[A-Z]{3}[^a-z]*$/.test(textO)) textO = textO.toLowerCase();
+    // "cut it down to 2 hours a day", "no more than 3 hours a day": total screen time (when no app is named)
+    const cut = textO.match(/\b(?:cut (?:it |that |him |his (?:phone|screen time) )?(?:down )?to|bring (?:it|that) down to|keep (?:it|him) (?:to|at|under)|no more than|max(?:imum)?(?: of)?|at most)\s+(\d+(?:\.\d+)?\s*(?:hours?|hrs?|h|minutes?|mins?|m))\s+(?:a|per|each|every) day\b/i);
+    if (cut && !appsO.some((a) => a.l && a.l.length >= 3 && new RegExp("\\b" + a.l.toLowerCase().replace(/[^a-z0-9 ]/g, "") + "\\b").test(textO.toLowerCase()))) textO = "limit his screen time to " + cut[1] + " a day";
+    // "roblox for 1h", "1 hour roblox", "1h of roblox": that much time now
+    const an = (n) => appsO.find((a) => (a.l || "").toLowerCase() === String(n).trim().toLowerCase());
+    const D = "(\\d+(?:\\.\\d+)?\\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?)|an? hour|half an hour)";
+    let m1 = textO.match(new RegExp("^\\s*([a-z][\\w .+&'-]{1,30}?)\\s+for\\s+" + D + "\\s*$", "i"));
+    if (m1 && an(m1[1])) textO = "allow " + m1[1] + " for " + m1[2];
+    m1 = textO.match(new RegExp("^\\s*" + D + "\\s+(?:of\\s+|on\\s+)?([a-z][\\w .+&'-]{1,30}?)\\s*$", "i"));
+    if (m1 && an(m1[2])) textO = "allow " + m1[2] + " for " + m1[1];
+    // "give him 20 min on robloks": that app (even misspelled), not extra screen time for the whole phone.
+    const lev = (x, y) => { const d = Array.from({ length: x.length + 1 }, (_, i) => [i]); for (let j = 1; j <= y.length; j++) d[0][j] = j; for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); return d[x.length][y.length]; };
+    const fuzzy = (n) => { n = String(n).trim().toLowerCase(); if (n.length < 3) return null; let best = null, bd = 9; for (const a of appsO) { const l = (a.l || "").toLowerCase(); if (!l) continue; const dd = l === n ? 0 : lev(l, n); if (dd < bd && dd <= Math.max(1, Math.floor(l.length / 3))) { bd = dd; best = a; } } return best; };
+    const gv = textO.match(new RegExp("^\\s*(?:give|let)\\s+(?:him|her|them)\\s+(?:an?\\s+)?(?:extra\\s+|more\\s+)?" + D + "\\s+(?:more\\s+|extra\\s+)?(?:on|of|for|with|to play|to use)\\s+(.+?)\\s*$", "i"));
+    if (gv) { const ap = fuzzy(gv[2]); if (ap) textO = "allow " + ap.l + " for " + gv[1]; }
+  }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
