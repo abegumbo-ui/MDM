@@ -15,7 +15,7 @@ export function assistantReply(input0, ctx0) {
   // there, then answers. abeCore (below) does the understanding of one request.
   const ctxO = ctx0 || {};
   const nowO = Number(ctxO.now) || Date.now();
-  let textO = String(input0 || "").trim();
+  let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
 
   // "um", "so", "when YouTube opens block it", "with our screen": said the way people talk.
   textO = textO.replace(/^\s*(?:um+|uh+|so|ok(?:ay)?|well|hey abe|abe)[,.]?\s+/i, "")
@@ -158,6 +158,42 @@ export function assistantReply(input0, ctx0) {
     // "is he on his phone right now": the last check-in
     if (/^\s*(?:is|was) (?:he|she|they|my (?:son|daughter|kid)) (?:on|using|playing on) (?:his|her|their|the) phone(?: (?:right )?now| at the moment)?\s*\??\s*$/i.test(s5)) s5 = "when was he last online";
     textO = s5;
+  }
+  // Round 6: the phone's protections (Device → Protection), "give it back on Friday", "this week", "dumb phone".
+  {
+    const q6 = textO.toLowerCase().replace(/[’]/g, "'");
+    const PROT = [
+      ["uninstallAppsDisabled", "Block uninstalling apps", /\b(?:delet\w*|uninstall\w*|remov\w*|get rid of)\b[^.]*\bapps?\b|\bapps?\b[^.]*\b(?:delet\w*|uninstall\w*|remov\w*)\b/],
+      ["factoryResetDisabled", "Block factory reset", /\b(?:factory ?reset|reset (?:the|his|her) phone|wipe (?:the|his|her) phone himself)\b/],
+      ["safeBootDisabled", "Block Safe Mode", /\bsafe ?(?:mode|boot)\b/],
+      ["modifyAccountsDisabled", "Block adding accounts", /\b(?:add\w*|new|other|sign in(?:to)?|log ?in(?:to)?)\b[^.]*\baccounts?\b|\baccounts?\b[^.]*\b(?:add\w*)\b/],
+      ["addUserDisabled", "Block adding users", /\b(?:add\w*|new|second|another|other)\b[^.]*\b(?:users?|profiles?)\b/],
+      ["installUnknownSourcesDisabled", "Block installing from unknown sources", /\b(?:unknown sources?|apk(?:s| files?)?|sideload\w*)\b/],
+      ["appsControlDisabled", "Block changing apps in Settings", /\b(?:clear\w* (?:app )?(?:data|cache)|force ?stop\w*)\b/],
+    ];
+    const hit6 = PROT.find((x) => x[2].test(q6));
+    const stop6 = /\b(?:don'?t let|dont let|do not let|stop|block|prevent|can'?t|cant|shouldn'?t|not be able|no more|disable|never)\b/.test(q6) && !/\b(?:let him|allow|unblock|enable|turn off the block|can he)\b/.test(q6.replace(/\b(?:don'?t|dont|do not) let him\b/g, ""));
+    const allow6 = /\b(?:let him|allow|unblock|stop blocking|turn off)\b/.test(q6) && !stop6;
+    if (hit6 && (stop6 || allow6) && !appsO.some((a) => a.l && a.l.length >= 4 && q6.includes(a.l.toLowerCase()) && !/^(?:phone|settings|files?|contacts)$/i.test(a.l))) {
+      const cfg6 = ctxO.config || {}; const cur = !!(cfg6.restrictions && cfg6.restrictions[hit6[0]]);
+      if (allow6) return { say: "“" + hit6[1] + "” protects the phone, so I don’t turn it off. You can change it yourself on the dashboard (Device → Protection).", actions: [], guarded: true, why: "protections are never loosened by Abe" };
+      if (cur) return { say: "“" + hit6[1] + "” is already on for " + (ctxO.deviceName || "this phone") + ".", actions: [], why: hit6[1] + " already on" };
+      return { say: "Done: “" + hit6[1] + "” is on. " + (hit6[0] === "uninstallAppsDisabled" ? "He can’t delete apps himself now; you still can from the dashboard." : "He can’t do that himself now."), actions: [{ type: "config", patch: { restrictions: { ...(cfg6.restrictions || {}), [hit6[0]]: true } } }], why: hit6[1] + " → on" };
+    }
+    // "dumb phone", "flip phone", "basic phone": calls and texts only, like "he only needs calls and texts"
+    const ct6 = (/\b(?:flip|basic|kosher|simple) ?phone\b/.test(q6) && /\b(?:make|turn|set|like|into|want)\b/.test(q6)) || /^\s*(?:he|she|they) (?:only )?(?:needs?|should have|can have|gets?) (?:just |only )?calls? and texts?\s*$/.test(q6) || /^\s*(?:just|only) calls? and texts?\s*$/.test(q6);
+    if (ct6) {
+      const keep6 = appsO.filter((a) => /dialer|\.phone\b|\.contacts|messaging|\.mms|\.sms|incallui|\.telecom/.test(a.p || "") || /^(?:phone|messages|contacts|dialer)$/i.test(a.l || ""));
+      if (keep6.length) textO = "block everything except " + keep6.map((a) => a.l).join(" and ");
+    }
+    // "give WhatsApp back on Friday", "he can have TikTok back tomorrow": blocked until then (morning), then it opens by itself
+    let m6 = q6.match(/^\s*(?:give (?:him |her )?(.+?) back|(?:he|she) (?:can|gets to|may) (?:have|use|get) (.+?) back|(.+?) (?:comes|goes) back)\s+(?:on |by )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday|tomorrow|next week)\s*(?:morning)?\s*$/);
+    if (m6 && !ctxO.__r6) { const app6 = (m6[1] || m6[2] || m6[3]).trim(); return assistantReply("block " + app6 + " until " + (m6[4] === "next week" ? "monday" : m6[4]) + " at 7 am", { ...ctxO, __r6: true }); }
+    // "no Roblox this week" / "take away YouTube till Sunday"
+    m6 = textO.toLowerCase().match(/^\s*(?:no|block|take away|take)\s+(.+?)\s+(?:for the rest of |for |all )?this week(?:end)?\s*$/);
+    if (m6 && !ctxO.__r6) return assistantReply("block " + m6[1] + " until " + (/weekend/.test(textO.toLowerCase()) ? "monday" : "sunday") + " at 7 am", { ...ctxO, __r6: true });
+    m6 = textO.toLowerCase().match(/^\s*take (?:away )?(.+?)(?: away)?\s+(?:till|until)\s+(.+)$/);
+    if (m6 && !ctxO.__r6) return assistantReply("block " + m6[1] + " until " + m6[2], { ...ctxO, __r6: true });
   }
   // "What can I ask you?" is the help question, never a setting with "ask" in its name.
   if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
