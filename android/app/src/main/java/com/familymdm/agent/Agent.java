@@ -396,6 +396,22 @@ final class Agent {
         }
     }
 
+    /** "Please update this app" from the Updates screen, for an app they may not update themselves. */
+    static synchronized void addUpdateRequest(Context c, String pkg, String label) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if ("store".equals(o.optString("kind")) && pkg.equals(o.optString("pkg"))) return; // already queued
+            }
+            arr.put(new JSONObject().put("kind", "store").put("pkg", pkg).put("label", label == null ? pkg : label).put("update", true));
+            JSONArray keep = new JSONArray();
+            for (int i = Math.max(0, arr.length() - 20); i < arr.length(); i++) keep.put(arr.get(i));
+            prefs(c).edit().putString("appRequests", keep.toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
     static synchronized JSONArray peekAppRequests(Context c) {
         try {
             return new JSONArray(prefs(c).getString("appRequests", "[]"));

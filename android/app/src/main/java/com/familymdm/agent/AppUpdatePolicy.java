@@ -58,9 +58,29 @@ final class AppUpdatePolicy {
         return set(cfg(c).optJSONArray("never")).contains(pkg);
     }
 
+    /** Apps they may not update: shown with an Ask button ("ask", the default) or left out ("hide"). */
+    static boolean showOthers(Context c) {
+        return !"hide".equals(cfg(c).optString("others", "ask"));
+    }
+
+    /**
+     * Abe answers an update request by himself when the parent turned that on and it's safe: the app is already on the
+     * phone (an update, never a new app) and the parent didn't pin it on its current version (the Never list).
+     */
+    static boolean abeMayApprove(Context c, String pkg) {
+        if (!cfg(c).optBoolean("abeApproves", false) || never(c, pkg)) return false;
+        try {
+            c.getPackageManager().getPackageInfo(pkg, 0);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** May the person update this app themselves from the Apps screen? */
     static boolean userMay(Context c, String pkg) {
         if (never(c, pkg)) return false;
+        if (set(cfg(c).optJSONArray("ask")).contains(pkg)) return false; // the parent wants to OK these updates
         String m = userMode(c);
         if ("off".equals(m)) return false;
         return !"chosen".equals(m) || set(cfg(c).optJSONArray("userApps")).contains(pkg);

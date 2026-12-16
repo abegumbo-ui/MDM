@@ -85,6 +85,8 @@ export function assistantReply(input0, ctx0) {
       }
     }
   }
+  // "What can I ask you?" is the help question, never a setting with "ask" in its name.
+  if (/^\s*(?:what (?:can|should|do) i (?:ask|say|tell|type)(?: you)?|what do you do|what are you able to do|how do i use (?:you|this|abe))\s*\??\s*$/i.test(textO)) textO = "what can you do";
   // ---- Saying "no" in every way. Never read "don't let him on X" or "he isn't allowed X" as allowing it. ----
   {
     const N = "(?:do not|don[’']?t|dont|never|no longer)";
@@ -277,6 +279,7 @@ export function assistantReply(input0, ctx0) {
     { id: "news", name: "news apps", words: /\bnews(?:\s+apps?)?\b/, play: /^NEWS_AND_MAGAZINES$/, c: 5, pk: /cnn|\.news|nytimes|foxnews|bbc|flipboard|ground\.news/ },
     { id: "email", name: "email apps", words: /\b(?:e-?mail|mail)\s*apps?\b/, pk: /gmail|outlook|mail|yahoo\.mobile\.client\.android\.mail|protonmail|spark/ },
     { id: "education", name: "school and learning apps", words: /\b(?:school|learning|education(?:al)?|study|homework)\s*apps?\b/, play: /^EDUCATION$/, pk: /duolingo|khan|classroom|quizlet|photomath|kahoot|brainly|canvas/ },
+    { id: "ai", name: "AI apps", words: /\bai(?:\s+(?:apps?|chat\w*|assistants?|bots?))?\b|\bchat ?bots?\b|\bartificial intelligence\b/, pk: /openai|chatgpt|gemini|\.bard|anthropic|claude|copilot|perplexity|character\.?ai|replika|deepseek|grok|meta\.ai|chai\.|poe\.|pi\.ai|talkie|janitor/ },
     { id: "maps", name: "maps and driving apps", words: /\b(?:maps?|navigation|driving|gps)\s*apps?\b/, play: /^(MAPS_AND_NAVIGATION|AUTO_AND_VEHICLES)$/, c: 6, pk: /maps|waze|navigation|gps/ },
   ];
   const kindHas = (K, a) => {
@@ -479,7 +482,7 @@ export function assistantReply(input0, ctx0) {
   }
   {
     const s = textO.toLowerCase();
-    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) && !/\b(?:sites?|websites?|web ?pages?|pages|online)\b/.test(s) ? kindSaid(s) : null;
+    const K = /\bapps?\b|\bgames?\b|\bbrowsers?\b|\bstreaming\b|\bsocial\b|\bdating\b|\bmessaging\b|\bnews\b/.test(s) && !/\b(?:should|good|recommend\w*|best|choose|pick|safe|suggest\w*|wants? (?:an?|some)|install|is (?:it|that)|what is|what are the)\b/.test(s) && !/\b(?:sites?|websites?|web ?pages?|pages|online)\b/.test(s) && !/\bupdat/.test(s) ? kindSaid(s) : null;
     // A name on this phone ("YouTube Music") wins over a kind ("music apps") only when the kind word isn't followed by "apps".
     if (K) {
       const list = appsO.filter((a) => kindHas(K, a));
@@ -886,7 +889,7 @@ export function assistantReply(input0, ctx0) {
 
   // What he may update himself on the phone (Apps → Updates): only some apps, never some, or none; and "the store just for updates".
   if (/\bupdat/.test(lowO) && !/\b(?:this phone|the phone|the agent|lock ?guard|automatic\w*|by itself|system|android|security|software|firmware)\b/.test(lowO)) {
-    const au = { user: "all", userApps: [], never: [], auto: "off", ...(cfgO.appUpdates || {}) };
+    const au = { user: "all", userApps: [], never: [], ask: [], auto: "off", ...(cfgO.appUpdates || {}) };
     const found = [];
     for (const a of appsO) {
       if (!a || !a.p) continue;
@@ -895,14 +898,38 @@ export function assistantReply(input0, ctx0) {
     }
     const names = found.map((a) => named(a)).join(" and ");
     const now = /\bnow\b|\bright away\b/.test(lowO) ? found.map((a) => ({ type: "command", cmd: "updateApp", args: { packageName: a.p } })) : [];
+    const offWord = /\b(?:don[’']?t|dont|do not|stop|no|never|turn off|disable|not anymore)\b/.test(lowO);
+    // The update switches on the dashboard (Apps → Updates), in plain words.
+    if (/\babe\b|\byou(?:rself)?\b/.test(lowO) && /\bapprov/.test(lowO) && /\brequests?\b|\bby (?:your|him)self\b|\bsafe\b|\bupdates?\b/.test(lowO))
+      return { say: offWord ? "Every update request comes to you now." : "I’ll approve his update requests by myself when it’s safe: an app he already has, getting a newer version, and not on your “Never update” list. Anything else still comes to you.", actions: [{ type: "config", patch: { appUpdates: { ...au, abeApproves: !offWord } } }], why: "update requests → Abe approves: " + !offWord };
+    if (/\bovernight\b|\bat night\b|\bwhile (?:he[’']?s? )?(?:sleep|asleep|charging)/.test(lowO) && !found.length)
+      return { say: offWord ? "Overnight updates are off." : "His apps update by themselves overnight now: between 1 and 5 AM, while the phone charges on Wi-Fi (not the “Never update” ones).", actions: [{ type: "config", patch: { appUpdates: { ...au, auto: offWord ? "off" : "night" } } }], why: "overnight updates" };
+    if (/\b(?:hide|don[’']?t show|dont show|leave out)\b[^.]*\b(?:other|rest|ones? he can[’']?t|apps he can[’']?t)\b/.test(lowO))
+      return { say: "Apps he can’t update are left out of his Updates list now.", actions: [{ type: "config", patch: { appUpdates: { ...au, others: "hide" } } }], why: "others: hide" };
+    if (/\bshow\b[^.]*\b(?:other|all|every|ones? he can[’']?t|apps he can[’']?t)\b[^.]*\b(?:ask|gr[ae]y\w*)\b|\b(?:gr[ae]y\w* out|ask button)\b/.test(lowO))
+      return { say: "Apps he can’t update show on his Updates screen, grayed, with Ask. Tapping it tells him you restricted it and sends you a request.", actions: [{ type: "config", patch: { appUpdates: { ...au, others: "ask" } } }], why: "others: ask" };
+    // By kind: "only allow updates for apps that are not AI or browsers", "no updates for games", "only messaging apps can update".
+    const kindsU = found.length ? [] : KINDS.filter((K) => K.words.test(lowO) || (K.id === "browsers" && /\bbrowsers?\b/.test(lowO)));
+    if (kindsU.length) {
+      const these = appsO.filter((a) => kindsU.some((K) => kindHas(K, a)));
+      const kn = kindsU.map((K) => K.name).join(" and ");
+      const nm = these.map((a) => named(a)).join(", ");
+      const notThese = /\b(?:not|except|other than|besides|aren[’']?t|isn[’']?t|but)\b/.test(lowO) || (offWord && !/\bonly\b/.test(lowO));
+      if (!these.length) return { say: "I don’t see any " + kn + " on " + (ctxO.deviceName || "this phone") + " right now, so nothing changes.", actions: [], why: "updates by kind: none on the phone" };
+      // "Not AI or browsers": those need your OK (Ask), they aren't frozen; "never update games" freezes them.
+      if (notThese && /\bnever\b|\bfreeze\b|\bkeep\b[^.]*\bversion\b/.test(lowO)) return { say: "These never update now, not even overnight: " + nm + " (his " + kn + "). Say “let " + these[0].l + " update” to undo one.", actions: [{ type: "config", patch: { appUpdates: { ...au, never: [...new Set((au.never || []).concat(these.map((a) => a.p)))], userApps: (au.userApps || []).filter((p) => !these.some((a) => a.p === p)) } } }], why: "updates: never for " + kn };
+      if (notThese) return { say: "His " + kn + " need your OK to update now: " + nm + ". On his Updates screen they show grayed with Ask, and the request comes to you. " + (au.user === "off" ? "Other apps he still can’t update himself." : "Everything else he updates as before."), actions: [{ type: "config", patch: { appUpdates: { ...au, others: "ask", ask: [...new Set((au.ask || []).concat(these.map((a) => a.p)))], userApps: (au.userApps || []).filter((p) => !these.some((a) => a.p === p)) } } }], why: "updates: ask first for " + kn };
+      if (/\bonly\b|\bjust\b/.test(lowO)) return { say: "He can update only his " + kn + " himself now (" + nm + "); other apps wait for you.", actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: these.map((a) => a.p), never: (au.never || []).filter((p) => !these.some((a) => a.p === p)) } } }], why: "updates: only " + kn };
+      if (au.user !== "all") return { say: "He can update his " + kn + " himself now (" + nm + ").", actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: [...new Set((au.userApps || []).concat(these.map((a) => a.p)))], never: (au.never || []).filter((p) => !these.some((a) => a.p === p)) } } }], why: "updates: allow " + kn };
+    }
     if (/\b(?:no|stop|turn off|disable)\s+(?:any\s+|all\s+)?updates?\b|\b(?:don[’']?t|dont|do not|never)\s+(?:let\s+(?:him|her|them)\s+)?update\s+(?:anything|any apps?|his apps|apps)\b|\b(?:can[’']?t|cannot|shouldn[’']?t|should not|must not|not allowed to)\s+update\s+anything\b/.test(lowO) && !found.length)
       return { say: "He can’t update apps himself now. You still can, from Apps → Updates here or by telling me.", actions: [{ type: "config", patch: { appUpdates: { ...au, user: "off" } } }] };
     if (found.length && /\b(?:don[’']?t|dont|do not|never|no)\b[^.]*\bupdat|\bupdat\w*\b[^.]*\b(?:never|not allowed)\b|\bkeep\b[^.]*\bfrom updating\b/.test(lowO))
       return { say: names + " never update" + (found.length === 1 ? "s" : "") + " now, not even by itself. Say “let " + found[0].l + " update” to undo that.", actions: [{ type: "config", patch: { appUpdates: { ...au, never: [...new Set((au.never || []).concat(found.map((a) => a.p)))], userApps: (au.userApps || []).filter((p) => !found.some((a) => a.p === p)) } } }] };
     if (found.length && /\bonly\b|\bjust\b/.test(lowO) && /\b(?:allow|let|can|may|keep|able)\b/.test(lowO))
       return { say: "He can update only " + names + " himself now; other apps wait for you." + (now.length ? " Updating " + names + " right away too." : ""), actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: found.map((a) => a.p), never: (au.never || []).filter((p) => !found.some((a) => a.p === p)) } } }, ...now] };
-    if (found.length && /\b(?:allow|let)\b[^.]*\bupdat/.test(lowO) && au.user !== "all")
-      return { say: names + " can be updated by him now." + (now.length ? " Updating right away too." : ""), actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: [...new Set((au.userApps || []).concat(found.map((a) => a.p)))], never: (au.never || []).filter((p) => !found.some((a) => a.p === p)) } } }, ...now] };
+    if (found.length && /\b(?:allow|let)\b[^.]*\bupdat/.test(lowO) && (au.user !== "all" || found.some((f) => (au.ask || []).includes(f.p) || (au.never || []).includes(f.p))))
+      return { say: names + " can be updated by him now." + (now.length ? " Updating right away too." : ""), actions: [{ type: "config", patch: { appUpdates: { ...au, user: "chosen", userApps: au.user === "all" ? au.userApps : [...new Set((au.userApps || []).concat(found.map((a) => a.p)))], user: au.user === "all" ? "all" : "chosen", never: (au.never || []).filter((p) => !found.some((a) => a.p === p)), ask: (au.ask || []).filter((p) => !found.some((a) => a.p === p)) } } }, ...now] };
     if (/\b(?:app ?store|store|stor)\b/.test(lowO) && !PLAY.test(lowO) && /\b(?:just|only|keep)\b[^.]*\bupdates?\b|\bupdates? only\b|\bfor updates\b/.test(lowO)) {
       const st = storeNow();
       return { say: (cfgO.hideAppIcon ? "LockGuard’s icon was hidden, and the store is inside LockGuard, so I’m showing it again. " : "") + "Our App store is on for updates: he can update his apps there" + (au.user === "chosen" ? " (only the ones you chose)" : "") + ", and any new app he finds waits for your OK.", actions: [{ type: "config", patch: { ...(cfgO.hideAppIcon ? { hideAppIcon: false } : {}), store: { ...st, on: true, ask: true }, ...(au.user === "off" ? { appUpdates: { ...au, user: "all" } } : {}) } }] };
@@ -1884,7 +1911,7 @@ export function assistantReply(input0, ctx0) {
     }
     const kn = knowledge(s);
     if (kn) return kn;
-    if (/^\s*(help|\?|what can you do|commands|how does this work)\s*$/.test(s)) return { kind: "help" };
+    if (/^\s*(help|\?|what can you do|what (?:can|should|do) i (?:ask|say|tell)(?: you)?|what do you do|what are you able to do|commands|how does this work|how do i use (?:you|this|abe))\s*\??\s*$/.test(s)) return { kind: "help" };
     const pat = pattern(s);
     if (pat.after) return { kind: "askUntil", after: pat.after };
     // "lock it at night", "tonight", "in the morning" with no hour: ask what time.
