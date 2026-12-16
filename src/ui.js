@@ -1348,7 +1348,7 @@ const SELF_PACKAGE='com.familymdm.agent';
 // What Abe may answer about this phone (read-only): when it checked in, battery, network, last location, screen time, what is blocked.
 function abePhoneFacts(d){const i=d.info||{},ap=d.applied||{},loc=(d.locations||[]).slice(-1)[0]||null,us={};
  for(const k of Object.keys(d.usage||{}).sort().slice(-8)){const u=d.usage[k]||{};us[k]={total:u.total||0,apps:(u.apps||[]).map(function(a){return {p:a.p,l:a.l,m:a.m}})}}
- return {lastSeen:d.lastSeen||0,battery:i.battery||null,network:i.wifi||null,location:loc?{lat:loc.lat,lon:loc.lon,acc:loc.acc,at:loc.at}:null,usage:us,hidden:ap.hide||[],appsUntil:ap.appsUntil||{},model:[i.manufacturer,i.model].filter(Boolean).join(' '),android:i.android||'',build:i.versionCode||0,filterRunning:i.filterRunning}}
+ return {lastSeen:d.lastSeen||0,battery:i.battery||null,network:i.wifi||null,location:loc?{lat:loc.lat,lon:loc.lon,acc:loc.acc,at:loc.at}:null,usage:us,hidden:ap.hide||[],appsUntil:ap.appsUntil||{},model:[i.manufacturer,i.model].filter(Boolean).join(' '),android:i.android||'',build:i.versionCode||0,filterRunning:i.filterRunning,sites:(function(){const hs=d.siteHistory||{},dy=Object.keys(hs).sort().pop();if(!dy)return null;return {day:dy,top:Object.entries(hs[dy]||{}).map(function(e){const v=Array.isArray(e[1])?e[1]:[Number(e[1])||0,0];return [e[0],Number(v[0])||0,Number(v[1])||0]}).sort(function(x,y){return y[1]-x[1]}).slice(0,60)}})()}}
 function allApps(dv){
  const seen=new Map();
  for(const a of dv.packages){
