@@ -5292,8 +5292,16 @@ function assistantCard(d){
      row.append(go);box.append(row)}
     b.append(box)}
    if(x.ask){b.append(h('div',{style:x.text?'margin-top:6px;font-weight:500':'font-weight:500'},x.ask.question));
-    if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
-     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text,o.reply||null)});if(o.info)ob.title=o.info;
+    if(!x.used&&x.ask.multi){const mu=x.ask.multi;x.picks=x.picks||{};const list=h('div',{style:'margin-top:6px;display:grid;gap:4px;max-height:260px;overflow:auto'});
+     for(const o of x.ask.options){const cb=h('input',{type:'checkbox'});cb.checked=!!x.picks[o.value];cb.onchange=function(){x.picks[o.value]=cb.checked};
+      const lab=h('label',{style:'display:flex;align-items:center;gap:8px;cursor:pointer'},cb);
+      if(o.pkg){const im=h('img',{src:'/api/icon/'+o.pkg,alt:'',style:'width:22px;height:22px;border-radius:6px'});im.onerror=function(){im.remove()};lab.append(im)}
+      lab.append(h('span',null,o.label));list.append(lab)}
+     b.append(list,h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'},btn(mu.done||'Done','',function(){const ch=x.ask.options.filter(function(o){return x.picks[o.value]});x.used=true;
+      if(!ch.length){send(mu.none,null,mu.noneLabel||'None');return}
+      send(mu.text.replace('{list}',ch.map(function(o){return o.value}).join('|')),null,(mu.done||'Done')+': '+ch.map(function(o){return o.label}).join(', '))}),mu.none!=null?btn(mu.noneLabel||'None','outline',function(){x.used=true;send(mu.none,null,mu.noneLabel||'None')}):''))}
+    else if(!x.used){const row=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});
+     for(const o of x.ask.options){const ob=btn(o.label,'tonal',function(){x.used=true;if(o.go){abeOpen=false;goTo(o.go.g,o.go.s);setTimeout(function(){flashSetting(o.go.t)},400);return}send(o.text,o.reply||null,o.shown||null)});if(o.info)ob.title=o.info;
       if(o.pkg){const im=h('img',{src:'/api/icon/'+o.pkg,alt:'',style:'width:22px;height:22px;border-radius:6px;vertical-align:middle;margin-right:6px'});im.onerror=function(){im.remove()};ob.prepend(im)}row.append(ob)}
      b.append(row)}}
    log.append(b)}
@@ -5303,12 +5311,12 @@ function assistantCard(d){
  log.addEventListener('scroll',function(){mem.top=log.scrollTop;mem.atEnd=log.scrollHeight-log.scrollTop-log.clientHeight<40});
  const input=h('input',{type:'text',placeholder:'Type what you want…',style:'flex:1;min-width:0'});
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
- const send=async function(text,pre){
+ const send=async function(text,pre,shown){
   text=String(text||'').trim();if(!text)return;input.value='';mem.draft='';mem.atEnd=true;
   const history=mem.log.slice();
-  mem.log.push({me:1,text:text,at:Date.now()});
+  mem.log.push({me:1,text:shown||text,at:Date.now()});
   let r;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
