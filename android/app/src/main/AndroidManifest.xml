@@ -46,6 +46,9 @@
         android:name="com.familymdm.agent.permission.BROWSER"
         android:protectionLevel="signature" />
 
+    <!-- Abe AI (optional app with an on-phone language model): LockGuard asks it to reword what Abe didn't understand. -->
+    <queries><package android:name="com.familymdm.abeai" /></queries>
+
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"

@@ -1,0 +1,53 @@
+plugins {
+    id 'com.android.application'
+}
+
+// Abe AI: an optional app that gives Abe (LockGuard's assistant) a language model that runs on the phone itself.
+// The parent picks a size (Small / Medium / Big); the app downloads that model once. No API key, nothing sent anywhere.
+// LockGuard asks it to rewrite a sentence Abe's rules didn't understand; Abe's rules still check and do everything.
+// Written in Java: Google's engine is built with a newer Kotlin than this project's, and Java doesn't mind.
+def buildNumber = (System.getenv("GITHUB_RUN_NUMBER") ?: "1").toInteger()
+
+android {
+    namespace 'com.familymdm.abeai'
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.familymdm.abeai"
+        minSdk 26
+        targetSdk 34
+        versionCode buildNumber
+        versionName "0.1." + buildNumber
+        ndk { abiFilters 'arm64-v8a' }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+
+    // Same signing key as LockGuard: LockGuard is the only app Abe AI answers (it checks the caller's signature).
+    signingConfigs {
+        release {
+            storeFile file('../app/release.keystore')
+            storePassword System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "unset"
+            keyAlias 'mdmagentrelease'
+            keyPassword System.getenv("RELEASE_KEYSTORE_PASSWORD") ?: "unset"
+        }
+    }
+
+    buildTypes {
+        release {
+            signingConfig signingConfigs.release
+            minifyEnabled false
+        }
+    }
+
+    lint { checkReleaseBuilds false }
+    packaging { jniLibs { useLegacyPackaging true } }
+}
+
+dependencies {
+    // Google's on-device language-model engine (Apache-2.0).
+    implementation 'com.google.ai.edge.litertlm:litertlm-android:0.19.1'  // 0.20+ is built with Java 25, newer than this project's Android build tools read
+}
