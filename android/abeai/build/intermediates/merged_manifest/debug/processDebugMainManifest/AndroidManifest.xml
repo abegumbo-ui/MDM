@@ -1,0 +1,73 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="com.familymdm.abeai"
+    android:versionCode="1"
+    android:versionName="0.1.1" >
+
+    <uses-sdk
+        android:minSdkVersion="26"
+        android:targetSdkVersion="34" />
+
+    <!-- To download the model the parent picks (from Hugging Face), and to show the family dashboard. -->
+    <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only to ask LockGuard (same signing key) for the family dashboard's address. -->
+    <uses-permission android:name="com.familymdm.agent.permission.BROWSER" />
+
+    <queries>
+        <package android:name="com.familymdm.agent" />
+    </queries>
+
+    <application
+        android:allowBackup="false"
+        android:debuggable="true"
+        android:extractNativeLibs="true"
+        android:icon="@drawable/ic_abe_ai"
+        android:label="Abe AI"
+        android:largeHeap="true"
+        android:roundIcon="@drawable/ic_abe_ai"
+        android:theme="@android:style/Theme.DeviceDefault.DayNight" >
+
+        <!-- The phone's graphics chip, when it has the libraries for it (faster answers); the CPU otherwise. -->
+        <uses-native-library
+            android:name="libvndksupport.so"
+            android:required="false" />
+        <uses-native-library
+            android:name="libOpenCL.so"
+            android:required="false" />
+
+        <activity
+            android:name="com.familymdm.abeai.MainActivity"
+            android:exported="true"
+            android:launchMode="singleTop" >
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- The family dashboard, with Abe, inside this app. -->
+        <activity
+            android:name="com.familymdm.abeai.DashActivity"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
+        <!-- LockGuard asks here. It answers only apps signed with the same key (checked on every call). -->
+        <provider
+            android:name="com.familymdm.abeai.BrainProvider"
+            android:authorities="com.familymdm.abeai.brain"
+            android:exported="true" />
+
+        <!-- A finished model download is checked and put in place even when the app is closed. -->
+        <receiver
+            android:name="com.familymdm.abeai.DownloadDoneReceiver"
+            android:exported="true" >
+            <intent-filter>
+                <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
+            </intent-filter>
+        </receiver>
+    </application>
+
+</manifest>

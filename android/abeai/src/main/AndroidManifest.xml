@@ -1,9 +1,14 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
-    <!-- Only to download the model the parent picks (from Hugging Face). Nothing about the family is ever sent. -->
+    <!-- To download the model the parent picks (from Hugging Face), and to show the family dashboard. -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <!-- Only to ask LockGuard (same signing key) for the family dashboard's address. -->
+    <uses-permission android:name="com.familymdm.agent.permission.BROWSER" />
+    <queries>
+        <package android:name="com.familymdm.agent" />
+    </queries>
 
     <application
         android:label="Abe AI"
@@ -26,6 +31,13 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- The family dashboard, with Abe, inside this app. -->
+        <activity
+            android:name=".DashActivity"
+            android:exported="false"
+            android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
+            android:windowSoftInputMode="adjustResize" />
 
         <!-- LockGuard asks here. It answers only apps signed with the same key (checked on every call). -->
         <provider

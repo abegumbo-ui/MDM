@@ -1,0 +1,2 @@
+com.familymdm.abeai
+drawable ic_abe_ai

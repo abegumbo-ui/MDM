@@ -23,6 +23,14 @@ public class BrowserBridgeProvider extends ContentProvider {
 
     @Override
     public Bundle call(String method, String arg, Bundle extras) {
+        // Abe AI (same signing key) opens the family dashboard: only the address, never the phone's token or codes.
+        if ("dashboardAddress".equals(method)) {
+            Bundle b = new Bundle();
+            b.putString("primary", Agent.prefs(getContext()).getString("serverPrimary", ""));
+            b.putString("backup", Agent.prefs(getContext()).getString("serverBackup", ""));
+            b.putString("server", Agent.prefs(getContext()).getString("server", ""));
+            return b;
+        }
         if (!"approveSite".equals(method) || extras == null) return errorBundle("Unknown request");
         String url = extras.getString("url");
         String type = extras.getString("type");

@@ -1,0 +1,96 @@
+-- Merging decision tree log ---
+manifest
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:2:1-45:12
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:2:1-45:12
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:2:1-45:12
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:2:1-45:12
+MERGED from [com.google.ai.edge.litertlm:litertlm-android:0.19.1] C:\Users\ygutt\.gradle\caches\9.1.0\transforms\cd8ac21581bed17702ec9454267cafc3\workspace\transformed\litertlm-android-0.19.1\AndroidManifest.xml:2:1-7:12
+	package
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+	android:versionName
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+	android:versionCode
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+	xmlns:android
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:5:5-67
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:5:22-64
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:6:5-77
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:6:22-74
+application
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:8:5-44:19
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:8:5-44:19
+MERGED from [com.google.ai.edge.litertlm:litertlm-android:0.19.1] C:\Users\ygutt\.gradle\caches\9.1.0\transforms\cd8ac21581bed17702ec9454267cafc3\workspace\transformed\litertlm-android-0.19.1\AndroidManifest.xml:5:5-6:19
+MERGED from [com.google.ai.edge.litertlm:litertlm-android:0.19.1] C:\Users\ygutt\.gradle\caches\9.1.0\transforms\cd8ac21581bed17702ec9454267cafc3\workspace\transformed\litertlm-android-0.19.1\AndroidManifest.xml:5:5-6:19
+	android:extractNativeLibs
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+	android:label
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:9:9-31
+	android:roundIcon
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:11:9-48
+	android:largeHeap
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:13:9-33
+	android:icon
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:10:9-43
+	android:allowBackup
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:12:9-36
+	android:theme
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:14:9-68
+uses-native-library
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:17:9-90
+	android:required
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:17:63-87
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:17:30-62
+activity#com.familymdm.abeai.MainActivity
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:20:9-28:20
+	android:launchMode
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:23:13-43
+	android:exported
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:22:13-36
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:21:13-41
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:24:13-27:29
+action#android.intent.action.MAIN
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:25:17-69
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:25:25-66
+category#android.intent.category.LAUNCHER
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:26:17-77
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:26:27-74
+provider#com.familymdm.abeai.BrainProvider
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:31:9-34:39
+	android:authorities
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:33:13-60
+	android:exported
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:34:13-36
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:32:13-42
+receiver#com.familymdm.abeai.DownloadDoneReceiver
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:37:9-43:20
+	android:exported
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:39:13-36
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:38:13-49
+intent-filter#action:name:android.intent.action.DOWNLOAD_COMPLETE
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:40:13-42:29
+action#android.intent.action.DOWNLOAD_COMPLETE
+ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:41:17-82
+	android:name
+		ADDED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml:41:25-79
+uses-sdk
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+MERGED from [com.google.ai.edge.litertlm:litertlm-android:0.19.1] C:\Users\ygutt\.gradle\caches\9.1.0\transforms\cd8ac21581bed17702ec9454267cafc3\workspace\transformed\litertlm-android-0.19.1\AndroidManifest.xml:4:5-44
+MERGED from [com.google.ai.edge.litertlm:litertlm-android:0.19.1] C:\Users\ygutt\.gradle\caches\9.1.0\transforms\cd8ac21581bed17702ec9454267cafc3\workspace\transformed\litertlm-android-0.19.1\AndroidManifest.xml:4:5-44
+	android:targetSdkVersion
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\AndroidManifest.xml
