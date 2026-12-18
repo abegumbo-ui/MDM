@@ -33,6 +33,14 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // "Keep the icon, just they can't open it" right after an app was blocked or hidden: that app "looks broken".
+  {
+    const g = textO.toLowerCase().replace(/[’']/g, "'");
+    const lt = ctxO.last && ctxO.last.target;
+    if (lt && lt.kind === "app" && lt.pkg && /\b(?:keep|leave|show|want)\b[^.]{0,25}\bicons?\b/.test(g) && /\b(?:can't|cant|cannot|can not|not|unable|won't|shouldn't)\b[^.]{0,15}\b(?:open|use|get in|go in|go into)\b/.test(g))
+      return { say: lt.label + " “looks broken” now: its icon stays on the phone, but it can’t be opened.", actions: [{ type: "app", pkg: lt.pkg, label: lt.label, mode: "broken" }], last: { target: lt },
+        why: "you said keep the icon but they can't open it → " + lt.label + " “looks broken”" };
+  }
   // ---- Round 20: plain speech. Everyday, messy, typed-or-spoken requests → the plain forms below already understand ----
   const plainSpeech = (() => {
     // Abe's "plain speech" layer: turns everyday, messy, typed-or-spoken requests into the plain forms Abe's rules already
@@ -1758,6 +1766,23 @@ export function assistantReply(input0, ctx0) {
   let r = abeCore(textO, { ...ctxO, apps: coreApps });
   if (kindNote && r.say && (r.actions || []).length) r.say = kindNote + "\n" + r.say;
   r = { ...r, actions: (r.actions || []).slice() };
+  // The Google app runs Android Auto, “Hey Google”/Gemini and the search bar: blocking it is checked with the parent first.
+  {
+    const G = "com.google.android.googlequicksearchbox";
+    const ga = r.actions.find((a) => a.type === "app" && a.pkg === G && a.mode && a.mode !== "allow");
+    const sure = /\b(?:yes|yeah|yep|sure|anyway|i'?m sure|confirm|go ahead|do it)\b/.test(String(input0 || "").toLowerCase());
+    const autoSetup = r.actions.some((a) => a.pkg === "com.google.android.projection.gearhead" && a.mode === "allow"); // Android Auto's own setup
+    if (ga && !sure && !r.ask && !autoSetup) {
+      const acts = r.actions;
+      const broken = acts.map((a) => (a === ga ? { ...a, mode: "broken" } : a));
+      const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
+      if (ga.mode !== "broken") opts.push({ label: "Looks broken instead", reply: { say: "The Google app “looks broken”: its icon stays and it can’t be opened, and Android Auto keeps working.", actions: broken } });
+      opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
+      r = { say: "Are you sure? The Google app is more than search. " + (ga.mode === "broken" ? "Making it “looks broken” also stops “Hey Google”, Gemini, the search bar on the home screen, Google Lens and Discover (Android Auto keeps working)." : "Blocking it also stops Android Auto, “Hey Google” and Gemini, the search bar on the home screen, Google Lens and Discover. “Looks broken” instead keeps Android Auto working."),
+        actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
+        why: "the Google app runs Android Auto, Gemini and the search bar, so I check first" };
+    }
+  }
 
   // YouTube means every YouTube app on the phone (the official one, YouTube Morphe, ReVanced...), and, when it's blocked,
   // YouTube's addresses too: only the apps the parent allows (and LockGuard's own YouTube) can reach it.
@@ -3586,12 +3611,21 @@ export function assistantReply(input0, ctx0) {
 
   { const pg = pageIntent(raw); if (pg && (pg.approve || pg.kind !== "pageCheck")) return one(raw); }
   {
-    const lg = clean(raw);
+    let lg = clean(raw);
+    const lgWas = last.target && last.target.kind === "lockguard";
+    if (lgWas && /^(?:(?:ok|okay|yes|yeah|yep|sure|now|then|please|just|no|actually)\s+)*(?:hide|block|show|unhide|unblock|lock|close)\s+(?:it|that|the icon|its icon)\b/.test(lg)) lg = lg.replace(/\b(?:it|that|the icon|its icon)\b/, "lockguard");
+    if (/^(?:the\s+)?(?:lock ?guard|lockgard|lockgaurd)(?:\s+app)?$/.test(lg))
+      return { say: "What should I do with LockGuard?", actions: [], last: { target: { label: "LockGuard", kind: "lockguard" } },
+        ask: { question: "LockGuard", options: [{ label: "Hide its icon", text: "yes hide lockguard" }, { label: "Show its icon", text: "show lockguard" }] } };
     if (/\b(lock ?guard|lockgard|lockgaurd|the agent|this app|our app)\b/.test(lg) && !/\b(update|install|remove|uninstall|delete|code|password|browser|youtube|music|store|in the lock ?guard|inside)\b/.test(lg) && !/\b(turn(?:ed)? (?:it |them )?(?:on|off)|switch(?:ed)? (?:on|off)|enable|disable)\b/.test(lg)) {
       const showIt = /\b(show|unhide|unblock|allow|open up|bring back|put back|turn off hid|let (him|her|them) (open|use|see|have))\b|\bcan (open|use|see)\b/.test(lg) && !/\b(cant|cannot|can t|not)\b/.test(lg);
       const lgLast = { target: { label: "LockGuard", kind: "lockguard" } };
       const hideIt = /\b(block|close|hide|lock|disable|stop|cant|cannot|can t|not able|shouldnt|should not|no access|keep (him|her|them) out|not open)\b/.test(lg);
       const already = !!(ctx.config && ctx.config.hideAppIcon);
+      // Said again, or with a yes: no second explanation, just do it.
+      const lgSure = /\b(?:yes|yeah|yep|sure|do it|go ahead|confirm|i'?m sure|already said|just|fucking|freaking|now)\b/.test(lg) || lgWas;
+      if (hideIt && !showIt && !already && lgSure)
+        return { say: "Done: LockGuard’s icon is hidden. It keeps protecting the phone in the background.\nTo open it: dial *#*#636#*#* in the phone’s own Phone app. Not every dialer accepts codes like that; if yours doesn’t, just tell me “show LockGuard” here.", actions: [{ type: "config", patch: { hideAppIcon: true } }], last: lgLast, why: "you asked to hide LockGuard → “Hide the app icon” on" };
       if (showIt) return already
         ? { say: "LockGuard’s icon will show on the phone again, so they can open it. (LockGuard itself was never blocked; only its icon was hidden.)", actions: [{ type: "config", patch: { hideAppIcon: null } }], why: "you asked to let them open LockGuard → “Hide the app icon” off", last: lgLast }
         : { say: "LockGuard isn’t blocked and its icon already shows on the phone, so they can open it.", actions: [], last: lgLast };
