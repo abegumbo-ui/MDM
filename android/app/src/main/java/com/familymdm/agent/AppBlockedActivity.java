@@ -41,6 +41,38 @@ public class AppBlockedActivity extends Activity {
         }
     }
 
+    /** "from 4:00 PM to 6:00 PM on Mon, Tue" when this app has allowed hours and it is outside them, else null. */
+    static String hoursText(Context c, String pkg) {
+        try {
+            if (!Protection.scheduleLocked(c, pkg)) return null;
+            JSONObject s = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("schedules");
+            JSONObject w = s == null ? null : s.optJSONObject(pkg);
+            if (w == null) return null;
+            String[] names = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+            org.json.JSONArray d = w.optJSONArray("days");
+            StringBuilder days = new StringBuilder();
+            boolean all = d != null && d.length() >= 7;
+            for (int i = 0; !all && d != null && i < d.length(); i++) {
+                int n = d.optInt(i, -1);
+                if (n >= 0 && n < 7) days.append(days.length() == 0 ? "" : ", ").append(names[n]);
+            }
+            return "from " + clock12(w.optString("from")) + " to " + clock12(w.optString("to"))
+                    + (all || days.length() == 0 ? " every day" : " on " + days);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    private static String clock12(String hhmm) {
+        try {
+            String[] p = hhmm.split(":");
+            int h = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());
+            return (h % 12 == 0 ? 12 : h % 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM");
+        } catch (Exception e) {
+            return hhmm;
+        }
+    }
+
     static boolean show(Context c, String pkg) {
         try {
             c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg)
@@ -83,11 +115,14 @@ public class AppBlockedActivity extends Activity {
             icon.setAlpha(0.6f);
             root.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
         }
-        TextView title = Ui.headline(this, label + " is blocked");
+        TextView title = Ui.headline(this, label + (pkg != null && Protection.scheduleLocked(this, pkg) ? " is locked" : " is blocked"));
         title.setGravity(Gravity.CENTER);
         Ui.add(root, title, 16);
         String own = parentMessage(this, pkg);
-        TextView sub = Ui.body(this, own != null ? own : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
+        String hours = pkg == null ? null : hoursText(this, pkg);
+        TextView sub = Ui.body(this, own != null ? own
+                : hours != null ? "This app is locked right now. You can only use it " + hours + "."
+                : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
         sub.setGravity(Gravity.CENTER);
         Ui.add(root, sub, 8);
 
