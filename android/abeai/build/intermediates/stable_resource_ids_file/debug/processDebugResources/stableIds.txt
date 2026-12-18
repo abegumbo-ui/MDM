@@ -1,1 +1,0 @@
-com.familymdm.abeai:drawable/ic_abe_ai = 0x7f010000

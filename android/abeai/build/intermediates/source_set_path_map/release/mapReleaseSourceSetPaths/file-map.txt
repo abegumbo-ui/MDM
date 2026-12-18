@@ -1,7 +1,0 @@
-com.familymdm.abeai-pngs-0 C:\Users\ygutt\Desktop\MDM\android\abeai\build\generated\res\pngs\release
-com.familymdm.abeai-resValues-1 C:\Users\ygutt\Desktop\MDM\android\abeai\build\generated\res\resValues\release
-com.familymdm.abeai-packageReleaseResources-2 C:\Users\ygutt\Desktop\MDM\android\abeai\build\intermediates\incremental\release\packageReleaseResources\merged.dir
-com.familymdm.abeai-packageReleaseResources-3 C:\Users\ygutt\Desktop\MDM\android\abeai\build\intermediates\incremental\release\packageReleaseResources\stripped.dir
-com.familymdm.abeai-release-4 C:\Users\ygutt\Desktop\MDM\android\abeai\build\intermediates\merged_res\release\mergeReleaseResources
-com.familymdm.abeai-main-5 C:\Users\ygutt\Desktop\MDM\android\abeai\src\main\res
-com.familymdm.abeai-release-6 C:\Users\ygutt\Desktop\MDM\android\abeai\src\release\res
