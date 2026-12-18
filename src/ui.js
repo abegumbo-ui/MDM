@@ -1574,7 +1574,7 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  m.append(list)}
 /** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
 function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
-let sheetTop=0;
+let sheetTop=0,sheetBack=0; // sheetBack: where the page was scrolled to when the sheet opened (the page's saved spot is keyed by the open app, so it is kept here)
 /** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
 function appSheet(card,onClose){
  const wrap=h('div',{class:'appsheet'}),inner=h('div',{class:'appsheet-in'});
@@ -5785,7 +5785,7 @@ function appQuick(dv,a,kind,save){
 /** The little round buttons for one app: a blocked app gets "allow" and "schedule", every other app gets "block" and "schedule". */
 function appQuickButtons(dv,a,save){
  const box=h('div',{class:'qa'});
- const mk=function(glyph,cls,title,kind){const b=h('button',{type:'button',class:cls,title:title},glyph);b.onclick=function(){rememberScroll();appQuick(dv,a,kind,save)};return b};
+ const mk=function(glyph,cls,title,kind){const b=h('button',{type:'button',class:cls,title:title},glyph);b.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appQuick(dv,a,kind,save)};return b};
  if(appCategory(dv,a)==='block')box.append(mk('✓','ok','Allow '+(a.l||a.p),'allow'));
  else box.append(mk('✕','no','Block '+(a.l||a.p),'block'));
  if(appCategory(dv,a)!=='broken')box.append(mk('🔒','','Looks broken: '+(a.l||a.p)+' stays on the phone but can’t be opened','lock'));
@@ -5897,7 +5897,7 @@ function appDetailCard(dv,a,save){
 function essApps(box,dv){
  renderPlayInstall(box,dv);
  const c=dv.config;
- const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render();if(appSel)restoreScroll(scrollMem[viewKey()])};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render();if(appSel)restoreScroll(sheetBack)};
  const s=search.toLowerCase();
  // Every app the phone shows an icon for, built-in ones too (YouTube, Chrome and so on are built in on most phones).
  const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
@@ -5941,7 +5941,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a),first=f[0];
     const t=h('button',{type:'button',class:'tile'+(appSel===a.p?' sel':'')},appIconEl(a,52),h('span',{class:'nm'},a.l||a.p),
      h('span',{class:'st '+(first?first[1]:'')},first?first[0]+(f.length>1?' +'+(f.length-1):''):'\u00a0'));
-    t.onclick=function(){rememberScroll();appSel=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
+    t.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appSel=a.p;sheetTop=0;render();restoreScroll(sheetBack)};
     grid.append(h('div',{class:'tilewrap'},t,appQuickButtons(dv,a,qsave)))}
    into.append(grid)}
   else{
@@ -5950,7 +5950,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a);
     const row=h('button',{type:'button',class:'ctl'},appIconEl(a,40),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),
      h('span',{class:'mute small'},f.length?f.map(function(x){return x[0]}).join(' · '):'Default')),h('span',{class:'mute'},'›'));
-    row.onclick=function(){rememberScroll();appSel=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
+    row.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appSel=a.p;sheetTop=0;render();restoreScroll(sheetBack)};
     list.append(h('div',{class:'ctlrow'},row,appQuickButtons(dv,a,qsave)))}
    into.append(list)}};
  if(!apps.length){
