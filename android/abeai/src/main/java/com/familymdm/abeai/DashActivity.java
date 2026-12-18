@@ -153,12 +153,12 @@ public class DashActivity extends Activity {
         bar.setGravity(Gravity.CENTER_VERTICAL);
         bar.setBackgroundColor(Color.BLACK);
         bar.setPadding(dp(16), dp(8), dp(10), dp(8));
-        TextView title = new TextView(this);
+        Button title = button("Abe", true, v -> { if (web != null) web.evaluateJavascript("window.__abeToggle&&window.__abeToggle()", null); });
         title.setText("Abe");
-        title.setTextSize(20);
-        title.setTextColor(TEXT);
+        title.setTextSize(15);
         title.setTypeface(Typeface.DEFAULT_BOLD);
-        bar.addView(title, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        bar.addView(title, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        bar.addView(new View(this), new LinearLayout.LayoutParams(0, 1, 1));
         bar.addView(button("AI model", false, v -> startActivity(new Intent(this, MainActivity.class).putExtra("manage", true))));
         View gap = new View(this);
         bar.addView(gap, new LinearLayout.LayoutParams(dp(8), 1));
@@ -170,6 +170,9 @@ public class DashActivity extends Activity {
         ws.setJavaScriptEnabled(true);
         ws.setDomStorageEnabled(true);
         ws.setTextZoom(100);
+        ws.setUseWideViewPort(true);      // honour the page's own "width=device-width": the phone layout, not a 980 px page
+        ws.setLoadWithOverviewMode(false);
+        ws.setSupportZoom(false);
         CookieManager.getInstance().setAcceptCookie(true);
         web.addJavascriptInterface(new Bridge(), "AbeAiApp");
         final String host = Uri.parse(addr).getHost();
