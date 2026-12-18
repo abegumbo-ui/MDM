@@ -194,7 +194,14 @@ public class BlockAccessibilityService extends AccessibilityService {
         return true;
     }
 
-    /** Which frozen app Android's "not available" box is about: the app whose name is in the box. */
+    private String lastClickText = "";
+    private long lastClickAt, lastFrozenEvent;
+
+    private static long now0() {
+        return System.currentTimeMillis();
+    }
+
+    /** Which frozen app Android's "not available" box is about: the app named in the box, or the icon tapped just before. */
     private String frozenAppIn(AccessibilityEvent event) {
         StringBuilder sb = new StringBuilder();
         for (CharSequence cs : event.getText()) sb.append(cs).append(' ');
@@ -204,6 +211,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         String text = sb.toString();
+        if (now0() - lastClickAt < 3000) text = text + " " + lastClickText;
         android.content.pm.PackageManager pm = getPackageManager();
         String best = null;
         int bestLen = 0;
@@ -253,14 +261,31 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
-        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && "android".equals(pkg) && clsCs != null
-                && clsCs.toString().contains("SuspendedAppActivity")) {
+        // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
+        if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
+            StringBuilder cl = new StringBuilder();
+            for (CharSequence cs : event.getText()) cl.append(cs).append(' ');
+            if (event.getContentDescription() != null) cl.append(event.getContentDescription());
+            lastClickText = cl.toString();
+            lastClickAt = System.currentTimeMillis();
+            return; // clicks are only noted, nothing else listens to them
+        }
+        // A frozen app was tapped. Android never started it and shows its own box instead: the stock one
+        // ("App isn't available", android/SuspendedAppActivity) or Samsung's ("Action not allowed ... contact your IT
+        // administrator", com.android.settings/ActionDisabledByAdminDialog). The parent's choice decides what stays:
+        // "let them ask" swaps it for LockGuard's screen with Ask; otherwise Android's box stays and it can't be opened.
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null
+                && (("android".equals(pkg) && clsCs.toString().contains("SuspendedAppActivity"))
+                    || ("com.android.settings".equals(pkg) && clsCs.toString().contains("ActionDisabledByAdmin")))) {
             String frozen = frozenAppIn(event);
             if (frozen != null) {
                 long t = System.currentTimeMillis();
-                performGlobalAction(GLOBAL_ACTION_BACK); // Android's own box goes away
-                Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
-                showStopped(frozen, t);
+                if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
+                lastFrozenEvent = now0();
+                if (AppBlockedActivity.appealOn(this)) {
+                    performGlobalAction(GLOBAL_ACTION_BACK); // Android's own box goes away
+                    AppBlockedActivity.show(this, frozen);
+                }
                 return;
             }
         }
