@@ -139,3 +139,26 @@ test("round 14: new apps (install days from the phone), most used, what's planne
   assert.match(r("is anything scheduled for today").say, /3 PM: Block TikTok/);
   assert.match(assistantReply("what's new on his phone", { apps: [{ p: "a.b", l: "X" }], now }).say, /hasn’t sent install dates/);
 });
+
+test("round 15: voice typing never locks the phone by mistake", () => {
+  const apps = [{ p: "com.zhiliaoapp.musically", l: "TikTok" }, { p: "com.roblox.client", l: "Roblox" }, { p: "com.spotify.music", l: "Spotify" }, { p: "com.whatsapp", l: "WhatsApp" }];
+  const r = (x) => assistantReply(x, { apps, plans: [], config: {}, now });
+  assert.deepEqual(r("block tick tock").actions.map((a) => a.pkg), ["com.zhiliaoapp.musically"]);
+  assert.deepEqual(r("block rob locks").actions.map((a) => a.pkg), ["com.roblox.client"]);
+  assert.deepEqual(r("block the tick tok app period").actions.map((a) => a.pkg), ["com.zhiliaoapp.musically"]);
+  assert.equal(r("unblock spot if i").actions[0].pkg, "com.spotify.music");
+  for (const x of ["block bubble tock", "block zig zock", "bubble tock"]) assert.ok(!r(x).actions.some((a) => a.cmd === "lock"), x);
+  assert.equal(r("lok the phone").actions[0].cmd, "lock");
+  assert.equal(r("blok tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
+});
+
+test("round 16: app questions in every shape; his age against the app's minimum", () => {
+  const apps = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.waze", l: "Waze" }];
+  const r = (x) => assistantReply(x, { apps, plans: [], config: {}, now });
+  assert.match(r("is snapchat ok for a 12 year old").say, /At 12, he’s under Snapchat’s own minimum age \(13\)/);
+  assert.match(r("should i let him have instagram at 14").say, /At 14, he’s old enough/);
+  assert.match(r("is whatsapp safe").say, /^WhatsApp\. Minimum age/);
+  assert.match(r("tell me about whatsapp").say, /^WhatsApp\. Minimum age/);
+  assert.match(r("what age is tiktok for").say, /^TikTok\. Minimum age/);
+  assert.equal(r("what does waze do").lookup, "Waze");
+});

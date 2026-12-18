@@ -33,6 +33,48 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // ---- Round 15: voice typing. "block tick tock" (it locked the phone), "rob locks", "the tick tok app period" ----
+  {
+    // Spoken punctuation at the end ("period", "full stop", "question mark").
+    textO = textO.replace(/\s+(?:period|full stop|comma|exclamation (?:mark|point))\s*$/i, "").replace(/\s+question mark\s*$/i, "?");
+    // Two or three words that sound like one installed app's name are joined into it.
+    const snd = (w) => String(w).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/ph/g, "f").replace(/(?:cks|ks|kz|cs|x)/g, "x").replace(/ck/g, "k").replace(/c(?=[aou])/g, "k").replace(/(.)\1+/g, "$1");
+    const lev15 = (x, y) => { const d = Array.from({ length: x.length + 1 }, (_, i) => [i]); for (let j = 1; j <= y.length; j++) d[0][j] = j; for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); return d[x.length][y.length]; };
+    const names15 = (ctxO.apps || []).filter((a) => a.l && a.l.length >= 4).map((a) => ({ a, k: snd(a.l) })).filter((x) => x.k.length >= 4);
+    if (names15.length) {
+      const words = textO.split(/\s+/);
+      const COMMON = /^(?:the|a|an|his|her|on|for|to|and|or|app|apps|phone|every|day|from|at|in|it|him|block|allow|open|close|lock|unlock|give|let|only|no|minutes?|hours?|today|tonight|until|till)$/i;
+      for (let n = 3; n >= 2; n--) {
+        for (let i = 0; i + n <= words.length; i++) {
+          const chunk = words.slice(i, i + n);
+          if (chunk.some((w) => COMMON.test(w.replace(/[^a-z']/gi, "")))) continue;
+          const joined = snd(chunk.join(""));
+          if (joined.length < 4) continue;
+          // Leave it alone when one of the words already is an app's name on its own.
+          if (chunk.some((w) => names15.some((x) => x.k === snd(w)))) continue;
+          const best = names15.map((x) => ({ ...x, d: lev15(joined, x.k) })).sort((p, q) => p.d - q.d)[0];
+          if (best && best.d <= Math.max(1, Math.floor(best.k.length / 4))) {
+            words.splice(i, n, best.a.l);
+            i = -1; // start over on the shorter list
+            if (words.length < n) break;
+          }
+        }
+      }
+      textO = words.join(" ");
+    }
+  }
+  // ---- Round 16: questions about an app, in every shape, and his age against the app's own minimum ----
+  if (!ctxO.__r16) {
+    const q16 = textO.toLowerCase().replace(/[’']/g, "'").replace(/[?!.]+\s*$/, "").trim();
+    const ag16 = q16.match(/\b(?:a|an|my)?\s*(\d{1,2})[- ]?(?:years?|yrs?|y\/?o)[- ]?(?:old)?\b|\b(?:he'?s|she'?s|he is|she is|they'?re|at)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|min|hours?))/);
+    if (ag16) { const n = +(ag16[1] || ag16[2]); if (n >= 3 && n <= 19) ctxO.__askAge = n; }
+    const m16 = q16.match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|good|appropriate|dangerous|bad|fine|alright)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$|^what(?:'s| is) (?:bad|wrong|dangerous) (?:about|with)\s+(.+)$|^what age is\s+(.+?)\s+for$|^(?:what|how old) (?:age )?(?:do you have to|does he have to|should he) be (?:for|to (?:use|have|get))\s+(.+)$|^what does\s+(.+?)\s+do$|^what(?:'s| is)\s+(.+?)\s+(?:app|for)$|^should i (?:let (?:him|her|them) (?:have|use|get|download)|allow)\s+(.+?)(?:\s+(?:at|for a|for an)\s+\d.*)?$/);
+    const name16 = m16 && (m16.slice(1).find(Boolean) || "").replace(/^(?:the|his|her)\s+/, "").replace(/\s+(?:for (?:kids|children|a|an|my|him|her).*|at \d.*|app)$/, "").trim();
+    if (name16 && name16.length >= 3 && !/\b(?:filter|internet|phone|it|this|that)\b|[./]/.test(name16)) {
+      // Asked the one way Abe answers best ("is X safe for kids"): known apps get the facts, others a web search.
+      if (!/\b(?:on|blocked|allowed|open|locked|set|running)\b/.test(name16)) textO = "is " + name16 + " safe for kids";
+    }
+  }
   let leaveTop = false;
   // "block insta, snap and tiktok but leave whatsapp alone", "... and keep whatsapp open", "... but not whatsapp":
   // the apps after "leave/keep/not" are left untouched (they used to be blocked too).
@@ -1706,7 +1748,8 @@ export function assistantReply(input0, ctx0) {
   function correct(s) {
     let sure = true, changed = false;
     const safe = [];
-    const words = s.trim().split(" ").map((w) => {
+    const all = s.trim().split(" ");
+    const words = all.map((w, idx) => {
       const keep = (x) => { safe.push(x); return x; };
       if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return keep(w);
       // The start of an app's name ("insta", "snap") is left alone: joinNames finishes it.
@@ -1721,7 +1764,10 @@ export function assistantReply(input0, ctx0) {
       if (!best || bestD > limit || bestD * 2 >= w.length) return keep(w);
       changed = true;
       // Sure: one letter off in a longer word, or a short word that becomes block/lock/open/allow ("blok").
-      const ok = !tie && bestD === 1 && (w.length >= 5 || /^(block|lock|open|allow|close)$/.test(best));
+      // A word only becomes a command (lock, block, open...) where a command goes: first, or after "please/and/then".
+      // "block bubble tock" used to become "block bubble lock" and lock the whole phone.
+      const verbSpot = idx === 0 || /^(?:please|pls|now|and|then|just|also|abe)$/.test(all[idx - 1] || "");
+      const ok = !tie && bestD === 1 && (!/^(block|lock|unlock|open|allow|close)$/.test(best) || verbSpot) && (w.length >= 5 || /^(block|lock|open|allow|close)$/.test(best));
       if (!ok) sure = false;
       safe.push(ok ? best : w);
       return best;
@@ -2777,7 +2823,9 @@ export function assistantReply(input0, ctx0) {
       case "appInfo": {
         const f = r.fact;
         const opts = f.tips.map(([l, t]) => ({ label: l, text: t }));
-        return { say: f.name + ". Minimum age: " + f.age + ".\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts, optional: true } : null, actions: [], last: r.target ? { target: r.target } : undefined };
+        const minAge = parseInt(String(f.age), 10), kid = Number(ctx.__askAge) || 0;
+        const ageLine = kid && minAge ? (kid < minAge ? "\nAt " + kid + ", he’s under " + f.name + "’s own minimum age (" + minAge + "). Most parents wait." : "\nAt " + kid + ", he’s old enough by " + f.name + "’s own rules; the risks below still apply.") : "";
+        return { say: f.name + ". Minimum age: " + f.age + "." + ageLine + "\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts, optional: true } : null, actions: [], last: r.target ? { target: r.target } : undefined };
       }
       case "appLimit": {
         const mins = r.none ? 0 : r.dur.found && !r.dur.forever ? Math.round(r.dur.secs / 60) : -1;
