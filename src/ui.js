@@ -1567,7 +1567,7 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  top.append(viewSeg);m.append(top);
 
  const list=h('div',{class:'card'});
- const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))});
+ const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return appRank(search,a)-appRank(search,b)});
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
  if(appView()==='grid'&&apps.length){
   const open=gridOpen&&allApps(dv).find(function(x){return x.p===gridOpen});
@@ -1575,6 +1575,12 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
   list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
 /** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
+/** How well an app matches the search: 0 exact name, 1 name starts with it, 2 a word starts with it, 3 name contains it, 4 package contains it, 5 only a loose match. */
+function appRank(q,a){q=String(q||'').trim().toLowerCase();if(!q)return 0;const n=(a.l||'').toLowerCase(),p=String(a.p||'').toLowerCase();
+ if(n===q)return 0;if(n.indexOf(q)===0)return 1;if(n.split(/[^a-z0-9]+/).some(function(w){return w.indexOf(q)===0}))return 2;if(n.indexOf(q)>=0)return 3;if(p.indexOf(q)>=0)return 4;return 5}
+/** A heads-up on the Google app's own page: Gemini, “Hey Google”, the home search bar and the voice in Android Auto all run through it. */
+function googleNote(p){if(p!=='com.google.android.googlequicksearchbox')return null;
+ return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Heads up: Gemini (the app too), “Hey Google”, the search bar on the home screen and the voice in Android Auto all run through the Google app. Our block page: they all stop, but Google keeps running in the background, so Android Auto should keep working. Blocked: Android Auto stops too. To keep them all, leave Google on Allowed.')}
 function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
 let sheetTop=0,sheetBack=0; // sheetBack: where the page was scrolled to when the sheet opened (the page's saved spot is keyed by the open app, so it is kept here)
 /** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
@@ -1613,8 +1619,9 @@ function appGrid(apps,dv){
  return grid}
 function appRow(a,dv,opts){
  opts=opts||{};
- const saved=cur(dv,a.p);const d=draft[a.p]||(draft[a.p]={mode:saved.mode,schedule:saved.schedule});
- const dirty=function(){return JSON.stringify(d)!==JSON.stringify({mode:saved.mode,schedule:saved.schedule})};
+ const saved=cur(dv,a.p);const d=draft[a.p]||(draft[a.p]={mode:saved.mode,schedule:saved.schedule,onTap:saved.onTap});
+ const tapDefault=dv.config.blockAppeal===false?'plain':'screen';
+ const dirty=function(){return JSON.stringify({mode:d.mode,schedule:d.schedule,onTap:d.mode==='broken'?(d.onTap||tapDefault):undefined})!==JSON.stringify({mode:saved.mode,schedule:saved.schedule,onTap:saved.mode==='broken'?(saved.onTap||tapDefault):undefined})};
  const row=h('div',{class:'app'});
  const img=h('img',{src:'/api/icon/'+a.p+'?v='+(iconVer[a.p]||0),alt:'',loading:'lazy'});img.onerror=function(){img.replaceWith(h('div',{class:'ph'}))};
  const body=h('div',{class:'grow'});
@@ -1626,6 +1633,7 @@ function appRow(a,dv,opts){
  const ov=(dv.overrides||{})[a.p];
  if(ov)tags.append(h('span',{class:'chip bad'},'set to "'+ov+'" on the phone itself — overrides this box until cleared in Controls'));
  body.append(h('div',{style:'font-weight:500'},a.l||a.p),h('div',{class:'mute small mono',style:'word-break:break-all'},a.p),tags);
+ {const gnote=googleNote(a.p);if(gnote)body.append(gnote)}
 
  const saveBtn=btn('Save','',async function(){
   if(opts.triple&&d.mode&&d.mode!=='allow'){
@@ -1633,19 +1641,22 @@ function appRow(a,dv,opts){
    if(!confirm('"'+name+'" is a hidden system app with no icon of its own -- it may be something the phone itself depends on. Blocking or hiding it can break a part of the phone (a crash, a broken Settings screen, even an unusable phone). Keep going?'))return;
    if(!confirm('Second check: if this breaks something, undoing it may need "Release device" or a factory reset. Still want to do this?'))return;
    if(!confirm('Final check: block "'+name+'" on '+dv.name+' now?'))return;}
-  if(d.mode)dv.config.apps[a.p]={mode:d.mode,label:a.l,schedule:d.schedule||undefined};else delete dv.config.apps[a.p];
+  if(d.mode)dv.config.apps[a.p]={mode:d.mode,label:a.l,schedule:d.schedule||undefined,onTap:d.mode==='broken'?(d.onTap||tapDefault):undefined};else delete dv.config.apps[a.p];
   await saveConfigFor(dv,'Saved '+(a.l||a.p)+'. The phone applies it '+pickup()+'.');delete draft[a.p];render()});
  saveBtn.disabled=!dirty();
  const refresh=function(){saveBtn.disabled=!dirty()};
  const seg=h('div',{class:'seg'});
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
- options.push(['broken','Locked','']);
+ options.push(['broken:screen','Our block page','']);
+ options.push(['broken:plain','Android “not allowed”','']);
  options.push(['block','Block','block']);
  for(const o of options){
-  const b=h('button',{class:(d.mode===o[0]?'on ':'')+o[2]},o[1]);
+  const lock=o[0].indexOf('broken:')===0,way=lock?o[0].slice(7):'';
+  const on=lock?(d.mode==='broken'&&(d.onTap||tapDefault)===way):d.mode===o[0];
+  const b=h('button',{class:(on?'on ':'')+o[2]},o[1]);
   b.onclick=function(){
-   d.mode=o[0];if(d.mode==='block'||d.mode==='soft')d.schedule=null;render2()};seg.append(b)}
+   if(lock){d.mode='broken';d.onTap=way}else{d.mode=o[0];if(d.mode==='block'||d.mode==='soft')d.schedule=null}render2()};seg.append(b)}
  const render2=function(){render()};
  const ctl=h('div',{class:'row',style:'margin-top:8px'},seg);
  const installedHere=dv.packages.some(function(x){return x.p===a.p});
@@ -5769,6 +5780,7 @@ function appFacts(dv,a){
  // What the phone itself reports first: an app hidden there is never shown as just "allowed".
  if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
+ else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
  if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if(!appFiltered(c,a.p))out.push(['Not filtered','']);
@@ -5820,6 +5832,7 @@ function appDetailCard(dv,a,save){
  if(a.h){chips.append(h('span',{class:'chip warn'},'hidden on the phone now'));anyChip=true}
  const ov=(dv.overrides||{})[a.p];if(ov){chips.append(h('span',{class:'chip bad'},'set to "'+ov+'" on the phone itself: it overrides this until cleared in Controls'));anyChip=true}
  if(anyChip)card.append(chips);
+ const gnote=googleNote(a.p);if(gnote)card.append(gnote);
  // 1. Can they open it?
  const setMode=function(v){
   if(v==='')delete c.apps[a.p];
@@ -5903,7 +5916,7 @@ function essApps(box,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render();if(appSel)restoreScroll(sheetBack)};
  const s=search.toLowerCase();
  // Every app the phone shows an icon for, built-in ones too (YouTube, Chrome and so on are built in on most phones).
- const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+ const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return appRank(s,a)-appRank(s,b)||(a.l||a.p).localeCompare(b.l||b.p)});
  const cats={};for(const a of apps)(cats[appCategory(dv,a)]=cats[appCategory(dv,a)]||[]).push(a);
  // At the very top: search, and how to show the apps.
  const bar=h('div',{class:'card appsbar'},h('h2',null,'Apps on this phone ('+apps.length+')'));
@@ -5958,7 +5971,8 @@ function essApps(box,dv){
    into.append(list)}};
  if(!apps.length){
   box.append(h('div',{class:'card'},h('div',{class:'mute'},dv.packages.length?'No apps match.':'The phone has not reported its apps yet.')))}
- for(const g of APP_GROUPS_SHOWN){
+ if(s&&apps.length){const holder=h('div',{class:'card'},h('h2',null,'Best matches ('+apps.length+')'),h('div',{class:'mute small',style:'margin-bottom:8px'},'The closest match is first.'));drawApps(apps,holder);box.append(holder)}
+ else for(const g of APP_GROUPS_SHOWN){
   if(appsShow!=='all'&&appsShow!==g[0])continue;
   const mine=cats[g[0]]||[];
   if(!mine.length&&appsShow==='all')continue;
