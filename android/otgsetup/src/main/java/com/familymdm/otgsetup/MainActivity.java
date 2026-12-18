@@ -83,6 +83,7 @@ public class MainActivity extends Activity {
         usb = (UsbManager) getSystemService(Context.USB_SERVICE);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
+        SelfUpdate.check(this, s -> runOnUiThread(() -> android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()));
         if (Build.VERSION.SDK_INT >= 26)
             getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);

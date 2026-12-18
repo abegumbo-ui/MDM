@@ -49,6 +49,7 @@ public class DashActivity extends Activity {
         super.onCreate(b);
         getWindow().setStatusBarColor(Color.BLACK);
         getWindow().setNavigationBarColor(BG);
+        SelfUpdate.check(this, null);
         String addr = prefs().getString("dash", "");
         if (addr.isEmpty()) {
             String[] fromLockGuard = lockGuardAddress();

@@ -61,6 +61,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        SelfUpdate.check(this, s -> ui.post(() -> { if (status != null) status.setText(s); }));
         String err = DownloadDoneReceiver.finish(this);
         build();
         if (err != null) status.setText("The last download didn't finish: " + err + ". Tap the size again to retry.");
