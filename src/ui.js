@@ -1580,7 +1580,7 @@ function appRank(q,a){q=String(q||'').trim().toLowerCase();if(!q)return 0;const 
  if(n===q)return 0;if(n.indexOf(q)===0)return 1;if(n.split(/[^a-z0-9]+/).some(function(w){return w.indexOf(q)===0}))return 2;if(n.indexOf(q)>=0)return 3;if(p.indexOf(q)>=0)return 4;return 5}
 /** A heads-up on the Google app's own page: Gemini, “Hey Google”, the home search bar and the voice in Android Auto all run through it. */
 function googleNote(p){if(p!=='com.google.android.googlequicksearchbox')return null;
- return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Heads up: Gemini (the app too), “Hey Google”, the search bar on the home screen and the voice in Android Auto all run through the Google app. Our block page: they all stop, but Google keeps running in the background, so Android Auto should keep working. Blocked: Android Auto stops too. To keep them all, leave Google on Allowed.')}
+ return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Heads up: Gemini, “Hey Google” and the voice in Android Auto run inside the Google app, but each follows its own setting. “Our block page” and “Android not allowed” stop only Google itself (its screens and search): Gemini keeps working unless you block Gemini too, and Google keeps running in the background for Android Auto. “Blocked” hides Google completely, so Gemini, “Hey Google” and Android Auto stop too.')}
 function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
 let sheetTop=0,sheetBack=0; // sheetBack: where the page was scrolled to when the sheet opened (the page's saved spot is keyed by the open app, so it is kept here)
 /** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
@@ -1636,6 +1636,7 @@ function appRow(a,dv,opts){
  {const gnote=googleNote(a.p);if(gnote)body.append(gnote)}
 
  const saveBtn=btn('Save','',async function(){
+  if(d.mode==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;
   if(opts.triple&&d.mode&&d.mode!=='allow'){
    const name=a.l||a.p;
    if(!confirm('"'+name+'" is a hidden system app with no icon of its own -- it may be something the phone itself depends on. Blocking or hiding it can break a part of the phone (a crash, a broken Settings screen, even an unusable phone). Keep going?'))return;
@@ -5790,7 +5791,7 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
+ if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
  if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
@@ -5835,6 +5836,7 @@ function appDetailCard(dv,a,save){
  const gnote=googleNote(a.p);if(gnote)card.append(gnote);
  // 1. Can they open it?
  const setMode=function(v){
+  if(v==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;
   if(v==='')delete c.apps[a.p];
   else if(v==='allow')c.apps[a.p]={mode:'allow',label:name,schedule:sched||undefined};
   else c.apps[a.p]={mode:v,label:name};

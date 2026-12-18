@@ -75,6 +75,9 @@ final class Protection {
             Set<String> plain = new HashSet<>(java.util.Arrays.asList(Agent.prefs(c).getString("crashPlain", "").split(",")));
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
                 if (p.isEmpty() || never.contains(p) || !plain.contains(p)) continue;
+                // A frozen Google app would stop Gemini too (its screens are Google's). While Gemini itself is allowed the Google
+                // app is not frozen: opening Google is still stopped (BlockAccessibilityService shows Android's own box), Gemini works.
+                if (p.equals(GOOGLE) && !crashes(c, GEMINI)) continue;
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
@@ -170,6 +173,29 @@ final class Protection {
     private static volatile String cachedCrashFrom;
 
     /** Apps locked with "Just not allowed" (frozen; LockGuard shows nothing of its own when they are tapped). */
+    static final String GOOGLE = "com.google.android.googlequicksearchbox";
+    static final String GEMINI = "com.google.android.apps.bard";
+
+    /** One of Gemini's screens (and the "Hey Google" panel): they run inside the Google app. */
+    static boolean isGeminiScreen(String cls) {
+        return cls != null && cls.contains(".assistant.surfaces.voice");
+    }
+
+    /**
+     * The app a screen really belongs to when it is a window of another app, else null. Blocking the host must not block it, and
+     * blocking it must not block the host: each follows its own rule. Add a line here for any other app that lives inside another.
+     */
+    static String embeddedOwner(String pkg, String cls) {
+        if (GOOGLE.equals(pkg) && isGeminiScreen(cls)) return GEMINI;
+        return null;
+    }
+
+    /** Windows that appear over whatever is in front without replacing it: the keyboard and the status bar. */
+    static boolean isOverlayPackage(String pkg) {
+        if (pkg == null) return false;
+        return pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("honeyboard");
+    }
+
     static boolean plainFrozen(Context c, String pkg) {
         if (pkg == null) return false;
         String s = Agent.prefs(c).getString("crashPlain", "");
