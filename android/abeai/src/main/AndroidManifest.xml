@@ -3,6 +3,8 @@
 
     <!-- To download the model the parent picks (from Hugging Face), and to show the family dashboard. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Updates itself: installs the newest build of this app over itself (Android asks the first time). -->
+    <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <!-- Only to ask LockGuard (same signing key) for the family dashboard's address. -->
     <uses-permission android:name="com.familymdm.agent.permission.BROWSER" />
@@ -54,5 +56,7 @@
                 <action android:name="android.intent.action.DOWNLOAD_COMPLETE" />
             </intent-filter>
         </receiver>
+    
+        <receiver android:name=".SelfUpdate$Result" android:exported="false" />
     </application>
 </manifest>
