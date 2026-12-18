@@ -1572,18 +1572,19 @@ let appSaveTimer=null;
 function appGrid(apps,dv){
  const blockAll=!!dv.config.blockUnlisted;
  const grid=h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:4px'});
- grid.append(h('div',{class:'mute small',style:'grid-column:1/-1'},blockAll?'Tap an app to allow it. Green = allowed, faded = blocked.':'Tap an app to block it. Faded = blocked.'));
+ grid.append(h('div',{class:'mute small',style:'grid-column:1/-1'},'Tap an app to open its settings. Tap the small '+(blockAll?'allowed/blocked':'allowed/blocked')+' label under it to switch it quickly. Faded = blocked.'));
  for(const a of apps){
   const tile=h('button',{type:'button',style:'display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:14px;background:var(--surface-2,var(--surface-3));border:2px solid transparent;cursor:pointer;color:inherit;font:inherit;text-align:center'});
   const img=h('img',{src:'/api/icon/'+a.p+'?v='+(iconVer[a.p]||0),alt:'',loading:'lazy',style:'width:48px;height:48px;border-radius:12px'});img.onerror=function(){img.replaceWith(h('div',{class:'ph',style:'width:48px;height:48px;border-radius:12px;background:var(--surface-3)'}))};
   const name=h('div',{style:'font-size:12px;line-height:1.2;word-break:break-word'},a.l||a.p);
-  const tag=h('div',{class:'mute',style:'font-size:11px'});
+  const tag=h('span',{role:'button',tabindex:'0',title:'Switch it between allowed and blocked',style:'font-size:11px;padding:3px 9px;border-radius:99px;border:1px solid var(--outline-variant,#888);color:var(--on-surface-variant,inherit)'});
   tile.append(img,name,tag);
   const paint=function(){const m=cur(dv,a.p).mode;const blocked=!a.prot&&(m==='block'||(!m&&blockAll));const allowed=m==='allow'||m==='force'||a.prot;
    tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
    tag.textContent=a.prot?'always on':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
   paint();
-  tile.onclick=function(){if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
+  tile.onclick=function(){appSel=a.p;goTo('apps');window.scrollTo(0,0)};
+  tag.onclick=function(ev){ev.stopPropagation();if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
    const m=cur(dv,a.p).mode;const want=blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
    if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
    paint();clearTimeout(appSaveTimer);appSaveTimer=setTimeout(async function(){try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1);render()}},700)};
