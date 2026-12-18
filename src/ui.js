@@ -5348,7 +5348,7 @@ function abeAiAsk(text,apps){return new Promise(function(res){
 function assistantCard(d){
  const mem=assistantMem[d.id]||(assistantMem[d.id]={log:[],last:null,loaded:false});
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
- const keep=function(){const out=mem.log.filter(function(x){return x.text||x.ask}).slice(-120).map(function(x){return {at:x.at||Date.now(),me:!!x.me,text:x.text||(x.ask&&x.ask.question)||''}});
+ const keep=function(){if(mem.ready===false)return;const out=mem.log.filter(function(x){return x.text||x.ask}).slice(-120).map(function(x){return {at:x.at||Date.now(),me:!!x.me,text:x.text||(x.ask&&x.ask.question)||''}});
   call('PUT','/api/devices/'+d.id+'/assistant',{log:out}).catch(function(){})};
  const av=h('span',{class:'abeAv'});av.innerHTML=ABE_SVG;
  const card=h('div',{class:'card assistant'},h('h2',{style:'display:flex;align-items:center;gap:10px'},av,h('span',null,'Abe, your assistant'),h('span',{class:'exp'},'Experimental')),
@@ -5359,7 +5359,8 @@ function assistantCard(d){
   plansBox.append(h('div',{style:'font-weight:500;margin-top:10px'},'Planned for this phone ('+list.length+')'));
   for(const p of list){plansBox.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin-top:4px'},h('div',{class:'grow small'},p.label||p.type),
    btn('Cancel','outline',async function(){d.config.plans=d.config.plans.filter(function(x){return x.id!==p.id});try{await saveConfigFor(d,'Cancelled. The phone gets it '+pickup()+'.')}catch(e){snack(e.message,1)}drawPlans()})))}};
- const draw=function(){
+ const draw=function(){drawNow();clearTimeout(mem.kt);if(mem.ready!==false)mem.kt=setTimeout(function(){keep()},600)};
+ const drawNow=function(){
   log.textContent='';
   for(const x of mem.log.slice(-14)){
    const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
@@ -5524,7 +5525,7 @@ function assistantCard(d){
  if(SR)row.append(btn('🎤 Say it','outline',function(){try{const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.onresult=function(ev){send(ev.results[0][0].transcript)};rec.onerror=function(ev){snack('Didn’t hear that ('+ev.error+').',1)};rec.start();snack('Listening…')}catch(e){snack(e.message,1)}}));
  row.append(btn('Send','',function(){send(input.value)}));
  plansBox.className='abePlans';card.append(plansBox,log,row);draw();drawPlans();
- if(!mem.loaded){mem.loaded=true;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}}).catch(function(){})}
+ if(!mem.loaded){mem.loaded=true;mem.ready=false;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){mem.ready=true;if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}}).catch(function(){mem.ready=true})}
  return card}
 
 function renderHomeNew(m,d){
