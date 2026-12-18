@@ -70,6 +70,8 @@ export function assistantReply(input0, ctx0) {
       }
     }
   }
+  // "Unlock the phone app" is about the Phone (dialer) app, not unlocking the phone itself: said the way Abe already understands it.
+  textO = textO.replace(/\b(un)?lock(?:ed)?\s+(?:the\s+|his\s+|her\s+|their\s+)?(phone|dialer|calling|calls?)\s+app\b/gi, (m, un, w) => (un ? "unblock" : "block") + " the " + w + " app");
   // ---- Round 20: plain speech. Everyday, messy, typed-or-spoken requests → the plain forms below already understand ----
   const plainSpeech = (() => {
     // Abe's "plain speech" layer: turns everyday, messy, typed-or-spoken requests into the plain forms Abe's rules already
