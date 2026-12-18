@@ -1800,16 +1800,16 @@ export function assistantReply(input0, ctx0) {
   // The Google app runs Android Auto, “Hey Google”/Gemini and the search bar: blocking it is checked with the parent first.
   {
     const G = "com.google.android.googlequicksearchbox";
-    const ga = r.actions.find((a) => a.type === "app" && a.pkg === G && a.mode && a.mode !== "allow");
+    const ga = r.actions.find((a) => a.type === "app" && a.pkg === G && a.mode && a.mode !== "allow" && a.mode !== "broken"); // locking Google is harmless (Gemini and Android Auto keep working); hiding it is what breaks them
     const sure = /\b(?:yes|yeah|yep|sure|anyway|i'?m sure|confirm|go ahead|do it)\b/.test(String(input0 || "").toLowerCase());
     const autoSetup = r.actions.some((a) => a.pkg === "com.google.android.projection.gearhead" && a.mode === "allow"); // Android Auto's own setup
     if (ga && !sure && !r.ask && !autoSetup) {
       const acts = r.actions;
       const broken = acts.map((a) => (a === ga ? { ...a, mode: "broken" } : a));
       const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
-      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. The Gemini app and “Hey Google” stop too, but Google keeps running in the background, so Android Auto should keep working.", actions: broken } });
+      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. Gemini and Android Auto keep working, because Google keeps running in the background.", actions: broken } });
       opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
-      r = { say: "Are you sure? " + (ga.mode === "broken" ? "This also stops the Gemini app and “Hey Google”. Google keeps running in the background, so Android Auto should keep working." : "This also stops Android Auto, the Gemini app and “Hey Google”."),
+      r = { say: "Are you sure? Blocking the Google app completely hides it, and Gemini, “Hey Google” and Android Auto need it, so they stop too. Locking it stops only Google and keeps those working.",
         actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
         why: "the Google app runs Android Auto, Gemini and the search bar, so I check first" };
     }

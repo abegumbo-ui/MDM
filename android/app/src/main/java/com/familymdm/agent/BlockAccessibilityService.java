@@ -46,6 +46,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         super.onDestroy();
     }
     private long lastWindowAt, lastCheckAt, lastNoteAt, lastHomeAt;
+    /** The app a screen really belongs to while it is a window of another app (Gemini's screens inside the Google app); null otherwise. */
+    private String embeddedOwner;
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
 
@@ -297,8 +299,17 @@ public class BlockAccessibilityService extends AccessibilityService {
         // "Looks broken" apps (and Settings, when kept closed): handled FIRST, before any other work, so as little of the
         // app as possible is seen. The screen is blacked out at once, the phone goes home behind the black, then the
         // "keeps stopping" box shows. Taps never reach the app, and the app is then closed for real (closeApp).
+        // Every screen follows the rule of the app it really belongs to. Gemini's screens are windows of the Google app, but
+        // blocking Google must not take Gemini with it (and blocking only Gemini must not take Google): each is blocked only when
+        // it is blocked itself, and the blocked page names the right one.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) {
+            String eo = Protection.embeddedOwner(pkg, clsCs.toString());
+            if (eo != null || Protection.GOOGLE.equals(pkg)) embeddedOwner = eo;
+            else if (!Protection.isOverlayPackage(pkg)) embeddedOwner = null; // keyboard, status bar: the same screen is still in front
+        }
+        final String owner = embeddedOwner != null && Protection.GOOGLE.equals(pkg) ? embeddedOwner : pkg;
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
-                && !pkg.equals(getPackageName()) && Protection.crashes(this, pkg) && !EmergencyUnlock.isActive(this)
+                && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
                 && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
             // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
             // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
@@ -316,7 +327,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 performGlobalAction(GLOBAL_ACTION_HOME);
                 closeApp(pkg, musicBefore);
             }
-            showStopped(pkg, now);
+            showStopped(owner, now);
             return;
         }
         // Shabbos mode: only calls and the chosen apps; anything else goes straight back to the home screen.
@@ -386,10 +397,29 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
+    /** Android's own "Action not allowed. Contact your IT administrator" box (Settings' ActionDisabledByAdminDialog). False if the phone will not open it. */
+    private boolean androidNotAllowedBox() {
+        try {
+            android.content.Intent i = new android.content.Intent("android.settings.SHOW_ADMIN_SUPPORT_DETAILS")
+                    .setClassName("com.android.settings", "com.android.settings.enterprise.ActionDisabledByAdminDialog")
+                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(i);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
     private void showStopped(String pkg, long now) {
         if (now - lastNoteAt <= 3000) return;
         lastNoteAt = now;
+        // An app set to "Android's own not-allowed box" that is not frozen right now (the Google app is left unfrozen while Gemini
+        // is allowed, because a frozen Google would stop Gemini too): Android's own "Action not allowed" box is shown for it here.
+        if (Protection.plainFrozen(this, pkg) && androidNotAllowedBox()) {
+            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, Android's own \"not allowed\" box shown");
+            return;
+        }
         // The parent's choice (dashboard): a LockGuard screen with an appeal (ask, say why, or a code) instead of the "keeps stopping" box.
         if (AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, pkg)) {
             Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, blocked screen shown");
