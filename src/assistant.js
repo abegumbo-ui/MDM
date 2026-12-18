@@ -33,6 +33,263 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // ---- Round 20: plain speech. Everyday, messy, typed-or-spoken requests → the plain forms below already understand ----
+  const plainSpeech = (() => {
+    // Abe's "plain speech" layer: turns everyday, messy, typed-or-spoken requests into the plain forms Abe's rules already
+    // understand. Built from thousands of generated parent sentences (fillers, typos, slang, voice typing).
+    // It only rewrites words; it never acts. When nothing matches, the message is returned unchanged.
+
+    const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty five": 45, "forty-five": 45, fifty: 50, sixty: 60, ninety: 90 };
+
+    // Misspellings with only one sensible reading (typed fast or by voice). Longer lists live in Abe's own fixer.
+    const TYPO = {
+      phoen: "phone", phoone: "phone", pohne: "phone", phne: "phone", pone: "phone", fone: "phone",
+      huor: "hour", hor: "hour", hors: "hours", huors: "hours", houre: "hour", hoursr: "hours", hourr: "hour", hr: "hour", hrs: "hours", hrz: "hours",
+      mintes: "minutes", minuts: "minutes", minuets: "minutes", mintues: "minutes", minutse: "minutes", misn: "minutes", mnis: "minutes", mins: "minutes", min: "minutes", minuites: "minutes", minits: "minutes", mintue: "minute", minuute: "minute", minutess: "minutes",
+      wfi: "wifi", wiif: "wifi", wifii: "wifi", "wi-fi": "wifi", interent: "internet", internt: "internet", intenet: "internet", internnet: "internet", intrnet: "internet",
+      liit: "limit", limt: "limit", lmit: "limit", limiit: "limit", ech: "each", eahc: "each", shoudl: "should", shuold: "should", shoud: "should", ahed: "ahead", ahaed: "ahead",
+      gie: "give", giv: "give", giev: "give", gve: "give", giive: "give", plaay: "play", paly: "play", stor: "store", stroe: "store", sotre: "store",
+      bck: "back", bak: "back", bakc: "back", oen: "open", opne: "open", oppen: "open", opn: "open", unblok: "unblock", unbock: "unblock", unblcok: "unblock", unbllock: "unblock",
+      blok: "block", blcok: "block", bock: "block", blokc: "block", bloock: "block", tunr: "turn", trun: "turn", tunn: "turn", turrn: "turn", allwo: "allow", alow: "allow", allw: "allow", alllow: "allow",
+      lcok: "lock", lokc: "lock", loock: "lock", taek: "take", tkae: "take", takke: "take", awya: "away", awy: "away", awaay: "away", sht: "shut", shutt: "shut", shtu: "shut",
+      dya: "day", dy: "day", daay: "day", daiyl: "daily", dialy: "daily", dailly: "daily", wnat: "want", wantt: "want", neeed: "need", nede: "need", plese: "please", pleese: "please",
+      pls: "please", plz: "please", sut: "shut", tun: "turn", doont: "don't", donnt: "don't", dnot: "don't", dont: "don't", hou: "hour", housr: "hours", hrss: "hours", huors: "hours", aspa: "asap", rgiht: "right", rght: "right", rigth: "right", fien: "fine", fnie: "fine", oly: "only", olny: "only", onyl: "only", thme: "them", tehm: "them", "waht's": "what's", whatts: "whats", whhats: "whats", wahts: "whats", "he'rs": "her", hers: "her", ned: "need", nede: "need", nedd: "need", wnt: "want", waant: "want", wnat: "want", coulld: "could", culd: "could", cud: "could", coud: "could", yuo: "you", yu: "you", tae: "take", tke: "take", hur: "hour", hurs: "hours", houur: "hour", hoour: "hour", mns: "minutes", mn: "minutes", mi: "minutes", mis: "minutes", mts: "minutes", mnts: "minutes", miuntes: "minutes", mniutes: "minutes", aap: "asap", asp: "asap", asaap: "asap", wii: "wifi", wiifi: "wifi", gogle: "google", googel: "google", stre: "store", sore: "store", "dn't": "don't", "do'nt": "don't", "cant'": "can't", havve: "have", hav: "have", haev: "have", eable: "enable", enabel: "enable", catn: "can't", cnat: "can't", cnt: "can't", cant: "can't", wont: "won't", dont: "don't", shouldnt: "shouldn't", isnt: "isn't", u: "you", ur: "your", rn: "right now", tmrw: "tomorrow", tmr: "tomorrow", tonite: "tonight", nite: "night",
+    };
+    // Words Abe's requests are made of: a misspelling one letter (two in long words) from exactly one of these is fixed.
+    const VOCAB = ["block", "unblock", "allow", "open", "close", "lock", "unlock", "phone", "internet", "wifi", "data", "minutes", "minute", "hours", "hour", "half", "each", "daily", "limit", "should", "only", "take", "away", "give", "back", "bring", "turn", "please", "thanks", "disconnect", "shut", "down", "fine", "banned", "anymore", "right", "ahead", "more", "store", "play", "grounded", "access", "allowed", "blocked", "maximum", "today", "tonight", "tomorrow", "until", "every", "again", "daughter", "enable", "disable", "using", "cannot", "can't", "want", "need", "could", "would", "have", "google", "play", "use", "remove", "screen", "hide", "kill", "stop", "okay", "alright", "another", "minutes", "while", "forever", "good", "ban", "cut", "can", "phone's"];
+    // Nicknames for apps (only used when that app is on the phone).
+    const NICK = { insta: "instagram", ig: "instagram", gram: "instagram", yt: "youtube", "you tube": "youtube", snap: "snapchat", sc: "snapchat", fb: "facebook", wa: "whatsapp", "whats app": "whatsapp", "what's app": "whatsapp", "what app": "whatsapp", tt: "tiktok", "tik tok": "tiktok", "tick tock": "tiktok", "tic toc": "tiktok", "tik-tok": "tiktok", "google chrome": "chrome", "play store": "play store", "google play": "play store", "app store": "app store", "net flix": "netflix", "spot if i": "spotify", "disc ord": "discord", "rob locks": "roblox", "roblocks": "roblox", "robloks": "roblox", snp: "snapchat", snpa: "snapchat", insat: "instagram", isnta: "instagram", yuotube: "youtube", whas: "whatsapp", "whas app": "whatsapp", wats: "whatsapp", "wats app": "whatsapp", ista: "instagram", insta: "instagram", "snap chat": "snapchat", spoty: "spotify", sptfy: "spotify", "app store": "play store", "the app store": "play store" };
+
+    const KID = String.raw`(?:him|her|them|he|she|they|the kids?|my (?:son|daughter|kid|boy|girl|child)|our (?:son|daughter|kid)|the (?:boy|girl|child))`;
+    const KIDS = String.raw`(?:his|her|their|the kids?'?s?|my (?:son|daughter|kid|boy|girl|child)'?s|our (?:son|daughter|kid)'?s)`;
+    const DUR = String.raw`(?:\d+(?:\.\d+)?\s*(?:minutes?|hours?|days?|weeks?|m|h)\b|an? (?:hour|day|week)(?: and a half)?|half an hour|a few minutes|a couple (?:of )?hours)`;
+    const STATE = String.raw`(?:on|open|allowed|blocked|locked|working|closed|off|available|ok)`;
+
+    function lev(a, b) {
+      if (Math.abs(a.length - b.length) > 2) return 9;
+      const d = Array.from({ length: a.length + 1 }, (_, i) => [i]);
+      for (let j = 1; j <= b.length; j++) d[0][j] = j;
+      for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++)
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1), i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1] ? d[i - 2][j - 2] + 1 : 99);
+      return d[a.length][b.length];
+    }
+    const squash = (s) => String(s).toLowerCase().replace(/[^a-z0-9]/g, "");
+
+    /** Which installed app a few words name (label, nickname, or a near spelling); null when none clearly. */
+    function appNamed(words, apps) {
+      let w = String(words || "").toLowerCase().replace(/[’']/g, "'").replace(/^(?:the|his|her|their|my|that|this)\s+/, "").trim();
+      const list0 = (apps || []).filter((a) => a && a.l);
+      if (NICK[w]) w = NICK[w];
+      else {
+        const whole = list0.find((a) => squash(a.l) === squash(w));
+        if (whole) return whole.l;
+        w = w.replace(/\s+(?:app|apps|game|games|application)$/, "").trim();
+        if (NICK[w]) w = NICK[w];
+      }
+      if (!w || w.length < 2 || w.split(/\s+/).length > 4) return null;
+      const k = squash(w);
+      if (!k) return null;
+      const list = (apps || []).filter((a) => a && a.l);
+      const exact = list.find((a) => squash(a.l) === k) || list.find((a) => squash(a.l).replace(/^google/, "") === k && k.length >= 4);
+      if (exact) return exact.l;
+      if (k === "playstore" || k === "googleplay") return "Play Store";
+      if (k.length < 4) return null;
+      const near = list.map((a) => ({ a, d: lev(k, squash(a.l)) })).filter((x) => x.d <= (k.length >= 5 ? 2 : 1) && squash(x.a.l)[0] === k[0]).sort((x, y) => x.d - y.d);
+      if (near.length && (near.length === 1 || near[0].d < near[1].d)) return near[0].a.l;
+      return null;
+    }
+
+    function words2num(s) {
+      return s
+        .replace(/\b(?:an? )?hour and a half\b/gi, "90 minutes").replace(/\bhalf an hour\b/gi, "30 minutes").replace(/\ba half hour\b/gi, "30 minutes")
+        .replace(/\b(\d+) and a half hours?\b/gi, (m, n) => (+n * 60 + 30) + " minutes")
+        .replace(/\b(forty[- ]five|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|fifteen|twenty|thirty|forty|fifty|sixty|ninety)\b(?=\s*(?:more\s+)?(?:minutes?|hours?|days?|weeks?|mins?|hrs?)\b)/gi, (m) => String(NUM[m.toLowerCase().replace("-", " ")] || NUM[m.toLowerCase()] || m))
+        .replace(/\b(\d+)\s*(?:hrs?|hours?|h|hr\.?)\b/gi, (m, n) => n + (n === "1" ? " hour" : " hours"))
+        .replace(/\b(\d+)\s*(?:mins?|minutes?|m)\b/gi, (m, n) => n + " minutes")
+        .replace(/\b(\d+)(?:hours?|minutes?)\b/gi, (m) => m.replace(/(\d+)/, "$1 "));
+    }
+
+    /**
+     * The rewrite. Returns { text, changed } where text is what Abe should read.
+     * apps: [{ l: label, p: package }] on the phone.
+     */
+    function plainSpeech(input, apps) {
+      const orig = String(input || "");
+      let s = orig.replace(/[’‘]/g, "'").replace(/[“”]/g, '"').replace(/\s+/g, " ").trim();
+      if (!s) return { text: orig, changed: false };
+      // Leave alone what other layers own: codes, setup talk, multi-step schedules with days, web addresses.
+      if (/\b(?:code|pin|password)\b|https?:|\.(?:com|org|net)\b/i.test(s)) return { text: orig, changed: false };
+      const hadQ = /\?\s*$/.test(s);
+      const softClean = () => {
+        const c = s.replace(/^(?:(?:hey|hi|yo|ok(?:ay)?|um+|uh+|hmm+|so|please|pls|plz|abe|hey abe|just|also|alright|well)\b[\s,!.]*|(?:can|could|would|will) (?:you|u)(?: please)?\s+(?!(?:tell|check|see|show|find|help)\b)|i (?:need|want|would like|'d like) (?:you|u) to\s+|go ahead and\s+)+/i, "")
+          .replace(/[\s,]*(?:\b(?:please|pls|plz|thanks|thank you|thx|ty|asap|right now|for me|rn)\b|!+)+\s*$/i, "").trim();
+        const c2 = /^(?:can|could|would|will) (?:you|u)\b/i.test(s) ? c.replace(/\?\s*$/, "") : c;
+        return c2 && c2 !== s && !/["“”]/.test(s) ? { text: c2, changed: true } : { text: orig, changed: false };
+      };
+      let t = " " + s.toLowerCase() + " ";
+      // Misspellings, word by word (keeps punctuation)
+      t = t.replace(/[a-z'-]+/g, (w) => (Object.prototype.hasOwnProperty.call(TYPO, w) ? TYPO[w] : w));
+    const appKeys = (apps || []).map((a) => squash(a.l || ""));
+    t = t.replace(/[a-z']+/g, (w) => {
+      if (w.length < 4 || VOCAB.includes(w) || appKeys.some((k) => k && lev(w, k) <= 2) || /^(?:[a-z]+'s|his|her|its)$/.test(w)) return w;
+      const near = VOCAB.map((v) => ({ v, d: lev(w, v) })).filter((x) => x.d <= (w.length >= 6 ? 2 : 1) && x.v[0] === w[0]).sort((x, y) => x.d - y.d);
+      return near.length && (near.length === 1 || near[0].d < near[1].d) ? near[0].v : w;
+    });
+      t = t.replace(/\b(him|them)'s\b/g, (m, w) => (w === "him" ? "his" : "their")).replace(/\bher's\b/g, "her");
+      t = words2num(t).replace(/\s+/g, " ").trim();
+      // Fillers at the start and the end ("can you", "i need you to", "yo", "um", "thx", "asap", "for me")
+      const LEAD = /^(?:(?:hey|hi|yo|ok(?:ay)?|um+|uh+|hmm+|so|please|abe|hey abe|just|also|alright|right|well)\b[\s,!.]*|(?:can|could|would|will) you(?: please)?\s+(?!(?:tell|check|see|show)\b)|i (?:need|want|would like|'d like) you to\s+|go ahead and\s+|(?:i want|i need|i'd like) to\s+(?=(?:block|allow|unblock|lock|open|limit|give|turn|set)\b))+/;
+      t = t.replace(LEAD, "");
+      t = t.replace(/[\s,]*(?:\b(?:please|thanks|thank you|thx|ty|asap|right now|for me|now|immediately|quick(?:ly)?|real quick)\b|[!.]+)+\s*$/g, "").trim();
+      if (!t) return { text: orig, changed: false };
+      // Who it is for: "on his phone", "for the kid", "dovid's" — Abe's phone is the kid's, so these say nothing.
+      t = t.replace(new RegExp(String.raw`\s+on ${KIDS} (?:phone|device)\b`, "g"), "").replace(new RegExp(String.raw`\s+for ${KID}(?=\s+for\b|\s*$)`, "g"), "");
+      t = t.replace(/\s+/g, " ").trim();
+      const A = (x) => appNamed(x, apps);
+    if (/\b(?:after|at|from|until|till|before|every|tonight|tomorrow|weekdays?|weekends?|each night|bedtime|nights?|mornings?|evenings?|school|mondays?|tuesdays?|wednesdays?|thursdays?|fridays?|saturdays?|sundays?|shabbos|shabbat|o'?clock|am|pm)\b|\d:\d/.test(t)) return { text: orig, changed: false };
+      const out = (x) => ({ text: x + (hadQ && !/\?$/.test(x) ? "?" : ""), changed: x.toLowerCase() !== s.toLowerCase().replace(/[?!.]+$/, "") });
+      let m;
+
+      // ---- Questions about an app ----
+    if ((m = t.match(new RegExp(String.raw`^(?:should i|is it (?:ok|okay|smart|a good idea|safe) (?:to|if i)|would you|do you think i should|should we)\s+(?:block|ban|allow|unblock|let (?:${KID}|[a-z]+) (?:have|use|get|on)|give (?:${KID}|[a-z]+)|get (?:${KID}|[a-z]+))\s+(.+?)\??$`)))) {
+      const a = A(m[1]); if (a) return out("is " + a + " safe for kids?");
+    }
+    if ((m = t.match(/^(?:why|since when|how come)\s+(?:is|isn't|was|can't he|can't she|can he not)\s+(?:use\s+)?(.+?)\s+(?:blocked|closed|locked|off|not working|allowed|open|on)\??$|^when (?:does|will|is)\s+(.+?)\s+(?:open|unblock|come back|turn on|close|get blocked|lock)(?:\s+again)?\??$|^(?:[a-z]+|he|she|they|my \w+) (?:asked|is asking|wants|begged) (?:for|me for)\s+(.+?)[,.]?\s*(?:what do you think|thoughts|should i|is it ok|ok)?\??$/))) {
+      const nm = m[1] || m[2] || m[3], a = A(nm);
+      if (a) return out(m[3] ? "is " + a + " safe for kids?" : "is " + a + " blocked?");
+    }
+      if ((m = t.match(new RegExp(String.raw`^(?:is|are)\s+(.+?)\s+(${STATE})(?:\s+(?:for ${KID}|right now|on ${KIDS} phone|still))?\??$`)))) {
+        const a = A(m[1]); if (a) return out("is " + a + " blocked?");
+      }
+      if ((m = t.match(new RegExp(String.raw`^(?:can|is)\s+(?:${KID}|[a-z]+)\s+(?:use|have|get (?:on|into)|go on|open|play|able to use|allowed (?:to use|on))\s+(.+?)\??$`)))) {
+        const a = A(m[1]); if (a) return out("is " + a + " blocked?");
+      }
+      if ((m = t.match(/^(?:what'?s|what is) (?:going on|up|the deal|the status) with (.+?)\??$|^(?:status of|check) (.+?)\??$/))) {
+        const a = A(m[1] || m[2]); if (a) return out("is " + a + " blocked?");
+      }
+      if (/^(?:is|are|does|can|what|why|how|when|who|which|did|has|have|should|shall|where)\b/.test(t) && !/^(?:can|could|would|will) (?:you|u)\b/.test(t)) return softClean();
+
+      // ---- The whole phone ----
+      const lockFor = (rest) => { const d = (rest || "").match(new RegExp(DUR)); return out("lock the phone" + (d ? " for " + d[0] : "")); };
+      if (/^(?:(?:[a-z]+|my (?:son|daughter|kid)|the kid|he|she|they)\s+(?:is|are|'s|'re)\s+grounded,?\s*)?(?:take (?:away )?(?:his|her|their|the kids?'?s?|my [a-z]+'?s|[a-z]+'s|the)?\s*phone(?: away)?|no (?:phone|screens?|screen time|devices?)|phone off|shut (?:down |off )?(?:the |his |her )?phone(?: down| off)?|turn (?:off )?(?:the |his |her )?phone(?: off)?|lock (?:it|everything|the whole (?:phone|thing)) down|lock (?:down )?(?:the whole|his whole|her whole) phone|lock (?:his|her|their|the kid'?s|[a-z]+'s) phone|(?:he|she|they|[a-z]+) (?:is|are) grounded)\b/.test(t)
+        && !/\b(?:internet|wifi|data|apps?|unlock)\b/.test(t)) {
+        if (!/^lock the phone( for .+)?$/.test(t)) return lockFor(t);
+      }
+      // ---- The internet ----
+      if ((m = t.match(new RegExp(String.raw`^(?:turn off|cut(?: off)?|kill|shut off|disable|pause|take away|block|stop|no)\s+(?:the\s+)?(?:internet|wifi|wifi and (?:mobile )?data|data and wifi|web|net|online)(?:\s+(?:access|connection))?(?:\s+on ${KIDS} phone)?\s*(?:for\s+)?(${DUR})?$|^(?:disconnect\s+(?:${KID}|[a-z]+)|(?:take (?:the )?internet (?:away )?from|cut off)\s+${KID})\s*(?:from the internet\s*)?(?:for\s+)?(${DUR})?$|^take (?:the )?(?:internet|wifi|data)(?: away)?(?: from ${KID})?\s*(?:for\s+)?(${DUR})?$|^(?:internet|wifi)\s+off\s*(?:for\s+)?(${DUR})?$`)))) {
+        const d = m[1] || m[2] || m[3] || m[4];
+        return out("turn off the internet" + (d ? " for " + d : ""));
+      }
+      // ---- The Play Store / our store ----
+      if ((m = t.match(new RegExp(String.raw`^(?:give (?:${KID} )?(?:the )?|let (?:${KID} )?(?:use |into |on )?(?:the )?|open (?:up )?(?:the )?|unlock (?:the )?|allow (?:the )?|unblock (?:the )?)?(play store|google play|the play store)\s*(?:for\s+)?(${DUR})$`)))) {
+        return out("open the play store for " + m[2]);
+      }
+
+      // ---- One app ----
+      const tryApp = (name, then) => { const a = A(name); return a ? out(then(a)) : null; };
+      let r;
+      // "don't block X" (he keeps it) / "don't allow X" (he doesn't get it)
+      if ((m = t.match(/^(?:do not|don't|dont|never|please don't)\s+(?:block|ban|close|lock|turn off|take away|remove|hide)\s+(.+?)$/))) {
+        if ((r = tryApp(m[1], (a) => "allow " + a))) return r;
+      }
+      if ((m = t.match(/^(?:do not|don't|dont|never)\s+(?:allow|unblock|open|unlock|turn on|give (?:him|her|them)|let (?:him|her|them) (?:have|use|on))\s+(.+?)$/))) {
+        if ((r = tryApp(m[1], (a) => "block " + a))) return r;
+      }
+      // Daily limits
+      const LIM = [
+        new RegExp(String.raw`^(?:limit|cap|set)\s+(.+?)\s+(?:to|at)\s+(${DUR})\s*(?:a|per|each|every)\s+day(?:\s+max(?:imum)?)?$`),
+        new RegExp(String.raw`^(.+?)\s+(?:should (?:only )?be|only|max(?:imum)?|limit(?: of)?|limited to|daily limit(?: of)?|is)\s+(${DUR})\s*(?:a|per|each|every)\s+day(?:\s+max(?:imum)?)?$`),
+        new RegExp(String.raw`^(.+?)\s+(${DUR})\s*(?:a|per|each|every)\s+day(?:\s+(?:max(?:imum)?|tops|only|limit))?$`),
+        new RegExp(String.raw`^(?:only|just|max(?:imum)?|at most)\s+(${DUR})\s+(?:of|on|for)\s+(.+?)\s+(?:a|per|each|every)\s+day$`, "i"),
+        new RegExp(String.raw`^(${DUR})\s+(?:a|per|each|every)\s+day\s+(?:on|of|for)\s+(.+?)$`),
+        new RegExp(String.raw`^(?:max(?:imum)?|at most)\s+(${DUR})\s+(.+?)\s+(?:daily|a day|per day|each day)$`),
+        new RegExp(String.raw`^(?:daily limit|day limit|a daily limit|set a daily limit)\s+(?:of\s+)?(?:for\s+|on\s+)?(.+?)\s+(?:to\s+|of\s+)?(${DUR})$`),
+        new RegExp(String.raw`^(?:set |put )?(?:a )?daily limit of\s+(${DUR})\s+(?:on|for)\s+(.+?)$`),
+        new RegExp(String.raw`^(?:give|let)\s+(?:${KID}\s+)?(.+?)\s+(${DUR})\s+(?:a|per|each|every)\s+day$`),
+        new RegExp(String.raw`^(.+?)\s+(?:limit|max)\s+(${DUR})(?:\s+(?:a|per|each) day|\s+daily)?$`),
+        new RegExp(String.raw`^(.+?)\s+(${DUR})\s+daily$`),
+      ];
+      for (const re of LIM) {
+        if ((m = t.match(re))) {
+          const durFirst = new RegExp("^" + DUR + "$").test(m[1]);
+          const name = durFirst ? m[2] : m[1], d = durFirst ? m[1] : m[2];
+          if ((r = tryApp(name, (a) => "limit " + a + " to " + d + " a day"))) return r;
+        }
+      }
+      // For a while
+      const FOR = [
+        new RegExp(String.raw`^(?:let|allow)\s+(?:${KID}|[a-z]+)\s+(?:use|have|on|play|get on|go on|into)?\s*(.+?)\s+(?:for\s+)?(?:another\s+)?(${DUR})(?:\s+more)?$`),
+        new RegExp(String.raw`^(?:${KID}|[a-z]+)\s+(?:can|may|is allowed to)\s+(?:use|have|play|go on|get on)\s+(.+?)\s+(?:for\s+)?(${DUR})$`),
+        new RegExp(String.raw`^(?:give|let)\s+(?:${KID}|[a-z]+\s+)?\s*(${DUR})\s+(?:more\s+)?(?:on|of|for|with|in|to use)\s+(.+?)$`),
+        new RegExp(String.raw`^(?:give|let)\s+(?:${KID}|[a-z]+)\s+(.+?)\s+(?:for\s+)?(${DUR})$`),
+        new RegExp(String.raw`^(?:open|unlock|unblock|allow|enable|turn on)\s+(.+?)\s+(?:for\s+)?(?:another\s+)?(${DUR})$`),
+        new RegExp(String.raw`^(${DUR})\s+(?:more\s+)?(?:of|on|for|with)\s+(.+?)$`),
+        new RegExp(String.raw`^(.+?)\s+for\s+(${DUR})$`),
+      ];
+      for (const re of FOR) {
+        if ((m = t.match(re))) {
+          const durFirst = new RegExp("^" + DUR + "$").test(m[1]);
+          const name = durFirst ? m[2] : m[1], d = durFirst ? m[1] : m[2];
+          if (/^(?:the )?(?:phone|internet|wifi)$/.test(name)) continue;
+          if (/^(?:block|close|lock|ban|stop|no|turn off|disable)\b/.test(name)) continue;
+          if ((r = tryApp(name, (a) => "allow " + a + " for " + d))) return r;
+        }
+      }
+      if ((m = t.match(/^(?:no|block)\s+(.+?)\s+for\s+(?!\d)([a-z]+)$/)) && !new RegExp("^" + DUR + "$").test(m[2]) && !A(m[2])) {
+      if ((r = tryApp(m[1], (a) => "block " + a))) return r;
+    }
+    // Block for a while: "no tiktok for 2 hours", "block snap for an hour"
+      if ((m = t.match(new RegExp(String.raw`^(?:no|block|ban|close|turn off|shut off|take away|lock)\s+(.+?)\s+for\s+(${DUR})$`)))) {
+        if ((r = tryApp(m[1], (a) => "block " + a + " for " + m[2]))) return r;
+      }
+      // Block
+      const BLOCK = [
+        /^(?:block|ban|disable|turn off|shut off|shut down|switch off|close|kill|stop|cut off|cut|remove access to|block access to|lock|hide|take away|take|get rid of)\s+(?:the\s+)?(.+?)(?:\s+away)?(?:\s+(?:off (?:his|her|their|the) phone|from (?:him|her|them)|for good|forever|completely|totally|for now|anymore|any more|again))?$/,
+        /^(?:no more|no)\s+(.+?)(?:\s+(?:anymore|any more|for now|for good|today|tonight))?$/,
+        /^get\s+(.+?)\s+off\s+(?:his|her|their|the|my \w+'?s|[a-z]+'s)?\s*phone$/,
+        /^(.+?)\s+(?:is|are)\s+(?:banned|blocked|done|over|not allowed|off limits|a no)(?:\s+now|\s+for (?:him|her|them))?$/,
+        /^(.+?)\s+(?:off|gone|out|no more|blocked)$/,
+        new RegExp(String.raw`^(?:i )?(?:do not|don't|dont|do not want to|don't want to) (?:want|let)\s+(?:${KID}|[a-z]+)\s+(?:to\s+)?(?:on|use|using|have|having|play|playing|go on|get on|open|be on)?\s*(.+?)(?:\s+(?:anymore|any more|at all))?$`),
+        new RegExp(String.raw`^(?:${KID}|[a-z]+)\s+(?:can'?t|cannot|can not|shouldn'?t|should not|isn'?t allowed to|is not allowed to|may not|mustn'?t|won'?t)\s+(?:use|have|be on|get on|go on|play|open|access)\s+(.+?)(?:\s+(?:anymore|any more|at all|again))?$`),
+        new RegExp(String.raw`^(?:${KID}|[a-z]+)\s+(?:shouldn'?t|should not|can'?t|cannot)\s+be\s+on\s+(.+?)$`),
+        new RegExp(String.raw`^(?:keep|get)\s+(?:${KID}|[a-z]+)\s+off\s+(?:of\s+)?(.+?)$`),
+      ];
+      for (const re of BLOCK) {
+        if ((m = t.match(re))) {
+          const name = m[1].replace(/^(?:the|his|her)\s+/, "");
+          if (/\b(?:phone|internet|wifi|filter|vpn|lockguard|lock guard|everything|all)\b/.test(name)) break;
+          if ((r = tryApp(name, (a) => "block " + a))) return r;
+        }
+      }
+      // Allow
+      const ALLOW = [
+        /^(?:unblock|allow|enable|unlock|unhide|open(?: up)?|turn on|switch on|restore|bring back|put back|give back|return)\s+(?:the\s+)?(.+?)(?:\s+(?:back|again|back on|for good|now))?$/,
+        /^(?:turn|switch|put)\s+(.+?)\s+back(?:\s+on)?$/,
+        /^(?:put|bring|give)\s+(.+?)\s+back$/,
+        new RegExp(String.raw`^give\s+(?:${KID}|[a-z]+)\s+(.+?)\s+back(?:\s+again)?$`),
+        new RegExp(String.raw`^(?:let|allow)\s+(?:${KID}|[a-z]+)\s+(?:to\s+)?(?:use|have|on|play|get on|go on|into|open|back on)?\s*(.+?)(?:\s+(?:again|back|now))?$`),
+        new RegExp(String.raw`^(?:${KID}|[a-z]+)\s+(?:can|may|is allowed to)\s+(?:use|have|play|go on|get on|open)\s+(.+?)(?:\s+(?:again|now|back))?$`),
+        /^(.+?)\s+(?:is|are)\s+(?:ok|okay|fine|allowed|good|alright)(?:\s+now|\s+again)?$/,
+        /^(.+?)\s+(?:back on|on again|is back|back)$/,
+        /^(.+?)\s+on$/,
+      ];
+      for (const re of ALLOW) {
+        if ((m = t.match(re))) {
+          const name = m[1].replace(/^(?:the|his|her)\s+/, "").replace(/\s+back$/, "");
+          if (/\b(?:phone|internet|wifi|filter|vpn|lockguard|lock guard|everything|all|apps)\b/.test(name)) break;
+          if ((r = tryApp(name, (a) => "allow " + a))) return r;
+        }
+      }
+      // Nothing of ours matched: keep the cleaned-up words only if fillers/typos were the only problem.
+      return softClean();
+    }
+
+    return plainSpeech;
+  })();
+  {
+    const ps = plainSpeech(textO, ctxO.apps || []);
+    if (ps.changed && !ps.soft) { ctxO.__heard = textO; textO = ps.text; }
+  }
   // ---- Round 15: voice typing. "block tick tock" (it locked the phone), "rob locks", "the tick tok app period" ----
   {
     // Spoken punctuation at the end ("period", "full stop", "question mark").
@@ -68,7 +325,7 @@ export function assistantReply(input0, ctx0) {
     const q16 = textO.toLowerCase().replace(/[’']/g, "'").replace(/[?!.]+\s*$/, "").trim();
     const ag16 = q16.match(/\b(?:a|an|my)?\s*(\d{1,2})[- ]?(?:years?|yrs?|y\/?o)[- ]?(?:old)?\b|\b(?:he'?s|she'?s|he is|she is|they'?re|at)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|min|hours?))/);
     if (ag16) { const n = +(ag16[1] || ag16[2]); if (n >= 3 && n <= 19) ctxO.__askAge = n; }
-    const m16 = q16.match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|good|appropriate|dangerous|bad|fine|alright)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$|^what(?:'s| is) (?:bad|wrong|dangerous) (?:about|with)\s+(.+)$|^what age is\s+(.+?)\s+for$|^(?:what|how old) (?:age )?(?:do you have to|does he have to|should he) be (?:for|to (?:use|have|get))\s+(.+)$|^what does\s+(.+?)\s+do$|^what(?:'s| is)\s+(.+?)\s+(?:app|for)$|^should i (?:let (?:him|her|them) (?:have|use|get|download)|allow)\s+(.+?)(?:\s+(?:at|for a|for an)\s+\d.*)?$/);
+    const m16 = q16.match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|good|appropriate|dangerous|bad|fine|alright)\b|^tell me about\s+(?:the\s+)?(.+?)$|^what(?:'s| is) (?:bad|wrong|dangerous) (?:about|with)\s+(.+)$|^what age is\s+(.+?)\s+for$|^(?:what|how old) (?:age )?(?:do you have to|does he have to|should he) be (?:for|to (?:use|have|get))\s+(.+)$|^what does\s+(.+?)\s+do$|^what(?:'s| is)\s+(.+?)\s+(?:app|for)$|^should i (?:let (?:him|her|them) (?:have|use|get|download)|allow)\s+(.+?)(?:\s+(?:at|for a|for an)\s+\d.*)?$/);
     const name16 = m16 && (m16.slice(1).find(Boolean) || "").replace(/^(?:the|his|her)\s+/, "").replace(/\s+(?:for (?:kids|children|a|an|my|him|her).*|at \d.*|app)$/, "").trim();
     if (name16 && name16.length >= 3 && !/\b(?:filter|internet|phone|it|this|that)\b|[./]/.test(name16)) {
       // Asked the one way Abe answers best ("is X safe for kids"): known apps get the facts, others a web search.
@@ -1588,6 +1845,20 @@ export function assistantReply(input0, ctx0) {
     if (names.length && leaveTop) r.say = (r.say ? r.say + "\n" : "") + names.join(" and ") + (names.length === 1 ? " stays" : " stay") + " as " + (names.length === 1 ? "it is" : "they are") + ".";
   }
   if (ctxO.__codeNote && !ctxO.__split && !ctxO.__follow && r && !/didn’t keep it/.test(String(r.say || ""))) r.say = "(I don’t use codes typed here, and I didn’t keep it. Codes stay on the dashboard.)\n" + String(r.say || "");
+  // A question never changes anything by itself ("should I block Snapchat?", "why is Netflix blocked?", "when does TikTok
+  // open?"): Abe shows what he would do and waits for a Yes. "Can you / could you ..." are requests, not questions.
+  if (!ctxO.__split && !ctxO.__follow && r && Array.isArray(r.actions) && r.actions.length && !r.ask
+    && r.actions.some((a) => !(a.type === "command" && /^(?:locate|screenshot|sync|refresh|ring|ping|status|report|checkIn|whereIs|photo|listApps)$/i.test(String(a.cmd || ""))))) {
+    const q0 = String(ctxO.__heard || input0 || "").toLowerCase().replace(/[’']/g, "'")
+      .replace(/^\s*(?:(?:hey|hi|yo|ok(?:ay)?|um+|uh+|so|please|pls|plz|abe|just|also|alright|well)\b[\s,!.]*|i (?:need|want|would like|'d like) you to\s+|go ahead and\s+)+/, "").trim();
+    const ask0 = /\b(?:can|could|would|will) (?:you|u)\b|\bplease\b|\bpls\b/.test(q0);
+    const follow0 = /^(?:what about|how about|and|same for|also|now)\b|^what'?s ?app\b/.test(q0);
+    const isQ = !follow0 && !ask0 && (/^(?:should|shall|why|how(?! about)|what|what's|whats|where|who|which|is|are|does|do i|do you|did|would it|would that|could i|can i|is it|am i|will (?:it|that|he|she|they)|when (?:does|do|is|will|can|did|was|are|should))\b/.test(q0)
+      || (/\?\s*$/.test(q0) && !/^(?:can|could) (?:he|she|they|him|her)\b/.test(q0) && !/^when\b/.test(q0)));
+    if (isQ) return { say: "That sounded like a question, so I haven’t changed anything. If you want it done, tap Yes and this happens:\n→ " + String(r.say || "").split("\n")[0],
+      actions: [], ask: { question: "Do it?", options: [{ label: "Yes, do it", reply: { say: r.say, actions: r.actions } }, { label: "No, leave it", reply: { say: "OK, nothing changed.", actions: [] } }] },
+      why: "a question → nothing changes without your Yes" };
+  }
   // Something that can't do anything because of another setting ("a daily limit on a blocked app"): say which setting is in
   // the way, and offer to change that first. And something that's already so is not done twice.
   if (!ctxO.__split && !ctxO.__follow && r && Array.isArray(r.actions) && r.actions.length && !r.ask) {
@@ -2279,6 +2550,8 @@ export function assistantReply(input0, ctx0) {
       if (x.sc < 0.2 && cover(x.c.ct, qt0, controlsMap().idf) < 0.6) continue;
       const o = pickOption(x.c, part);
       if (!o) continue;
+      // "limit Instagram to 30 minutes a day" is not the volume at 30%: a percent choice needs a percent or sound word.
+      if (/%/.test(String(o[0])) && !/%|\bpercent\b|\bvolume\b|\bsound\b|\bloud\w*\b|\bquiet\w*\b/i.test(part)) continue;
       // The setting must be clearly the one meant: its own name said, or the choice's words are only in it.
       const qt = bToks(part), idf = controlsMap().idf;
       const named = cover(x.c.tt, qt, idf) >= 0.5 || cover(x.c.ct, qt, idf) >= 0.6;
@@ -2597,7 +2870,7 @@ export function assistantReply(input0, ctx0) {
     }
     if (fact && /\b(safe|ok|okay|appropriate|good for|dangerous|risky|risks?|danger|tell me about|age|rating|old enough|should i (allow|let)|what is|whats|about)\b/.test(s) && !/\b(blocked|allowed|open|closed)\s*\??\s*$/.test(s)) return { kind: "appInfo", fact, target };
     // An app that isn't in Abe's notes: look it up on the internet (Wikipedia), "is Zepeto safe?".
-    const ask = !fact && s.trim().replace(/\s*\?+$/, "").match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|appropriate|good for (?:kids|children|a \d+ year old)|dangerous)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$/);
+    const ask = !fact && s.trim().replace(/\s*\?+$/, "").match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|appropriate|good for (?:kids|children|a \d+ year old)|dangerous)\b|^tell me about\s+(?:the\s+)?(.+?)$/);
     if (ask && !/\b(blocked|allowed|open|closed|on|off|filter|internet|store|playstore|bedtime)\b/.test(ask[1] || ask[2] || "")) return { kind: "lookup", name: (target && target.label) || (ask[1] || ask[2]).trim() };
     // Time a day: "give YouTube 1 hour a day", "limit TikTok to 30 minutes a day", "screen time 3 hours a day".
     if (/\b(a|per|each) day\b|\bdaily\b|\blimit\b|\bno limit\b/.test(s) && !w.at) {
@@ -2641,7 +2914,7 @@ export function assistantReply(input0, ctx0) {
     if (/\b(cancel|delete|remove|stop|clear)\b/.test(s) && (/\b(plans?|schedules?|planned|scheduled|every|repeating)\b/.test(s) || (w.found && w.days && w.days.length))) return { kind: "cancelPlans", target, w, all: /\b(all|every)( the)? (plans?|schedules?)\b|\beverything planned\b/.test(s) };
 
     if (/\block\b/.test(s) && !/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "lock", dur, w };
-    if (/\bunlock\b/.test(s) && (!target || /\b(phone|screen|device)\b/.test(s))) return { kind: "unlock", w };
+    if (/\bunlock\b/.test(s) && (/\b(phone|screen|device)\b/.test(s) || (!target && /^\s*(?:please\s+)?unlock(?:\s+(?:it|him|her|them|everything|now|please))*\s*[.!]*\s*$/.test(s)))) return { kind: "unlock", w };
     if (!target && (/\b(extra|more|bonus|add|additional)\b.*\b(time|minutes?|hours?|screen ?time)\b/.test(s) || /\bgive\b.*\d+\s*(minutes?|mins?|hours?)\b/.test(s))) return { kind: "addTime", dur, w };
     // Pictures and videos on a site: each can be allowed, filtered (checked on the phone) or blocked.
     // "block the pictures but filter the videos", "filter images and videos on it". The last word about each wins.
@@ -3155,7 +3428,7 @@ export function assistantReply(input0, ctx0) {
       if (hit) return setSwitch(hit, !off, which === "Browser" ? "our own Browser (inside LockGuard)" : "our own " + which + " (the icon inside LockGuard)");
     }
     // Install an app by name ("install chess from the play store"): the phone finds it on Google Play.
-    const inst = part.match(/^\s*(?:please\s+)?(?:install|download|get|put)\s+(?:the\s+)?(?:app\s+)?(.+?)(?:\s+app)?(?:\s+(?:from|on|off|in)\s+(?:the\s+)?(?:google\s+)?(?:play\s*store|play|store))?(?:\s+for\s+(?:him|her|them))?\s*[.!?]*$/i);
+    const inst = part.match(/^\s*(?:please\s+)?(?:install|download|get|put)\s+(?:the\s+)?(?:app\s+)?(.+?)(?:\s+(?:from|on|off|in)\s+(?:the\s+)?(?:google\s+)?(?:play\s*store|play|store))?(?:\s+for\s+(?:him|her|them))?\s*[.!?]*$/i);
     if (inst && !/youtu|https?:|\bvideo\b|\bsong\b/i.test(part)) {
       const name = inst[1].trim();
       if (/play\.google\.com|^[a-z][\w]*(\.[\w]+)+$/i.test(name)) return { say: "Installing it on the phone. It waits for your OK when it’s done.", actions: [{ type: "command", cmd: "installApp", args: { link: name, approve: false } }] };
