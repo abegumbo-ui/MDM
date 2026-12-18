@@ -162,3 +162,16 @@ test("round 16: app questions in every shape; his age against the app's minimum"
   assert.match(r("what age is tiktok for").say, /^TikTok\. Minimum age/);
   assert.equal(r("what does waze do").lookup, "Waze");
 });
+
+test("round 17: the parent's real chat (LockGuard hidden, two Phone apps)", () => {
+  const apps = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.google.android.dialer", l: "Phone" }, { p: "com.samsung.android.dialer", l: "Phone" }];
+  const config = { hideAppIcon: true, apps: { "com.whatsapp": { mode: "block" } } };
+  let last = null;
+  const r = (x) => { const a = assistantReply(x, { apps, plans: [], config, now, last }); if (a.last) last = a.last; return a; };
+  assert.match(r("can you show the icon so i can choose which one to allow").ask.options[0].label, /Allow WhatsApp/);
+  assert.match(r("allow phone").say, /2 apps called Phone/);
+  assert.equal(r("hide the icon of whatsapp").actions[0].pkg, "com.whatsapp"); // a new command, not the answer to "which Phone?"
+  for (const x of ["Allow the lockguard app", "Unblock lockguard"]) assert.deepEqual(r(x).actions[0].patch, { hideAppIcon: null }, x);
+  assert.match(r("Block lockguard").say, /already hidden/);
+  assert.deepEqual(r("If so then unblock it").actions[0].patch, { hideAppIcon: null });
+});
