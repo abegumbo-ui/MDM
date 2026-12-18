@@ -282,10 +282,8 @@ public class BlockAccessibilityService extends AccessibilityService {
                 long t = System.currentTimeMillis();
                 if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
                 lastFrozenEvent = now0();
-                if (AppBlockedActivity.appealOn(this)) {
-                    performGlobalAction(GLOBAL_ACTION_BACK); // Android's own box goes away
-                    AppBlockedActivity.show(this, frozen);
-                }
+                // "Just not allowed": Android's box stays and nothing of ours shows, not even for a moment. (Apps set to "Show our
+                // screen" are not frozen at all: they are covered and sent to LockGuard's screen when they open, see below.)
                 return;
             }
         }

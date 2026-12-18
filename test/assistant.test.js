@@ -131,7 +131,7 @@ test("questions about how things are now, and websites", () => {
 test("knows what Android Auto needs, and sets it up the safe way", () => {
   const q = say("what's essential for android auto?");
   assert.match(q.say, /Google app/);
-  assert.match(q.say, /looks broken/);
+  assert.match(q.say, /locked/);
   const yes = say(q.ask.options[0].text);
   const google = yes.actions.filter((a) => a.pkg === "com.google.android.googlequicksearchbox");
   assert.deepEqual(google.map((a) => a.mode || a.type), ["broken", "noInternet"]);

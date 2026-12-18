@@ -1331,7 +1331,7 @@ function renderDeviceDetail(m,d){
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Looks broken, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','limits'],['Force stop an app every time it opens (close it for real): Looks broken','apps','regular'],['Make an app crash: Looks broken (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Locked, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','limits'],['Force stop an app every time it opens (close it for real): Locked','apps','regular'],['Make an app crash: Locked (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
    ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
    ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
@@ -1615,7 +1615,7 @@ function appRow(a,dv,opts){
  const seg=h('div',{class:'seg'});
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
- options.push(['broken','Looks broken','']);
+ options.push(['broken','Locked','']);
  options.push(['block','Block','block']);
  for(const o of options){
   const b=h('button',{class:(d.mode===o[0]?'on ':'')+o[2]},o[1]);
@@ -4472,15 +4472,15 @@ function renderRemote(m,dv){
     if(!confirm('Block '+(curLabel||curApp)+' on the phone? It disappears from the phone until you allow it again.'))return;
     dv.config.apps=dv.config.apps||{};dv.config.apps[curApp]={mode:'block',label:curLabel||curApp};
     try{await saveConfigFor(dv,(curLabel||curApp)+' blocked. It goes when you stop controlling.')}catch(e){snack(e.message,1)};showRules(true)}));
-  // More from here: pick one part (a button, a tab), the app's time or "looks broken", the website a browser shows.
+  // More from here: pick one part (a button, a tab), the app's time or "locked", the website a browser shows.
   let pickMode=false,curHost='',pickData=null,pickAt=0,pickAsked=0;
   const pickBtn=btn('Pick a part to block','outline',function(){pickMode=!pickMode;pickBtn.textContent=pickMode?'Cancel picking':'Pick a part to block';pickBox.textContent='';if(pickMode)pickBox.append(h('div',{class:'mute small'},'Now tap (or click) the button, tab or feed on the picture. It is not tapped on the phone: the phone says what is there.'))});
   const appOf=function(){if(!curApp||curApp===SELF_PACKAGE||/launcher|systemui/i.test(curApp)){snack('Open the app on the phone first (the home screen cannot be changed).',1);return null}return curApp};
   const limSel=h('select');limSel.append(new Option('Time limit for this app…',''));for(const o of [[15,'15 min a day'],[30,'30 min a day'],[60,'1 hour a day'],[120,'2 hours a day'],[0,'No limit']])limSel.append(new Option(o[1],String(o[0])));
   limSel.onchange=async function(){const p=appOf();const v=limSel.value;limSel.value='';if(!p||v==='')return;const st=dv.config.screenTime=dv.config.screenTime||{};st.appLimits=st.appLimits||{};
    if(v==='0')delete st.appLimits[p];else st.appLimits[p]=parseInt(v,10);try{await saveConfigFor(dv,(curLabel||p)+(v==='0'?': no time limit.':': '+fmtMin(parseInt(v,10))+' a day.'))}catch(e){snack(e.message,1)}};
-  const brokenBtn=btn('Make the whole app look broken','outline',async function(){const p=appOf();if(!p)return;if(!confirm('The WHOLE app '+(curLabel||p)+' will look broken (not just this screen): every time it opens it shows "keeps stopping" and closes. It starts when you stop controlling. To block only one screen or part, use Block this screen or Pick a part instead. Undo it here, or under Apps.'))return;
-   dv.config.apps=dv.config.apps||{};dv.config.apps[p]={mode:'broken',label:curLabel||p};try{await saveConfigFor(dv,(curLabel||p)+' looks broken now.')}catch(e){snack(e.message,1)};showRules(true)});
+  const brokenBtn=btn('Lock the whole app','outline',async function(){const p=appOf();if(!p)return;if(!confirm('The WHOLE app '+(curLabel||p)+' will look broken (not just this screen): every time it opens it shows "keeps stopping" and closes. It starts when you stop controlling. To block only one screen or part, use Block this screen or Pick a part instead. Undo it here, or under Apps.'))return;
+   dv.config.apps=dv.config.apps||{};dv.config.apps[p]={mode:'broken',label:curLabel||p};try{await saveConfigFor(dv,(curLabel||p)+' is locked now.')}catch(e){snack(e.message,1)};showRules(true)});
   const siteRow=h('div',{class:'row',style:'flex-wrap:wrap;gap:6px;margin-bottom:8px;align-items:center;display:none'});
   const siteText=h('span',{class:'mute small',style:'flex:1;min-width:140px'});
   siteRow.append(siteText,btn('Block this website','danger',async function(){if(!curHost)return;if(!confirm('Block '+curHost+' on the whole phone (every browser and app)?'))return;
@@ -4495,7 +4495,7 @@ function renderRemote(m,dv){
    const c=dv.config||{},p=curApp,out=[];
    if(p&&p!==SELF_PACKAGE&&!/launcher/i.test(p)){
     const a=(c.apps||{})[p];
-    if(a&&(a.mode==='block'||a.mode==='broken'))out.push([(curLabel||a.label||p)+(a.mode==='broken'?' looks broken (the whole app)':' is blocked (the whole app)'),function(){dv.config.apps[p]={mode:'allow',label:a.label||curLabel||p};return (curLabel||p)+' works normally again.'}]);
+    if(a&&(a.mode==='block'||a.mode==='broken'))out.push([(curLabel||a.label||p)+(a.mode==='broken'?' is locked (the whole app)':' is blocked (the whole app)'),function(){dv.config.apps[p]={mode:'allow',label:a.label||curLabel||p};return (curLabel||p)+' works normally again.'}]);
     for(const s of (c.blockedScreens||[]))if(s.split('\u001f')[0]===p)out.push(['Blocked screen: '+s.split('\u001f').slice(1).join(' › '),function(){dv.config.blockedScreens=(dv.config.blockedScreens||[]).filter(function(x){return x!==s});return 'That screen opens again.'}]);
     for(const b of (c.blockedParts||[]))if(b.pkg===p)out.push([(b.mode==='close'?'Closes the app: "':'Covered: "')+(b.label||b.desc||b.text||'a part')+'"',function(){dv.config.blockedParts=(dv.config.blockedParts||[]).filter(function(x){return x!==b});return '"'+(b.label||'That part')+'" is back.'}]);
    }
@@ -5305,7 +5305,7 @@ async function runAssistant(d,actions){
 const ABE_OPPOSITE={openStore:'closeStore',closeStore:'openStore',lock:'unlock',unlock:'lock'};
 /** One line per change Abe made, for the "Done" box. */
 function abeDescribe(a){
- const m={allow:'allowed',block:'blocked',broken:'set to look broken',soft:'shows "not allowed, ask a parent"'};
+ const m={allow:'allowed',block:'blocked',broken:'locked',soft:'shows "not allowed, ask a parent"'};
  if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),download:'Video download started on the phone',installApp:'Installing '+(a.args&&(a.args.name||a.args.link)||'the app')+' from Google Play'+(a.args&&a.args.approve?'':' (waits for your OK)'),locate:'Asked the phone where it is',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
  if(a.type==='app')return (a.label||a.pkg)+' '+(m[a.mode]||a.mode)+(a.until?' until '+new Date(a.until).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'');
  if(a.type==='appNet'||a.type==='noInternet')return (a.label||a.pkg)+(a.on?': internet back on':': no internet');
@@ -5777,7 +5777,7 @@ function appCategory(dv,a){
  if(m.mode==='soft')return 'soft';
  return 'default'}
 /** The groups, in the order they are shown. */
-const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Looks broken','Opening them shows "keeps stopping" and goes back to the home screen.'],['default','No rule of their own','The general rules decide.']];
+const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Locked','They stay on the phone but can’t be opened. For each one you choose what the child sees when they tap it.'],['default','No rule of their own','The general rules decide.']];
 let appsShow='all';try{appsShow=localStorage.getItem('appsShow')||'all'}catch(e){}
 function setAppsShow(v){appsShow=v;try{localStorage.setItem('appsShow',v)}catch(e){}render()}
 const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours']];
@@ -5798,11 +5798,18 @@ function appDetailCard(dv,a,save){
   if(v==='')delete c.apps[a.p];
   else if(v==='allow')c.apps[a.p]={mode:'allow',label:name,schedule:sched||undefined};
   else c.apps[a.p]={mode:v,label:name};
-  save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': looks broken now (opening it shows "'+name+' keeps stopping", closes it and goes home).':': soft blocked.'))};
+  save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': locked now (the icon stays, it can’t be opened).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
- const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Looks broken','']);modes.push(['block','Blocked','block']);
+ const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Locked','']);modes.push(['block','Blocked','block']);
  for(const o of modes){const b=h('button',{type:'button',class:(mode===o[0]?'on ':'')+o[2]},o[1]);b.onclick=function(){if(mode!==o[0])setMode(o[0])};seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken: it stays installed, but every time it opens it shows "keeps stopping", closes for real (anything it started stops) and the phone goes back to the home screen. Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Locked: it stays on the phone with its icon, but it can’t be opened. Default: whatever your general rules say.')),seg));
+ if(mode==='broken'){
+  const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
+  const tseg=h('div',{class:'seg'});
+  for(const o of [['screen','Show our screen'],['plain','Just “not allowed”']]){const b=h('button',{type:'button',class:tapNow===o[0]?'on':''},o[1]);
+   b.onclick=function(){if(tapNow===o[0])return;c.apps[a.p]=Object.assign({},c.apps[a.p],{mode:'broken',label:name,onTap:o[0]});save(name+(o[0]==='screen'?': tapping it shows LockGuard’s screen (ask, say why, or a code).':': tapping it only shows Android’s “not allowed” box. Our screen never shows.'))};tseg.append(b)}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'When they tap it'),
+   h('div',{class:'mute'},'Show our screen: LockGuard’s screen comes up at once (they can ask you, say why, or use a code) and Android’s “not allowed” box never shows. Just “not allowed”: only Android’s box shows, nothing of ours appears first.')),tseg))}
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
  if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));
@@ -5826,7 +5833,7 @@ function appDetailCard(dv,a,save){
    card.append(days,h('div',{class:'row',style:'margin:6px 0 10px'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to))}}
  else{
   // Blocked or looks broken: the settings that can't do anything now are shown grayed, with why and a one-tap fix.
-  const why=mode==='block'?'blocked':'set to look broken';
+  const why=mode==='block'?'blocked':'locked';
   const greyed=function(title,text){return h('div',{class:'setting',style:'opacity:.45;pointer-events:none'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},text)),h('span',{class:'chip'},'Off'))};
   const g=h('div',{style:'border:1px dashed var(--outline);border-radius:12px;padding:6px 10px;margin:8px 0'});
   g.append(greyed('Time per day','A daily time limit.'),greyed('Only at set times','Open only on chosen days and hours.'));
