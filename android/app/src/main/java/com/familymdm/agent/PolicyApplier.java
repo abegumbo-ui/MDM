@@ -434,18 +434,28 @@ final class PolicyApplier {
         }
 
         // Apps with a schedule are hidden outside their allowed window (checked against the phone's own clock).
+        // With the accessibility service on, such an app is not hidden: it stays on the phone and opening it shows LockGuard's
+        // block page with the hours it can be used (Protection.crashes reads "scheduleLocked"). Without it, nothing could catch
+        // the open, so it is hidden as before.
         JSONObject schedules = policy.optJSONObject("schedules");
+        StringBuilder schedLocked = new StringBuilder();
         if (schedules != null) {
+            boolean pageWorks = Agent.accessibilityServiceOn(c);
             Iterator<String> keys = schedules.keys();
             while (keys.hasNext()) {
                 String pkg = keys.next();
                 if (!"block".equals(overrides.optString(pkg)) && !withinSchedule(schedules.optJSONObject(pkg))) {
+                    if (pageWorks) {
+                        schedLocked.append(schedLocked.length() == 0 ? "" : ",").append(pkg);
+                        continue;
+                    }
                     hideSet.add(pkg);
                     showSet.remove(pkg);
                     allowedSet.remove(pkg);
                 }
             }
         }
+        Agent.prefs(c).edit().putString("scheduleLocked", schedLocked.toString()).apply();
 
         // Apps that have used up their own daily time limit (see ScreenTime) are hidden until midnight.
         for (String pkg : Agent.getSet(c, "overLimit")) {

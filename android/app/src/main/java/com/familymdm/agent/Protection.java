@@ -202,9 +202,26 @@ final class Protection {
         return !s.isEmpty() && java.util.Arrays.asList(s.split(",")).contains(pkg);
     }
 
+    private static String cachedSchedFrom;
+    private static Set<String> cachedSched;
+
+    /** Apps with an allowed-hours schedule that are outside those hours right now (PolicyApplier keeps this list). */
+    static boolean scheduleLocked(Context c, String pkg) {
+        String s = Agent.prefs(c).getString("scheduleLocked", "");
+        if (s.isEmpty()) return false;
+        if (!s.equals(cachedSchedFrom) || cachedSched == null) {
+            Set<String> out = new HashSet<>();
+            for (String p : s.split(",")) if (!p.isEmpty()) out.add(p);
+            cachedSched = out;
+            cachedSchedFrom = s;
+        }
+        return cachedSched.contains(pkg);
+    }
+
     /** Apps that look broken when opened (dashboard: Apps -> "Looks broken", and "Keep Settings closed"). */
     static boolean crashes(Context c, String pkg) {
         if (pkg == null) return false;
+        if (scheduleLocked(c, pkg)) return true;
         String s = Agent.prefs(c).getString("crashApps", "");
         if (s.isEmpty()) return false;
         if (!s.equals(cachedCrashFrom) || cachedCrash == null) {
