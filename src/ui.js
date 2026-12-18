@@ -318,6 +318,9 @@ button.tile .st{font-size:11px;color:var(--on-surface-variant);line-height:1.2}
 .ctlrow .ctl{flex:1;min-width:0}
 .ctlrow .qa{margin-top:0;padding-right:6px}
 @media(min-width:720px){.appsbar{position:sticky;top:64px;z-index:4}}
+.appsheet{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
+.appsheet-in{width:100%;max-width:640px;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--surface-1,#fff);border-radius:20px 20px 0 0;padding:12px 12px 28px;box-shadow:0 -6px 24px rgba(0,0,0,.35)}
+.appsheet-in .card{margin:0;box-shadow:none}
 .st.bad{color:var(--error)!important}.st.ok{color:var(--primary)!important}
 .choices{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 button.choice{display:flex;align-items:flex-start;gap:12px;text-align:left;background:var(--surface-1);border:1px solid var(--outline);border-radius:12px;padding:12px 14px;color:inherit;font:inherit;cursor:pointer}
@@ -1566,11 +1569,20 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
  if(appView()==='grid'&&apps.length){
   const open=gridOpen&&allApps(dv).find(function(x){return x.p===gridOpen});
-  if(open){const oc=h('div',{id:'gridOpenCard',style:'border:2px solid var(--primary);border-radius:14px;padding:10px;margin-bottom:12px'});oc.append(appRow(open,dv),h('div',{class:'row',style:'margin-top:8px'},btn('Close','outline',function(){gridOpen=null;render()})));list.append(oc)}else gridOpen=null;
+  if(open){const away=function(){gridOpen=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};const oc=h('div',{class:'card',id:'gridOpenCard'});oc.append(appRow(open,dv),h('div',{class:'row',style:'margin-top:8px'},btn('Close','outline',away)));list.append(appSheet(oc,away))}else gridOpen=null;
   list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
 /** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
-function scrollToAppDetail(){const c=document.getElementById('appDetailAnchor');if(c)c.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
+function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
+let sheetTop=0;
+/** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
+function appSheet(card,onClose){
+ const wrap=h('div',{class:'appsheet'}),inner=h('div',{class:'appsheet-in'});
+ inner.append(card);wrap.append(inner);
+ wrap.onclick=function(e){if(e.target===wrap)onClose()};
+ inner.onscroll=function(){sheetTop=inner.scrollTop};
+ setTimeout(function(){inner.scrollTop=sheetTop},0);
+ return wrap}
 function appView(){try{return localStorage.getItem('appView')==='grid'?'grid':'list'}catch(e){return 'list'}}
 let appSaveTimer=null;
 /** The square that was tapped in the Legacy look's Squares view: its full options (the same ones the list rows have) show above the squares. */
@@ -1590,7 +1602,7 @@ function appGrid(apps,dv){
    tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
    tag.textContent=a.prot?'always on':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
   paint();
-  tile.onclick=function(){gridOpen=a.p;render();const c=document.getElementById('gridOpenCard');if(c)c.scrollIntoView({block:'start'})};
+  tile.onclick=function(){rememberScroll();gridOpen=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
   tag.onclick=function(ev){ev.stopPropagation();if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
    const m=cur(dv,a.p).mode;const want=blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
    if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
@@ -1626,7 +1638,7 @@ function appRow(a,dv,opts){
  const seg=h('div',{class:'seg'});
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
- options.push(['broken','Locked','']);
+ options.push(['broken','Looks broken','']);
  options.push(['block','Block','block']);
  for(const o of options){
   const b=h('button',{class:(d.mode===o[0]?'on ':'')+o[2]},o[1]);
@@ -5764,7 +5776,8 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){c.apps[a.p]={mode:'block',label:name};return save(name+': blocked.')}
+ if(kind==='block'){c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay but not open? Choose “Looks broken” below.')}
+ if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': looks broken now (the icon stays, it can’t be opened).')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
  appSel=a.p;
@@ -5775,6 +5788,7 @@ function appQuickButtons(dv,a,save){
  const mk=function(glyph,cls,title,kind){const b=h('button',{type:'button',class:cls,title:title},glyph);b.onclick=function(){rememberScroll();appQuick(dv,a,kind,save)};return b};
  if(appCategory(dv,a)==='block')box.append(mk('✓','ok','Allow '+(a.l||a.p),'allow'));
  else box.append(mk('✕','no','Block '+(a.l||a.p),'block'));
+ if(appCategory(dv,a)!=='broken')box.append(mk('🔒','','Looks broken: '+(a.l||a.p)+' stays on the phone but can’t be opened','lock'));
  box.append(mk('🕐','','Allow only at set times: '+(a.l||a.p),'schedule'));
  return box}
 /** Which group an app is in on the Apps page: block / time (a daily limit or set hours) / allow / soft / default (no rule of its own). */
@@ -5788,7 +5802,7 @@ function appCategory(dv,a){
  if(m.mode==='soft')return 'soft';
  return 'default'}
 /** The groups, in the order they are shown. */
-const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Locked','They stay on the phone but can’t be opened. For each one you choose what the child sees when they tap it.'],['default','No rule of their own','The general rules decide.']];
+const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Looks broken','They stay on the phone but can’t be opened. For each one you choose what the child sees when they tap it.'],['default','No rule of their own','The general rules decide.']];
 let appsShow='all';try{appsShow=localStorage.getItem('appsShow')||'all'}catch(e){}
 function setAppsShow(v){appsShow=v;try{localStorage.setItem('appsShow',v)}catch(e){}render()}
 const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours']];
@@ -5799,7 +5813,7 @@ function appDetailCard(dv,a,save){
  const card=h('div',{class:'card',style:'border-color:var(--primary)'});
  card.append(h('div',{class:'row',style:'flex-wrap:nowrap;align-items:center'},appIconEl(a,48),
   h('div',{class:'grow'},h('h2',{style:'margin:0'},name),h('div',{class:'mute small mono',style:'word-break:break-all'},a.p)),
-  btn('Close','outline',function(){appSel=null;render();restoreScroll(scrollMem[viewKey()])})));
+  btn('Close','outline',function(){appSel=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])})));
  const chips=h('div',{style:'margin-top:8px'});let anyChip=false;
  if(a.h){chips.append(h('span',{class:'chip warn'},'hidden on the phone now'));anyChip=true}
  const ov=(dv.overrides||{})[a.p];if(ov){chips.append(h('span',{class:'chip bad'},'set to "'+ov+'" on the phone itself: it overrides this until cleared in Controls'));anyChip=true}
@@ -5811,9 +5825,9 @@ function appDetailCard(dv,a,save){
   else c.apps[a.p]={mode:v,label:name};
   save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': locked now (the icon stays, it can’t be opened).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
- const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Locked','']);modes.push(['block','Blocked','block']);
+ const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Looks broken','']);modes.push(['block','Blocked','block']);
  for(const o of modes){const b=h('button',{type:'button',class:(mode===o[0]?'on ':'')+o[2]},o[1]);b.onclick=function(){if(mode!==o[0])setMode(o[0])};seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Locked: it stays on the phone with its icon, but it can’t be opened. Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken (locked): it stays on the phone with its icon, but it can’t be opened. Default: whatever your general rules say.')),seg));
  if(mode==='broken'){
   const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
   const tseg=h('div',{class:'seg'});
@@ -5883,7 +5897,7 @@ function appDetailCard(dv,a,save){
 function essApps(box,dv){
  renderPlayInstall(box,dv);
  const c=dv.config;
- const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render();if(appSel)restoreScroll(scrollMem[viewKey()])};
  const s=search.toLowerCase();
  // Every app the phone shows an icon for, built-in ones too (YouTube, Chrome and so on are built in on most phones).
  const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
@@ -5917,7 +5931,7 @@ function essApps(box,dv){
   box.append(pc)}
  // The app that was tapped: all its settings.
  const sel=appSel&&dv.packages.find(function(x){return x.p===appSel});
- if(sel){const an=h('div',{id:'appDetailAnchor',style:'scroll-margin-top:290px'});an.append(appDetailCard(dv,sel,save));box.append(an)}else appSel=null;
+ if(sel){const away=function(){appSel=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};box.append(appSheet(appDetailCard(dv,sel,save),away))}else appSel=null;
  // The apps themselves, in groups (or one group), as tiles or a list.
  const qsave=function(msg){return save(msg)};
  const drawApps=function(list0,into){
@@ -5927,7 +5941,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a),first=f[0];
     const t=h('button',{type:'button',class:'tile'+(appSel===a.p?' sel':'')},appIconEl(a,52),h('span',{class:'nm'},a.l||a.p),
      h('span',{class:'st '+(first?first[1]:'')},first?first[0]+(f.length>1?' +'+(f.length-1):''):'\u00a0'));
-    t.onclick=function(){rememberScroll();appSel=a.p;render();scrollToAppDetail()};
+    t.onclick=function(){rememberScroll();appSel=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
     grid.append(h('div',{class:'tilewrap'},t,appQuickButtons(dv,a,qsave)))}
    into.append(grid)}
   else{
@@ -5936,7 +5950,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a);
     const row=h('button',{type:'button',class:'ctl'},appIconEl(a,40),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),
      h('span',{class:'mute small'},f.length?f.map(function(x){return x[0]}).join(' · '):'Default')),h('span',{class:'mute'},'›'));
-    row.onclick=function(){rememberScroll();appSel=a.p;render();scrollToAppDetail()};
+    row.onclick=function(){rememberScroll();appSel=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
     list.append(h('div',{class:'ctlrow'},row,appQuickButtons(dv,a,qsave)))}
    into.append(list)}};
  if(!apps.length){
