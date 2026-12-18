@@ -186,3 +186,15 @@ test("round 18: a setting in the way is named, with a way to change it first; no
   a = r("block whatsapp"); assert.equal(a.actions.length, 0); assert.match(a.say, /already blocked/);
   assert.equal(r("block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
 });
+
+test("freeze apps if the filter stops: off by default, Abe can turn it on but not off", async () => {
+  const { normalizeConfig } = await import("../src/policy.js");
+  assert.equal(normalizeConfig({}).freezeOnVpnDrop, false);
+  assert.equal(normalizeConfig({ freezeOnVpnDrop: true }).freezeOnVpnDrop, true);
+  const idx = await import("../src/search-index.js");
+  const r = (x) => assistantReply(x, { apps: [], plans: [], config: {}, now, catalog: { index: idx.SETTINGS_INDEX, switches: idx.SETTINGS_SWITCHES, choices: idx.SETTINGS_CHOICES } });
+  const on = r("freeze his apps if the filter stops");
+  assert.ok(on.actions.some((a) => a.patch && a.patch.freezeOnVpnDrop === true), on.say);
+  const off = assistantReply("turn off freeze apps if the filter stops", { apps: [], plans: [], config: { freezeOnVpnDrop: true }, now, catalog: { index: idx.SETTINGS_INDEX, switches: idx.SETTINGS_SWITCHES, choices: idx.SETTINGS_CHOICES } });
+  assert.ok(!off.actions.some((a) => a.patch && "freezeOnVpnDrop" in a.patch), off.say);
+});

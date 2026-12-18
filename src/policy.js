@@ -1149,6 +1149,7 @@ export function normalizeConfig(input) {
     internetOnlyApps: c.internetOnlyApps === true,
     // Faster internet: the phone's filter looks at site names only (no slow-down for apps).
     filterFast: c.filterFast === true,
+    freezeOnVpnDrop: c.freezeOnVpnDrop === true,
     // Internet per app: only on Wi-Fi, or only at set hours (normalizeAppInternet).
     appInternet: normalizeAppInternet(c.appInternet),
     // "Block ads", one part at a time: YouTube's ads stay unless this is on; apps that break with ads blocked get theirs;
@@ -1483,6 +1484,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.chromePolicy = cfg.chromePolicy;
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
+  out.freezeOnVpnDrop = cfg.freezeOnVpnDrop === true;
   out.autoShotEvery = cfg.autoShotEvery;
   out.safeSearch = !cfg.safeSearchOff; // SafeSearch is on unless it was switched off
   out.youtubeDns = cfg.youtubeDns;

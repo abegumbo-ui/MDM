@@ -40,6 +40,7 @@ final class Protection {
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
+                .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
                 .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
                 .putString("inAppMode", policy.optString("inAppBrowsers", "off"))
                 .putString("inAppExceptions", join(policy.optJSONArray("inAppExceptions")))
@@ -51,6 +52,7 @@ final class Protection {
                 .apply();
         appInternetCache = null;
         holdSuspended(c);
+        VpnFreeze.kick(c);
         if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
     }
 
@@ -82,6 +84,7 @@ final class Protection {
             off.removeAll(want);
             Set<String> on = new HashSet<>(want);
             on.removeAll(had);
+            off.removeAll(Agent.getSet(c, "vpnFrozen")); // frozen while the filter is down: VpnFreeze lifts those
             if (!off.isEmpty()) dpm.setPackagesSuspended(Agent.admin(c), off.toArray(new String[0]), false);
             Set<String> failed = new HashSet<>();
             if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);

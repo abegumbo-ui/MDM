@@ -131,6 +131,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         try {
             java.util.Set<String> held = Agent.getSet(c, "briefSuspend");
             held.removeAll(Agent.getSet(c, "heldSuspend")); // kept frozen on purpose ("looks broken")
+            held.removeAll(Agent.getSet(c, "vpnFrozen")); // frozen while the filter is down
             if (!held.isEmpty()) {
                 Agent.dpm(c).setPackagesSuspended(Agent.admin(c), held.toArray(new String[0]), false);
                 Agent.putSet(c, "briefSuspend", new java.util.HashSet<>());
