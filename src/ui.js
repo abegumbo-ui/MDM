@@ -643,25 +643,35 @@ function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{clas
 function render(){renderPage();keepTabsInView();switchTexts(document);abeFab()}
 /** Abe's face: a drawn likeness (short brown hair, clear glasses, smile, navy shirt) on black. */
 const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
-let abeOpen=false;
+let abeOpen=!!window.AbeAiApp; // the Abe AI app opens straight to Abe
 /** The floating Abe button on a phone's pages, and its chat panel. */
 function abeFab(){
  // Abe: on the Pi, and inside the LockGuard app (on the phone) whichever server answered; not in a browser on Cloudflare.
- const abeHere=state&&(state.assistant||typeof window.LockGuardApp!=='undefined');
+ const abeHere=state&&(state.assistant||typeof window.LockGuardApp!=='undefined'||!!window.AbeAiApp);
  const d=tab==='devices'&&openId&&abeHere?devices.find(function(x){return x.id===openId}):null;
  let fab=document.getElementById('abeFab'),panel=document.getElementById('abePanel');
  if(!fab){fab=document.createElement('button');fab.id='abeFab';fab.type='button';fab.title='Ask Abe';fab.setAttribute('aria-label','Ask Abe, your assistant');fab.innerHTML=ABE_SVG;
   abeDrag(fab);document.body.append(fab)}
  if(!panel){panel=document.createElement('div');panel.id='abePanel';document.body.append(panel)}
- fab.style.display=d?'':'none';fab.classList.toggle('open',abeOpen&&!!d);
+ // In the Abe AI app Abe is everywhere: with no phone open, he first asks which phone it's about.
+ const pick=!d&&!!window.AbeAiApp&&Array.isArray(devices)&&devices.length>0;
+ if(pick&&abeOpen&&devices.length===1){location.hash='#device/'+devices[0].id;return}
+ fab.style.display=d||pick?'':'none';fab.classList.toggle('open',abeOpen&&(!!d||pick));
  abePlace(fab,panel);
+ if(pick&&abeOpen){panel.textContent='';panel.style.display='';
+  const x=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');x.onclick=function(){abeOpen=false;abeFab()};
+  const list=h('div',{class:'card'},h('h2',null,'Which phone is this about?'),h('div',{class:'mute'},'Pick a phone and tell me what you need. You can switch phones any time.'));
+  devices.forEach(function(x2){const b=h('button',{type:'button',class:'btn tonal',style:'display:block;width:100%;margin-top:8px;text-align:left'},x2.name||x2.id);b.onclick=function(){location.hash='#device/'+x2.id};list.append(b)});
+  panel.append(x,list);return}
  if(!d||!abeOpen){panel.style.display='none';panel.textContent='';return}
  // Rebuilt with the phone's latest settings; what was being typed (and the cursor) stays.
  const typing=document.activeElement&&panel.contains(document.activeElement)&&document.activeElement.tagName==='INPUT';
  const wasOpen=panel.style.display!=='none'&&panel.childNodes.length>0,oldTop=panel.scrollTop,atEnd=panel.scrollHeight-panel.scrollTop-panel.clientHeight<60;
  panel.textContent='';panel.style.display='';
  const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
- panel.append(close,assistantCard(d));
+ panel.append(close);
+ if(window.AbeAiApp&&devices.length>1){const sw=h('button',{type:'button',class:'btn tonal',style:'margin:0 0 8px;padding:4px 12px'},'About: '+(d.name||d.id)+' · switch phone');sw.onclick=function(){location.hash='#devices'};panel.append(sw)}
+ panel.append(assistantCard(d));
  if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
 /** Abe's button can be dragged anywhere; a tap (no drag) opens or closes the chat. The spot is remembered. */
 function abeDrag(fab){
@@ -5325,13 +5335,15 @@ function abeDescribe(a){
 // Abe AI: an optional app with a language model that runs on the parent's phone (no API key, nothing sent anywhere).
 // Only inside the LockGuard app, and only when Abe's own rules weren't sure what was meant.
 function abeUnsure(r){const s=(r.say||'')+' '+(r.ask&&r.ask.question||'');return /I’m not sure what|I don’t know that as|Did you mean|Is it about one of|Could you say it another way/.test(s)}
+/** Where the on-phone model is: LockGuard's bridge (it asks the Abe AI app), or the Abe AI app itself. */
+function abeAiBridge(){return window.LockGuardApp&&window.LockGuardApp.abeAiRewrite?window.LockGuardApp:window.AbeAiApp&&window.AbeAiApp.abeAiRewrite?window.AbeAiApp:null}
 function abeAiAsk(text,apps){return new Promise(function(res){
- if(!(window.LockGuardApp&&window.LockGuardApp.abeAiRewrite))return res(null);
+ if(!abeAiBridge())return res(null);
  const id='a'+Date.now()+Math.random().toString(36).slice(2,6);window.__abeAiCbs=window.__abeAiCbs||{};
  window.__abeAi=window.__abeAi||function(k,j){const f=window.__abeAiCbs&&window.__abeAiCbs[k];if(f)f(j)};
  const t=setTimeout(function(){delete window.__abeAiCbs[id];res(null)},100000);
  window.__abeAiCbs[id]=function(j){clearTimeout(t);delete window.__abeAiCbs[id];res(j)};
- try{window.LockGuardApp.abeAiRewrite(text,apps,id)}catch(e){clearTimeout(t);res(null)}})}
+ try{abeAiBridge().abeAiRewrite(text,apps,id)}catch(e){clearTimeout(t);res(null)}})}
 function assistantCard(d){
  const mem=assistantMem[d.id]||(assistantMem[d.id]={log:[],last:null,loaded:false});
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
@@ -5413,7 +5425,7 @@ function assistantCard(d){
   const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now()};mem.log.push(entry);draw();
   // Abe's rules weren't sure: ask Abe AI (if it's on this phone) to reword it, then Abe's own rules check the result.
   // Nothing it suggests happens until the parent taps Yes.
-  if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&window.LockGuardApp&&window.LockGuardApp.abeAiRewrite){
+  if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&abeAiBridge()){
    const keepA={text:entry.text,ask:entry.ask,why:entry.why};
    entry.text='Thinking it over…';entry.ask=null;entry.why='my rules weren’t sure, so I’m asking Abe AI, here on this phone';draw();
    const res=await abeAiAsk(text,(abeCtx.apps||[]).map(function(a){return a.l}).filter(Boolean).slice(0,150).join(', '));
@@ -5423,7 +5435,8 @@ function assistantCard(d){
    for(const l of String(res&&res.text||'').split('\n').map(function(s){return s.trim()}).filter(Boolean).slice(0,6)){
     try{const x=assistantReply(l,Object.assign({},abeCtx,{history:[]}));outs.push({l:l,x:x})}catch(e){}}
    const good=outs.filter(function(o){return (o.x.actions&&o.x.actions.length)||(o.x.say&&!o.x.ask&&!abeUnsure(o.x))});
-   if(!good.length){Object.assign(entry,keepA);if(res&&res.error==='not-installed'&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: the free Abe AI app lets me understand almost any wording. It runs on this phone only: no account, nothing sent anywhere.';entry.links=(entry.links||[]).concat([{label:'Get Abe AI',href:'https://github.com/abegumbo-ui/MDM/releases/latest/download/mdm-abe-ai.apk'}])}draw();keep();return}
+   if(!good.length){Object.assign(entry,keepA);if(res&&res.error==='no-model'&&window.AbeAiApp&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: download a model (the AI model button at the top) and I’ll understand almost any wording.'}
+   else if(res&&res.error==='not-installed'&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: the free Abe AI app lets me understand almost any wording. It runs on this phone only: no account, nothing sent anywhere.';entry.links=(entry.links||[]).concat([{label:'Get Abe AI',href:'https://github.com/abegumbo-ui/MDM/releases/latest/download/mdm-abe-ai.apk'}])}draw();keep();return}
    const doActs=[].concat.apply([],good.map(function(o){return o.x.actions||[]}));
    const says=good.map(function(o){return o.x.say}).filter(Boolean).join('\n\n');
    if(!doActs.length){entry.text='I took that as “'+good.map(function(o){return o.l}).join('”, “')+'”:\n\n'+says;entry.why='Abe AI on this phone reworded it'+secs+', then my rules answered';draw();keep();return}
