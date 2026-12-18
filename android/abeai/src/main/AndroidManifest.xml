@@ -36,6 +36,7 @@
         <activity
             android:name=".DashActivity"
             android:exported="false"
+            android:theme="@android:style/Theme.DeviceDefault.NoActionBar"
             android:configChanges="orientation|screenSize|screenLayout|keyboardHidden|smallestScreenSize"
             android:windowSoftInputMode="adjustResize" />
 

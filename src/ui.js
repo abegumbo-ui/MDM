@@ -644,6 +644,7 @@ function render(){renderPage();keepTabsInView();switchTexts(document);abeFab()}
 /** Abe's face: a drawn likeness (short brown hair, clear glasses, smile, navy shirt) on black. */
 const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
 let abeOpen=!!window.AbeAiApp; // the Abe AI app opens straight to Abe
+window.__abeToggle=function(){abeOpen=!abeOpen;abeFab()};
 /** The floating Abe button on a phone's pages, and its chat panel. */
 function abeFab(){
  // Abe: on the Pi, and inside the LockGuard app (on the phone) whichever server answered; not in a browser on Cloudflare.
@@ -5370,7 +5371,7 @@ function assistantCard(d){
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;goTo(l.g,l.s)}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)window.scrollTo(0,0)}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -5419,7 +5420,10 @@ function assistantCard(d){
   if(acts.length&&!isOnline(d))r.say=(r.say?r.say+'\n\n':'')+'Heads-up: '+(d.name||'the phone')+' is offline right now (last seen '+ago(d.lastSeen)+'), maybe off or without internet. This is saved and takes effect as soon as it’s back online.'+(acts.some(function(a){return a.type==='command'})?' Anything timed (like “for 30 minutes”) starts counting when the phone gets it.':'');
   // Where to see what changed: a button to the page that shows it.
   const links=[];
-  if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'});
+  {const seen={};const ap=acts.filter(function(a){return(a.type==='app'||a.type==='noInternet')&&a.pkg&&!seen[a.pkg]&&(seen[a.pkg]=1)});
+  if(ap.length===1)links.push({label:'See '+(ap[0].label||'it')+' in Apps',g:'apps',p:ap[0].pkg});
+  else if(ap.length>1){for(const a of ap.slice(0,4))links.push({label:'See '+(a.label||a.pkg)+' in Apps',g:'apps',p:a.pkg})}
+  else if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'})}
   if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
   const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now()};mem.log.push(entry);draw();

@@ -41,6 +41,35 @@ export function assistantReply(input0, ctx0) {
       return { say: lt.label + " “looks broken” now: its icon stays on the phone, but it can’t be opened.", actions: [{ type: "app", pkg: lt.pkg, label: lt.label, mode: "broken" }], last: { target: lt },
         why: "you said keep the icon but they can't open it → " + lt.label + " “looks broken”" };
   }
+  // "Make it not open" / "can you make WhatsApp not open": the icon stays, the app can't be opened ("looks broken").
+  // A question gets a short "Yes" and one button; an instruction is just done.
+  {
+    const g = textO.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9? ]+/g, " ").replace(/\s+/g, " ").trim();
+    const notOpen = /\b(?:not|never|cant|cannot|can not|unable to|wont|shouldnt|should not)\s+(?:be\s+)?(?:able\s+to\s+)?(?:open|use|launch|start|run|get into|go into)\b|\bno opening\b/.test(g);
+    const asks = /\b(?:make|makes|keep|so (?:that )?(?:he|she|they|him|her|them|the kid|my (?:son|daughter|kid)\w*)|i want|i d like|i need|is it possible|can you|could you|can i|could i|how do i|how can i|would it be possible)\b/.test(g);
+    const report = /\b(?:says?|said|saying|tells?|told|why|complain\w*|because)\b/.test(g);
+    const lgT = (ctxO.last && ctxO.last.target && ctxO.last.target.kind === "lockguard") || /\block ?guard|lockgard|lockgaurd\b/.test(g);
+    if (notOpen && asks && !report && lgT && !/\bblock\b/.test(g) && !(ctxO.config && ctxO.config.hideAppIcon))
+      return { say: "Yes: hide its icon. LockGuard keeps working, and you open it by dialing *#*#636#*#* in the Phone app.", actions: [], last: { target: { label: "LockGuard", kind: "lockguard" } },
+        ask: { question: "", options: [{ label: "Hide its icon", reply: { say: "Done: LockGuard’s icon is hidden. To open it, dial *#*#636#*#* in the Phone app.", actions: [{ type: "config", patch: { hideAppIcon: true } }] } }, { label: "No", reply: { say: "OK, nothing changed.", actions: [] } }] } };
+    if (notOpen && asks && !report && !lgT) {
+      let best = null;
+      for (const a of (ctxO.apps || [])) {
+        const lab = String(a.l || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim();
+        if (lab.length > 1 && new RegExp("\\b" + lab.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(g) && (!best || lab.length > best.lab.length)) best = { lab, a };
+      }
+      const lt0 = ctxO.last && ctxO.last.target;
+      if (!best && lt0 && lt0.kind === "app" && lt0.label) best = { lab: String(lt0.label).toLowerCase(), a: { l: lt0.label, p: lt0.pkg } };
+      if (best) {
+        const r = assistantReply("make " + best.a.l + " look broken", ctx0);
+        const isQ = /^(?:can|could|is it possible|how (?:do|can) i|would|will)\b/.test(g) || /\?\s*$/.test(textO);
+        if (!isQ || r.ask) return r.ask ? { ...r, say: (isQ ? "Yes, I can. " : "") + (r.say || "") } : r;
+        return { say: "Yes. " + best.a.l + " stays on the phone, but it won’t open.", actions: [], last: r.last,
+          ask: { question: "", options: [{ label: "Yes, do it", reply: { say: r.say, actions: r.actions } }, { label: "No", reply: { say: "OK, nothing changed.", actions: [] } }] },
+          why: "“make it not open” = “looks broken”: the icon stays, the app can’t be opened" };
+      }
+    }
+  }
   // ---- Round 20: plain speech. Everyday, messy, typed-or-spoken requests → the plain forms below already understand ----
   const plainSpeech = (() => {
     // Abe's "plain speech" layer: turns everyday, messy, typed-or-spoken requests into the plain forms Abe's rules already
@@ -1778,7 +1807,7 @@ export function assistantReply(input0, ctx0) {
       const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
       if (ga.mode !== "broken") opts.push({ label: "Looks broken instead", reply: { say: "The Google app “looks broken”: its icon stays and it can’t be opened, and Android Auto keeps working.", actions: broken } });
       opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
-      r = { say: "Are you sure? The Google app is more than search. " + (ga.mode === "broken" ? "Making it “looks broken” also stops “Hey Google”, Gemini, the search bar on the home screen, Google Lens and Discover (Android Auto keeps working)." : "Blocking it also stops Android Auto, “Hey Google” and Gemini, the search bar on the home screen, Google Lens and Discover. “Looks broken” instead keeps Android Auto working."),
+      r = { say: "Are you sure? " + (ga.mode === "broken" ? "This also stops Gemini and “Hey Google”. Android Auto keeps working." : "This also stops Android Auto, Gemini and “Hey Google”."),
         actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
         why: "the Google app runs Android Auto, Gemini and the search bar, so I check first" };
     }
