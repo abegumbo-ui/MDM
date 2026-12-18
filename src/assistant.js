@@ -33,6 +33,52 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // ---- Round 15: voice typing. "block tick tock" (it locked the phone), "rob locks", "the tick tok app period" ----
+  {
+    // Spoken punctuation at the end ("period", "full stop", "question mark").
+    textO = textO.replace(/\s+(?:period|full stop|comma|exclamation (?:mark|point))\s*$/i, "").replace(/\s+question mark\s*$/i, "?");
+    // Two or three words that sound like one installed app's name are joined into it.
+    const snd = (w) => String(w).toLowerCase().replace(/[^a-z0-9]/g, "").replace(/ph/g, "f").replace(/(?:cks|ks|kz|cs|x)/g, "x").replace(/ck/g, "k").replace(/c(?=[aou])/g, "k").replace(/(.)\1+/g, "$1");
+    const lev15 = (x, y) => { const d = Array.from({ length: x.length + 1 }, (_, i) => [i]); for (let j = 1; j <= y.length; j++) d[0][j] = j; for (let i = 1; i <= x.length; i++) for (let j = 1; j <= y.length; j++) d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (x[i - 1] === y[j - 1] ? 0 : 1)); return d[x.length][y.length]; };
+    const names15 = (ctxO.apps || []).filter((a) => a.l && a.l.length >= 4).map((a) => ({ a, k: snd(a.l) })).filter((x) => x.k.length >= 4);
+    if (names15.length) {
+      const words = textO.split(/\s+/);
+      const COMMON = /^(?:the|a|an|his|her|on|for|to|and|or|app|apps|phone|every|day|from|at|in|it|him|block|allow|open|close|lock|unlock|give|let|only|no|minutes?|hours?|today|tonight|until|till)$/i;
+      for (let n = 3; n >= 2; n--) {
+        for (let i = 0; i + n <= words.length; i++) {
+          const chunk = words.slice(i, i + n);
+          if (chunk.some((w) => COMMON.test(w.replace(/[^a-z']/gi, "")))) continue;
+          const joined = snd(chunk.join(""));
+          if (joined.length < 4) continue;
+          // Leave it alone when one of the words already is an app's name on its own.
+          if (chunk.some((w) => names15.some((x) => x.k === snd(w)))) continue;
+          const best = names15.map((x) => ({ ...x, d: lev15(joined, x.k) })).sort((p, q) => p.d - q.d)[0];
+          if (best && best.d <= Math.max(1, Math.floor(best.k.length / 4))) {
+            words.splice(i, n, best.a.l);
+            i = -1; // start over on the shorter list
+            if (words.length < n) break;
+          }
+        }
+      }
+      textO = words.join(" ");
+    }
+  }
+  // ---- Round 16: questions about an app, in every shape, and his age against the app's own minimum ----
+  if (!ctxO.__r16) {
+    const q16 = textO.toLowerCase().replace(/[’']/g, "'").replace(/[?!.]+\s*$/, "").trim();
+    const ag16 = q16.match(/\b(?:a|an|my)?\s*(\d{1,2})[- ]?(?:years?|yrs?|y\/?o)[- ]?(?:old)?\b|\b(?:he'?s|she'?s|he is|she is|they'?re|at)\s+(\d{1,2})\b(?!\s*(?:am|pm|:|min|hours?))/);
+    if (ag16) { const n = +(ag16[1] || ag16[2]); if (n >= 3 && n <= 19) ctxO.__askAge = n; }
+    const m16 = q16.match(/^(?:is|are)\s+(.+?)\s+(?:safe|ok|okay|good|appropriate|dangerous|bad|fine|alright)\b|^tell me about\s+(?:the\s+)?(.+?)(?:\s+app)?$|^what(?:'s| is) (?:bad|wrong|dangerous) (?:about|with)\s+(.+)$|^what age is\s+(.+?)\s+for$|^(?:what|how old) (?:age )?(?:do you have to|does he have to|should he) be (?:for|to (?:use|have|get))\s+(.+)$|^what does\s+(.+?)\s+do$|^what(?:'s| is)\s+(.+?)\s+(?:app|for)$|^should i (?:let (?:him|her|them) (?:have|use|get|download)|allow)\s+(.+?)(?:\s+(?:at|for a|for an)\s+\d.*)?$/);
+    const name16 = m16 && (m16.slice(1).find(Boolean) || "").replace(/^(?:the|his|her)\s+/, "").replace(/\s+(?:for (?:kids|children|a|an|my|him|her).*|at \d.*|app)$/, "").trim();
+    if (name16 && name16.length >= 3 && !/\b(?:filter|internet|phone|it|this|that)\b|[./]/.test(name16)) {
+      // Asked the one way Abe answers best ("is X safe for kids"): known apps get the facts, others a web search.
+      if (!/\b(?:on|blocked|allowed|open|locked|set|running)\b/.test(name16)) textO = "is " + name16 + " safe for kids";
+    }
+  }
+  // ---- Round 17: conversation glue. "If so then unblock it", "ok so then do it", "then allow it" ----
+  textO = textO.replace(/^\s*(?:(?:ok(?:ay)?|alright|fine|so|well|then|if so|if that'?s so|if that'?s the case|in that case)[\s,.]+)+(?=\w)/i, "").trim() || textO;
+  if (ctxO.last && ctxO.last.target && ctxO.last.target.kind === "lockguard" && /\b(?:it|its|that|this one)\b/i.test(textO) && !/\block ?guard\b/i.test(textO) && textO.split(/\s+/).length <= 8)
+    textO = textO.replace(/\b(?:it|that|this one)\b/i, "LockGuard").replace(/\bits\b/i, "LockGuard’s");
   let leaveTop = false;
   // "block insta, snap and tiktok but leave whatsapp alone", "... and keep whatsapp open", "... but not whatsapp":
   // the apps after "leave/keep/not" are left untouched (they used to be blocked too).
@@ -1090,9 +1136,16 @@ export function assistantReply(input0, ctx0) {
   }
   if (/^(?:can you\s+|please\s+)?(?:name|list|show me|tell me|what are)\s+(?:me\s+)?all\s+(?:of\s+)?(?:the\s+)?apps\b(?:\s+on (?:this|the|his|her) phone)?\s*[?.!]*$/.test(lowO))
     return { say: "All the apps on this phone (" + appsO.length + "):\n" + appsO.slice().sort((a, b) => (a.l || "").localeCompare(b.l || "")).map((a) => "• " + named(a)).join("\n"), actions: [] };
+  if (/\b(icons?|choose|pick|which ones?)\b/.test(lowO) && /\b(allow|unblock|open)\b/.test(lowO) && !(ctxO.last && ctxO.last.dup) && !appsO.some((a) => a.l && a.l.length >= 3 && lowO.includes(a.l.toLowerCase()))) {
+    const cfgA = (ctxO.config && ctxO.config.apps) || {};
+    const blocked17 = appsO.filter((a) => !a.s && cfgA[a.p] && /block|hide/.test(String(cfgA[a.p].mode || "")));
+    if (!blocked17.length) return { say: "No app is blocked on this phone right now, so there’s nothing to allow. Tell me an app’s name to block or limit it.", actions: [] };
+    return { say: "Blocked apps on this phone (" + blocked17.length + "). Tap one to allow it:", actions: [], ask: { question: "", optional: true, options: blocked17.slice(0, 12).map((a) => ({ label: "Allow " + a.l, text: "allow " + a.l })) } };
+  }
   // "Show me the icons so I can choose": the apps with the same name, to pick from.
   const dupGuess = (() => { if (!/\b(icons?|which one|choose|pick)\b/.test(lowO)) return null; const seen = new Map(); for (const a of appsO) seen.set((a.l || "").toLowerCase(), (seen.get((a.l || "").toLowerCase()) || 0) + 1); const said = [...seen].filter(([l, n]) => n > 1 && lowO.includes(l)).map(([l]) => l); const prev = (ctxO.history || []).slice(-6).map((x) => String(x.text || "").toLowerCase()).join(" "); const hist = [...seen].filter(([l, n]) => n > 1 && prev.includes(l)).map(([l]) => l); const l = said[0] || hist[hist.length - 1]; return l ? { label: appsO.find((a) => a.l.toLowerCase() === l).l, mode: /\ballow\b/.test(lowO) ? "allow" : /\bblock\b/.test(lowO) ? "block" : null } : null; })();
-  if (((ctxO.last && ctxO.last.dup) || dupGuess) && /\b(icons?|which one|which of them|choose|pick|the samsung|the google)\b/.test(lowO)) {
+  const otherApp17 = (lbl) => appsO.some((a) => a.l && a.l.length >= 3 && a.l.toLowerCase() !== String(lbl || "").toLowerCase() && new RegExp("\\b" + a.l.toLowerCase().replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(lowO)) || /\block ?guard\b/.test(lowO);
+  if (((ctxO.last && ctxO.last.dup) || dupGuess) && !otherApp17(((ctxO.last && ctxO.last.dup) || dupGuess).label) && /\b(icons?|which one|which of them|choose|pick|the samsung|the google)\b/.test(lowO)) {
     const dp = (ctxO.last && ctxO.last.dup) || dupGuess;
     const v = /\bsamsung\b/.test(lowO) ? "Samsung" : /\bgoogle\b/.test(lowO) ? "Google" : "";
     const list = sameName(dp.label);
@@ -1706,7 +1759,8 @@ export function assistantReply(input0, ctx0) {
   function correct(s) {
     let sure = true, changed = false;
     const safe = [];
-    const words = s.trim().split(" ").map((w) => {
+    const all = s.trim().split(" ");
+    const words = all.map((w, idx) => {
       const keep = (x) => { safe.push(x); return x; };
       if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return keep(w);
       // The start of an app's name ("insta", "snap") is left alone: joinNames finishes it.
@@ -1721,7 +1775,10 @@ export function assistantReply(input0, ctx0) {
       if (!best || bestD > limit || bestD * 2 >= w.length) return keep(w);
       changed = true;
       // Sure: one letter off in a longer word, or a short word that becomes block/lock/open/allow ("blok").
-      const ok = !tie && bestD === 1 && (w.length >= 5 || /^(block|lock|open|allow|close)$/.test(best));
+      // A word only becomes a command (lock, block, open...) where a command goes: first, or after "please/and/then".
+      // "block bubble tock" used to become "block bubble lock" and lock the whole phone.
+      const verbSpot = idx === 0 || /^(?:please|pls|now|and|then|just|also|abe)$/.test(all[idx - 1] || "");
+      const ok = !tie && bestD === 1 && (!/^(block|lock|unlock|open|allow|close)$/.test(best) || verbSpot) && (w.length >= 5 || /^(block|lock|open|allow|close)$/.test(best));
       if (!ok) sure = false;
       safe.push(ok ? best : w);
       return best;
@@ -2777,7 +2834,9 @@ export function assistantReply(input0, ctx0) {
       case "appInfo": {
         const f = r.fact;
         const opts = f.tips.map(([l, t]) => ({ label: l, text: t }));
-        return { say: f.name + ". Minimum age: " + f.age + ".\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts, optional: true } : null, actions: [], last: r.target ? { target: r.target } : undefined };
+        const minAge = parseInt(String(f.age), 10), kid = Number(ctx.__askAge) || 0;
+        const ageLine = kid && minAge ? (kid < minAge ? "\nAt " + kid + ", he’s under " + f.name + "’s own minimum age (" + minAge + "). Most parents wait." : "\nAt " + kid + ", he’s old enough by " + f.name + "’s own rules; the risks below still apply.") : "";
+        return { say: f.name + ". Minimum age: " + f.age + "." + ageLine + "\n" + f.about + "\nRisks: " + f.risks + (f.extra ? "\n" + f.extra : ""), ask: opts.length ? { question: "Do something about it?", options: opts, optional: true } : null, actions: [], last: r.target ? { target: r.target } : undefined };
       }
       case "appLimit": {
         const mins = r.none ? 0 : r.dur.found && !r.dur.forever ? Math.round(r.dur.secs / 60) : -1;
@@ -3236,14 +3295,15 @@ export function assistantReply(input0, ctx0) {
   {
     const lg = clean(raw);
     if (/\b(lock ?guard|lockgard|lockgaurd|the agent|this app|our app)\b/.test(lg) && !/\b(update|install|remove|uninstall|delete|code|password|browser|youtube|music|store|in the lock ?guard|inside)\b/.test(lg) && !/\b(turn(?:ed)? (?:it |them )?(?:on|off)|switch(?:ed)? (?:on|off)|enable|disable)\b/.test(lg)) {
-      const showIt = /\b(show|unhide|bring back|put back|turn off hid|let (him|her|them) (open|use|see))\b|\bcan (open|use|see)\b/.test(lg) && !/\b(cant|cannot|can t|not)\b/.test(lg);
+      const showIt = /\b(show|unhide|unblock|allow|open up|bring back|put back|turn off hid|let (him|her|them) (open|use|see|have))\b|\bcan (open|use|see)\b/.test(lg) && !/\b(cant|cannot|can t|not)\b/.test(lg);
+      const lgLast = { target: { label: "LockGuard", kind: "lockguard" } };
       const hideIt = /\b(block|close|hide|lock|disable|stop|cant|cannot|can t|not able|shouldnt|should not|no access|keep (him|her|them) out|not open)\b/.test(lg);
       const already = !!(ctx.config && ctx.config.hideAppIcon);
       if (showIt) return already
-        ? { say: "LockGuard’s icon will show on the phone again, so they can open it.", actions: [{ type: "config", patch: { hideAppIcon: null } }], why: "you asked to let them open LockGuard → “Hide the app icon” off" }
-        : { say: "LockGuard’s icon already shows on the phone.", actions: [] };
+        ? { say: "LockGuard’s icon will show on the phone again, so they can open it. (LockGuard itself was never blocked; only its icon was hidden.)", actions: [{ type: "config", patch: { hideAppIcon: null } }], why: "you asked to let them open LockGuard → “Hide the app icon” off", last: lgLast }
+        : { say: "LockGuard isn’t blocked and its icon already shows on the phone, so they can open it.", actions: [], last: lgLast };
       if (hideIt) return already
-        ? { say: "LockGuard’s icon is already hidden, so it can’t be opened from the phone. It keeps protecting the phone in the background.", actions: [] }
+        ? { say: "LockGuard’s icon is already hidden, so it can’t be opened from the phone. It keeps protecting the phone in the background.", actions: [], last: lgLast, ask: { question: "", optional: true, options: [{ label: "Show its icon again", text: "show lockguard" }] } }
         : { ask: { question: "Hide LockGuard’s icon?", options: [{ label: "Hide it", reply: { say: "Done: LockGuard’s icon is hidden. It keeps protecting the phone in the background.\nTo open it: dial *#*#636#*#* in the phone’s own Phone app and LockGuard opens. Not every dialer accepts codes like that; if yours doesn’t, just tell me “show LockGuard” here.", actions: [{ type: "config", patch: { hideAppIcon: true } }] } }, { label: "Keep it showing", reply: { say: "OK, LockGuard’s icon stays.", actions: [] } }] }, say: (/\bblock\b/.test(lg) ? "LockGuard itself can’t be blocked: it runs the filter and every rule, so closing it would switch the protection off. I can hide its icon instead.\n" : "") + "With the icon hidden they can’t open LockGuard, and it keeps working in the background. You can still open it by dialing *#*#636#*#* in the phone’s own Phone app (most dialers accept it; if yours doesn’t, tell me “show LockGuard” here).", actions: [] };
     }
   }

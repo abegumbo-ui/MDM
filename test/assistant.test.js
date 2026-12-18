@@ -70,7 +70,7 @@ test("apps: allow for a while, block", () => {
   const a = say("allow whatsapp for 30 minutes");
   assert.equal(a.actions[0].type, "app");
   assert.equal(a.actions[0].pkg, "com.whatsapp");
-  assert.ok(a.actions[0].until > Date.now());
+  assert.ok(a.actions[0].until > NOW);
   const b = say("block tiktok");
   assert.deepEqual([b.actions[0].pkg, b.actions[0].mode], ["com.zhiliaoapp.musically", "block"]);
   const c = say("let him use waze every weekday at 8 am for 1 hour");
@@ -90,7 +90,7 @@ test("extra time, internet, restrictions", () => {
   assert.deepEqual(say("give him 20 minutes extra").actions[0], { type: "command", cmd: "addTime", args: { minutes: 20 } });
   const i = say("no internet for 2 hours").actions[0];
   assert.equal(i.type, "config");
-  assert.ok(i.patch.internetOffUntil > Date.now());
+  assert.ok(i.patch.internetOffUntil > NOW);
   assert.deepEqual(say("turn the internet back on").actions[0].patch, { internetOffUntil: 0 });
   assert.equal(say("turn off restrictions for 30 minutes").actions.length, 0); // never: the parent's rule
 });
@@ -124,7 +124,7 @@ test("questions about how things are now, and websites", () => {
   assert.equal(say("is the internet off?", { status }).say, "The internet is on.");
   const a = say("allow www.reddit.com for 30 minutes").actions[0];
   assert.deepEqual([a.type, a.host, a.mode], ["site", "reddit.com", "allow"]);
-  assert.ok(a.until > Date.now());
+  assert.ok(a.until > NOW);
   assert.deepEqual(say("block example.org").actions[0], { type: "site", host: "example.org", mode: "block" });
 });
 
