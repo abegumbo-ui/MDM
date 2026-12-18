@@ -39,6 +39,7 @@ final class Protection {
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
+                .putString("crashPlain", join(policy.optJSONArray("crashPlain")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
                 .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
@@ -69,8 +70,11 @@ final class Protection {
             android.content.pm.PackageManager pm = c.getPackageManager();
             Set<String> never = mustKeepRunning(c);
             Set<String> want = new HashSet<>();
+            // Only the ones set to "just not allowed" are frozen (Android's box is all that shows). The others are covered and sent
+            // to LockGuard's own screen when opened (the black cover, then home), so Android's box never shows for them.
+            Set<String> plain = new HashSet<>(java.util.Arrays.asList(Agent.prefs(c).getString("crashPlain", "").split(",")));
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || never.contains(p)) continue;
+                if (p.isEmpty() || never.contains(p) || !plain.contains(p)) continue;
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
@@ -164,6 +168,13 @@ final class Protection {
 
     private static volatile Set<String> cachedCrash;
     private static volatile String cachedCrashFrom;
+
+    /** Apps locked with "Just not allowed" (frozen; LockGuard shows nothing of its own when they are tapped). */
+    static boolean plainFrozen(Context c, String pkg) {
+        if (pkg == null) return false;
+        String s = Agent.prefs(c).getString("crashPlain", "");
+        return !s.isEmpty() && java.util.Arrays.asList(s.split(",")).contains(pkg);
+    }
 
     /** Apps that look broken when opened (dashboard: Apps -> "Looks broken", and "Keep Settings closed"). */
     static boolean crashes(Context c, String pkg) {

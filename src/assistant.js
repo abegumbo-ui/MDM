@@ -38,8 +38,8 @@ export function assistantReply(input0, ctx0) {
     const g = textO.toLowerCase().replace(/[’']/g, "'");
     const lt = ctxO.last && ctxO.last.target;
     if (lt && lt.kind === "app" && lt.pkg && /\b(?:keep|leave|show|want)\b[^.]{0,25}\bicons?\b/.test(g) && /\b(?:can't|cant|cannot|can not|not|unable|won't|shouldn't)\b[^.]{0,15}\b(?:open|use|get in|go in|go into)\b/.test(g))
-      return { say: lt.label + " “looks broken” now: its icon stays on the phone, but it can’t be opened.", actions: [{ type: "app", pkg: lt.pkg, label: lt.label, mode: "broken" }], last: { target: lt },
-        why: "you said keep the icon but they can't open it → " + lt.label + " “looks broken”" };
+      return { say: lt.label + " is locked now: its icon stays on the phone, but it can’t be opened.", actions: [{ type: "app", pkg: lt.pkg, label: lt.label, mode: "broken" }], last: { target: lt },
+        why: "you said keep the icon but they can't open it → " + lt.label + " locked" };
   }
   // "Make it not open" / "can you make WhatsApp not open": the icon stays, the app can't be opened ("looks broken").
   // A question gets a short "Yes" and one button; an instruction is just done.
@@ -66,7 +66,7 @@ export function assistantReply(input0, ctx0) {
         if (!isQ || r.ask) return r.ask ? { ...r, say: (isQ ? "Yes, I can. " : "") + (r.say || "") } : r;
         return { say: "Yes. " + best.a.l + " stays on the phone, but it won’t open.", actions: [], last: r.last,
           ask: { question: "", options: [{ label: "Yes, do it", reply: { say: r.say, actions: r.actions } }, { label: "No", reply: { say: "OK, nothing changed.", actions: [] } }] },
-          why: "“make it not open” = “looks broken”: the icon stays, the app can’t be opened" };
+          why: "“make it not open” = locked: the icon stays, the app can’t be opened" };
       }
     }
   }
@@ -1487,7 +1487,7 @@ export function assistantReply(input0, ctx0) {
       const a = (c.apps || {})[tg.pkg];
       const why = [];
       const closed = a && ["block", "broken", "soft"].includes(a.mode) && !(a.until && a.until < nowO);
-      if (closed) why.push(tg.label + " is blocked on your side" + (a.mode === "broken" ? " (it’s set to look broken)" : "") + ".");
+      if (closed) why.push(tg.label + " is blocked on your side" + (a.mode === "broken" ? " (it’s locked)" : "") + ".");
       const pl = planNow(ctxO.plans || [], nowO).filter((p) => p.set && ((p.set.apps && p.set.apps[tg.pkg]) || (p.set.noInternetApps || []).includes(tg.pkg) || p.set.internetOff));
       for (const p of pl) why.push("A plan is on right now: “" + (p.label || "a plan") + "”.");
       if ((c.networkBlocklist || {})[tg.pkg] && !(c.networkBlocklist[tg.pkg] || {}).paused) why.push(tg.label + " has its internet turned off.");
@@ -1805,7 +1805,7 @@ export function assistantReply(input0, ctx0) {
       const acts = r.actions;
       const broken = acts.map((a) => (a === ga ? { ...a, mode: "broken" } : a));
       const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
-      if (ga.mode !== "broken") opts.push({ label: "Looks broken instead", reply: { say: "The Google app “looks broken”: its icon stays and it can’t be opened, and Android Auto keeps working.", actions: broken } });
+      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened, and Android Auto keeps working.", actions: broken } });
       opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
       r = { say: "Are you sure? " + (ga.mode === "broken" ? "This also stops Gemini and “Hey Google”. Android Auto keeps working." : "This also stops Android Auto, Gemini and “Hey Google”."),
         actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
@@ -1992,7 +1992,7 @@ export function assistantReply(input0, ctx0) {
   function chooseSame(label, mode, q, list, others) {
     const apps = sameName(label);
     const acts = list || apps.map((a) => ({ type: "app", pkg: a.p, label: a.l, mode: mode || "block" }));
-    const verb = (m) => m === "allow" ? "Allow" : m === "broken" ? "Make look broken" : m === "soft" ? "Block" : m ? "Block" : "Pick";
+    const verb = (m) => m === "allow" ? "Allow" : m === "broken" ? "Lock" : m === "soft" ? "Block" : m ? "Block" : "Pick";
     return { say: q, actions: [], last: { dup: { label, mode: mode || null } },
       ask: { question: "", options: acts.map((a) => ({ label: (mode ? verb(a.mode) + " " : "") + named({ p: a.pkg, l: a.label }), pkg: a.pkg, text: (mode ? (a.mode === "allow" ? "allow " : "block ") : "") + a.label + " by " + vendor(a.pkg),
         reply: mode ? { say: (a.mode === "allow" ? "Allowed " : "Blocked ") + named({ p: a.pkg, l: a.label }) + ".", actions: [a].concat(others || []) } : { say: (typeof ctxO.status === "function" && ctxO.status({ kind: "app", pkg: a.pkg, label: named({ p: a.pkg, l: a.label }) })) || named({ p: a.pkg, l: a.label }), actions: [] } }))
@@ -2632,7 +2632,7 @@ export function assistantReply(input0, ctx0) {
   const KNOW = [
     {
       re: /\b(android ?auto|the car|car ?play|car screen)\b/, pkg: "com.google.android.projection.gearhead", label: "Android Auto",
-      say: "Android Auto needs:\n• Google Play services: must stay on (almost every app needs it).\n• The Google app: Android Auto won’t start without it. It doesn’t have to be usable, though: keep it “looks broken” (it can’t be opened) and block its internet (no searching). The only loss: voice commands (“Hey Google”) in the car stop working.\n• Google Maps or Waze: for directions. Allow one of them.\n• Speech Services by Google: reads messages aloud in the car. Harmless; keep it.",
+      say: "Android Auto needs:\n• Google Play services: must stay on (almost every app needs it).\n• The Google app: Android Auto won’t start without it. It doesn’t have to be usable, though: keep it locked (it can’t be opened) and block its internet (no searching). The only loss: voice commands (“Hey Google”) in the car stop working.\n• Google Maps or Waze: for directions. Allow one of them.\n• Speech Services by Google: reads messages aloud in the car. Harmless; keep it.",
       setup: (has) => {
         const acts = [{ type: "app", pkg: "com.google.android.projection.gearhead", label: "Android Auto", mode: "allow" },
           { type: "app", pkg: "com.google.android.gms", label: "Google Play services", mode: "allow" },
@@ -2641,7 +2641,7 @@ export function assistantReply(input0, ctx0) {
           { type: "app", pkg: "com.google.android.tts", label: "Speech Services by Google", mode: "allow" }];
         const nav = has("com.waze") ? ["com.waze", "Waze"] : has("com.google.android.apps.maps") ? ["com.google.android.apps.maps", "Google Maps"] : null;
         if (nav) acts.push({ type: "app", pkg: nav[0], label: nav[1], mode: "allow" });
-        return { acts, say: "Done: Android Auto and Google Play services allowed, the Google app “looks broken” with no internet, Speech Services allowed" + (nav ? ", " + nav[1] + " allowed for directions." : ". No Waze or Google Maps on the phone: install one for directions.") };
+        return { acts, say: "Done: Android Auto and Google Play services allowed, the Google app locked with no internet, Speech Services allowed" + (nav ? ", " + nav[1] + " allowed for directions." : ". No Waze or Google Maps on the phone: install one for directions.") };
       },
     },
     {
@@ -3268,7 +3268,7 @@ export function assistantReply(input0, ctx0) {
       }
       case "blockApp": {
         const mode = r.broken ? "broken" : r.soft ? "soft" : "block";
-        const how = mode === "broken" ? " (looks broken)" : mode === "soft" ? " (shows “not allowed, ask a parent”)" : "";
+        const how = mode === "broken" ? " (locked)" : mode === "soft" ? " (shows “not allowed, ask a parent”)" : "";
         if (planned) {
           const secs = winOf(r);
           if (!secs) return askDuration(text, "block");
