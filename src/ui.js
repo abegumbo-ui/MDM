@@ -321,6 +321,8 @@ button.tile .st{font-size:11px;color:var(--on-surface-variant);line-height:1.2}
 .appsheet{position:fixed;left:0;right:0;top:0;bottom:0;z-index:60;background:rgba(0,0,0,.5);display:flex;align-items:flex-end;justify-content:center}
 .appsheet-in{width:100%;max-width:640px;max-height:88vh;overflow:auto;overscroll-behavior:contain;background:var(--surface-1,#fff);border-radius:20px 20px 0 0;padding:12px 12px 28px;box-shadow:0 -6px 24px rgba(0,0,0,.35)}
 .appsheet-in .card{margin:0;box-shadow:none}
+.appsheet-in .setting:has(>.seg){display:block}
+.appsheet-in .setting:has(>.seg)>.seg{margin-top:10px;flex-wrap:wrap}
 .st.bad{color:var(--error)!important}.st.ok{color:var(--primary)!important}
 .choices{display:flex;flex-direction:column;gap:8px;margin-top:10px}
 button.choice{display:flex;align-items:flex-start;gap:12px;text-align:left;background:var(--surface-1);border:1px solid var(--outline);border-radius:12px;padding:12px 14px;color:inherit;font:inherit;cursor:pointer}
@@ -5835,7 +5837,7 @@ function appDetailCard(dv,a,save){
    if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='screen'?': locked. Tapping it shows LockGuard’s own block page (they can ask you, say why, or use a code).':': locked. Tapping it only shows Android’s “not allowed” box. Our page never shows.'))}
    else setMode(o[0])};
   seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page / Android “not allowed”: the app stays on the phone with its icon but can’t be opened. Our block page: LockGuard’s own screen comes up at once (they can ask you, say why, or use a code). Android “not allowed”: only Android’s own “not allowed” box shows, nothing of ours. Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it shows LockGuard’s page. Android “not allowed”: it stays, but only Android’s own box shows. Default: whatever your general rules say.')),seg));
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
  if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));
