@@ -1569,6 +1569,8 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
   if(open){const oc=h('div',{id:'gridOpenCard',style:'border:2px solid var(--primary);border-radius:14px;padding:10px;margin-bottom:12px'});oc.append(appRow(open,dv),h('div',{class:'row',style:'margin-top:8px'},btn('Close','outline',function(){gridOpen=null;render()})));list.append(oc)}else gridOpen=null;
   list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
+/** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
+function scrollToAppDetail(){const c=document.getElementById('appDetailAnchor');if(c)c.scrollIntoView({block:'start'});else window.scrollTo(0,0)}
 function appView(){try{return localStorage.getItem('appView')==='grid'?'grid':'list'}catch(e){return 'list'}}
 let appSaveTimer=null;
 /** The square that was tapped in the Legacy look's Squares view: its full options (the same ones the list rows have) show above the squares. */
@@ -2381,7 +2383,7 @@ function renderAppSiteBlocks(m,dv){
  const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
  const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'A site closed inside one app only, also in that app\'s built-in browser: for example youtube.com inside Instagram, while YouTube itself still works. The same lists are on each app\'s page under Apps.'));
  for(const p of pkgs){
-  const open=btn('App settings','outline',function(){appSel=p;goTo('apps');window.scrollTo(0,0)});
+  const open=btn('App settings','outline',function(){appSel=p;goTo('apps');scrollToAppDetail()});
   card.append(h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:12px;padding-top:10px'},h('div',{class:'row',style:'align-items:center'},h('div',{class:'grow',style:'font-weight:500'},labelOf(p)),open),appSitesEditor(dv,p,labelOf(p),save)))}
  const pick=h('select',{style:'flex:1;min-width:160px'});pick.append(new Option('Choose an app…',''));
  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!map[x.p]&&!x.prot}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
@@ -5199,7 +5201,7 @@ function renderSchedules(box,dv){
  const c=dv.config,st=c.screenTime||{},rows=[];
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
  if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),null]);
- for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');window.scrollTo(0,0)}])}
+ for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goMore('internet','appnet')}])}
  for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser');window.scrollTo(0,0)}]);
  for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
@@ -5381,7 +5383,7 @@ function assistantCard(d){
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)window.scrollTo(0,0)}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)scrollToAppDetail()}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -5915,7 +5917,7 @@ function essApps(box,dv){
   box.append(pc)}
  // The app that was tapped: all its settings.
  const sel=appSel&&dv.packages.find(function(x){return x.p===appSel});
- if(sel)box.append(appDetailCard(dv,sel,save));else appSel=null;
+ if(sel){const an=h('div',{id:'appDetailAnchor',style:'scroll-margin-top:290px'});an.append(appDetailCard(dv,sel,save));box.append(an)}else appSel=null;
  // The apps themselves, in groups (or one group), as tiles or a list.
  const qsave=function(msg){return save(msg)};
  const drawApps=function(list0,into){
@@ -5925,7 +5927,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a),first=f[0];
     const t=h('button',{type:'button',class:'tile'+(appSel===a.p?' sel':'')},appIconEl(a,52),h('span',{class:'nm'},a.l||a.p),
      h('span',{class:'st '+(first?first[1]:'')},first?first[0]+(f.length>1?' +'+(f.length-1):''):'\u00a0'));
-    t.onclick=function(){rememberScroll();appSel=a.p;render();window.scrollTo(0,0)};
+    t.onclick=function(){rememberScroll();appSel=a.p;render();scrollToAppDetail()};
     grid.append(h('div',{class:'tilewrap'},t,appQuickButtons(dv,a,qsave)))}
    into.append(grid)}
   else{
@@ -5934,7 +5936,7 @@ function essApps(box,dv){
     const f=appFacts(dv,a);
     const row=h('button',{type:'button',class:'ctl'},appIconEl(a,40),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),
      h('span',{class:'mute small'},f.length?f.map(function(x){return x[0]}).join(' · '):'Default')),h('span',{class:'mute'},'›'));
-    row.onclick=function(){rememberScroll();appSel=a.p;render();window.scrollTo(0,0)};
+    row.onclick=function(){rememberScroll();appSel=a.p;render();scrollToAppDetail()};
     list.append(h('div',{class:'ctlrow'},row,appQuickButtons(dv,a,qsave)))}
    into.append(list)}};
  if(!apps.length){
