@@ -5322,6 +5322,16 @@ function abeDescribe(a){
   const names=[];try{for(const key of k){const hit=(typeof SETTINGS_SWITCHES!=='undefined'?SETTINGS_SWITCHES:[]).find((x)=>x[3]&&Object.keys(x[3])[0]===key);names.push(hit?hit[0]+(p[key]===hit[3][key]?' on':' off'):key)}}catch(e){}
   return names.length?names.join(', '):'Settings changed'}
  return 'Done'}
+// Abe AI: an optional app with a language model that runs on the parent's phone (no API key, nothing sent anywhere).
+// Only inside the LockGuard app, and only when Abe's own rules weren't sure what was meant.
+function abeUnsure(r){const s=(r.say||'')+' '+(r.ask&&r.ask.question||'');return /I’m not sure what|I don’t know that as|Did you mean|Is it about one of|Could you say it another way/.test(s)}
+function abeAiAsk(text,apps){return new Promise(function(res){
+ if(!(window.LockGuardApp&&window.LockGuardApp.abeAiRewrite))return res(null);
+ const id='a'+Date.now()+Math.random().toString(36).slice(2,6);window.__abeAiCbs=window.__abeAiCbs||{};
+ window.__abeAi=window.__abeAi||function(k,j){const f=window.__abeAiCbs&&window.__abeAiCbs[k];if(f)f(j)};
+ const t=setTimeout(function(){delete window.__abeAiCbs[id];res(null)},100000);
+ window.__abeAiCbs[id]=function(j){clearTimeout(t);delete window.__abeAiCbs[id];res(j)};
+ try{window.LockGuardApp.abeAiRewrite(text,apps,id)}catch(e){clearTimeout(t);res(null)}})}
 function assistantCard(d){
  const mem=assistantMem[d.id]||(assistantMem[d.id]={log:[],last:null,loaded:false});
  // Its memory for this phone lives on the dashboard (what was asked, what it did), so it's there another day too.
@@ -5388,8 +5398,8 @@ function assistantCard(d){
   text=String(text||'').trim();if(!text)return;input.value='';mem.draft='';mem.atEnd=true;
   const history=mem.log.slice();
   mem.log.push({me:1,text:shown||text,at:Date.now()});
-  let r;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,{apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
+  let r,abeCtx=null;
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,abeCtx={apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
@@ -5401,6 +5411,26 @@ function assistantCard(d){
   if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
   const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now()};mem.log.push(entry);draw();
+  // Abe's rules weren't sure: ask Abe AI (if it's on this phone) to reword it, then Abe's own rules check the result.
+  // Nothing it suggests happens until the parent taps Yes.
+  if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&window.LockGuardApp&&window.LockGuardApp.abeAiRewrite){
+   const keepA={text:entry.text,ask:entry.ask,why:entry.why};
+   entry.text='Thinking it over…';entry.ask=null;entry.why='my rules weren’t sure, so I’m asking Abe AI, here on this phone';draw();
+   const res=await abeAiAsk(text,(abeCtx.apps||[]).map(function(a){return a.l}).filter(Boolean).slice(0,150).join(', '));
+   const secs=res&&res.ms?' ('+(res.ms/1000).toFixed(1)+' s)':'';
+   if(res&&res.text==='REFUSE'){entry.text='I can’t do that one. The filter and the phone’s protections always stay on, and codes are never shown here.';entry.ask=null;entry.why='Abe AI read it as touching the ground rules'+secs;draw();return}
+   const outs=[];
+   for(const l of String(res&&res.text||'').split('\n').map(function(s){return s.trim()}).filter(Boolean).slice(0,6)){
+    try{const x=assistantReply(l,Object.assign({},abeCtx,{history:[]}));outs.push({l:l,x:x})}catch(e){}}
+   const good=outs.filter(function(o){return (o.x.actions&&o.x.actions.length)||(o.x.say&&!o.x.ask&&!abeUnsure(o.x))});
+   if(!good.length){Object.assign(entry,keepA);if(res&&res.error==='not-installed'&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: the free Abe AI app lets me understand almost any wording. It runs on this phone only: no account, nothing sent anywhere.';entry.links=(entry.links||[]).concat([{label:'Get Abe AI',href:'https://github.com/abegumbo-ui/MDM/releases/latest/download/mdm-abe-ai.apk'}])}draw();keep();return}
+   const doActs=[].concat.apply([],good.map(function(o){return o.x.actions||[]}));
+   const says=good.map(function(o){return o.x.say}).filter(Boolean).join('\n\n');
+   if(!doActs.length){entry.text='I took that as “'+good.map(function(o){return o.l}).join('”, “')+'”:\n\n'+says;entry.why='Abe AI on this phone reworded it'+secs+', then my rules answered';draw();keep();return}
+   entry.text='Did you mean:\n'+good.map(function(o){return '• '+o.l}).join('\n');
+   entry.ask={question:'Do it?',options:[{label:'Yes, do it',shown:'Yes, do it',reply:{say:says||'Done.',actions:doActs}},
+    {label:'No',shown:'No',reply:{say:keepA.text||'OK, nothing changed. Could you say it another way?',ask:keepA.ask,actions:[]}}]};
+   entry.why='my rules weren’t sure, so Abe AI on this phone reworded it'+secs+'; nothing changes until you tap Yes';draw();keep();return}
   // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
   if(r.lookup){
    // A web search, done by the Raspberry Pi (Abe never sends anything about the family; it only reads results).

@@ -352,6 +352,37 @@ public class PanelActivity extends Activity {
             }, "abe-fetch").start();
         }
 
+        /**
+         * Abe AI (the optional app with a language model on this phone): reword a sentence Abe's rules didn't
+         * understand into plain commands. Answers window.__abeAi(cb, {text, ms, model} | {error}).
+         * Abe AI only answers apps signed with LockGuard's key.
+         */
+        @JavascriptInterface
+        public void abeAiRewrite(String text, String apps, String cb) {
+            final String id = cb == null ? "" : cb.replaceAll("[^A-Za-z0-9_]", "");
+            final String said = text == null ? "" : text;
+            final String list = apps == null ? "" : apps;
+            new Thread(() -> {
+                JSONObject o = new JSONObject();
+                try {
+                    Bundle ex = new Bundle();
+                    ex.putString("apps", list.length() > 4000 ? list.substring(0, 4000) : list);
+                    Bundle b = getContentResolver().call(Uri.parse("content://com.familymdm.abeai.brain"), "rewrite", said, ex);
+                    if (b == null) o.put("error", "not-installed");
+                    else {
+                        if (b.getString("error") != null) o.put("error", b.getString("error"));
+                        o.put("text", b.getString("text", ""));
+                        o.put("ms", b.getLong("ms", 0));
+                        o.put("model", b.getString("model", ""));
+                    }
+                } catch (Throwable t) {
+                    try { o.put("error", "not-installed"); } catch (Exception ignored) {}
+                }
+                final String js = "window.__abeAi&&window.__abeAi(" + JSONObject.quote(id) + "," + o + ")";
+                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+            }, "abe-ai").start();
+        }
+
         /** The phone's own screen: recovery code, master code, emergency unlock, transfer owner, Settings menu learning. */
         @JavascriptInterface
         public void phoneScreen() {
