@@ -1564,10 +1564,15 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  const list=h('div',{class:'card'});
  const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))});
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
- if(appView()==='grid'&&apps.length){list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
+ if(appView()==='grid'&&apps.length){
+  const open=gridOpen&&allApps(dv).find(function(x){return x.p===gridOpen});
+  if(open){const oc=h('div',{id:'gridOpenCard',style:'border:2px solid var(--primary);border-radius:14px;padding:10px;margin-bottom:12px'});oc.append(appRow(open,dv),h('div',{class:'row',style:'margin-top:8px'},btn('Close','outline',function(){gridOpen=null;render()})));list.append(oc)}else gridOpen=null;
+  list.append(appGrid(apps,dv))}else for(const a of apps)list.append(appRow(a,dv));
  m.append(list)}
 function appView(){try{return localStorage.getItem('appView')==='grid'?'grid':'list'}catch(e){return 'list'}}
 let appSaveTimer=null;
+/** The square that was tapped in the Legacy look's Squares view: its full options (the same ones the list rows have) show above the squares. */
+let gridOpen=null;
 /** Apps as squares: tap one to switch it between the phone's default and the opposite (Allow when everything else is blocked, Block when everything else is allowed). Saved a moment after the last tap. */
 function appGrid(apps,dv){
  const blockAll=!!dv.config.blockUnlisted;
@@ -1583,7 +1588,7 @@ function appGrid(apps,dv){
    tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
    tag.textContent=a.prot?'always on':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
   paint();
-  tile.onclick=function(){appSel=a.p;goTo('apps');window.scrollTo(0,0)};
+  tile.onclick=function(){gridOpen=a.p;render();const c=document.getElementById('gridOpenCard');if(c)c.scrollIntoView({block:'start'})};
   tag.onclick=function(ev){ev.stopPropagation();if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
    const m=cur(dv,a.p).mode;const want=blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
    if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
