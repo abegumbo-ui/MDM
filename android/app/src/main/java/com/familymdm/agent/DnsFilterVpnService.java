@@ -145,6 +145,7 @@ public class DnsFilterVpnService extends VpnService {
     public void onDestroy() {
         running.set(false);
         filterRunning = false;
+        VpnFreeze.kick(this); // "Freeze apps if the filter stops": starts counting now
         main.removeCallbacks(recheck);
         if (readerThread != null) readerThread.interrupt();
         if (tcpRelay != null) tcpRelay.shutdown();

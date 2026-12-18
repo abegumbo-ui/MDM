@@ -75,6 +75,8 @@ export function assistantReply(input0, ctx0) {
       if (!/\b(?:on|blocked|allowed|open|locked|set|running)\b/.test(name16)) textO = "is " + name16 + " safe for kids";
     }
   }
+  // "freeze his apps if the filter stops / goes down": the name of a switch, not "stop" as in off.
+  textO = textO.replace(/^(?:please\s+)?(?:turn on\s+|switch on\s+)?(?:freez(?:e|ing)|lock|pause)\s+(?:all\s+)?(?:of\s+)?(?:his|her|their|the)?\s*apps\s+(?:if|when|whenever)\s+(?:the\s+)?(?:filter|vpn|protection)\s+(?:stops|goes (?:down|off)|is (?:off|down)|drops|turns off)\b.*$/i, "turn on freeze apps if the filter stops");
   // ---- Round 17: conversation glue. "If so then unblock it", "ok so then do it", "then allow it" ----
   textO = textO.replace(/^\s*(?:(?:ok(?:ay)?|alright|fine|so|well|then|if so|if that'?s so|if that'?s the case|in that case)[\s,.]+)+(?=\w)/i, "").trim() || textO;
   if (ctxO.last && ctxO.last.target && ctxO.last.target.kind === "lockguard" && /\b(?:it|its|that|this one)\b/i.test(textO) && !/\block ?guard\b/i.test(textO) && textO.split(/\s+/).length <= 8)
@@ -1963,7 +1965,7 @@ export function assistantReply(input0, ctx0) {
     return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
-  const WEAK = { networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null, abeAutoApprove: true };
+  const WEAK = { freezeOnVpnDrop: null, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null, abeAutoApprove: true };
   function setSwitch(hit, on, name) {
     const patch = on ? hit.on : hit.off;
     const label = name || "“" + hit.t + "”";

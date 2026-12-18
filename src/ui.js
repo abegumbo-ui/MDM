@@ -2480,6 +2480,9 @@ function renderAppFilterModes(m,dv){
   ns.delete(p);fo.delete(p);delete nb[p];delete na[p];
   if(mode==='normal')fo.add(p);else if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
   c.filterSkipApps=[...ns];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na};
+ // No filter, no apps: off by default.
+ card.append(simpleSwitch('Freeze apps if the filter stops','If the website filter stops for more than 20 seconds (turned off, crashed, or another VPN took its place), every app of their own is frozen until it\'s back: it stays on the phone but can\'t open. Calls, texts, Settings and LockGuard keep working, and so do the apps set to Not filtered below. Off: apps keep working while LockGuard starts the filter again.',
+  !!c.freezeOnVpnDrop,function(on){c.freezeOnVpnDrop=on;save(on?'Apps freeze if the filter stops.':'Apps keep working if the filter stops.')}));
  // The default for apps with no choice of their own.
  card.append(simpleSwitch('Apps are not filtered unless you choose','Every app goes online without the site filter, except web browsers and the apps you set to Filtered below. Off: every app is filtered unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
   function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Apps are not filtered unless you set them to Filtered (browsers still are).':'Every app is filtered unless you set it to Not filtered.')}));
