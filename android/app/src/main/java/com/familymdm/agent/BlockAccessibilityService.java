@@ -48,6 +48,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private long lastWindowAt, lastCheckAt, lastNoteAt, lastHomeAt;
     /** The app a screen really belongs to while it is a window of another app (Gemini's screens inside the Google app); null otherwise. */
     private String embeddedOwner;
+    private long lastGeminiAppAt;
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
 
@@ -307,7 +308,12 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (eo != null || Protection.GOOGLE.equals(pkg)) embeddedOwner = eo;
             else if (!Protection.isOverlayPackage(pkg)) embeddedOwner = null; // keyboard, status bar: the same screen is still in front
         }
-        final String owner = embeddedOwner != null && Protection.GOOGLE.equals(pkg) ? embeddedOwner : pkg;
+        // The Gemini app hands over to a Google screen that draws nothing at first (a hand-over step): for a few seconds after the
+        // Gemini app opens, Google's windows are Gemini's, even before the real Gemini screen reports its name.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && Protection.GEMINI.equals(pkg)) lastGeminiAppAt = now;
+        final String owner = Protection.GOOGLE.equals(pkg)
+                ? (embeddedOwner != null ? embeddedOwner : (now - lastGeminiAppAt < 4000 ? Protection.GEMINI : pkg))
+                : pkg;
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
                 && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
