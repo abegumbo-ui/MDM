@@ -50,7 +50,49 @@ final class Protection {
                 .putString("appInternet", policy.optJSONObject("appInternet") == null ? "{}" : policy.optJSONObject("appInternet").toString())
                 .apply();
         appInternetCache = null;
+        holdSuspended(c);
         if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
+    }
+
+    /**
+     * "Looks broken" apps are kept suspended (frozen) by Android itself, not closed after they open: a suspended app is never
+     * started, so not even its first screen is drawn. Tapping its icon makes Android show a small "not available" box, which
+     * the accessibility service swaps at once for the parent's choice (LockGuard's blocked screen or "keeps stopping").
+     * Only the person's own apps: never system apps, Settings, the phone/dialer, the home screen or LockGuard.
+     */
+    static void holdSuspended(Context c) {
+        try {
+            android.app.admin.DevicePolicyManager dpm = Agent.dpm(c);
+            if (!dpm.isDeviceOwnerApp(c.getPackageName())) return;
+            android.content.pm.PackageManager pm = c.getPackageManager();
+            Set<String> want = new HashSet<>();
+            for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
+                if (p.isEmpty() || p.equals(c.getPackageName())) continue;
+                try {
+                    android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(p, 0);
+                    if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                } catch (Exception e) {
+                    continue; // not installed
+                }
+                want.add(p);
+            }
+            if (EmergencyUnlock.isActive(c)) want.clear();
+            Set<String> had = Agent.getSet(c, "heldSuspend");
+            Set<String> off = new HashSet<>(had);
+            off.removeAll(want);
+            Set<String> on = new HashSet<>(want);
+            on.removeAll(had);
+            if (!off.isEmpty()) dpm.setPackagesSuspended(Agent.admin(c), off.toArray(new String[0]), false);
+            Set<String> failed = new HashSet<>();
+            if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);
+            want.removeAll(failed);
+            if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
+        } catch (Exception ignored) {
+        }
+    }
+
+    static boolean heldSuspended(Context c, String pkg) {
+        return Agent.getSet(c, "heldSuspend").contains(pkg);
     }
 
     private static String join(JSONArray a) {

@@ -339,16 +339,66 @@ button.dcard:hover{background:var(--surface-2)}
 `;
 
 export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>Sign in · LockGuard</title>
+<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0E1016"><title>Sign in · LockGuard</title>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
-<style>${STYLE}</style></head>
-<body><div class="login"><div class="card"><h2 style="font-size:20px;margin-bottom:16px">Sign in to LockGuard</h2>
-<form method="post" action="/login">
-<input type="text" name="loginName" placeholder="Client login name (leave empty if you're the administrator)" style="width:100%;margin-bottom:8px" autocapitalize="off" autocorrect="off">
-<input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" placeholder="Authenticator code (only if two-step login is on)" style="width:100%;margin-bottom:8px">
-<div class="row"><input class="grow" type="password" name="password" placeholder="Password" autofocus required>
-<button class="btn">Sign in</button></div>${error ? `<p class="mute" style="color:var(--error)">${error}</p>` : ""}</form></div></div></body></html>`;
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>${STYLE}
+.lg{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px 16px;box-sizing:border-box;
+ background-image:radial-gradient(900px 500px at 50% -10%,rgba(99,102,241,.30),transparent 60%)}
+.lg .box{width:100%;max-width:400px}
+.lg .brand{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:22px;text-align:center}
+.lg .shield{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(145deg,#6366F1,#4338CA);box-shadow:0 10px 30px rgba(79,70,229,.45)}
+.lg .brand h1{font-size:24px;font-weight:700;margin:0;letter-spacing:-.01em}
+.lg .brand p{margin:0;color:var(--on-surface-variant);font-size:14px}
+.lg .card{padding:22px;border-radius:20px}
+.lg .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2);margin-bottom:18px}
+.lg .tabs input{display:none}
+.lg .tabs label{text-align:center;padding:10px 6px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;color:var(--on-surface-variant);transition:background .15s,color .15s}
+.lg .tabs input:checked+label{background:var(--surface-1);color:var(--on-surface);box-shadow:0 1px 3px rgba(0,0,0,.25)}
+.lg .field{display:block;margin-bottom:12px}
+.lg .field span{display:block;font-size:13px;font-weight:500;margin-bottom:6px;color:var(--on-surface-variant)}
+.lg .field input{width:100%;box-sizing:border-box;height:48px;font-size:16px;border-radius:12px}
+.lg .who{font-size:13px;color:var(--on-surface-variant);margin:-6px 0 14px}
+.lg .go{width:100%;height:50px;font-size:16px;font-weight:600;border-radius:14px;margin-top:6px}
+.lg .more{background:none;border:0;color:var(--primary);font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
+.lg .err{display:flex;gap:8px;align-items:flex-start;background:rgba(239,68,68,.12);color:var(--error);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+.lg .foot{text-align:center;font-size:12px;color:var(--on-surface-variant);margin-top:16px}
+.lg[data-mode=admin] .fam{display:none}.lg[data-mode=family] .adm{display:none}
+.lg{--x-bg:#0E1016;--x-card:#161922;--x-line:#272B37;--x-text:#ECEEF3;--x-mute:#9AA1B2;--x-field:#0F1118;--x-tab:#0F1118;--x-on:#232736;color:var(--x-text);background-color:var(--x-bg)}
+@media (prefers-color-scheme:light){.lg{--x-bg:#F3F4F8;--x-card:#FFFFFF;--x-line:#E3E5EC;--x-text:#141824;--x-mute:#5D6475;--x-field:#F7F8FB;--x-tab:#EEF0F5;--x-on:#FFFFFF}}
+.lg *{box-sizing:border-box}
+.lg .brand h1{color:var(--x-text)}.lg .brand p,.lg .who,.lg .field span,.lg .foot{color:var(--x-mute)}
+.lg .card{background:var(--x-card);border:1px solid var(--x-line);width:100%;max-width:none;margin:0;box-shadow:0 20px 50px rgba(0,0,0,.35);color:var(--x-text)}
+.lg .tabs{background:var(--x-tab)}.lg .tabs label{color:var(--x-mute)}.lg .tabs input:checked+label{background:var(--x-on);color:var(--x-text)}
+.lg .field input{background:var(--x-field);border:1px solid var(--x-line);color:var(--x-text);padding:0 14px;outline:none}
+.lg .field input:focus{border-color:#6366F1;box-shadow:0 0 0 3px rgba(99,102,241,.25)}
+.lg .go{background:#5B5FEF;color:#fff;border:0}.lg .more{color:#8B8EF7}
+</style></head>
+<body><div class="lg" id="lg" data-mode="admin"><div class="box">
+<div class="brand"><div class="shield"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M12 2.5 4.5 5.3v6.1c0 4.7 3.2 8.9 7.5 10.1 4.3-1.2 7.5-5.4 7.5-10.1V5.3L12 2.5Z" fill="#fff" opacity=".95"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+<h1>LockGuard</h1><p>Sign in to manage your phones</p></div>
+<div class="card"><form method="post" action="/login" id="f">
+<div class="tabs" role="tablist"><input type="radio" name="as" id="asA" value="admin" checked><label for="asA">Administrator</label><input type="radio" name="as" id="asF" value="family"><label for="asF">Family account</label></div>
+${error ? `<div class="err" role="alert"><span>⚠</span><span>${error}</span></div>` : ""}
+<p class="who adm">The main account: every phone and every setting.</p>
+<p class="who fam">The login name and password your administrator gave you.</p>
+<label class="field fam"><span>Login name</span><input type="text" name="loginName" id="ln" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></label>
+<label class="field"><span>Password</span><input type="password" name="password" id="pw" autocomplete="current-password" required autofocus></label>
+<div id="codeWrap" style="display:none"><label class="field"><span>Code from your authenticator app</span><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label></div>
+<button type="button" class="more" id="codeBtn">I use two-step sign-in (authenticator code)</button>
+<button class="btn go">Sign in</button>
+</form></div>
+<p class="foot">Add this page to your home screen to open it like an app.</p>
+</div></div>
+<script>(function(){var lg=document.getElementById('lg'),ln=document.getElementById('ln'),pw=document.getElementById('pw');
+function set(m){lg.setAttribute('data-mode',m);document.getElementById(m==='family'?'asF':'asA').checked=true;ln.required=m==='family';try{localStorage.setItem('lgAs',m)}catch(e){}(m==='family'&&!ln.value?ln:pw).focus()}
+var saved='admin';try{saved=localStorage.getItem('lgAs')||'admin'}catch(e){}set(saved);
+document.getElementById('asA').onchange=function(){set('admin')};document.getElementById('asF').onchange=function(){set('family')};
+var cw=document.getElementById('codeWrap'),cb=document.getElementById('codeBtn');var codeOn=false;try{codeOn=localStorage.getItem('lgCode')==='1'}catch(e){}
+function code(on){cw.style.display=on?'':'none';cb.textContent=on?'I don’t use an authenticator code':'I use two-step sign-in (authenticator code)';try{localStorage.setItem('lgCode',on?'1':'0')}catch(e){}}
+code(codeOn);cb.onclick=function(){codeOn=!codeOn;code(codeOn);if(codeOn)cw.querySelector('input').focus()};
+document.getElementById('f').onsubmit=function(){if(lg.getAttribute('data-mode')==='admin')ln.value=''};})();</script>
+</body></html>`;
 
 export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>LockGuard</title>
@@ -5723,6 +5773,16 @@ function appDetailCard(dv,a,save){
    const from=h('input',{type:'time',value:sched.from||'08:00'}),to=h('input',{type:'time',value:sched.to||'17:00'});
    from.onchange=function(){sched.from=from.value||'08:00';save('Hours saved.')};to.onchange=function(){sched.to=to.value||'17:00';save('Hours saved.')};
    card.append(days,h('div',{class:'row',style:'margin:6px 0 10px'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to))}}
+ else{
+  // Blocked or looks broken: the settings that can't do anything now are shown grayed, with why and a one-tap fix.
+  const why=mode==='block'?'blocked':'set to look broken';
+  const greyed=function(title,text){return h('div',{class:'setting',style:'opacity:.45;pointer-events:none'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},text)),h('span',{class:'chip'},'Off'))};
+  const g=h('div',{style:'border:1px dashed var(--outline);border-radius:12px;padding:6px 10px;margin:8px 0'});
+  g.append(greyed('Time per day','A daily time limit.'),greyed('Only at set times','Open only on chosen days and hours.'));
+  g.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin:6px 0 4px'},h('div',{class:'grow small'},'These don’t apply: '+name+' is '+why+', so it can’t be opened at all. Allow it first to use them.'),
+   btn('Allow '+name,'tonal',function(){setMode('allow')})));
+  g.onclick=function(e){if(!e.target.closest('button'))snack(name+' is '+why+'. Tap “Allow '+name+'” to use time limits and set times.')};
+  card.append(g)}
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
   const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p),curNet=nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
