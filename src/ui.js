@@ -1638,7 +1638,7 @@ function appRow(a,dv,opts){
  const seg=h('div',{class:'seg'});
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
- options.push(['broken','Looks broken','']);
+ options.push(['broken','Locked','']);
  options.push(['block','Block','block']);
  for(const o of options){
   const b=h('button',{class:(d.mode===o[0]?'on ':'')+o[2]},o[1]);
@@ -5776,8 +5776,8 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay but not open? Choose “Looks broken” below.')}
- if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': looks broken now (the icon stays, it can’t be opened).')}
+ if(kind==='block'){c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
+ if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
  appSel=a.p;
@@ -5788,7 +5788,7 @@ function appQuickButtons(dv,a,save){
  const mk=function(glyph,cls,title,kind){const b=h('button',{type:'button',class:cls,title:title},glyph);b.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appQuick(dv,a,kind,save)};return b};
  if(appCategory(dv,a)==='block')box.append(mk('✓','ok','Allow '+(a.l||a.p),'allow'));
  else box.append(mk('✕','no','Block '+(a.l||a.p),'block'));
- if(appCategory(dv,a)!=='broken')box.append(mk('🔒','','Looks broken: '+(a.l||a.p)+' stays on the phone but can’t be opened','lock'));
+ if(appCategory(dv,a)!=='broken')box.append(mk('🔒','','Lock '+(a.l||a.p)+': it stays on the phone but can’t be opened','lock'));
  box.append(mk('🕐','','Allow only at set times: '+(a.l||a.p),'schedule'));
  return box}
 /** Which group an app is in on the Apps page: block / time (a daily limit or set hours) / allow / soft / default (no rule of its own). */
@@ -5802,7 +5802,7 @@ function appCategory(dv,a){
  if(m.mode==='soft')return 'soft';
  return 'default'}
 /** The groups, in the order they are shown. */
-const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Looks broken','They stay on the phone but can’t be opened. For each one you choose what the child sees when they tap it.'],['default','No rule of their own','The general rules decide.']];
+const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until you allow them (new apps, or apps installed with a code).'],['allow','Allowed','Apps you allowed.'],['time','Time controlled','Apps with a daily limit or set hours.'],['block','Blocked','Apps that are switched off on the phone.'],['soft','Soft blocked','Not shown on the home screen, but still there.'],['broken','Locked','They stay on the phone but can’t be opened. For each one you choose what the child sees when they tap it.'],['default','No rule of their own','The general rules decide.']];
 let appsShow='all';try{appsShow=localStorage.getItem('appsShow')||'all'}catch(e){}
 function setAppsShow(v){appsShow=v;try{localStorage.setItem('appsShow',v)}catch(e){}render()}
 const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours']];
@@ -5825,16 +5825,17 @@ function appDetailCard(dv,a,save){
   else c.apps[a.p]={mode:v,label:name};
   save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': locked now (the icon stays, it can’t be opened).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
- const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken','Looks broken','']);modes.push(['block','Blocked','block']);
- for(const o of modes){const b=h('button',{type:'button',class:(mode===o[0]?'on ':'')+o[2]},o[1]);b.onclick=function(){if(mode!==o[0])setMode(o[0])};seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Looks broken (locked): it stays on the phone with its icon, but it can’t be opened. Default: whatever your general rules say.')),seg));
- if(mode==='broken'){
-  const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
-  const tseg=h('div',{class:'seg'});
-  for(const o of [['screen','Show our screen'],['plain','Just “not allowed”']]){const b=h('button',{type:'button',class:tapNow===o[0]?'on':''},o[1]);
-   b.onclick=function(){if(tapNow===o[0])return;c.apps[a.p]=Object.assign({},c.apps[a.p],{mode:'broken',label:name,onTap:o[0]});save(name+(o[0]==='screen'?': tapping it shows LockGuard’s screen (ask, say why, or a code).':': tapping it only shows Android’s “not allowed” box. Our screen never shows.'))};tseg.append(b)}
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'When they tap it'),
-   h('div',{class:'mute'},'Show our screen: LockGuard’s screen comes up at once (they can ask you, say why, or use a code) and Android’s “not allowed” box never shows. Just “not allowed”: only Android’s box shows, nothing of ours appears first.')),tseg))}
+ const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
+ const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken:screen','Our block page','']);modes.push(['broken:plain','Android “not allowed”','']);modes.push(['block','Blocked','block']);
+ for(const o of modes){
+  const lock=o[0].indexOf('broken:')===0,way=lock?o[0].slice(7):'';
+  const on=lock?(mode==='broken'&&tapNow===way):mode===o[0];
+  const b=h('button',{type:'button',class:(on?'on ':'')+o[2]},o[1]);
+  b.onclick=function(){if(on)return;
+   if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='screen'?': locked. Tapping it shows LockGuard’s own block page (they can ask you, say why, or use a code).':': locked. Tapping it only shows Android’s “not allowed” box. Our page never shows.'))}
+   else setMode(o[0])};
+  seg.append(b)}
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page / Android “not allowed”: the app stays on the phone with its icon but can’t be opened. Our block page: LockGuard’s own screen comes up at once (they can ask you, say why, or use a code). Android “not allowed”: only Android’s own “not allowed” box shows, nothing of ours. Default: whatever your general rules say.')),seg));
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
  if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));
