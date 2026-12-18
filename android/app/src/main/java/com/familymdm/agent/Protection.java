@@ -67,12 +67,12 @@ final class Protection {
             android.app.admin.DevicePolicyManager dpm = Agent.dpm(c);
             if (!dpm.isDeviceOwnerApp(c.getPackageName())) return;
             android.content.pm.PackageManager pm = c.getPackageManager();
+            Set<String> never = mustKeepRunning(c);
             Set<String> want = new HashSet<>();
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || p.equals(c.getPackageName())) continue;
+                if (p.isEmpty() || never.contains(p)) continue;
                 try {
-                    android.content.pm.ApplicationInfo ai = pm.getApplicationInfo(p, 0);
-                    if ((ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0) continue;
+                    pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
                     continue; // not installed
                 }
@@ -92,6 +92,44 @@ final class Protection {
             if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
         } catch (Exception ignored) {
         }
+    }
+
+    /**
+     * Apps never frozen, even when set to look broken: LockGuard, Settings (kept closed the old way), the phone's system UI, and
+     * whatever is the home screen, dialer, texting app and app installer right now. Android itself also refuses a few of these.
+     * Built-in apps like the Google app can be frozen (the S25, 2026-12-17: the Google app opened and was only closed after).
+     */
+    static Set<String> mustKeepRunning(Context c) {
+        Set<String> s = new HashSet<>();
+        s.add(c.getPackageName());
+        s.add("com.android.settings");
+        s.add("com.android.systemui");
+        s.add("com.google.android.packageinstaller");
+        s.add("com.android.packageinstaller");
+        s.add("com.google.android.permissioncontroller");
+        s.add("com.android.permissioncontroller");
+        android.content.pm.PackageManager pm = c.getPackageManager();
+        for (android.content.Intent i : new android.content.Intent[]{
+                new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME),
+                new android.content.Intent(android.content.Intent.ACTION_DIAL),
+                new android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("smsto:"))}) {
+            try {
+                android.content.pm.ResolveInfo ri = pm.resolveActivity(i, android.content.pm.PackageManager.MATCH_DEFAULT_ONLY);
+                if (ri != null && ri.activityInfo != null && !"android".equals(ri.activityInfo.packageName)) s.add(ri.activityInfo.packageName);
+            } catch (Exception ignored) {
+            }
+        }
+        try {
+            String dialer = ((android.telecom.TelecomManager) c.getSystemService(Context.TELECOM_SERVICE)).getDefaultDialerPackage();
+            if (dialer != null) s.add(dialer);
+        } catch (Exception ignored) {
+        }
+        try {
+            String sms = android.provider.Telephony.Sms.getDefaultSmsPackage(c);
+            if (sms != null) s.add(sms);
+        } catch (Exception ignored) {
+        }
+        return s;
     }
 
     static boolean heldSuspended(Context c, String pkg) {
