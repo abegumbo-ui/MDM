@@ -1856,7 +1856,14 @@ export function assistantReply(input0, ctx0) {
     for (const a of r.actions) if (a.type === "app" && a.label) byLabel.set(a.label.toLowerCase(), (byLabel.get(a.label.toLowerCase()) || []).concat(a));
     for (const [, list] of byLabel) if (list.length > 1 && new Set(list.map((a) => a.pkg)).size > 1 && !/\b(both|all of them|every)\b/.test(lowO) && !/youtube/i.test(list[0].label + list[0].pkg)) {
       const v = /\bsamsung\b/.test(lowO) ? "Samsung" : /\bgoogle\b/.test(lowO) ? "Google" : "";
-      const keep = v ? list.filter((a) => vendor(a.pkg) === v) : [];
+      let keep = v ? list.filter((a) => vendor(a.pkg) === v) : [];
+      // Said nothing about which one, but only one of them is blocked and you say "allow": that one is meant, no need to ask.
+      if (!keep.length) {
+        const capps = (ctxO.config && ctxO.config.apps) || {};
+        const closed = (p) => ["block", "broken", "soft"].includes((capps[p] || {}).mode);
+        const todo = list.filter((a) => a.mode === "allow" && closed(a.pkg)); // only when allowing: blocking is never guessed (one of them may be the calling app)
+        if (todo.length === 1 && list.every((a) => a.mode === "allow")) keep = todo;
+      }
       if (keep.length === 1) { r.actions = r.actions.filter((a) => !list.includes(a) || a === keep[0]); r.say = (r.say || "").split("\n").filter((l, i, arr) => arr.indexOf(l) === i).join("\n").replace(" " + keep[0].label + ".", " " + named({ p: keep[0].pkg, l: keep[0].label }) + "."); continue; }
       const others = r.actions.filter((a) => !list.includes(a));
       return chooseSame(list[0].label, list[0].mode, "This phone has " + list.length + " apps called " + list[0].label + ". Which one?", list, others);
