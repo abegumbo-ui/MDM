@@ -170,8 +170,19 @@ test("round 17: the parent's real chat (LockGuard hidden, two Phone apps)", () =
   const r = (x) => { const a = assistantReply(x, { apps, plans: [], config, now, last }); if (a.last) last = a.last; return a; };
   assert.match(r("can you show the icon so i can choose which one to allow").ask.options[0].label, /Allow WhatsApp/);
   assert.match(r("allow phone").say, /2 apps called Phone/);
-  assert.equal(r("hide the icon of whatsapp").actions[0].pkg, "com.whatsapp"); // a new command, not the answer to "which Phone?"
+  assert.match(r("hide the icon of whatsapp").say, /WhatsApp is already blocked/); // a new command, not the answer to "which Phone?"
   for (const x of ["Allow the lockguard app", "Unblock lockguard"]) assert.deepEqual(r(x).actions[0].patch, { hideAppIcon: null }, x);
   assert.match(r("Block lockguard").say, /already hidden/);
   assert.deepEqual(r("If so then unblock it").actions[0].patch, { hideAppIcon: null });
+});
+
+test("round 18: a setting in the way is named, with a way to change it first; nothing done twice", () => {
+  const apps = [{ p: "com.whatsapp", l: "WhatsApp" }, { p: "com.zhiliaoapp.musically", l: "TikTok" }];
+  const config = { apps: { "com.whatsapp": { mode: "block" } } };
+  const r = (x) => assistantReply(x, { apps, plans: [], config, now });
+  let a = r("give whatsapp 1 hour a day");
+  assert.equal(a.actions.length, 0); assert.match(a.say, /WhatsApp is blocked right now/);
+  assert.deepEqual(a.ask.options[0].reply.actions.map((x) => x.type), ["app", "appLimit"]);
+  a = r("block whatsapp"); assert.equal(a.actions.length, 0); assert.match(a.say, /already blocked/);
+  assert.equal(r("block tiktok").actions[0].pkg, "com.zhiliaoapp.musically");
 });

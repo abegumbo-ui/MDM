@@ -1586,6 +1586,24 @@ export function assistantReply(input0, ctx0) {
     if (names.length && leaveTop) r.say = (r.say ? r.say + "\n" : "") + names.join(" and ") + (names.length === 1 ? " stays" : " stay") + " as " + (names.length === 1 ? "it is" : "they are") + ".";
   }
   if (ctxO.__codeNote && !ctxO.__split && !ctxO.__follow && r && !/didn’t keep it/.test(String(r.say || ""))) r.say = "(I don’t use codes typed here, and I didn’t keep it. Codes stay on the dashboard.)\n" + String(r.say || "");
+  // Something that can't do anything because of another setting ("a daily limit on a blocked app"): say which setting is in
+  // the way, and offer to change that first. And something that's already so is not done twice.
+  if (!ctxO.__split && !ctxO.__follow && r && Array.isArray(r.actions) && r.actions.length && !r.ask) {
+    const cfgB = (ctxO.config && ctxO.config.apps) || {};
+    const isBlocked = (p) => !!(cfgB[p] && /^(block|hide|soft)$/.test(String(cfgB[p].mode || "")) && !(cfgB[p].until && cfgB[p].until > nowO));
+    const nameOf = (p, a) => (a && a.label) || ((ctxO.apps || []).find((x) => x.p === p) || {}).l || p;
+    const again = r.actions.filter((a) => a.type === "app" && a.mode === "block" && !a.until && isBlocked(a.pkg));
+    if (again.length && again.length === r.actions.length)
+      return { say: again.map((a) => nameOf(a.pkg, a) + " is already blocked.").join("\n"), actions: [], ask: { question: "", optional: true, options: again.slice(0, 3).map((a) => ({ label: "Unblock " + nameOf(a.pkg, a), text: "unblock " + nameOf(a.pkg, a) })) } };
+    const stuck = r.actions.filter((a) => (a.type === "appLimit" || a.type === "appNet") && a.pkg && isBlocked(a.pkg));
+    if (stuck.length && stuck.length === r.actions.length) {
+      const a = stuck[0], n = nameOf(a.pkg, a);
+      const what = a.type === "appLimit" ? "a daily limit" : "turning its internet off";
+      return { say: n + " is blocked right now, so " + what + " wouldn’t change anything: it can’t be opened at all.\nUnblock it first, then " + (a.type === "appLimit" ? "the limit counts." : "it opens without internet."), actions: [],
+        ask: { question: "What should I do?", options: [{ label: "Unblock " + n + " and do it", reply: { say: "Unblocked " + n + ". " + String(r.say || ""), actions: [{ type: "app", pkg: a.pkg, label: n, mode: "allow" }].concat(r.actions) } }, { label: "Keep " + n + " blocked", reply: { say: "OK, " + n + " stays blocked.", actions: [] } }] },
+        why: n + " is blocked, which overrides " + what };
+    }
+  }
   // What's already planned: a new plan on top of one for the same thing, or something now that a plan undoes soon.
   const clashes = [];
   for (const a of r.actions) {

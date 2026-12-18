@@ -130,6 +130,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     static void liftBriefSuspensions(Context c) {
         try {
             java.util.Set<String> held = Agent.getSet(c, "briefSuspend");
+            held.removeAll(Agent.getSet(c, "heldSuspend")); // kept frozen on purpose ("looks broken")
             if (!held.isEmpty()) {
                 Agent.dpm(c).setPackagesSuspended(Agent.admin(c), held.toArray(new String[0]), false);
                 Agent.putSet(c, "briefSuspend", new java.util.HashSet<>());
@@ -192,6 +193,35 @@ public class BlockAccessibilityService extends AccessibilityService {
         return true;
     }
 
+    /** Which frozen app Android's "not available" box is about: the app whose name is in the box. */
+    private String frozenAppIn(AccessibilityEvent event) {
+        StringBuilder sb = new StringBuilder();
+        for (CharSequence cs : event.getText()) sb.append(cs).append(' ');
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null) collectText(root, sb, 0);
+        } catch (Exception ignored) {
+        }
+        String text = sb.toString();
+        android.content.pm.PackageManager pm = getPackageManager();
+        String best = null;
+        int bestLen = 0;
+        for (String p : Agent.getSet(this, "heldSuspend")) {
+            try {
+                String label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
+                if (label.length() > bestLen && text.contains(label)) { best = p; bestLen = label.length(); }
+            } catch (Exception ignored) {
+            }
+        }
+        return best;
+    }
+
+    private static void collectText(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
+        if (n == null || depth > 8) return;
+        if (n.getText() != null) sb.append(n.getText()).append(' ');
+        for (int i = 0; i < n.getChildCount(); i++) collectText(n.getChild(i), sb, depth + 1);
+    }
+
     private boolean inFront(String pkg) {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -222,6 +252,17 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && "android".equals(pkg) && clsCs != null
+                && clsCs.toString().contains("SuspendedAppActivity")) {
+            String frozen = frozenAppIn(event);
+            if (frozen != null) {
+                long t = System.currentTimeMillis();
+                performGlobalAction(GLOBAL_ACTION_BACK); // Android's own box goes away
+                Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
+                showStopped(frozen, t);
+                return;
+            }
+        }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
             FgLog.front(this, pkg); // screen time keeps counting even without usage access
