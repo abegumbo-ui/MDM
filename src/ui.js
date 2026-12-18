@@ -357,7 +357,8 @@ export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><
 .lg .tabs input:checked+label{background:var(--surface-1);color:var(--on-surface);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .lg .field{display:block;margin-bottom:12px}
 .lg .field span{display:block;font-size:13px;font-weight:500;margin-bottom:6px;color:var(--on-surface-variant)}
-.lg .field input{width:100%;box-sizing:border-box;height:48px;font-size:16px;border-radius:12px}
+.lg .field input,.lg .field select{width:100%;box-sizing:border-box;height:48px;font-size:16px;border-radius:12px}
+.lg .field select{background:var(--x-field,#0F1118);border:1px solid var(--x-line,#272B37);color:var(--x-text,#ECEEF3);padding:0 12px}
 .lg .who{font-size:13px;color:var(--on-surface-variant);margin:-6px 0 14px}
 .lg .go{width:100%;height:50px;font-size:16px;font-weight:600;border-radius:14px;margin-top:6px}
 .lg .more{background:none;border:0;color:var(--primary);font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
@@ -386,6 +387,7 @@ ${error ? `<div class="err" role="alert"><span>⚠</span><span>${error}</span></
 <label class="field"><span>Password</span><input type="password" name="password" id="pw" autocomplete="current-password" required autofocus></label>
 <div id="codeWrap" style="display:none"><label class="field"><span>Code from your authenticator app</span><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label></div>
 <button type="button" class="more" id="codeBtn">I use two-step sign-in (authenticator code)</button>
+<label class="field"><span>Stay signed in</span><select name="stay" id="stay"><option value="">12 hours (default)</option><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="1y">1 year</option><option value="never">Until I sign out (this device only)</option></select></label>
 <button class="btn go">Sign in</button>
 </form></div>
 <p class="foot">Add this page to your home screen to open it like an app.</p>
@@ -397,7 +399,8 @@ document.getElementById('asA').onchange=function(){set('admin')};document.getEle
 var cw=document.getElementById('codeWrap'),cb=document.getElementById('codeBtn');var codeOn=false;try{codeOn=localStorage.getItem('lgCode')==='1'}catch(e){}
 function code(on){cw.style.display=on?'':'none';cb.textContent=on?'I don’t use an authenticator code':'I use two-step sign-in (authenticator code)';try{localStorage.setItem('lgCode',on?'1':'0')}catch(e){}}
 code(codeOn);cb.onclick=function(){codeOn=!codeOn;code(codeOn);if(codeOn)cw.querySelector('input').focus()};
-document.getElementById('f').onsubmit=function(){if(lg.getAttribute('data-mode')==='admin')ln.value=''};})();</script>
+var st=document.getElementById('stay');try{st.value=localStorage.getItem('lgStay')||''}catch(e){}
+document.getElementById('f').onsubmit=function(){if(lg.getAttribute('data-mode')==='admin')ln.value='';try{localStorage.setItem('lgStay',st.value)}catch(e){}};})();</script>
 </body></html>`;
 
 export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8">

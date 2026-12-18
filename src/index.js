@@ -11,6 +11,9 @@ import { PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAl
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
 
 const SESSION_SECONDS = 60 * 60 * 12;
+/** "Stay signed in" on the sign-in page: how long this one browser stays signed in (default 12 hours). */
+const STAY_SECONDS = { "1d": 86400, "7d": 7 * 86400, "30d": 30 * 86400, "1y": 365 * 86400, never: 10 * 365 * 86400 };
+const STAY_WORDS = { "1d": "1 day", "7d": "7 days", "30d": "30 days", "1y": "1 year", never: "until signed out" };
 // How often an online phone checks in on its own. A command queued from the dashboard only
 // reaches the phone at its NEXT check-in -- there's no push channel to wake it sooner -- so this
 // is also the real upper bound on "how long until a dashboard action takes effect" (the UI says so
@@ -2913,10 +2916,12 @@ export default {
           if (r.justLocked) await auditAdd(env, { who: "Sign-in", text: `Locked sign-in for ${who} after repeated wrong tries (from ${clientIp(request)})` });
           return r.locked ? html(loginPage(`Too many wrong tries. Try again in ${plural(r.minutes)}.`), 429) : html(loginPage(message), 401);
         };
+        const stayKey = String(form.get("stay") || "");
+        const stay = STAY_SECONDS[stayKey] || SESSION_SECONDS;
         const succeeded = async (tag, label) => {
           await clearFailures(env, request, loginName);
-          await auditAdd(env, { who: label, text: "Signed in" });
-          return new Response(null, { status: 303, headers: { location: "/", "set-cookie": await sessionCookieFor(env, tag) } });
+          await auditAdd(env, { who: label, text: "Signed in" + (STAY_SECONDS[stayKey] ? " (stays signed in " + STAY_WORDS[stayKey] + ")" : "") });
+          return new Response(null, { status: 303, headers: { location: "/", "set-cookie": await sessionCookieFor(env, tag, stay) } });
         };
         if (!loginName) {
           if (!safeEqual(password, env.ADMIN_PASSWORD)) return failed("Wrong password.");
