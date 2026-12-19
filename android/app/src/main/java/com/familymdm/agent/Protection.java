@@ -183,6 +183,25 @@ final class Protection {
         return l.contains(".assistant.surfaces.voice") || l.contains("robin") || l.contains("gemini") || l.contains("bard");
     }
 
+    /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */
+    static boolean googleScreenIsGemini(Context c) {
+        try {
+            android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null) return false;
+            long now = System.currentTimeMillis();
+            android.app.usage.UsageEvents ev = usm.queryEvents(now - 4000, now);
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            String lastCls = null;
+            while (ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                if (e.getEventType() == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED && GOOGLE.equals(e.getPackageName())) lastCls = e.getClassName();
+            }
+            return isGeminiScreen(lastCls);
+        } catch (Exception ex) {
+            return false;
+        }
+    }
+
     /**
      * The app a screen really belongs to when it is a window of another app, else null. Blocking the host must not block it, and
      * blocking it must not block the host: each follows its own rule. Add a line here for any other app that lives inside another.
