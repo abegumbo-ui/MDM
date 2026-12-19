@@ -455,14 +455,19 @@ final class PolicyApplier {
                 }
             }
         }
-        Agent.prefs(c).edit().putString("scheduleLocked", schedLocked.toString()).apply();
-
-        // Apps that have used up their own daily time limit (see ScreenTime) are hidden until midnight.
+        // Apps that have used up their own daily time limit (see ScreenTime) are closed until midnight: with the accessibility
+        // service on they stay and opening one shows LockGuard's page ("used up today's time"); without it they are hidden.
+        boolean limitPageWorks = Agent.accessibilityServiceOn(c);
         for (String pkg : Agent.getSet(c, "overLimit")) {
+            if (limitPageWorks) {
+                schedLocked.append(schedLocked.length() == 0 ? "" : ",").append(pkg);
+                continue;
+            }
             hideSet.add(pkg);
             showSet.remove(pkg);
             allowedSet.remove(pkg);
         }
+        Agent.prefs(c).edit().putString("scheduleLocked", schedLocked.toString()).apply();
 
         // A Play Store window (see StoreAccess): while it is open the store is not hidden, whatever the lists say.
         StoreAccess.expireIfDue(c);
