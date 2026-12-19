@@ -178,7 +178,9 @@ final class Protection {
 
     /** One of Gemini's screens (and the "Hey Google" panel): they run inside the Google app. */
     static boolean isGeminiScreen(String cls) {
-        return cls != null && cls.contains(".assistant.surfaces.voice");
+        if (cls == null) return false;
+        String l = cls.toLowerCase();
+        return l.contains(".assistant.surfaces.voice") || l.contains("robin") || l.contains("gemini") || l.contains("bard");
     }
 
     /**

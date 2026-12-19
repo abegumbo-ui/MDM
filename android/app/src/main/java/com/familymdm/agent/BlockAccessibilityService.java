@@ -49,6 +49,8 @@ public class BlockAccessibilityService extends AccessibilityService {
     /** The app a screen really belongs to while it is a window of another app (Gemini's screens inside the Google app); null otherwise. */
     private String embeddedOwner;
     private long lastGeminiAppAt;
+    /** What the last Google window reported (event type and screen name); added to the log line when Google is blocked, so it shows why a screen counted as Google. */
+    private String googleDiag = "";
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
 
@@ -311,8 +313,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         // The Gemini app hands over to a Google screen that draws nothing at first (a hand-over step): for a few seconds after the
         // Gemini app opens, Google's windows are Gemini's, even before the real Gemini screen reports its name.
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && Protection.GEMINI.equals(pkg)) lastGeminiAppAt = now;
+        if (Protection.GOOGLE.equals(pkg)) googleDiag = type + ":" + clsCs;
+        // The Gemini icon was just tapped: the Google screens that open next are Gemini's, whatever they are called.
+        final boolean geminiTapped = now - lastClickAt < 3000 && lastClickText != null && lastClickText.toLowerCase().contains("gemini");
         final String owner = Protection.GOOGLE.equals(pkg)
-                ? (embeddedOwner != null ? embeddedOwner : (now - lastGeminiAppAt < 4000 ? Protection.GEMINI : pkg))
+                ? (embeddedOwner != null ? embeddedOwner : (now - lastGeminiAppAt < 4000 || geminiTapped ? Protection.GEMINI : pkg))
                 : pkg;
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
@@ -423,12 +428,12 @@ public class BlockAccessibilityService extends AccessibilityService {
         // An app set to "Android's own not-allowed box" that is not frozen right now (the Google app is left unfrozen while Gemini
         // is allowed, because a frozen Google would stop Gemini too): Android's own "Action not allowed" box is shown for it here.
         if (Protection.plainFrozen(this, pkg) && androidNotAllowedBox()) {
-            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, Android's own \"not allowed\" box shown");
+            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, Android's own \"not allowed\" box shown" + (Protection.GOOGLE.equals(pkg) ? " [screen: " + googleDiag + "]" : ""));
             return;
         }
         // The parent's choice (dashboard): a LockGuard screen with an appeal (ask, say why, or a code) instead of the "keeps stopping" box.
         if (AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, pkg)) {
-            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, blocked screen shown");
+            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, blocked screen shown" + (Protection.GOOGLE.equals(pkg) ? " [screen: " + googleDiag + "]" : ""));
             return;
         }
         String label = pkg;
