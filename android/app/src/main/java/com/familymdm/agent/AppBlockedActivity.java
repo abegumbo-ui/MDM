@@ -47,7 +47,7 @@ public class AppBlockedActivity extends Activity {
             if (!Protection.scheduleLocked(c, pkg)) return null;
             JSONObject s = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("schedules");
             JSONObject w = s == null ? null : s.optJSONObject(pkg);
-            if (w == null) return null;
+            if (w == null || PolicyApplier.withinSchedule(w)) return null;
             String[] names = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
             org.json.JSONArray d = w.optJSONArray("days");
             StringBuilder days = new StringBuilder();
@@ -120,8 +120,10 @@ public class AppBlockedActivity extends Activity {
         Ui.add(root, title, 16);
         String own = parentMessage(this, pkg);
         String hours = pkg == null ? null : hoursText(this, pkg);
+        boolean usedUp = hours == null && pkg != null && Protection.scheduleLocked(this, pkg);
         TextView sub = Ui.body(this, own != null ? own
                 : hours != null ? "This app is locked right now. You can only use it " + hours + "."
+                : usedUp ? "You used all of today's time for this app. It opens again tomorrow, or you can ask for more time."
                 : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
         sub.setGravity(Gravity.CENTER);
         Ui.add(root, sub, 8);

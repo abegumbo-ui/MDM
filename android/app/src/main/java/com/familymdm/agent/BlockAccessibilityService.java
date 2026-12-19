@@ -322,23 +322,22 @@ public class BlockAccessibilityService extends AccessibilityService {
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
                 && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
-            // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
-            // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
-            if (reopensByItself(pkg, now)) {
-                if (inFront(pkg) && now - lastHomeAt > 1500) {
-                    lastHomeAt = now;
-                    performGlobalAction(GLOBAL_ACTION_HOME);
+            // The first Google window of a Gemini launch calls itself just "FrameLayout" (no Gemini name): wait a moment for the
+            // real screen name before deciding, when Gemini is allowed. Google's own screens name themselves at once and are
+            // blocked straight away.
+            if (Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner) && embeddedOwner == null
+                    && !Protection.crashes(this, Protection.GEMINI) && clsCs != null && clsCs.toString().startsWith("android.")) {
+                if (!googleHold) {
+                    googleHold = true;
+                    main.postDelayed(() -> {
+                        googleHold = false;
+                        if (embeddedOwner == null && inFront(Protection.GOOGLE) && Protection.crashes(this, Protection.GOOGLE)
+                                && !EmergencyUnlock.isActive(this)) blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
+                    }, 350);
                 }
                 return;
             }
-            boolean musicBefore = musicPlaying();
-            coverNow();
-            if (now - lastHomeAt > 400) {
-                lastHomeAt = now;
-                performGlobalAction(GLOBAL_ACTION_HOME);
-                closeApp(pkg, musicBefore);
-            }
-            showStopped(owner, now);
+            blockNow(pkg, owner, now);
             return;
         }
         // Shabbos mode: only calls and the chosen apps; anything else goes straight back to the home screen.
@@ -406,6 +405,29 @@ public class BlockAccessibilityService extends AccessibilityService {
             // seconds after each new screen, at most every half second.
             if (pkg.equals(lastPkg) && now - lastWindowAt < 4000 && now - lastCheckAt > 500 && !EmergencyUnlock.isActive(this)) checkInApp(pkg, null, now);
         }
+    }
+
+    private boolean googleHold;
+
+    /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
+    private void blockNow(String pkg, String owner, long now) {
+        // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
+        // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
+        if (reopensByItself(pkg, now)) {
+            if (inFront(pkg) && now - lastHomeAt > 1500) {
+                lastHomeAt = now;
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
+            return;
+        }
+        boolean musicBefore = musicPlaying();
+        coverNow();
+        if (now - lastHomeAt > 400) {
+            lastHomeAt = now;
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            closeApp(pkg, musicBefore);
+        }
+        showStopped(owner, now);
     }
 
     /** Android's own "Action not allowed. Contact your IT administrator" box (Settings' ActionDisabledByAdminDialog). False if the phone will not open it. */
