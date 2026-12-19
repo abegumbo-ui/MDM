@@ -329,11 +329,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     && !Protection.crashes(this, Protection.GEMINI) && clsCs != null && clsCs.toString().startsWith("android.")) {
                 if (!googleHold) {
                     googleHold = true;
-                    main.postDelayed(() -> {
-                        googleHold = false;
-                        if (embeddedOwner == null && inFront(Protection.GOOGLE) && Protection.crashes(this, Protection.GOOGLE)
-                                && !EmergencyUnlock.isActive(this)) blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
-                    }, 350);
+                    holdGoogle(0);
                 }
                 return;
             }
@@ -408,6 +404,31 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private boolean googleHold;
+
+    /**
+     * Google's first window of a Gemini launch has no useful name in the accessibility event, but Android's own record of which
+     * screen came to the front (usage events) does. Look at it up to 4 times, 220 ms apart; only if Gemini's screen never shows up
+     * is Google blocked.
+     */
+    private void holdGoogle(int attempt) {
+        main.postDelayed(() -> {
+            if (embeddedOwner != null || !inFront(Protection.GOOGLE) || !Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) {
+                googleHold = false;
+                return;
+            }
+            if (Protection.googleScreenIsGemini(this)) {
+                embeddedOwner = Protection.GEMINI;
+                googleHold = false;
+                return;
+            }
+            if (attempt < 3) {
+                holdGoogle(attempt + 1);
+                return;
+            }
+            googleHold = false;
+            blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
+        }, 220);
+    }
 
     /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
     private void blockNow(String pkg, String owner, long now) {
