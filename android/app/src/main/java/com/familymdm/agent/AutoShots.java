@@ -37,9 +37,7 @@ final class AutoShots {
         if (BlockAccessibilityService.instance == null) return "Turn on LockGuard in the phone's Settings -> Accessibility first (needed once).";
         liveUntil = System.currentTimeMillis() + Math.min(300, Math.max(10, seconds)) * 1000L;
         start(c);
-        final Context app = c.getApplicationContext();
-        new Handler(Looper.getMainLooper()).post(() -> Say.it(app, "Your parent is looking at this screen for a little while.", true));
-        return "Live view started";
+        return "Live view started"; // no toast: the parent is watching, the phone says nothing
     }
 
     private static void run(Context c) {

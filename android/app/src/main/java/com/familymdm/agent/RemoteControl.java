@@ -358,12 +358,6 @@ final class RemoteControl {
     }
 
     private static void tell(Context c, boolean on) {
-        new Handler(Looper.getMainLooper()).post(() -> {
-            try {
-                Say.it(c, on ? "Your parent is controlling this phone from the dashboard." : "Remote control ended.", true);
-            } catch (Exception ignored) {
-            }
-        });
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             if (!on) {

@@ -4368,7 +4368,7 @@ const CHAT_NAMES={'com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Busines
 function renderScreenshots(m,dv){
  const i=dv.info||{};
  const card=h('div',{class:'card'},h('h2',null,'See the phone\'s screen'),
-  h('div',{class:'mute'},'Takes one picture of whatever is on the phone\'s screen right now and shows it here. The phone shows "A screenshot was sent to your parent". Pictures are kept for 7 days (the last 30 when the phone is on the Raspberry Pi, the last 10 on the backup).'));
+  h('div',{class:'mute'},'Takes one picture of whatever is on the phone\'s screen right now and shows it here. The phone shows nothing. Pictures are kept for 7 days (the last 30 when the phone is on the Raspberry Pi, the last 10 on the backup).'));
  if(i.canScreenshot===false)card.append(h('div',{class:'mute small',style:'margin-top:6px;color:var(--warn)'},'This phone\'s Android is too old for this (it needs Android 11 or later).'));
  card.append(h('div',{style:'margin-top:10px'},btn('Take a screenshot now','',async function(){
   const lastId=function(x){const sh=(x&&x.shots)||[];return sh.length?sh[sh.length-1].id:''};const before=lastId(dv);
@@ -4391,13 +4391,13 @@ function renderScreenshots(m,dv){
 /** Automatic screenshots and the live view (both Raspberry Pi only). */
 function renderAutoShots(m,dv){
  const c=dv.config;
- const card=h('div',{class:'card'},h('h2',null,'Automatic screenshots'),h('div',{class:'mute'},'A picture of the screen at a random moment, about as often as you choose, only while the screen is on. The phone tells the child each time. Works while the phone is on the Raspberry Pi (not on the Cloudflare backup). A screen that may show nudity is never sent.'));
+ const card=h('div',{class:'card'},h('h2',null,'Automatic screenshots'),h('div',{class:'mute'},'A picture of the screen at a random moment, about as often as you choose, only while the screen is on. The phone shows nothing. Works while the phone is on the Raspberry Pi (not on the Cloudflare backup). A screen that may show nudity is never sent.'));
  const sel=h('select',{style:'margin-top:8px'});
  for(const [v,l] of [[0,'Off'],[15,'About every 15 minutes'],[30,'About every 30 minutes'],[60,'About every hour'],[120,'About every 2 hours']])sel.append(new Option(l,String(v)));
  sel.value=String(c.autoShotEvery||0);
  sel.onchange=async function(){c.autoShotEvery=Number(sel.value);try{await saveConfigFor(dv,c.autoShotEvery?'Automatic screenshots are on.':'Automatic screenshots are off.')}catch(e){snack(e.message,1)}render()};
  card.append(sel);m.append(card);
- const lc=h('div',{class:'card'},h('h2',null,'Watch the screen live'),h('div',{class:'mute'},'As many pictures a second as the phone can take (Android allows a few a second at most), for one minute. The phone tells the child once. Raspberry Pi only; nothing is saved.'));
+ const lc=h('div',{class:'card'},h('h2',null,'Watch the screen live'),h('div',{class:'mute'},'As many pictures a second as the phone can take (Android allows a few a second at most), for one minute. The phone shows nothing. Raspberry Pi only; nothing is saved.'));
  const view=h('div',{style:'margin-top:10px'});
  lc.append(h('div',{style:'margin-top:10px'},btn('Watch live for 1 minute','',async function(){
   try{await call('POST','/api/devices/'+dv.id+'/command',{type:'live',args:{seconds:60}})}catch(e){snack(e.message,1);return}
@@ -4440,7 +4440,7 @@ function renderDownloads(m){
 let remoteOn=false;
 function renderRemote(m,dv){
  const card=h('div',{class:'card'},h('h2',null,'Remote control'),
-  h('div',{class:'mute'},'See the phone\'s screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control the phone\'s own blocks step aside (closed apps, Settings kept closed), so you can open anything, for example Settings → Accessibility. The phone shows a notice that you are in control. It ends when you press Stop or leave this page.'));
+  h('div',{class:'mute'},'See the phone\'s screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control the phone\'s own blocks step aside (closed apps, Settings kept closed), so you can open anything, for example Settings → Accessibility. While you are in control the phone keeps its "Remote control is on" notification, and shows no pop-up. It ends when you press Stop or leave this page.'));
  m.append(card);
  const s=state.server||{};
  if(s.runtime!=='pi'&&s.primary){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Remote control works on the Raspberry Pi dashboard (Cloudflare cannot carry a live screen).'),h('div',{class:'row',style:'margin-top:8px'},h('a',{class:'btn tonal',href:s.primary,style:'text-decoration:none'},'Open the Raspberry Pi dashboard')));return}
