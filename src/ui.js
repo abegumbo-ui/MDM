@@ -1568,6 +1568,7 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
 
  const list=h('div',{class:'card'});
  const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return appRank(search,a)-appRank(search,b)});
+  {const ex=typedApp(allApps(dv),search);if(ex)apps.unshift(ex)}
  if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
  if(appView()==='grid'&&apps.length){
   const open=gridOpen&&allApps(dv).find(function(x){return x.p===gridOpen});
@@ -1576,6 +1577,14 @@ top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',
  m.append(list)}
 /** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
 /** How well an app matches the search: 0 exact name, 1 name starts with it, 2 a word starts with it, 3 name contains it, 4 package contains it, 5 only a loose match. */
+/** Phone-side services with no icon (Google Play services and friends) are not in an app list, so they could never be found by name.
+ * A package name typed in full ("com.google.android.gms"), or a well-known short name ("gms", "play services"), is offered as its own row. */
+const KNOWN_PACKAGES={'gms':['com.google.android.gms','Google Play services'],'play services':['com.google.android.gms','Google Play services'],'google play services':['com.google.android.gms','Google Play services'],'gsf':['com.google.android.gsf','Google Services Framework'],'play services for ar':['com.google.ar.core','Google Play Services for AR']};
+function typedApp(known,q){q=String(q||'').trim().toLowerCase();if(!q)return null;
+ let p=null,l=null;const k=KNOWN_PACKAGES[q];
+ if(k){p=k[0];l=k[1]}else if(/^[a-z][a-z0-9_]*(\.[a-z0-9_]+)+$/.test(q)){p=q;l=q}
+ if(!p||p===SELF_PACKAGE||known.some(function(a){return a.p===p}))return null;
+ return {p:p,l:l,k:'OTHER',s:false,hiddenOn:0,typed:true}}
 function appRank(q,a){q=String(q||'').trim().toLowerCase();if(!q)return 0;const n=(a.l||'').toLowerCase(),p=String(a.p||'').toLowerCase();
  if(n===q)return 0;if(n.indexOf(q)===0)return 1;if(n.split(/[^a-z0-9]+/).some(function(w){return w.indexOf(q)===0}))return 2;if(n.indexOf(q)>=0)return 3;if(p.indexOf(q)>=0)return 4;return 5}
 /** A heads-up on the Google app's own page: Gemini, “Hey Google”, the home search bar and the voice in Android Auto all run through it. */
@@ -5919,6 +5928,7 @@ function essApps(box,dv){
  const s=search.toLowerCase();
  // Every app the phone shows an icon for, built-in ones too (YouTube, Chrome and so on are built in on most phones).
  const apps=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE&&fuzzyHit(s,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return appRank(s,a)-appRank(s,b)||(a.l||a.p).localeCompare(b.l||b.p)});
+  {const ex=typedApp(dv.packages,s);if(ex)apps.unshift(ex)}
  const cats={};for(const a of apps)(cats[appCategory(dv,a)]=cats[appCategory(dv,a)]||[]).push(a);
  // At the very top: search, and how to show the apps.
  const bar=h('div',{class:'card appsbar'},h('h2',null,'Apps on this phone ('+apps.length+')'));
