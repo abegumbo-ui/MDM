@@ -1309,6 +1309,7 @@ final class PolicyApplier {
 
     /** Undo everything this agent changed, then give up device-owner status. */
     static void release(Context c) {
+        SelfSetup.released = true;
         SelfSetup.stopWatching(c);
         DevicePolicyManager dpm = Agent.dpm(c);
         if (dpm.isDeviceOwnerApp(c.getPackageName())) {

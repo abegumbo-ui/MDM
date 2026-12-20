@@ -36,8 +36,16 @@ public class BlockAccessibilityService extends AccessibilityService {
         liftBriefSuspensions(this); // a brief 'Looks broken' suspension left over from before a restart
     }
 
+    /** Android calls this the moment the service is switched off (in Settings, a shortcut or anywhere): put the switch back at once. */
+    @Override
+    public boolean onUnbind(android.content.Intent intent) {
+        SelfSetup.reenableAtOnce(this);
+        return super.onUnbind(intent);
+    }
+
     @Override
     public void onDestroy() {
+        SelfSetup.reenableAtOnce(this);
         instance = null;
         BrowserSites.stop();
         uncover.run();
@@ -51,6 +59,44 @@ public class BlockAccessibilityService extends AccessibilityService {
     private long lastGeminiAppAt;
     /** What the last Google window reported (event type and screen name); added to the log line when Google is blocked, so it shows why a screen counted as Google. */
     private String googleDiag = "";
+    private long lastA11yGuardAt;
+    /** The text of this service's own description (res/values/lg_a11y.xml). Settings shows it on the service's page, on every phone, so it marks that page. */
+    private static final String A11Y_MARK = "LockGuard keeps the filter and app locks working";
+
+    /** True when the Settings screen in front is this service's own accessibility page (the one with its on/off switch). */
+    private boolean isOwnAccessibilityPage() {
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        if (root == null) return false;
+        try {
+            if (!"com.android.settings".contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) return false;
+            java.util.List<AccessibilityNodeInfo> hit = root.findAccessibilityNodeInfosByText(A11Y_MARK);
+            return hit != null && !hit.isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /** Nobody gets to this service's switch in Settings: back out at once (and to the home screen if it is still there). */
+    private void guardOwnAccessibilityPage() {
+        long n = System.currentTimeMillis();
+        if (n - lastA11yGuardAt < 350) return;
+        lastA11yGuardAt = n;
+        try {
+            if (EmergencyUnlock.isActive(this) || SelfSetup.released) return;
+            if (!Agent.dpm(this).isDeviceOwnerApp(getPackageName())) return;
+        } catch (Exception e) {
+            return;
+        }
+        if (!isOwnAccessibilityPage()) return;
+        performGlobalAction(GLOBAL_ACTION_BACK);
+        Agent.addEvent(this, "restriction", "Someone opened LockGuard's accessibility page: sent back");
+        main.postDelayed(new Runnable() {
+            @Override
+            public void run() {
+                if (isOwnAccessibilityPage()) performGlobalAction(GLOBAL_ACTION_HOME);
+            }
+        }, 450);
+    }
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
 
@@ -274,6 +320,10 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickText = cl.toString();
             lastClickAt = System.currentTimeMillis();
             return; // clicks are only noted, nothing else listens to them
+        }
+        if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
+                || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
+            guardOwnAccessibilityPage();
         }
         // A frozen app was tapped. Android never started it and shows its own box instead: the stock one
         // ("App isn't available", android/SuspendedAppActivity) or Samsung's ("Action not allowed ... contact your IT

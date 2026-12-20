@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="lockguard_a11y_description">LockGuard keeps the filter and app locks working. It has to stay on.</string>
+</resources>
