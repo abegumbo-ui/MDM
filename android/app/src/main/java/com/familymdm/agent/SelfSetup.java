@@ -237,6 +237,35 @@ final class SelfSetup {
         }
     }
 
+    /** Set by release(): the agent is giving up the phone, so nothing switches the service back on any more. */
+    static volatile boolean released = false;
+
+    /**
+     * The accessibility service calls this itself, the instant Android switches it off (onUnbind): the switch is written
+     * back at once, and twice more a moment later in case Settings writes after us. This does not wait for the watcher
+     * or the 30-second check.
+     */
+    static void reenableAtOnce(final Context c) {
+        final Context app = c.getApplicationContext();
+        final Handler h = new Handler(Looper.getMainLooper());
+        final Runnable go = new Runnable() {
+            @Override
+            public void run() {
+                try {
+                    if (released || EmergencyUnlock.isActive(app)) return;
+                    if (!Agent.dpm(app).isDeviceOwnerApp(app.getPackageName())) return;
+                    if (app.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) return;
+                    if (Agent.accessibilityServiceOn(app)) return;
+                    if (enableAccessibility(app) == null) Agent.addEvent(app, "restriction", "Someone switched the accessibility service off: it was switched back on at once");
+                } catch (Exception ignored) {
+                }
+            }
+        };
+        go.run();
+        h.postDelayed(go, 250);
+        h.postDelayed(go, 1000);
+    }
+
     static void stopWatching(Context c) {
         if (observer == null) return;
         try {
