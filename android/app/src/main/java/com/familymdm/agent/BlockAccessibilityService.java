@@ -59,7 +59,6 @@ public class BlockAccessibilityService extends AccessibilityService {
     private long lastGeminiAppAt;
     /** What the last Google window reported (event type and screen name); added to the log line when Google is blocked, so it shows why a screen counted as Google. */
     private String googleDiag = "";
-    private long lastA11yGuardAt;
     /** The text of this service's own description (res/values/lg_a11y.xml). Settings shows it on the service's page, on every phone, so it marks that page. */
     private static final String A11Y_MARK = "LockGuard keeps the filter and app locks working";
 
@@ -68,34 +67,68 @@ public class BlockAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null) return false;
         try {
-            if (!"com.android.settings".contentEquals(root.getPackageName() == null ? "" : root.getPackageName())) return false;
+            CharSequence rp = root.getPackageName();
+            if (rp == null || !"com.android.settings".contentEquals(rp)) return false;
             java.util.List<AccessibilityNodeInfo> hit = root.findAccessibilityNodeInfosByText(A11Y_MARK);
-            return hit != null && !hit.isEmpty();
+            if (hit != null && !hit.isEmpty()) return true;
+            // The description can sit below the fold (and is then not on the screen at all). Then: this app's name, the word
+            // "accessibility" and one or two switches. The list of all accessibility services has many rows and no such pair.
+            java.util.List<AccessibilityNodeInfo> name = root.findAccessibilityNodeInfosByText("LockGuard");
+            if (name == null || name.isEmpty()) return false;
+            java.util.List<AccessibilityNodeInfo> acc = root.findAccessibilityNodeInfosByText("ccessibility");
+            if (acc == null || acc.isEmpty()) return false;
+            int sw = countSwitches(root, 0);
+            return sw >= 1 && sw <= 2;
         } catch (Exception e) {
             return false;
         }
     }
 
-    /** Nobody gets to this service's switch in Settings: back out at once (and to the home screen if it is still there). */
+    private static int countSwitches(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 14) return 0;
+        int c = n.isCheckable() ? 1 : 0;
+        for (int i = 0; i < n.getChildCount(); i++) c += countSwitches(n.getChild(i), depth + 1);
+        return c;
+    }
+
+    private long a11yPollUntil, a11yBackAt, a11yLoggedAt;
+    private boolean a11yPolling;
+
+    /**
+     * Nobody gets to this service's switch in Settings. The page fills in a moment after Settings opens it, so one look at the
+     * first event can miss it: after every Settings event the screen is checked every 150 ms for 2.5 seconds. Back at first,
+     * the home screen if it is still there a moment later.
+     */
     private void guardOwnAccessibilityPage() {
-        long n = System.currentTimeMillis();
-        if (n - lastA11yGuardAt < 350) return;
-        lastA11yGuardAt = n;
+        a11yPollUntil = System.currentTimeMillis() + 2500;
+        if (a11yPolling) return;
         try {
             if (EmergencyUnlock.isActive(this) || SelfSetup.released) return;
             if (!Agent.dpm(this).isDeviceOwnerApp(getPackageName())) return;
         } catch (Exception e) {
             return;
         }
-        if (!isOwnAccessibilityPage()) return;
-        performGlobalAction(GLOBAL_ACTION_BACK);
-        Agent.addEvent(this, "restriction", "Someone opened LockGuard's accessibility page: sent back");
-        main.postDelayed(new Runnable() {
+        a11yPolling = true;
+        main.post(new Runnable() {
             @Override
             public void run() {
-                if (isOwnAccessibilityPage()) performGlobalAction(GLOBAL_ACTION_HOME);
+                long n = System.currentTimeMillis();
+                if (n > a11yPollUntil) {
+                    a11yPolling = false;
+                    return;
+                }
+                if (isOwnAccessibilityPage()) {
+                    performGlobalAction(n - a11yBackAt < 1200 ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
+                    a11yBackAt = n;
+                    a11yPollUntil = Math.max(a11yPollUntil, n + 1500);
+                    if (n - a11yLoggedAt > 5000) {
+                        a11yLoggedAt = n;
+                        Agent.addEvent(BlockAccessibilityService.this, "restriction", "Someone opened LockGuard's accessibility page: sent back");
+                    }
+                }
+                main.postDelayed(this, 150);
             }
-        }, 450);
+        });
     }
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
@@ -337,8 +370,10 @@ public class BlockAccessibilityService extends AccessibilityService {
                 long t = System.currentTimeMillis();
                 if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
                 lastFrozenEvent = now0();
-                // "Just not allowed": Android's box stays and nothing of ours shows, not even for a moment. (Apps set to "Show our
-                // screen" are not frozen at all: they are covered and sent to LockGuard's screen when they open, see below.)
+                // "Android not allowed": Android's box stays and nothing of ours shows, not even for a moment.
+                if (Protection.plainFrozen(this, frozen)) return;
+                // "Our block page": frozen too, so it can never open, but Android's box is covered at once and LockGuard's screen shows.
+                blockNow(frozen, frozen, System.currentTimeMillis());
                 return;
             }
         }
