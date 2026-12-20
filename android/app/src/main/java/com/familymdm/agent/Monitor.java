@@ -406,7 +406,7 @@ final class Monitor {
         body.put("jpeg", Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
         body.put("app", topApp(svc));
         Api.post(server + path, body, token);
-        if (tell != null) tellChildBriefly(c, tell);
+        // no toast: a screenshot taken by the parent is silent on the phone (tell is kept only so the callers read the same)
         return "Screenshot sent (" + (out.size() / 1024) + " KB)";
     }
 

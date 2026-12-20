@@ -50,6 +50,11 @@ final class UpdateWatch {
                 String pkg = s.getAppPackageName();
                 if (pkg == null || pkg.equals(c.getPackageName())) continue;
                 if (!s.isActive() && s.getProgress() <= 0f) continue;
+                // Android's own system updates (the "mainline" modules) are staged: they sit at part-way until the phone restarts,
+                // sometimes for days. That is not an app updating, so it is not shown. Any other session that has not moved
+                // for 30 minutes is stuck or finished, and is not shown either.
+                if (android.os.Build.VERSION.SDK_INT >= 29 && s.isStaged()) continue;
+                if (android.os.Build.VERSION.SDK_INT >= 33 && s.getUpdatedMillis() > 0 && System.currentTimeMillis() - s.getUpdatedMillis() > 30 * 60_000L) continue;
                 // LockGuard's own updates are shown from UpdateQueue (with download progress), not here.
                 if (c.getPackageName().equals(s.getInstallerPackageName())) continue;
                 String label = s.getAppLabel() != null ? s.getAppLabel().toString() : null;
