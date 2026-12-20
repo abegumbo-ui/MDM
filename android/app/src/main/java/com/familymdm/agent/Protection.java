@@ -75,9 +75,7 @@ final class Protection {
             Set<String> plain = new HashSet<>(java.util.Arrays.asList(Agent.prefs(c).getString("crashPlain", "").split(",")));
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
                 if (p.isEmpty() || never.contains(p) || !plain.contains(p)) continue;
-                // A frozen Google app would stop Gemini too (its screens are Google's). While Gemini itself is allowed the Google
-                // app is not frozen: opening Google is still stopped (BlockAccessibilityService shows Android's own box), Gemini works.
-                if (p.equals(GOOGLE) && !crashes(c, GEMINI)) continue;
+                // "Android not allowed" freezes the app, Google included (as it did before #568): the Gemini app still opens, but empty.
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
