@@ -70,11 +70,10 @@ final class Protection {
             android.content.pm.PackageManager pm = c.getPackageManager();
             Set<String> never = mustKeepRunning(c);
             Set<String> want = new HashSet<>();
-            // Only the ones set to "just not allowed" are frozen (Android's box is all that shows). The others are covered and sent
-            // to LockGuard's own screen when opened (the black cover, then home), so Android's box never shows for them.
-            Set<String> plain = new HashSet<>(java.util.Arrays.asList(Agent.prefs(c).getString("crashPlain", "").split(",")));
+            // Every locked app is frozen, so none of them can open even if the accessibility service is off. The ones set to "just
+            // not allowed" keep Android's box; for the others the service covers that box at once and shows LockGuard's own screen.
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || never.contains(p) || !plain.contains(p)) continue;
+                if (p.isEmpty() || never.contains(p)) continue;
                 // "Android not allowed" freezes the app, Google included (as it did before #568): the Gemini app still opens, but empty.
                 try {
                     pm.getApplicationInfo(p, 0);
