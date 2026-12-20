@@ -1428,7 +1428,7 @@ function allApps(dv){
  return [...seen.values()].sort(function(a,b){
   const aa=cur(dv,a.p).mode==='allow'?0:1,ab=cur(dv,b.p).mode==='allow'?0:1;
   return aa!==ab?aa-ab:(a.l||a.p).localeCompare(b.l||b.p)})}
-function cur(dv,pkg){const c=dv.config.apps[pkg];return c?{mode:c.mode,schedule:c.schedule||null}:{mode:'',schedule:null}}
+function cur(dv,pkg){const c=dv.config.apps[pkg];return c?{mode:c.mode,schedule:c.schedule||null,onTap:c.onTap}:{mode:'',schedule:null}}
 // App rules + "Apps on this phone": the one editor for config.apps, shown from Regular Apps while
 // Home screen mode is off, and from the Home Screen Mode tab (as "Allowed Apps") regardless of
 // on/off -- same shared data, same split AdminActivity itself keeps (its own "Show / Hide Apps"
