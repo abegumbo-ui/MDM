@@ -279,7 +279,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private String lastClickText = "";
-    private long lastClickAt, lastFrozenEvent;
+    private long lastClickAt, lastFrozenEvent, lastQuietNoteAt, lastRateNoteAt;
 
     private static long now0() {
         return System.currentTimeMillis();
@@ -371,7 +371,13 @@ public class BlockAccessibilityService extends AccessibilityService {
                 if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
                 lastFrozenEvent = now0();
                 // "Android not allowed": Android's box stays and nothing of ours shows, not even for a moment.
-                if (Protection.plainFrozen(this, frozen)) return;
+                if (Protection.plainFrozen(this, frozen)) {
+                    if (now0() - lastRateNoteAt > 10_000) {
+                        lastRateNoteAt = now0();
+                        Agent.addEvent(this, "restriction", frozen + " is set to Android's \"not allowed\" box here, so only that box shows");
+                    }
+                    return;
+                }
                 // "Our block page": frozen too, so it can never open, but Android's box is covered at once and LockGuard's screen shows.
                 blockNow(frozen, frozen, System.currentTimeMillis());
                 return;
@@ -520,6 +526,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
         // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
         if (reopensByItself(pkg, now)) {
+            if (now - lastQuietNoteAt > 20_000) {
+                lastQuietNoteAt = now;
+                Agent.addEvent(this, "restriction", "Nothing shown for " + pkg + ": it came back several times in a row, so it is only sent home for a few minutes");
+            }
             if (inFront(pkg) && now - lastHomeAt > 1500) {
                 lastHomeAt = now;
                 performGlobalAction(GLOBAL_ACTION_HOME);
@@ -551,7 +561,13 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
     private void showStopped(String pkg, long now) {
-        if (now - lastNoteAt <= 3000) return;
+        if (now - lastNoteAt <= 3000) {
+            if (now - lastRateNoteAt > 10_000) {
+                lastRateNoteAt = now;
+                Agent.addEvent(this, "restriction", "Block screen for " + pkg + " not shown again: one was shown less than 3 seconds ago");
+            }
+            return;
+        }
         lastNoteAt = now;
         // An app set to "Android's own not-allowed box" that is not frozen right now (the Google app is left unfrozen while Gemini
         // is allowed, because a frozen Google would stop Gemini too): Android's own "Action not allowed" box is shown for it here.
