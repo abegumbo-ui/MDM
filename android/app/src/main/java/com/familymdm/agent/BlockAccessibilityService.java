@@ -49,6 +49,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         instance = null;
         BrowserSites.stop();
         uncover.run();
+        if (dragWatch != null) dragWatch.getLooper().quitSafely();
         PartBlocker.stopPicking(this);
         PartBlocker.clearCovers(this);
         super.onDestroy();
@@ -549,9 +550,12 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
-    private long dragLookUntil;
+    private volatile long dragLookUntil;
     private long coveredAt; // when a block last put the black sheet up
-    private boolean dragSeen, dragLooking;
+    private volatile boolean dragSeen, dragLooking;
+    /** The part of the home screen that slides aside; kept, because finding it means searching the whole screen. */
+    private volatile AccessibilityNodeInfo homePart;
+    private Handler dragWatch; // its own thread: this service's main one is busy with every screen change
     /** The home screen reports a change at most every 0.1 s, too slow for a quick flick: after each report its place is looked at every frame for a moment. */
     private final Runnable dragLook = new Runnable() {
         @Override
@@ -560,7 +564,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 dragLooking = false;
                 return;
             }
-            main.postDelayed(this, 16);
+            dragWatch.postDelayed(this, 12);
         }
     };
 
@@ -574,29 +578,38 @@ public class BlockAccessibilityService extends AccessibilityService {
     private boolean feedDragged(String pkg) {
         if (!"com.sec.android.app.launcher".equals(pkg)) return false;
         if (!Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
-        dragLookUntil = System.currentTimeMillis() + 350;
-        if (lookForDrag()) return true;
+        dragLookUntil = System.currentTimeMillis() + 600;
+        if (dragWatch == null) {
+            android.os.HandlerThread th = new android.os.HandlerThread("feed-watch", android.os.Process.THREAD_PRIORITY_DISPLAY);
+            th.start();
+            dragWatch = new Handler(th.getLooper());
+        }
         if (!dragLooking) {
             dragLooking = true;
-            main.postDelayed(dragLook, 16);
+            dragWatch.post(dragLook);
         }
         return false;
     }
 
     private boolean lookForDrag() {
-        long now = System.currentTimeMillis();
         boolean dragged = false;
         try {
-            AccessibilityNodeInfo root = getRootInActiveWindow();
-            java.util.List<AccessibilityNodeInfo> home = root == null ? null : root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
-            if (home != null && !home.isEmpty()) {
-                android.graphics.Rect r = new android.graphics.Rect(), all = new android.graphics.Rect();
-                home.get(0).refresh(); // where it is now, not where it was at its last report
-                home.get(0).getBoundsInScreen(r);
-                root.getBoundsInScreen(all);
-                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.right, all.bottom, Ui.dp(this, 4));
+            AccessibilityNodeInfo home = homePart;
+            if (home == null || !home.refresh()) { // refresh: where it is now, not where it was at its last report
+                homePart = home = null;
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                java.util.List<AccessibilityNodeInfo> found = root == null ? null : root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
+                if (found != null && !found.isEmpty()) homePart = home = found.get(0);
+            }
+            if (home != null) {
+                android.graphics.Rect r = new android.graphics.Rect();
+                home.getBoundsInScreen(r);
+                android.graphics.Point all = new android.graphics.Point();
+                ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealSize(all);
+                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.x, all.y, Ui.dp(this, 4));
             }
         } catch (Exception ignored) {
+            homePart = null;
         }
         if (!dragged) {
             dragSeen = false;
@@ -604,8 +617,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
         if (!dragSeen) { // once per swipe
             dragSeen = true;
-            googleDiag = "dragged in from the home screen";
-            blockNow(Protection.GOOGLE, Protection.GOOGLE, now);
+            main.postAtFrontOfQueue(() -> {
+                googleDiag = "dragged in from the home screen";
+                blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
+            });
         }
         return true;
     }
