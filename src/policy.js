@@ -1155,6 +1155,8 @@ export function normalizeConfig(input) {
     freezeOnVpnDrop: c.freezeOnVpnDrop === true,
     // Internet per app: only on Wi-Fi, or only at set hours (normalizeAppInternet).
     appInternet: normalizeAppInternet(c.appInternet),
+    // A locked ("looks broken") app is offline by default; the apps listed here keep their internet while locked.
+    lockedInternet: pkgList(c.lockedInternet, 200),
     // "Block ads", one part at a time: YouTube's ads stay unless this is on; apps that break with ads blocked get theirs;
     // and all ad blocking can stand down for a while when something is not working (at most a week).
     adsYoutubeOff: c.adsYoutubeOff === true,
@@ -1522,6 +1524,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.adsAllowedApps = cfg.adsAllowedApps;
   out.adsOffUntil = cfg.adsOffUntil; // the phone's own clock decides when ad blocking is back
   out.appInternet = cfg.appInternet;
+  out.lockedInternet = cfg.lockedInternet;
   out.grayscale = cfg.grayscale;
   out.maxVolume = cfg.maxVolume;
   out.neverSilent = cfg.neverSilent;

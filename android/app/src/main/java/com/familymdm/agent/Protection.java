@@ -50,6 +50,7 @@ final class Protection {
                 .putLong("internetOffUntil", policy.optLong("internetOffUntil", 0))
                 .putString("adsAllowedApps", join(policy.optJSONArray("adsAllowedApps")))
                 .putString("appInternet", policy.optJSONObject("appInternet") == null ? "{}" : policy.optJSONObject("appInternet").toString())
+                .putString("lockedInternet", join(policy.optJSONArray("lockedInternet")))
                 .apply();
         appInternetCache = null;
         holdSuspended(c);
@@ -330,16 +331,29 @@ final class Protection {
 
     static boolean needsUid(Context c) {
         return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty()
-                || hasAppInternetRules(c) || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
+                || hasAppInternetRules(c) || !Agent.getSet(c, "heldSuspend").isEmpty() || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
     }
 
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
         if (!appInternetAllows(c, pkg)) return false;
+        if (offWhileFrozen(c, pkg)) return false;
         if (DataLimits.over(c, pkg)) return false; // used its data for today
         boolean on = Agent.prefs(c).getBoolean("internetOnlyApps", false);
         if (!on) return true;
         return ProtectionRules.internetAllowed(pkg, true, apps(c));
+    }
+
+    /**
+     * A frozen (locked) app has no internet, so nothing can load in it even if some part of it runs (Google's Discover page, left of
+     * the home screen, is drawn by the frozen Google app). The parent can keep one online while locked (policy lockedInternet),
+     * e.g. Google, so Android Auto and the Assistant keep working.
+     */
+    static boolean offWhileFrozen(Context c, String pkg) {
+        if (pkg == null || paused(c) || EmergencyUnlock.isActive(c)) return false;
+        if (!Agent.getSet(c, "heldSuspend").contains(pkg)) return false;
+        for (String p : Agent.prefs(c).getString("lockedInternet", "").split(",")) if (p.equals(pkg)) return false;
+        return true;
     }
 
     // ---------- internet per app: only on Wi-Fi, or only at set hours (the app itself always opens and works offline) ----------
