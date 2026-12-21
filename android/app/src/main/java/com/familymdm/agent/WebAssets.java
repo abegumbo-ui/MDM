@@ -27,6 +27,22 @@ final class WebAssets {
         String path = u.getPath() == null ? "" : u.getPath();
         Map<String, String> headers = new HashMap<>();
         headers.put("Cache-Control", "no-store");
+        // The apps' own icons, straight from the phone (the dashboard's server has them; the copy in the app has no server).
+        if (path.startsWith("/api/icon/")) {
+            try {
+                android.content.pm.PackageManager pm = c.getPackageManager();
+                android.graphics.drawable.Drawable d = pm.getApplicationIcon(pm.getApplicationInfo(path.substring(10), android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES));
+                android.graphics.Bitmap b = android.graphics.Bitmap.createBitmap(96, 96, android.graphics.Bitmap.Config.ARGB_8888);
+                d.setBounds(0, 0, 96, 96);
+                d.draw(new android.graphics.Canvas(b));
+                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+                b.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
+                headers.put("Cache-Control", "max-age=3600");
+                return new WebResourceResponse("image/png", null, 200, "OK", headers, new ByteArrayInputStream(out.toByteArray()));
+            } catch (Exception e) {
+                return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
+            }
+        }
         if (!path.startsWith("/web/") || path.contains("..")) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
         try {
             InputStream in = c.getAssets().open(path.substring(1));

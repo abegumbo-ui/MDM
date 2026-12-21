@@ -154,7 +154,9 @@ public class MainActivity extends Activity {
             toast("Checking in with the dashboard…");
             refreshHandler.postDelayed(this::refresh, 2500);
         });
-        updateButton = Ui.button(this, "Update", Ui.TONAL, v -> showUpdateScreen());
+        updateButton = Ui.button(this, "Updates", Ui.TONAL, v -> openAsk("updates"));
+        SelfUpdate.onChange(() -> updateButton.setText(SelfUpdate.ready() ? "Update ready" : "Updates"));
+        if (SelfUpdate.ready()) updateButton.setText("Update ready");
         refreshButton.setSingleLine(true);
         updateButton.setSingleLine(true);
         java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
@@ -697,11 +699,9 @@ public class MainActivity extends Activity {
         quickGrid.removeAllViews();
         if (online && UserActivity.menuOn(this, "site")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for a site", null, R.drawable.ic_browser_tile, true, v -> openAsk("site")));
         if (online && UserActivity.menuOn(this, "app")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for an app", null, R.drawable.ic_apps_tile, true, v -> openAsk("app")));
-        if (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this)) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
-        Ui.addCard(quickGrid, Ui.actionCard(this, "Apps and updates", null, R.drawable.ic_bag_tile, false,
+        if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this))) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
+        Ui.addCard(quickGrid, Ui.actionCard(this, "Apps", null, R.drawable.ic_bag_tile, false,
                 v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps"))));
-        if (quickGrid.getChildCount() % 2 == 1) Ui.addCard(quickGrid, Ui.actionCard(this, "Administrator", null, R.drawable.ic_shield, false,
-                v -> startActivity(new Intent(this, AdminCodeActivity.class))));
     }
 
     private void openAsk(String what) {
@@ -820,107 +820,9 @@ public class MainActivity extends Activity {
 
     /** Checks for a newer build and installs it immediately if one exists -- a single step, not two. */
     private void checkUpdate(final boolean manual) {
-        if (!manual && System.currentTimeMillis() - Agent.prefs(this).getLong("lastForegroundUpdateCheck", 0) < AUTO_UPDATE_CHECK_MS) {
-            return;
-        }
-        Agent.prefs(this).edit().putLong("lastForegroundUpdateCheck", System.currentTimeMillis()).apply();
-        if (manual) {
-            toast("Checking for an update...");
-            updateButton.setEnabled(false);
-        }
-        new Thread(() -> {
-            String msg;
-            try {
-                msg = Updater.update(this, false);
-            } catch (Exception e) {
-                msg = Updater.tryLater("couldn't check for an update", e);
-            }
-            final String text = msg;
-            runOnUiThread(() -> {
-                // Keep the check-in line; add the update news under it only when there is some (not "already up to date").
-                if (text != null && !text.contains("up to date") && !updateText.getText().toString().contains(text)) updateText.append("\n" + text);
-                if (manual) {
-                    toast(text);
-                    updateButton.setEnabled(true);
-                }
-            });
-        }).start();
+        SelfUpdate.check(this, manual); // only looks; installing is the person's choice on the Updates page (or automatic updates, when they are on)
     }
 
-    private static volatile boolean selfUpdating;
-
-    /**
-     * The Update button: a screen that says which build is here and which is new, how big it is, and shows the download
-     * as it goes (percent and MB), then "Installing". LockGuard closes and reopens by itself when Android installs it.
-     */
-    private void showUpdateScreen() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        final TextView line = Ui.body(this, "Looking for a new version…", false);
-        box.addView(line);
-        final android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setIndeterminate(true);
-        bar.setMax(1000);
-        bar.setProgressTintList(android.content.res.ColorStateList.valueOf(Ui.th(this).accent));
-        bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(Ui.th(this).accent));
-        Ui.add(box, bar, 14);
-        final TextView sub = Ui.body(this, "", true);
-        sub.setTextSize(13);
-        Ui.add(box, sub, 6);
-        final Sheet sheet = Ui.alertDialog(this)
-                .setIcon(R.drawable.ic_update_tile)
-                .setTitle("Update LockGuard")
-                .setView(box)
-                .setPositiveButton("Close", null)
-                .create();
-        sheet.show();
-        if (selfUpdating) {
-            line.setText("An update is already downloading. It installs by itself when it's done.");
-            return;
-        }
-        selfUpdating = true;
-        final int mine = Updater.currentBuild(this);
-        new Thread(() -> {
-            String done;
-            boolean ok = false;
-            try {
-                org.json.JSONObject latest = Updater.latest(this);
-                int theirs = latest == null ? 0 : latest.optInt("versionCode");
-                if (theirs <= mine) {
-                    done = "You have the newest version (build " + mine + ").";
-                    ok = true;
-                } else {
-                    runOnUiThread(() -> line.setText("Build " + mine + " → build " + theirs + ". Downloading…"));
-                    Updater.update(this, false, (got, total) -> runOnUiThread(() -> {
-                        if (total > 0) {
-                            bar.setIndeterminate(false);
-                            bar.setProgress((int) (got * 1000 / total));
-                            sub.setText(Math.round(got * 100.0 / total) + "%  ·  " + mb(got) + " of " + mb(total) + " MB");
-                        } else {
-                            sub.setText(mb(got) + " MB");
-                        }
-                    }));
-                    done = "Installing build " + theirs + "… LockGuard closes and opens again by itself in a few seconds.";
-                    ok = true;
-                }
-            } catch (Exception e) {
-                done = "The update didn't download: " + PlayUpdates.message(e) + ". Check the internet and try again.";
-            }
-            final String text = done;
-            final boolean fine = ok;
-            selfUpdating = false;
-            runOnUiThread(() -> {
-                line.setText(text);
-                bar.setIndeterminate(false);
-                bar.setProgress(fine ? 1000 : 0);
-                if (!fine) line.setTextColor(Ui.th(this).error);
-            });
-        }).start();
-    }
-
-    private static String mb(long bytes) {
-        return String.format(java.util.Locale.US, "%.1f", bytes / 1048576.0);
-    }
     private void toast(String s) {
         Say.it(this, s, true);
     }

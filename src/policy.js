@@ -923,6 +923,7 @@ export const USER_MENU = {
   updates: "Check for app updates",
   help: "I need help (sends the phone's location; off unless you switch it on)",
   checkin: "Check in (tells you where they are, not an emergency)",
+  codes: "Codes: the \"I have a code\" and master code buttons (off unless you switch it on)",
 };
 
 /** {on, level, days: [0..6] (0 = Sunday), from: "HH:MM", to: "HH:MM"}; "to" before "from" runs past midnight. */
@@ -1008,7 +1009,7 @@ export function placesAt(places, fix) {
   return normalizePlaces(places).filter((p) => distanceMeters(p.lat, p.lon, fix.lat, fix.lon) <= p.r);
 }
 /** Phone-menu buttons that are hidden until the parent switches them on. */
-const MENU_OFF_BY_DEFAULT = new Set(["help"]);
+const MENU_OFF_BY_DEFAULT = new Set(["help", "codes"]);
 function normalizeUserMenu(m) {
   const out = {};
   const mm = m && typeof m === "object" ? m : {};

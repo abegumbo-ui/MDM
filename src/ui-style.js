@@ -4,9 +4,9 @@ export const STYLE = String.raw`
    Every colour lives in these variables, so the whole dashboard can be re-themed from here. */
 :root{
   color-scheme:light;
-  --primary:#4F46E5;--on-primary:#fff;--primary-container:#EEF0FF;--on-primary-container:#3730A3;
+  --primary:#1B62C4;--on-primary:#fff;--primary-container:#E7F0FC;--on-primary-container:#134588;
   --secondary-container:#F2F4F7;--on-secondary-container:#1D2939;
-  --surface:#F6F7F9;--surface-1:#FFFFFF;--surface-2:#FAFBFC;--surface-3:#F2F4F7;
+  --surface:#F4F5F6;--surface-1:#FFFFFF;--surface-2:#F8F9FA;--surface-3:#EEF0F2;
   --on-surface:#101828;--on-surface-variant:#667085;--outline:#D0D5DD;--outline-variant:#E4E7EC;
   --error:#B42318;--error-container:#FEF3F2;--ok:#067647;--ok-container:#ECFDF3;--warn:#B54708;--warn-container:#FFFAEB;
   --shadow:0 1px 2px rgba(16,24,40,.05);
@@ -23,10 +23,10 @@ export const STYLE = String.raw`
 details.homemore{margin-top:12px}
 @media (prefers-color-scheme:dark){:root{
   color-scheme:dark;
-  --primary:#6366F1;--on-primary:#fff;--primary-container:#23264F;--on-primary-container:#C7D2FE;
+  --primary:#7AB2F5;--on-primary:#0A1B2E;--primary-container:#1D3146;--on-primary-container:#CFE4FC;
   --secondary-container:#1D222C;--on-secondary-container:#E4E7EC;
-  --surface:#0B0D12;--surface-1:#12151C;--surface-2:#161A22;--surface-3:#1D222C;
-  --on-surface:#F2F4F7;--on-surface-variant:#98A2B3;--outline:#333A47;--outline-variant:#232833;
+  --surface:#0E1012;--surface-1:#17191C;--surface-2:#1C1F22;--surface-3:#25282C;
+  --on-surface:#ECEEF0;--on-surface-variant:#9BA1A8;--outline:#3A3F45;--outline-variant:#282B2F;
   --error:#F97066;--error-container:#3A1613;--ok:#47CD89;--ok-container:#0F2E20;--warn:#FDB022;--warn-container:#3A2A07;
   --shadow:none;
 }}
@@ -162,7 +162,7 @@ pre.cmd{background:var(--surface-3);border-radius:10px;padding:12px;white-space:
 .side button.nav svg{width:18px;height:18px;flex:none}
 .side button.nav:hover{background:var(--surface-3);color:var(--on-surface)}
 .side button.nav.on{background:var(--primary-container);color:var(--on-primary-container)}
-.side .badge{margin-left:auto;background:var(--primary);color:#fff;border-radius:999px;font-size:11px;padding:1px 7px}
+.side .badge{margin-left:auto;background:var(--primary);color:var(--on-primary);border-radius:999px;font-size:11px;padding:1px 7px}
 .pills{display:flex;gap:4px;overflow-y:hidden;border-bottom:1px solid var(--outline-variant);margin-bottom:20px;overflow-x:auto}
 .pills button{background:none;border:0;border-bottom:2px solid transparent;margin-bottom:-1px;padding:10px 12px;color:var(--on-surface-variant);font:500 14px Inter,system-ui,sans-serif;cursor:pointer;white-space:nowrap}
 .pills button:hover{color:var(--on-surface)}
@@ -291,7 +291,7 @@ button.ctl .grow{display:flex;flex-direction:column;gap:2px}
 .ct{font-weight:500;font-size:15px;display:block}
 button.ctl.slim{padding:12px 4px;border-top:1px solid var(--outline-variant)}
 button.ctl.slim:first-child{border-top:0}
-.ctl .badge{background:var(--primary);color:#fff;border-radius:999px;font-size:11px;padding:1px 8px}
+.ctl .badge{background:var(--primary);color:var(--on-primary);border-radius:999px;font-size:11px;padding:1px 8px}
 .tiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(104px,1fr));gap:10px;margin-top:12px}
 button.tile{display:flex;flex-direction:column;align-items:center;gap:6px;padding:12px 6px;background:var(--surface-1);border:1px solid var(--outline-variant);border-radius:14px;color:inherit;font:inherit;cursor:pointer;text-align:center;min-width:0}
 button.tile:hover{background:var(--surface-2)}
@@ -333,6 +333,24 @@ button.dcard:hover{background:var(--surface-2)}
 .quietlinks{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}
 .quietlinks a{color:var(--on-surface-variant);text-decoration:none;font-size:13px}
 .quietlinks a:hover{color:var(--on-surface);text-decoration:underline}
+/* ---- calmer: flat cards, no box inside a box, plain icons ---- */
+.card{box-shadow:none;border-radius:14px}
+.card .ctls{border:0;border-radius:0;box-shadow:none;background:none;margin:0 -4px}
+.card .ctls button.ctl{padding:12px 4px}
+.card .ctlrow{border-top:1px solid var(--outline-variant)}.card .ctlrow:first-child{border-top:0}.card .ctlrow button.ctl{border-top:0}
+.avatar,.core .avatar{background:none;color:var(--on-surface-variant);width:28px;height:28px}
+.avatar svg{width:24px;height:24px}
+.core button{min-height:104px;border-radius:14px;box-shadow:none}
+.qa button{border:0;background:none;color:var(--on-surface-variant);width:38px;height:38px;display:inline-flex;align-items:center;justify-content:center}
+.qa button svg{width:20px;height:20px}
+.qa button:hover{background:var(--surface-3);color:var(--on-surface)}
+button.btn.tonal{box-shadow:none;background:var(--surface-3);border-color:transparent}
+.seg.chipline{display:flex;flex-wrap:nowrap;gap:6px;overflow-x:auto;border:0;border-radius:0;margin-top:12px;scrollbar-width:none}.seg.chipline::-webkit-scrollbar{display:none}
+.seg.chipline button{flex:none;white-space:nowrap;border:0;border-radius:999px;background:var(--surface-3);padding:8px 14px}
+.seg.chipline button.on{background:var(--primary);color:var(--on-primary)}
+@media (max-width:700px){.seg:not(.chipline){border:0;border-radius:0}.ctlrow .qa button:nth-child(n+2){display:none}.ctlrow button.ctl>.mute:last-child{display:none}}
+@media (max-width:700px){.card,.ctls,.core button,button.dcard,.table{border-color:transparent}.card{padding:16px;margin-bottom:12px}.card.warnline{border-color:var(--warn)}}
+
 /* ---- on a phone: one slim bar on top, the main places as tabs at the bottom, everything else under More ---- */
 #tabbar{display:none}
 #abeFab{overflow:hidden}

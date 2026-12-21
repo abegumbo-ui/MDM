@@ -131,6 +131,7 @@ final class UnlockCode {
 
     /** "I have a code" for websites shows when the user code may open sites, or when the phone can check a dashboard website code. */
     static boolean siteCodesPossible(Context c) {
+        if (!UserActivity.menuOn(c, "codes")) return false; // codes are switched off for this phone
         return may(c, "sites") || (!Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null);
     }
 

@@ -89,14 +89,13 @@ function renderRequestsCard(m,reqs,dv,title,help){
     rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
      abeLine(r.abe),
      h('div',{class:'mute small'},r.deviceName+' tried to open this · '+ago(r.at)),
-     choice('Allow just this page','Only this one link opens. Every other page on '+host+' stays blocked. (This works in our Browser. Chrome and other browsers only see the site name, so for them choose Allow all of '+host+'.)',settle('exact')),
-     choice('Allow all of '+host,'Every page on '+host+' opens, and its sub-sites too (like news.'+host+').',settle('domain')),
-     r.minutes>0?choice('Allow all of '+host+' for '+fmtMin(r.minutes),'What they asked for. After that it is blocked again by itself.',asAsked()):null,
-     choice('No, keep it blocked','Takes this request away. They can ask again.',function(){return dismiss('no')},'outline'),
-     h('div',{class:'mute small',style:'margin-top:12px'},'On the site you allow:'),
-     one('Pictures','pictures',SITE_PICTURE_CHOICES),
-     one('Videos','videos',SITE_VIDEO_CHOICES),
-     h('div',{class:'mute small',style:'margin-top:6px'},'Pictures and videos are separate: you can filter the pictures and block the videos on the same site. '+SITE_FILTER_HELP))))}
+     h('div',{class:'row',style:'margin-top:10px'},r.minutes>0?btn('Allow for '+fmtMin(r.minutes),'',asAsked()):btn('Allow '+host,'',settle('domain')),btn('Say no','outline',function(){return dismiss('no')})),
+     h('details',{class:'more',style:'margin-top:4px'},h('summary',null,'More choices'),
+      choice('Allow just this page','Only this one link opens; the rest of '+host+' stays blocked. (In our Browser. For Chrome and other browsers allow the whole site.)',settle('exact'),'tonal'),
+      choice('Allow all of '+host,'Every page on '+host+' opens, and its sub-sites too.',settle('domain'),'tonal'),
+      one('Pictures','pictures',SITE_PICTURE_CHOICES),
+      one('Videos','videos',SITE_VIDEO_CHOICES),
+      h('div',{class:'mute small',style:'margin-top:6px'},'Pictures and videos are separate: you can filter the pictures and block the videos on the same site. '+SITE_FILTER_HELP)))))}
    if(isVideo){
     call('GET','/api/youtube-info?url='+encodeURIComponent(r.url)).then(function(i){
      info=i;

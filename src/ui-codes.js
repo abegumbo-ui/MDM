@@ -223,7 +223,7 @@ function renderBlockMessages(m,dv,only){
  title.oninput=function(){const v=title.value.trim();if(v)L.title=v;else delete L.title;paint()};text.oninput=paint;
  card.append(field('Headline ({app} becomes the name of the app)',title),field('Your words on the blocked screen',text),field('Picture',pics),field('Color of the main button',swb),
   simpleSwitch('Show the "Ask to open it" button','They can ask you, and say why.',!L.noAsk,function(on){if(on)delete L.noAsk;else L.noAsk=true;paint()}),
-  simpleSwitch('Show the "I have a code" button','They can type a code you gave them.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
+  simpleSwitch('Show the "I have a code" button','They can type a code you gave them. Only shows when codes are switched on under Device, Phone menu.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
  const save=async function(note){c.blockMessages=msgs;c.blockLooks=looks;try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
  card.append(h('div',{class:'row',style:'margin-top:12px'},btn('Save','',function(){const w=text.value.trim();if(w)msgs[who]=w;else delete msgs[who];if(Object.keys(L).length)looks[who]=L;else delete looks[who];return save('Saved. '+(who==='*'?'Blocked apps show':label(who)+' shows')+' your block page '+pickup()+'.')}),
   msgs[who]||looks[who]?btn('Back to the usual','outline',function(){delete msgs[who];delete looks[who];return save('The usual block page again.')}):null));

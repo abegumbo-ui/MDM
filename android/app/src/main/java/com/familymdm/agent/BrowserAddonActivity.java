@@ -507,8 +507,10 @@ public class BrowserAddonActivity extends Activity {
                 }
                 UnlockCode.ask(this, "Open " + ("domain".equals(codeType) ? siteHost : "this page"), (code, minutes) -> UnlockCode.openSite(this, code, url, codeType, minutes), () -> load(url));
             }));
-        }        overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));
-        overlay.addView(Ui.button(this, "Allow the whole site (master code)", Ui.OUTLINED, v -> promptApprove(url, "domain")));
+        }        if (UserActivity.menuOn(this, "codes")) {
+            overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));
+            overlay.addView(Ui.button(this, "Allow the whole site (master code)", Ui.OUTLINED, v -> promptApprove(url, "domain")));
+        }
         overlay.addView(Ui.button(this, "Go to the start page", Ui.OUTLINED, v -> load(HOME_URL)));
     }
 

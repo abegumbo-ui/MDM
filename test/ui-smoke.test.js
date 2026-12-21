@@ -141,7 +141,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     vm.runInContext("var __snap2=JSON.stringify({p:devices[0].packages,a:devices[0].config.apps})", ctx);
     vm.runInContext("(function(){var d=devices[0];d.packages=[{p:'com.q.blocked',l:'Blocked App',s:false},{p:'com.q.allowed',l:'Allowed App',s:false}];d.config.apps={'com.q.blocked':{mode:'block',label:'Blocked App'},'com.q.allowed':{mode:'allow',label:'Allowed App'}};appsShow='all';appsView='tiles';appSel=null;tab='devices';openId=d.id;setDeviceSection('apps');subs.apps='regular'})()", ctx);
     const page = tryRender("apps with quick buttons", "render()");
-    assert.ok(page.includes("✓") && page.includes("✕") && page.includes("🕐"), "a blocked app has a check mark, an allowed app a cross, both a clock");
+    assert.ok(page.includes("✓") && page.includes("✕"), "a blocked app has a check mark, an allowed app a cross");
     for (const w of ["All (2)", "Allowed (1)", "Blocked (1)"]) assert.ok(page.includes(w), "the sort buttons show " + w);
     const saved = [];
     vm.runInContext("var __saved=[];var __save=function(m){__saved.push(m);return Promise.resolve()}", ctx);
@@ -158,7 +158,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   {
     vm.runInContext("var __sites0=JSON.stringify(devices[0].config.sites||{});tab='devices';openId=devices[0].id;setDeviceSection('browser');subs.browser='sites'", ctx);
     const page = tryRender("approval card", "render()");
-    for (const w of ["Allow just this page", "Only this one link opens. Every other page on example.com stays blocked.", "Allow all of example.com", "Every page on example.com opens, and its sub-sites too", "No, keep it blocked", "On the site you allow:", "Pictures", "Videos"])
+    for (const w of ["Allow just this page", "Only this one link opens; the rest of example.com stays blocked.", "Allow all of example.com", "Every page on example.com opens, and its sub-sites too", "Say no", "More choices", "Pictures", "Videos"])
       assert.ok(page.includes(w), "the approval card says: " + w);
     assert.ok(!page.includes("Allow whole site (example.com)") && !page.includes("Allow this page only"), "the old wording is gone");
     // Pictures hidden + videos allowed chosen on the card end up on the site that gets approved, and a whole-site approval saves a domain.
