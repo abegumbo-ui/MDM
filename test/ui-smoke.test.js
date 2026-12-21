@@ -16,7 +16,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   const { call, cookie } = await setUp();
   const reg = new Map();
   const mk = (tag) => new El(tag, reg);
-  for (const id of ["main", "snack", "crumbs", "who", "tabs", "srv", "mode", "tools"]) mk("div").setAttribute("id", id);
+  for (const id of ["main", "snack", "crumbs", "who", "tabs", "srv", "mode", "tools", "tabbar"]) mk("div").setAttribute("id", id);
   const errors = [];
   const store = new Map();
   const ctx = vm.createContext({

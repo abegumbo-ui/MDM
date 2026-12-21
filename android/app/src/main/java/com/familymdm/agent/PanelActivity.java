@@ -70,17 +70,8 @@ public class PanelActivity extends Activity {
         }, "panel-ticket").start();
     }
 
-    /** This screen shows the dashboard the way the phone's browser does in "desktop site" mode: the full page laid out
-     *  at computer width and zoomed out to fit (pinch to zoom in), with the page's own text size whatever the phone's
-     *  font setting is. The dashboard itself is not changed; this only tells the page how wide to lay itself out. */
-    private static final int DESKTOP_WIDTH = 1000;
-
-    private static void fit(WebView view) {
-        view.evaluateJavascript("(function(){var m=document.querySelector('meta[name=viewport]');"
-                + "if(!m){m=document.createElement('meta');m.name='viewport';(document.head||document.documentElement).appendChild(m);}"
-                + "var c='width=" + DESKTOP_WIDTH + "';if(m.content!==c)m.content=c;})()", null);
-    }
-
+    /** The dashboard as the phone's browser shows it: its phone layout, with the page's own text size whatever the phone's font setting is.
+     *  (It was forced to computer width and shrunk to fit, which cut things off; the page has its own "Computer view" under More now.) */
     private static void desktop(WebSettings s) {
         s.setTextZoom(100);
         s.setUseWideViewPort(true);
@@ -117,12 +108,10 @@ public class PanelActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
-                fit(view);
             }
 
             @Override
             public void onPageFinished(WebView view, String u) {
-                fit(view);
                 // A dashboard older than this app (the Pi not updated yet) lacks what the app's own copy has, like the
                 // assistant: then the app's own copy opens, and its changes go up to the dashboard afterwards.
                 view.evaluateJavascript("(function(){return typeof fuzzyScore==='function'&&typeof assistantReply!=='function'})()", v -> {
@@ -233,12 +222,10 @@ public class PanelActivity extends Activity {
 
             @Override
             public void onPageStarted(WebView view, String u, android.graphics.Bitmap icon) {
-                fit(view);
             }
 
             @Override
             public void onPageFinished(WebView view, String u) {
-                fit(view);
             }
 
             @Override
