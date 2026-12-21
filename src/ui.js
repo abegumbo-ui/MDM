@@ -1615,15 +1615,16 @@ function appGrid(apps,dv){
   const name=h('div',{style:'font-size:12px;line-height:1.2;word-break:break-word'},a.l||a.p);
   const tag=h('span',{role:'button',tabindex:'0',title:'Switch it between allowed and blocked',style:'font-size:11px;padding:3px 9px;border-radius:99px;border:1px solid var(--outline-variant,#888);color:var(--on-surface-variant,inherit)'});
   tile.append(img,name,tag);
-  const paint=function(){const m=cur(dv,a.p).mode;const blocked=!a.prot&&(m==='block'||(!m&&blockAll));const allowed=m==='allow'||m==='force'||a.prot;
+  let busy=false;const paint=function(){const m=cur(dv,a.p).mode;const blocked=!a.prot&&(m==='block'||(!m&&blockAll));const allowed=m==='allow'||m==='force'||a.prot;
    tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
-   tag.textContent=a.prot?'always on':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
+   tag.textContent=a.prot?'always on':busy?'saving…':m==='broken'?'locked':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
   paint();
   tile.onclick=function(){rememberScroll();gridOpen=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
   tag.onclick=function(ev){ev.stopPropagation();if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
-   const m=cur(dv,a.p).mode;const want=blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
+   if(busy){snack('Still saving…');return}
+    const m=cur(dv,a.p).mode;const want=m==='broken'?(blockAll?'allow':''):blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
    if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
-   paint();clearTimeout(appSaveTimer);appSaveTimer=setTimeout(async function(){try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1);render()}},700)};
+   busy=true;paint();clearTimeout(appSaveTimer);appSaveTimer=setTimeout(async function(){try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.');busy=false;paint()}catch(e){busy=false;snack(e.message,1);render()}},700)};
   grid.append(tile)}
  return grid}
 function appRow(a,dv,opts){
