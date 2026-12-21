@@ -4,7 +4,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import worker from "../src/index.js";
-import { buildAgentPolicy, cleanStartConfig, normalizeConfig, hasTimeRules, NEW_PHONE_LOCKS } from "../src/policy.js";
+import { summarizeConfigChange, buildAgentPolicy, cleanStartConfig, normalizeConfig, hasTimeRules, NEW_PHONE_LOCKS } from "../src/policy.js";
 import { KvStore } from "../pi/kv.mjs";
 
 const J = { "content-type": "application/json" };
@@ -72,4 +72,13 @@ test("the Pi keeps one dated backup a day, the newest 14", async () => {
   assert.equal(list.length, 14);
   s.close();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test("every saved change has words, so the history never misses one", () => {
+  const a = normalizeConfig({});
+  assert.deepEqual(summarizeConfigChange(a, normalizeConfig({ filterLockdown: true })), ["Cut the internet if the filter stops: on"]);
+  for (const patch of [{ filterFast: true }, { nudityAlerts: true }, { maxVolume: 40 }, { lockedInternet: ["com.example.app"] }, { filterSkipApps: ["com.example.app"] }]) {
+    const b = normalizeConfig(patch);
+    if (JSON.stringify(a) !== JSON.stringify(b)) assert.ok(summarizeConfigChange(a, b).length > 0, JSON.stringify(patch));
+  }
 });

@@ -610,6 +610,13 @@ public class MainActivity extends Activity {
                 .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), REQUEST_MASTER_BYPASS);
     }
 
+    /** Are the main ways around LockGuard closed? (The dashboard's Protection card lists every one; here the person sees only the words.) */
+    private boolean coreLocksOn() {
+        java.util.Set<String> on = Agent.getSet(this, "restrictions");
+        for (String r : new String[] {"no_factory_reset", "no_safe_boot", "no_config_vpn", "disallow_config_private_dns", "no_config_date_time"}) if (!on.contains(r)) return false;
+        return DnsFilterVpnService.filterRunning && Agent.accessibilityServiceOn(this);
+    }
+
     private void refresh() {
         boolean owner = Agent.isOwner(this);
         boolean previewSkip = !owner && Agent.prefs(this).getBoolean("previewSkip", false);
@@ -624,7 +631,8 @@ public class MainActivity extends Activity {
         String lastText = last == 0 ? "not yet" : DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(last));
         if (enrolled) {
             fresh = last != 0 && System.currentTimeMillis() - last < 20 * 60 * 1000L;
-            title = fresh ? "You're protected" : "Not checked in lately";
+            // "Protected" only when nobody can get around it: with factory reset, safe mode or another VPN still possible, only the filter is on.
+            title = !fresh ? "Not checked in lately" : coreLocksOn() ? "You're protected" : FilterGuard.wanted(this) ? "Filter is on" : "Connected";
             sub = (FilterGuard.wanted(this) ? "Filter on · " : "") + "checked in " + lastText;
         } else if (standalone) {
             fresh = true;
