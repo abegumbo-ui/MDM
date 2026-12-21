@@ -382,7 +382,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     return;
                 }
                 // "Our block page": frozen too, so it can never open, but Android's box is covered at once and LockGuard's screen shows.
-                blockNow(frozen, frozen, System.currentTimeMillis());
+                blockNow(frozen, frozen, System.currentTimeMillis(), true);
                 return;
             }
         }
@@ -574,6 +574,11 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private void blockNow(String pkg, String owner, long now) {
+        blockNow(pkg, owner, now, false);
+    }
+
+    /** fromIconTap: a frozen app's icon was tapped (it never started, nothing of it to hide): no black cover, our page as fast as Home allows. */
+    private void blockNow(String pkg, String owner, long now, boolean fromIconTap) {
         if (Protection.GOOGLE.equals(pkg)) dumpFeedDiag(now);
         // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
         // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
@@ -603,7 +608,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         boolean musicBefore = musicPlaying();
         // A frozen app never started, so there is nothing of it to hide: no black screen, straight to our page. The Google app is
         // the exception, its feed panel really draws pictures.
-        if (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) coverNow();
+        if (!fromIconTap && (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg))) coverNow();
         boolean homed = false;
         if (now - lastHomeAt > 400) {
             lastHomeAt = now;
@@ -616,7 +621,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             // sent the page away the instant it started and Android threw it out ("recent-task-trimmed", seen on the A16 in the log:
             // the page was destroyed 49 ms after it started), so only a blink was seen. The black cover hides this short wait.
             final String o = owner;
-            main.postDelayed(() -> showStopped(o, System.currentTimeMillis()), 300);
+            main.postDelayed(() -> showStopped(o, System.currentTimeMillis()), fromIconTap ? 120 : 300);
         } else {
             showStopped(owner, now);
         }
