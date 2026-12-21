@@ -150,37 +150,37 @@ public class UserActivity extends Activity {
         if (menuOn("message")) Ui.addCard(grid, Ui.actionCard(this, "Write a message", "With a photo if you like", R.drawable.ic_message_tile, true, v -> promptMessage(online)));
         if (online && Chores.any(this)) Ui.addCard(grid, Ui.actionCard(this, "I did a chore", "Earn screen time", R.drawable.ic_schedule_tile, false, v -> Chores.ask(this, false)));
         if (grid.getChildCount() > 0) {
-            Ui.add(root, Ui.sectionLabel(this, "Ask your parent"), 18);
-            Ui.add(root, grid, 6);
+            Ui.add(root, Ui.sectionLabel(this, "Ask your parent"), 28);
+            Ui.add(root, grid, 0);
         }
 
         // Every kind of code in one place: the parent's (administrator) code, the user code, one-time codes from the dashboard.
-        Ui.add(root, Ui.sectionLabel(this, "I have a code"), 18);
+        Ui.add(root, Ui.sectionLabel(this, "I have a code"), 28);
         if (StoreAccess.hidden(this) && !StoreAccess.open(this)) {
             Ui.add(root, Ui.rowTile(this, "Open the Play Store", "Your parent's code, the user code, or a one-time code", R.drawable.ic_bag_tile,
                     v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
                             .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
                             .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
-                            .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)), 8);
+                            .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)), 0);
         }
         if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) {
-            Ui.add(root, Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()), 8);
+            Ui.add(root, Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()), 0);
         }
         if (UnlockCode.siteCodesPossible(this)) {
-            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()), 8);
+            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()), 0);
         }
         int held = HeldInstalls.list(this).length();
         if (held > 0) {
-            Ui.add(root, Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()), 8);
+            Ui.add(root, Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()), 0);
         }
         Ui.add(root, Ui.rowTile(this, "Parent settings", "Your parent's administrator code", R.drawable.ic_shield,
-                v -> startActivity(new Intent(this, AdminCodeActivity.class))), 8);
+                v -> startActivity(new Intent(this, AdminCodeActivity.class))), 0);
 
         // LockGuard's own app store: search and install what the parent's rules allow.
         if (StoreRules.on(this)) {
-            Ui.add(root, Ui.sectionLabel(this, "App store"), 18);
+            Ui.add(root, Ui.sectionLabel(this, "App store"), 28);
             Ui.add(root, Ui.rowTile(this, "App store", "Find and install apps your parent allows", R.drawable.ic_bag_tile,
-                    v -> startActivity(new Intent(this, StoreActivity.class))), 8);
+                    v -> startActivity(new Intent(this, StoreActivity.class))), 0);
         }
 
         java.util.List<android.widget.Button> more = new java.util.ArrayList<>();
@@ -197,7 +197,7 @@ public class UserActivity extends Activity {
             toast("Checking in...");
         }));
         if (!more.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "More"), 18);
+            Ui.add(root, Ui.sectionLabel(this, "More"), 28);
             Ui.add(root, Ui.buttonPairs(this, more), 10);
         }
         if (grid.getChildCount() == 0 && more.isEmpty()) {

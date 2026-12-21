@@ -146,16 +146,13 @@ public class AppBlockedActivity extends Activity {
         Ui.add(root, sub, 8);
 
         if (online && pkg != null) {
-            Ui.add(root, Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Asked. Ask again" : "Ask to open it", Ui.FILLED,
-                    v -> MyAppsActivity.ask(this, pkg, label, this::finish)), 28);
-            // The appeal: a few words to the parent about why
-            EditText why = Ui.field(this, "Why do you need it? (sent to your parent)");
-            why.setMinLines(2);
-            Ui.add(root, why, 16);
-            Ui.add(root, Ui.button(this, "Send message", Ui.TONAL, v -> {
+            // One box and one button: with a few words written they go along with the request, without any it asks for how long.
+            EditText why = Ui.field(this, "Why do you need it? (optional)");
+            Ui.add(root, why, 28);
+            Ui.add(root, Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", Ui.FILLED, v -> {
                 String text = why.getText().toString().trim();
                 if (text.isEmpty()) {
-                    why.setError("Write a few words first");
+                    MyAppsActivity.ask(this, pkg, label, this::leave);
                     return;
                 }
                 String msg = "About " + label + ": " + text;
@@ -165,16 +162,18 @@ public class AppBlockedActivity extends Activity {
                 Agent.prefs(this).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).apply();
                 AgentService.requestSync();
                 Say.it(this, "Sent to your parent. You get a notification with the answer.", true);
-                finish();
-            }), 8);
+                leave();
+            }), 12);
         }
-        if (pkg != null) Ui.add(root, Ui.button(this, "I have a code", Ui.OUTLINED, v -> MyAppsActivity.code(this, pkg, label, this::finish)), online ? 8 : 28);
-        Ui.add(root, Ui.button(this, "OK", Ui.OUTLINED, v -> leave()), 8);
+        java.util.List<android.widget.Button> small = new java.util.ArrayList<>();
+        if (pkg != null) small.add(Ui.button(this, "I have a code", Ui.TONAL, v -> MyAppsActivity.code(this, pkg, label, this::finish)));
+        small.add(Ui.button(this, online && pkg != null ? "Close" : "OK", Ui.TONAL, v -> leave()));
+        Ui.add(root, Ui.buttonPairs(this, small), online ? 12 : 28);
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);
         scroll.addView(root);
-        scroll.setBackgroundColor(Ui.th(this).surface);
+        scroll.setBackgroundColor(Ui.th(this).bg);
         setContentView(scroll);
     }
 }

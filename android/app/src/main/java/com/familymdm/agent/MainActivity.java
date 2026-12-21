@@ -112,19 +112,22 @@ public class MainActivity extends Activity {
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
         android.widget.ImageView mark = new android.widget.ImageView(this);
         mark.setImageResource(R.drawable.ic_shield);
-        mark.setColorFilter(Ui.color(this, R.color.m3_primary));
-        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 30), Ui.dp(this, 30)));
-        TextView name = Ui.banner(this, "LockGuard");
-        name.setTextSize(22);
-        name.setPadding(Ui.dp(this, 10), Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        mark.setColorFilter(Theme.get(this).muted);
+        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
+        TextView name = Ui.sectionLabel(this, "LockGuard");
+        name.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), 0, Ui.dp(this, 12));
         header.addView(name);
+        header.setPadding(0, 0, 0, 0);
         Ui.add(root, header, 0);
         logoHolder = new LinearLayout(this);
         logoHolder.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, logoHolder, 12);
+        Ui.add(root, logoHolder, 0);
 
-        // The status card: a green (or amber) shield, how the phone is, and two small buttons.
-        statusCard = Ui.card(this, root);
+        // How the phone is: the headline of the page, with two small buttons under it.
+        statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 8));
+        Ui.add(root, statusCard, 0);
         LinearLayout statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
         statusRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -137,8 +140,8 @@ public class MainActivity extends Activity {
         LinearLayout statusWords = new LinearLayout(this);
         statusWords.setOrientation(LinearLayout.VERTICAL);
         status = Ui.body(this, "", false);
-        status.setTextSize(18);
-        status.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        status.setTextSize(26);
+        status.setTypeface(Theme.get(this).heading);
         statusWords.addView(status);
         updateText = Ui.body(this, "", true);
         statusWords.addView(updateText);
@@ -157,7 +160,7 @@ public class MainActivity extends Activity {
         java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
         statusButtons.add(refreshButton);
         statusButtons.add(updateButton);
-        Ui.add(statusCard, Ui.buttonPairs(this, statusButtons), 14);
+        Ui.add(statusCard, Ui.buttonPairs(this, statusButtons), 20);
 
         // ---- step 1: device owner (shown until the adb command has been run) ----
         ownerBox = Ui.card(this, root);
@@ -219,10 +222,9 @@ public class MainActivity extends Activity {
         updatingBox.setVisibility(View.GONE);
         Ui.add(actionsBox, updatingBox, 20);
         quickGrid = Ui.cardGrid(this);
-        Ui.add(actionsBox, Ui.sectionLabel(this, "Quick"), 20);
-        Ui.add(actionsBox, quickGrid, 6);
-        Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 10);
-        Ui.add(actionsBox, Ui.rowTile(this, "Change the look", Theme.get(this).name + " · " + Theme.get(this).hint, R.drawable.ic_palette_tile, v -> LookPicker.show(this)), 10);
+        Ui.add(actionsBox, quickGrid, 16);
+        Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 0);
+        Ui.add(actionsBox, Ui.rowTile(this, "Change the look", Theme.get(this).name + " · " + Theme.get(this).hint, R.drawable.ic_palette_tile, v -> LookPicker.show(this)), 0);
         // Removing LockGuard stays possible, with the administrator code, but quietly at the bottom.
         TextView remove = Ui.body(this, "Remove LockGuard (administrator code)", true);
         remove.setTextSize(13);
@@ -666,7 +668,7 @@ public class MainActivity extends Activity {
         status.setTextColor(off ? look.error : look.text);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
         ib.setColor(off ? look.dangerContainer : good ? look.goodContainer : look.warnContainer);
-        ib.setCornerRadius(Ui.dp(this, 16));
+        ib.setCornerRadius(Ui.dp(this, 26));
         statusIconBox.setBackground(ib);
         fillQuick(enrolled);        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         logoHolder.removeAllViews();
