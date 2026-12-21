@@ -41,6 +41,22 @@ export function assistantReply(input0, ctx0) {
       return { say: lt.label + " is locked now: its icon stays on the phone, but it can’t be opened.", actions: [{ type: "app", pkg: lt.pkg, label: lt.label, mode: "broken" }], last: { target: lt },
         why: "you said keep the icon but they can't open it → " + lt.label + " locked" };
   }
+  // "Lock Google with our lock screen" / "lock it with our block page": the APP is locked and our own page shows when it is opened.
+  // It is not the phone lock: the word "screen" used to send "lock the phone" (and queue lock/unlock commands) instead.
+  {
+    const g = textO.toLowerCase().replace(/[’']/g, "'");
+    const ourPage = /\b(?:with|using|via|by|on|show(?:ing)?|display(?:ing)?)\s+(?:our|the|your)\s+(?:own\s+)?(?:(?:lock|block|blocked|blocking|lockguard)\s+)?(?:screen|page)\b|\bour\s+(?:(?:lock|block|blocked)\s+)?(?:screen|page)\b/.test(g);
+    if (ourPage && /\block(?:ed|ing)?\b/.test(g) && !/\bunlock/.test(g) && !/\b(?:phone|device|tablet)\b/.test(g)) {
+      let tg = null;
+      for (const a of (ctxO.apps || [])) {
+        const l = String(a.l || "").toLowerCase();
+        if (l.length >= 3 && new RegExp("\\b" + l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(g)) { tg = { kind: "app", pkg: a.p, label: a.l }; break; }
+      }
+      if (!tg && ctxO.last && ctxO.last.target && ctxO.last.target.kind === "app") tg = ctxO.last.target;
+      if (tg) return { say: tg.label + " is locked: its icon stays, it can’t be opened, and our own screen shows when it’s tried." + (tg.pkg === "com.google.android.googlequicksearchbox" ? " Gemini and Android Auto keep working." : ""), actions: [{ type: "app", pkg: tg.pkg, label: tg.label, mode: "broken" }], last: { target: tg },
+        why: "you said lock it with our screen → the app is locked (not the phone)" };
+    }
+  }
   // "Make it not open" / "can you make WhatsApp not open": the icon stays, the app can't be opened ("looks broken").
   // A question gets a short "Yes" and one button; an instruction is just done.
   {
