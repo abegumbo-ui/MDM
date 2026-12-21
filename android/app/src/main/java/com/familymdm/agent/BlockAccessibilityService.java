@@ -412,9 +412,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         final String owner = Protection.GOOGLE.equals(pkg)
                 ? (embeddedOwner != null ? embeddedOwner : (now - lastGeminiAppAt < 4000 || geminiTapped ? Protection.GEMINI : pkg))
                 : pkg;
-        if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)
+        if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+                || (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && Protection.GOOGLE.equals(pkg)))
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
-                && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg))) {
+                && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg) || feedShowing(pkg, event))) {
             // The first Google window of a Gemini launch calls itself just "FrameLayout" (no Gemini name): wait a moment for the
             // real screen name before deciding, when Gemini is allowed. Google's own screens name themselves at once and are
             // blocked straight away.
@@ -526,12 +527,27 @@ public class BlockAccessibilityService extends AccessibilityService {
         }, 220);
     }
 
+    /**
+     * Google Discover (the panel left of the home screen) is drawn by the Google app inside the home screen's own window. While
+     * it is being dragged open the home screen is still the front window, so the usual "is this app in front" test says no. A
+     * visible node of the Google app does say yes.
+     */
+    private boolean feedShowing(String pkg, AccessibilityEvent event) {
+        if (!Protection.GOOGLE.equals(pkg)) return false;
+        try {
+            AccessibilityNodeInfo n = event.getSource();
+            return n != null && n.isVisibleToUser();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
     private void blockNow(String pkg, String owner, long now) {
         // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
         // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
         // left only a black blink.
-        if (now - lastNoteAt <= 3000 && (now - lastNoteAt < 1200 || inFront(getPackageName()))) {
+        if (now - lastNoteAt <= 60_000 && (now - lastNoteAt < 1200 || inFront(getPackageName()))) {
             if (now - lastRateNoteAt > 10_000) {
                 lastRateNoteAt = now;
                 Agent.addEvent(this, "restriction", "Block screen for " + pkg + " is already showing, left as it is");
