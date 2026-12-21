@@ -570,7 +570,9 @@ public class BlockAccessibilityService extends AccessibilityService {
             return;
         }
         boolean musicBefore = musicPlaying();
-        coverNow();
+        // A frozen app never started, so there is nothing of it to hide: no black screen, straight to our page. The Google app is
+        // the exception, its feed panel really draws pictures.
+        if (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) coverNow();
         boolean homed = false;
         if (now - lastHomeAt > 400) {
             lastHomeAt = now;
