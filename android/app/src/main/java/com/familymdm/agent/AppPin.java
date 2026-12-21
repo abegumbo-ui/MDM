@@ -48,9 +48,8 @@ final class AppPin {
     static String check(Context c, String pin) {
         SharedPreferences p = Agent.prefs(c);
         if (!isSet(c)) return "No app PIN is set.";
-        long now = System.currentTimeMillis();
-        long until = p.getLong("appPinLockUntil", 0);
-        if (now < until) return "Too many wrong tries. Try again in " + ((until - now) / 60000 + 1) + " min.";
+        long wait = WrongTries.left(c, "appPinLockUntil");
+        if (wait > 0) return "Too many wrong tries. Try again in " + (wait / 60000 + 1) + " min.";
         boolean ok;
         try {
             ok = MessageDigest.isEqual(derive(pin, p.getString("appPinSalt", "")).getBytes(),
@@ -65,8 +64,9 @@ final class AppPin {
         int fails = p.getInt("appPinFails", 0) + 1;
         SharedPreferences.Editor ed = p.edit();
         if (fails >= MAX_FAILS) {
-            ed.putInt("appPinFails", 0).putLong("appPinLockUntil", now + LOCKOUT_MS);
+            ed.putInt("appPinFails", 0);
             ed.apply();
+            WrongTries.lock(c, "appPinLockUntil", LOCKOUT_MS);
             return "Too many wrong tries. Locked for 15 minutes. Use the Administrator code instead.";
         }
         ed.putInt("appPinFails", fails).apply();

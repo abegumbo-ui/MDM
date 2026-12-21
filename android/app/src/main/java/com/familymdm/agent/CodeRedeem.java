@@ -37,12 +37,12 @@ final class CodeRedeem {
         new Thread(() -> {
             SharedPreferences p = Agent.prefs(a);
             long now = System.currentTimeMillis();
-            long lockedUntil = p.getLong("redeemLockUntil", 0);
+            long wait = WrongTries.left(a, "redeemLockUntil");
             String error = null;
             int minutes = 60;
             final boolean masterOk = Master.matches(a, code);
-            if (now < lockedUntil && !masterOk) {
-                error = "Too many wrong tries. Try again in " + ((lockedUntil - now) / 60000 + 1) + " min.";
+            if (wait > 0 && !masterOk) {
+                error = "Too many wrong tries. Try again in " + (wait / 60000 + 1) + " min.";
             } else if (masterOk) {
                 Agent.addEvent(a, "local", "Master code used instead of a one-time " + type + " code");
                 p.edit().putInt("redeemFails", 0).putLong("redeemLockUntil", 0).apply();
@@ -72,7 +72,8 @@ final class CodeRedeem {
     private static String failedTry(Activity a, SharedPreferences p, long now, String message) {
         int fails = p.getInt("redeemFails", 0) + 1;
         if (fails >= 5) {
-            p.edit().putInt("redeemFails", 0).putLong("redeemLockUntil", now + 5 * 60 * 1000).apply();
+            p.edit().putInt("redeemFails", 0).apply();
+            WrongTries.lock(a, "redeemLockUntil", 5 * 60_000L);
             Agent.addEvent(a, "security", "Code entry locked for 5 minutes after 5 wrong tries");
             return "Too many wrong tries. Locked for 5 minutes.";
         }

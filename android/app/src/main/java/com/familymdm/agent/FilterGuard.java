@@ -43,6 +43,16 @@ final class FilterGuard {
             } catch (Throwable t) {
                 Log.w(TAG, "accessibility check failed: " + t);
             }
+            try {
+                PolicyApplier.setupHold(app);
+                if (Agent.prefs(app).getBoolean("reapplySoon", false)) { // setup is over: the locks that waited go on now
+                    Agent.prefs(app).edit().putBoolean("reapplySoon", false).apply();
+                    final Context a = app;
+                    new Thread(() -> PolicyApplier.applyStored(a), "after-setup").start();
+                }
+            } catch (Throwable t) {
+                Log.w(TAG, "after-setup check failed: " + t);
+            }
             handler.postDelayed(this, EVERY_MS);
         }
     };

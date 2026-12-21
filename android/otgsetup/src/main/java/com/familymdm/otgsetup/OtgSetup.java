@@ -281,6 +281,20 @@ final class OtgSetup {
                 putBack(key);
             }
 
+            // The rights Android only gives over this connection: with them LockGuard switches its own accessibility and usage access on (and
+            // back on), so nobody has to tap through Settings on the new phone.
+            log.line("Giving Family MDM its permissions...");
+            String[][] rights = {
+                    {"change protected settings", "pm grant " + PACKAGE + " android.permission.WRITE_SECURE_SETTINGS"},
+                    {"usage access (screen time)", "appops set " + PACKAGE + " GET_USAGE_STATS allow"},
+                    {"show over other apps", "appops set " + PACKAGE + " SYSTEM_ALERT_WINDOW allow"},
+                    {"unrestricted battery", "dumpsys deviceidle whitelist +" + PACKAGE}};
+            for (String[] r : rights) {
+                String said = shell(r[1]).trim();
+                boolean bad = said.toLowerCase().contains("exception") || said.toLowerCase().contains("error");
+                log.line(bad ? "That phone refused: " + r[0] + ". The app will ask for it on the phone." : "OK  " + r[0]);
+            }
+
             StringBuilder extras = new StringBuilder();
             if (code != null && code.matches("[A-Za-z0-9-]{4,40}")) extras.append(" --es code ").append(code);
             if (server != null && server.matches("https?://[A-Za-z0-9.\\-:/_]+")) extras.append(" --es server ").append(server);

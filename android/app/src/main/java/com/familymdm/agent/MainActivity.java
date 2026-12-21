@@ -89,6 +89,10 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        try {
+            PolicyApplier.firstLocks(this); // does nothing unless LockGuard has just become this phone's manager
+        } catch (Exception ignored) {
+        }
         if (getIntent().getBooleanExtra("dropAdmin", false)) {
             dropLeftoverAdmin();
             finish();

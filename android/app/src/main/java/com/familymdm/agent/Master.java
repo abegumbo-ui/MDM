@@ -80,9 +80,8 @@ final class Master {
         }
         SharedPreferences p = Agent.prefs(c);
         if (!isSet(c)) return "No master code is set. Set one in the dashboard (Settings).";
-        long now = System.currentTimeMillis();
-        long until = p.getLong("masterLockUntil", 0);
-        if (now < until) return "Too many wrong tries. Try again in " + ((until - now) / 60000 + 1) + " min.";
+        long wait = WrongTries.left(c, "masterLockUntil");
+        if (wait > 0) return "Too many wrong tries. Try again in " + (wait / 60000 + 1) + " min.";
         boolean ok;
         try {
             ok = MessageDigest.isEqual(derive(code, p.getString("masterSalt", ""), p.getInt("masterIter", 100000)).getBytes(),
@@ -97,8 +96,9 @@ final class Master {
         int fails = p.getInt("masterFails", 0) + 1;
         SharedPreferences.Editor ed = p.edit();
         if (fails >= MAX_FAILS) {
-            ed.putInt("masterFails", 0).putLong("masterLockUntil", now + LOCKOUT_MS);
+            ed.putInt("masterFails", 0);
             ed.apply();
+            WrongTries.lock(c, "masterLockUntil", LOCKOUT_MS);
             Agent.addEvent(c, "security", "Master code locked for 15 minutes after " + MAX_FAILS + " wrong tries");
             return "Too many wrong tries. Locked for 15 minutes.";
         }

@@ -7,6 +7,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
+import zlib from 'node:zlib';
 import { skipKey } from '../src/replicate.js';
 
 const PAGE = 1000;
@@ -138,12 +139,34 @@ export class KvStore {
   snapshot() {
     const snap = path.join(this.dir, 'kv.json');
     const tmp = snap + '.tmp';
-    fs.writeFileSync(tmp, JSON.stringify(Object.fromEntries(this.map)));
+    const text = JSON.stringify(Object.fromEntries(this.map));
+    fs.writeFileSync(tmp, text, { mode: 0o600 });
     fs.renameSync(tmp, snap);
+    this.dailyBackup(text);
     if (this.fd) fs.closeSync(this.fd);
     fs.writeFileSync(path.join(this.dir, 'kv.log'), '');
     this.fd = fs.openSync(path.join(this.dir, 'kv.log'), 'a');
     this.logBytes = 0;
+  }
+
+  /**
+   * One dated copy a day in backups/ (kv-2026-12-21.json.gz), the newest 14 kept. To go back: stop mdm-pi, gunzip one over kv.json, empty kv.log,
+   * start mdm-pi. A failed backup never stops the server.
+   */
+  dailyBackup(text) {
+    try {
+      if (!this.map.size) return;
+      const dir = path.join(this.dir, 'backups');
+      const file = path.join(dir, 'kv-' + new Date(this.now()).toISOString().slice(0, 10) + '.json.gz');
+      if (fs.existsSync(file)) return;
+      fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
+      fs.writeFileSync(file + '.tmp', zlib.gzipSync(text), { mode: 0o600 });
+      fs.renameSync(file + '.tmp', file);
+      const all = fs.readdirSync(dir).filter((f) => /^kv-[0-9-]+[.]json[.]gz$/.test(f)).sort();
+      for (const f of all.slice(0, -14)) fs.unlinkSync(path.join(dir, f));
+    } catch (e) {
+      console.error('daily backup did not work: ' + e.message);
+    }
   }
 
   append(entry) {

@@ -852,6 +852,19 @@ async function adminApi(request, env, url, session) {
   return res;
 }
 
+/** Remembers how a phone's settings stood before a change (the last 20 changes). Never stops the change itself. */
+async function keepConfigHistory(env, id, session, before, changes) {
+  try {
+    const k = `cfghist:${id}`;
+    const list = await getJSON(env, k, []);
+    const who = session.phoneDevice ? "On the phone" : session.helper ? session.helperName : session.role === "admin" ? "Administrator" : session.name;
+    const at = Math.max(Date.now(), list.length ? list[0].at + 1 : 0);
+    await putJSON(env, k, [{ at, who, changes: changes.slice(0, 12), cfg: before }, ...list].slice(0, 20));
+  } catch (e) {
+    console.error("settings history: " + e.message);
+  }
+}
+
 async function adminApiInner(request, env, url, session) {
   const path = url.pathname;
   const method = request.method;
@@ -1215,7 +1228,7 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
@@ -1256,6 +1269,29 @@ async function adminApiInner(request, env, url, session) {
       await putJSON(env, key, d);
       return json({ ok: true });
     }
+    // Settings history: how every setting stood before each of the last changes, to go back to. Kept on this server only.
+    if (devConfig[2] === "config-history") {
+      const hist = await getJSON(env, `cfghist:${devConfig[1]}`, []);
+      if (method === "GET") return json({ history: hist.map((x) => ({ at: x.at, who: x.who, changes: x.changes })) });
+      if (method !== "PUT") return json({ error: "Method not allowed" }, 405);
+      const entry = hist.find((x) => x.at === Number(body.at));
+      if (!entry) return json({ error: "That point is no longer kept." }, 404);
+      await markAdminActive(env);
+      const { cfg: before } = await configOf(env, d);
+      // Two things are of the moment, not settings to return to: a pause that has since ended stays ended.
+      const next = normalizeConfig({ ...entry.cfg, pauseUntil: before.pauseUntil, restrictionsOffUntil: before.restrictionsOffUntil, restrictionsOffSince: before.restrictionsOffSince });
+      const lim = limitsOf(session);
+      if (lim) {
+        const denied = deniedConfigKeys(before, next, lim);
+        if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
+      }
+      const changes = summarizeConfigChange(before, next);
+      await keepConfigHistory(env, devConfig[1], session, before, ["Went back to the settings of an earlier time", ...changes]);
+      d.config = next;
+      d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: ["Went back to earlier settings", ...changes] }].slice(-30);
+      await putJSON(env, key, d);
+      return json({ ok: true, changes });
+    }
     if (devConfig[2] === "config" && method === "PUT") {
       await markAdminActive(env); // phones check in every 30 s for a while
       const { cfg: before } = await configOf(env, d);
@@ -1269,7 +1305,10 @@ async function adminApiInner(request, env, url, session) {
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p); // everything installed now counts as already approved
       d.config = next;
       const changes = summarizeConfigChange(before, next);
-      if (changes.length) d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes }].slice(-30);
+      if (changes.length) {
+        d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes }].slice(-30);
+        await keepConfigHistory(env, devConfig[1], session, before, changes);
+      }
       await putJSON(env, key, d);
       // Echoed back so the dashboard can tell whether every pasted line actually survived
       // normalization -- a hostname-looking regex silently drops anything that doesn't match

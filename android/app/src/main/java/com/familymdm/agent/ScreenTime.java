@@ -165,6 +165,7 @@ final class ScreenTime {
     private static void tick(Context c) throws Exception {
         if (c == null || !Agent.isOwner(c)) return;
         guardUsageAccess(c);
+        ClockGuard.check(c);
         watchWindows(c);
         Tamper.check(c); // remembers the phone is on (for "was off for ...") and watches the SIM
         Whereabouts.check(c); // location history, when switched on

@@ -563,6 +563,8 @@ final class PolicyApplier {
         if (window) {
             for (String r : liftedForWindow(c)) if (wanted.remove(r)) tempCleared.add(r);
         }
+        // The setup app works over USB debugging: on a brand-new phone, blocking it waits until setup had 10 minutes to finish.
+        if (wanted.contains("no_debugging_features") && setupHold(c)) wanted.remove("no_debugging_features");
         Set<String> applied = Agent.getSet(c, "restrictions");
         Set<String> nowOn = new HashSet<>();
         android.os.Bundle already = null;
@@ -595,6 +597,67 @@ final class PolicyApplier {
         }
         wanted = nowOn;
         Agent.putSet(c, "restrictions", wanted);
+    }
+
+    /** True during the first 10 minutes after LockGuard became this phone's manager (AdminReceiver / MainActivity note when). */
+    static boolean setupHold(Context c) {
+        long up = Agent.prefs(c).getLong("ownerSinceUp", 0), now = android.os.SystemClock.elapsedRealtime();
+        if (up == 0) return false;
+        boolean hold = now >= up && now - up < 10 * 60_000L; // a restart ends it too (the count starts again below "up")
+        if (!hold) Agent.prefs(c).edit().putLong("ownerSinceUp", 0).putBoolean("reapplySoon", true).apply();
+        return hold;
+    }
+
+    /** The locks every managed phone gets the moment LockGuard becomes its manager, before the dashboard's own list has arrived. */
+    static void firstLocks(Context c) {
+        DevicePolicyManager dpm = Agent.dpm(c);
+        if (!dpm.isDeviceOwnerApp(c.getPackageName()) || Agent.prefs(c).getBoolean("firstLocksDone", false)) return;
+        android.content.SharedPreferences.Editor ed = Agent.prefs(c).edit().putBoolean("firstLocksDone", true);
+        if (Agent.enrolled(c) || Agent.standalone(c)) { // a phone set up before this existed: its own settings rule
+            ed.apply();
+            return;
+        }
+        ed.putLong("ownerSinceUp", Math.max(1, android.os.SystemClock.elapsedRealtime())).apply();
+        Set<String> on = Agent.getSet(c, "restrictions");
+        for (String r : new String[] {"no_factory_reset", "no_safe_boot", "no_config_vpn", "disallow_config_private_dns", "no_config_date_time", "no_add_user"}) {
+            try {
+                dpm.addUserRestriction(Agent.admin(c), r);
+                on.add(r);
+            } catch (Exception e) {
+                Log.w(TAG, "first lock " + r + ": " + e);
+            }
+        }
+        Agent.putSet(c, "restrictions", on);
+        protectSelf(c, dpm, Agent.admin(c));
+    }
+
+    /**
+     * "Cut the internet if the filter stops" (off by default): Android itself refuses every connection that does not go through LockGuard's filter, also in
+     * the seconds while it restarts. LockGuard and the apps set to "Not filtered" are let past it.
+     */
+    private static void applyFilterLockdown(Context c, DevicePolicyManager dpm, ComponentName admin, boolean filterOn) {
+        if (Build.VERSION.SDK_INT < 29) return;
+        boolean want = filterOn && Agent.prefs(c).getBoolean("filterLockdown", false) && !EmergencyUnlock.isActive(c);
+        Set<String> past = new java.util.TreeSet<>();
+        past.add(c.getPackageName());
+        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
+            if (p.isEmpty()) continue;
+            try {
+                c.getPackageManager().getPackageInfo(p, 0);
+                past.add(p);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        String key = want ? String.join(",", past) : "";
+        if (key.equals(Agent.prefs(c).getString("filterLockdownKey", ""))) return;
+        try {
+            if (filterOn) dpm.setAlwaysOnVpnPackage(admin, c.getPackageName(), want, want ? past : null);
+            Agent.prefs(c).edit().putString("filterLockdownKey", key).apply();
+            Agent.addEvent(c, "restriction", want ? "Cut the internet if the filter stops: on" : "Cut the internet if the filter stops: off");
+            errorCleared(c, "vpnlock");
+        } catch (Exception e) {
+            errorOnce(c, "vpnlock", "Could not change \"Cut the internet if the filter stops\": " + e.getMessage());
+        }
     }
 
     private static String nameOf(String pkg) {
@@ -1029,6 +1092,7 @@ final class PolicyApplier {
             }
             Agent.prefs(c).edit().putBoolean("dnsFilterApplied", wanted).apply();
             errorCleared(c, "dnsfilter");
+            applyFilterLockdown(c, dpm, admin, wanted);
         } catch (Exception e) {
             errorOnce(c, "dnsfilter", "Could not change the DNS filter: " + e.getMessage());
         }
@@ -1367,7 +1431,7 @@ final class PolicyApplier {
             }
             c.stopService(new Intent(c, DnsFilterVpnService.class));
             // The filter is no longer running: forget that it was applied, or the next apply thinks it still is and never starts it again.
-            Agent.prefs(c).edit().putBoolean("dnsFilterApplied", false).apply();
+            Agent.prefs(c).edit().putBoolean("dnsFilterApplied", false).putString("filterLockdownKey", "").apply();
         }
         if (keepSelfProtection) return;
         try {

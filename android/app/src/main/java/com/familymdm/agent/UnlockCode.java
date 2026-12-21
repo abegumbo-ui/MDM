@@ -45,7 +45,7 @@ final class UnlockCode {
     /** Is this the user code? Doesn't count a wrong try (for boxes that take several kinds of code). */
     static boolean matchesQuiet(Context c, String code) {
         SharedPreferences p = Agent.prefs(c);
-        if (!isSet(c) || code == null || code.isEmpty() || p.getLong("unlockLockUntil", 0) > System.currentTimeMillis()) return false;
+        if (!isSet(c) || code == null || code.isEmpty() || WrongTries.left(c, "unlockLockUntil") > 0) return false;
         try {
             return MessageDigest.isEqual(Master.derive(code, p.getString("unlockSalt", ""), p.getInt("unlockIter", 10000)).getBytes(), p.getString("unlockHash", "").getBytes());
         } catch (Exception e) {
@@ -57,9 +57,8 @@ final class UnlockCode {
     static String check(Context c, String code) {
         SharedPreferences p = Agent.prefs(c);
         if (!isSet(c)) return "No user code is set for this phone.";
-        long now = System.currentTimeMillis();
-        long lockUntil = p.getLong("unlockLockUntil", 0);
-        if (lockUntil > now) return "Too many wrong tries. Try again in " + Math.max(1, (lockUntil - now) / 60000) + " minutes.";
+        long wait = WrongTries.left(c, "unlockLockUntil");
+        if (wait > 0) return "Too many wrong tries. Try again in " + Math.max(1, wait / 60000) + " minutes.";
         boolean ok;
         try {
             ok = code != null && !code.isEmpty() && MessageDigest.isEqual(Master.derive(code, p.getString("unlockSalt", ""), p.getInt("unlockIter", 10000)).getBytes(),
@@ -73,7 +72,8 @@ final class UnlockCode {
         }
         int fails = p.getInt("unlockFails", 0) + 1;
         if (fails >= MAX_FAILS) {
-            p.edit().putInt("unlockFails", 0).putLong("unlockLockUntil", now + LOCKOUT_MS).apply();
+            p.edit().putInt("unlockFails", 0).apply();
+            WrongTries.lock(c, "unlockLockUntil", LOCKOUT_MS);
             Agent.addEvent(c, "security", "User code: too many wrong tries, locked for 15 minutes");
             return "Wrong code. Too many tries: locked for 15 minutes.";
         }
