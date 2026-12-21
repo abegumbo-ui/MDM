@@ -188,7 +188,9 @@ public class BlockAccessibilityService extends AccessibilityService {
                         }
                     }
                     if (am != null) am.killBackgroundProcesses(pkg);
-                    if (delay == 1200) forceStop(getApplicationContext(), pkg); // the real force-stop: hidden for a moment, shown again
+                    // The real force-stop: hidden for a moment, shown again. Not for an app that is kept frozen: it can't open anyway,
+                    // and the hide-and-show made Samsung's home screen drop its icon (seen on the A16: Google's icon never came back).
+                    if (delay == 1200 && !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) forceStop(getApplicationContext(), pkg);
                 } catch (Exception ignored) {
                 }
             }, delay);
