@@ -416,3 +416,19 @@ test("the browser copy is the same function and parses", () => {
   const fn = new Function(ASSISTANT_JS + "; return assistantReply;")();
   assert.equal(fn("open the play store for 15 minutes", { now: NOW }).actions[0].cmd, "openStore");
 });
+
+test("lock Google with our lock screen locks the APP, never the phone", () => {
+  const G = "com.google.android.googlequicksearchbox";
+  const gApps = [{ p: G, l: "Google" }, ...apps];
+  for (const text of ["Lock google with our lock screen", "Lock google with our block screen", "lock google and show our block screen"]) {
+    const r = say(text, { apps: gApps });
+    assert.ok(!(r.actions || []).some((a) => a.type === "command"), text + " must not send a phone lock");
+    assert.ok((r.actions || []).some((a) => a.type === "app" && a.pkg === G && a.mode === "broken"), text + " locks the Google app");
+  }
+  // "it" after Google was just talked about
+  const last = { target: { kind: "app", pkg: G, label: "Google" } };
+  const it = say("Lock it with our screen", { apps: gApps, last });
+  assert.ok((it.actions || []).some((a) => a.type === "app" && a.pkg === G && a.mode === "broken"));
+  // the plain phone lock still works
+  assert.ok((say("lock the phone").actions || []).some((a) => a.type === "command" && a.cmd === "lock"));
+});
