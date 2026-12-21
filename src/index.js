@@ -7,7 +7,7 @@ import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totp
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
-import { PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
+import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
 
 const SESSION_SECONDS = 60 * 60 * 12;
@@ -1043,7 +1043,7 @@ async function adminApiInner(request, env, url, session) {
       return json(publicAlerts(next));
     }
     if (path === "/api/alerts/test" && method === "POST") {
-      const r = await sendAlert(env, "LockGuard test alert", "If you can read this, alerts are working.");
+      const r = await sendAlert(env, "LockGuard test alert", "If you can read this, alerts are working.", undefined, { urgent: true });
       return r.ok ? json({ ok: true }) : json({ error: r.error }, 400);
     }
     return json({ error: "Not found" }, 404);
@@ -1355,16 +1355,31 @@ async function adminApiInner(request, env, url, session) {
         : await getJSON(env, `device:${body.sourceId}`, null);
       if (!src || !canSee(session, src.ownerId, src.id)) return json({ error: "Unknown source" }, 404);
       const { cfg: srcCfg } = await configOf(env, src);
-      const nextCfg = normalizeConfig(body.browser ? { sites: srcCfg.sites } : srcCfg);
+      const { cfg: had } = await configOf(env, d);
+      let give = body.browser ? { sites: srcCfg.sites } : srcCfg;
+      // Only the chosen parts: everything else on this phone stays. What runs right now (a mode, a pause) is never copied.
+      const parts = Array.isArray(body.parts) ? body.parts.filter((p) => ALL_PERMS.includes(p)) : null;
+      if (parts && !body.browser) {
+        if (!parts.length) return json({ error: "Choose at least one part to copy." }, 400);
+        give = { ...had };
+        for (const [k, g] of Object.entries(KEY_GROUPS)) if (k in srcCfg && (Array.isArray(g) ? g : [g]).some((x) => parts.includes(x))) give[k] = srcCfg[k];
+        for (const k of ["modeNow", "pauseUntil", "internetOffUntil", "restrictionsOffUntil", "restrictionsOffSince", "frpAccounts"]) give[k] = had[k];
+      }
+      const nextCfg = normalizeConfig(give);
       const lim = limitsOf(session);
       if (lim) {
         const { cfg: cur } = await configOf(env, d);
         const denied = deniedConfigKeys(cur, nextCfg, lim);
         if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
       }
+      const copied = summarizeConfigChange(had, nextCfg);
+      if (copied.length) {
+        await keepConfigHistory(env, devConfig[1], session, had, ["Settings copied from " + src.name, ...copied]);
+        d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: ["Settings copied from " + src.name, ...copied] }].slice(-30);
+      }
       d.config = nextCfg;
       await putJSON(env, key, d);
-      return json({ ok: true });
+      return json({ ok: true, changes: copied });
     }
   }
   const brConfig = /^\/api\/browsers\/([0-9a-f]+)\/(config|clone-from|owner)$/.exec(path);
@@ -2560,7 +2575,7 @@ async function agentApi(request, env, url, ctx) {
       const a = await getAlerts(env);
       const lines = toAlert.filter((x) => x.kind === "sos" || a[x.kind]).map((x) => x.text); // a call for help always goes out
       if (alertsOn(a) && lines.length) {
-        const p = sendAlert(env, d.name, lines.join("\n"), a);
+        const p = sendAlert(env, d.name, lines.join("\n"), a, { urgent: toAlert.some((x) => x.kind === "sos") });
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p);
         else await p;
       }

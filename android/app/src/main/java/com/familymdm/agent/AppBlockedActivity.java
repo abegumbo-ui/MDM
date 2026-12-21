@@ -41,6 +41,24 @@ public class AppBlockedActivity extends Activity {
         }
     }
 
+    /** The parent's design for this app's block page: its own, on top of the one for every app. {title, color, icon, noAsk, noCode} */
+    static JSONObject look(Context c, String pkg) {
+        JSONObject out = new JSONObject();
+        try {
+            JSONObject all = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("blockLooks");
+            for (String k : new String[] {"*", pkg == null ? "" : pkg}) {
+                JSONObject one = all == null ? null : all.optJSONObject(k);
+                if (one == null) continue;
+                for (java.util.Iterator<String> it = one.keys(); it.hasNext(); ) {
+                    String f = it.next();
+                    out.put(f, one.get(f));
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     /** "from 4:00 PM to 6:00 PM on Mon, Tue" when this app has allowed hours and it is outside them, else null. */
     static String hoursText(Context c, String pkg) {
         try {
@@ -125,14 +143,27 @@ public class AppBlockedActivity extends Activity {
         int pad = Ui.dp(this, 28);
         root.setPadding(pad, Ui.dp(this, 48), pad, pad);
 
-        Drawable d = pkg == null ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
+        JSONObject look = look(this, pkg);
+        int tint = 0;
+        try {
+            if (!look.optString("color").isEmpty()) tint = android.graphics.Color.parseColor(look.optString("color"));
+        } catch (Exception ignored) {
+        }
+        String picture = look.optString("icon");
+        Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
+        if (!picture.isEmpty() && !"none".equals(picture)) {
+            TextView emoji = new TextView(this);
+            emoji.setText(picture);
+            emoji.setTextSize(56);
+            root.addView(emoji, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+        }
         if (d != null) {
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(d);
             icon.setAlpha(0.6f);
             root.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
         }
-        TextView title = Ui.headline(this, label + (pkg != null && Protection.scheduleLocked(this, pkg) ? " is locked" : " is blocked"));
+        TextView title = Ui.headline(this, !look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (pkg != null && Protection.scheduleLocked(this, pkg) ? " is locked" : " is blocked"));
         title.setGravity(Gravity.CENTER);
         Ui.add(root, title, 16);
         String own = parentMessage(this, pkg);
@@ -145,11 +176,13 @@ public class AppBlockedActivity extends Activity {
         sub.setGravity(Gravity.CENTER);
         Ui.add(root, sub, 8);
 
-        if (online && pkg != null) {
+        boolean canAsk = online && pkg != null && !look.optBoolean("noAsk", false);
+        boolean canCode = pkg != null && !look.optBoolean("noCode", false);
+        if (canAsk) {
             // One box and one button: with a few words written they go along with the request, without any it asks for how long.
             EditText why = Ui.field(this, "Why do you need it? (optional)");
             Ui.add(root, why, 28);
-            Ui.add(root, Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", Ui.FILLED, v -> {
+            android.widget.Button askButton = Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", Ui.FILLED, v -> {
                 String text = why.getText().toString().trim();
                 if (text.isEmpty()) {
                     MyAppsActivity.ask(this, pkg, label, this::leave);
@@ -163,12 +196,17 @@ public class AppBlockedActivity extends Activity {
                 AgentService.requestSync();
                 Say.it(this, "Sent to your parent. You get a notification with the answer.", true);
                 leave();
-            }), 12);
+            });
+            if (tint != 0) {
+                askButton.setBackground(Ui.shape(tint, Ui.dp(this, Ui.th(this).buttonRadius), 0, 0));
+                askButton.setTextColor(0xFFFFFFFF);
+            }
+            Ui.add(root, askButton, 12);
         }
         java.util.List<android.widget.Button> small = new java.util.ArrayList<>();
-        if (pkg != null) small.add(Ui.button(this, "I have a code", Ui.TONAL, v -> MyAppsActivity.code(this, pkg, label, this::finish)));
-        small.add(Ui.button(this, online && pkg != null ? "Close" : "OK", Ui.TONAL, v -> leave()));
-        Ui.add(root, Ui.buttonPairs(this, small), online ? 12 : 28);
+        if (canCode) small.add(Ui.button(this, "I have a code", Ui.TONAL, v -> MyAppsActivity.code(this, pkg, label, this::finish)));
+        small.add(Ui.button(this, canAsk ? "Close" : "OK", Ui.TONAL, v -> leave()));
+        Ui.add(root, Ui.buttonPairs(this, small), canAsk ? 12 : 28);
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);

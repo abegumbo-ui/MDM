@@ -415,6 +415,49 @@ export function normalizeGrayscale(v) {
  * (everything else goes back to the home screen), optionally with no internet. A time may run past midnight.
  * [{name, on, days:[0-6, Sunday=0], from:"HH:MM", to:"HH:MM", allowApps:[package], noInternet}], at most 10.
  */
+/** One-tap modes (Home, "Modes"): while one runs only calls and its apps open, optionally with no internet. The parent can change them. */
+export const DEFAULT_MODES = [
+  { name: "School", allowApps: [], noInternet: false },
+  { name: "Bedtime", allowApps: [], noInternet: true },
+  { name: "Travel", allowApps: ["com.google.android.apps.maps", "com.waze", "com.spotify.music"], noInternet: false },
+];
+const modeName = (v) => String(v || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40);
+export function normalizeModes(v) {
+  if (!Array.isArray(v)) return DEFAULT_MODES.map((m) => ({ ...m, allowApps: [...m.allowApps] }));
+  const out = [];
+  for (const m of v) {
+    if (!m || typeof m !== "object" || !modeName(m.name) || out.some((x) => x.name === modeName(m.name))) continue;
+    out.push({ name: modeName(m.name), allowApps: pkgList(m.allowApps, 50), noInternet: m.noInternet === true });
+    if (out.length >= 8) break;
+  }
+  return out;
+}
+/** The mode running now: {name, until, allowApps, noInternet}, or null once its time is up (at most 31 days). */
+export function normalizeModeNow(v, now = Date.now()) {
+  if (!v || typeof v !== "object" || !modeName(v.name)) return null;
+  const until = Math.floor(Number(v.until));
+  if (!Number.isFinite(until) || until <= now) return null;
+  return { name: modeName(v.name), until: Math.min(until, now + 31 * 86400000), allowApps: pkgList(v.allowApps, 50), noInternet: v.noInternet === true };
+}
+/** How an app's block page looks: {"*" or package: {title, color, icon, noAsk, noCode}}. Its words are in blockMessages. */
+export function normalizeBlockLooks(v) {
+  const out = {};
+  for (const [k, raw] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {})) {
+    if ((k !== "*" && !/^[A-Za-z0-9_.]{1,200}$/.test(k)) || !raw || typeof raw !== "object") continue;
+    const e = {};
+    const title = String(raw.title || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
+    if (title) e.title = title;
+    if (BLOCK_PAGE_COLORS.includes(raw.color)) e.color = raw.color;
+    const icon = String(raw.icon || "").trim();
+    if (icon === "none" || (icon && [...icon].length <= 4 && !/[A-Za-z0-9<>&"']/.test(icon))) e.icon = icon;
+    if (raw.noAsk === true) e.noAsk = true;
+    if (raw.noCode === true) e.noCode = true;
+    if (Object.keys(e).length) out[k] = e;
+    if (Object.keys(out).length >= 100) break;
+  }
+  return out;
+}
+
 export function normalizeFocusTimes(v) {
   const out = [];
   for (const f of Array.isArray(v) ? v : []) {
@@ -790,7 +833,7 @@ export function normalizeScreenTime(raw) {
 export function hasTimeRules(cfg) {
   const s = (cfg && cfg.screenTime) || {};
   return !!(s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
-    (s.groups || []).length || Object.keys(s.siteLimits || {}).length || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
+    (s.groups || []).length || Object.keys(s.siteLimits || {}).length || (cfg && cfg.modeNow) || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
 }
 
 // Whole groups of apps that can be blocked with one switch, like other parental-control apps offer.
@@ -1180,6 +1223,9 @@ export function normalizeConfig(input) {
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
     quietMode: normalizeQuietMode(c.quietMode),
     focusTimes: normalizeFocusTimes(c.focusTimes),
+    modes: normalizeModes(c.modes),
+    modeNow: normalizeModeNow(c.modeNow),
+    blockLooks: normalizeBlockLooks(c.blockLooks),
     plans: normalizePlans(c.plans),
     dataLimits: normalizeDataLimits(c.dataLimits),
     // The "not allowed" page: your own words under the title, and its colour.
@@ -1543,6 +1589,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.quietMode = cfg.quietMode;
   out.focusTimes = cfg.focusTimes || [];
+  out.modeNow = cfg.modeNow || null;
+  out.blockLooks = cfg.blockLooks || {};
   out.plans = (cfg.plans || []).filter((p) => p.on && p.type !== "setting"); // scheduled settings are applied here, in the rules themselves
   // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
   const usedPlaces = new Set(out.focusTimes.filter((f) => f.on && f.place).map((f) => f.place));
@@ -1661,6 +1709,9 @@ export function summarizeConfigChange(before, after) {
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
   if (JSON.stringify(before.plans || []) !== JSON.stringify(after.plans || [])) lines.push("Planned: " + ((after.plans || []).filter((p) => p.on).map((p) => p.label || p.type).join("; ") || "nothing"));
+  if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);
+  if (JSON.stringify(before.modes || []) !== JSON.stringify(after.modes || [])) lines.push("Modes changed: " + (after.modes || []).map((m) => m.name).join(", "));
+  if (JSON.stringify(before.blockLooks || {}) !== JSON.stringify(after.blockLooks || {})) lines.push("The look of the block page changed");
   if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
