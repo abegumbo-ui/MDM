@@ -43,10 +43,11 @@ public class PanelActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!unlocked()) return;
-        if (Agent.standalone(this)) {
-            openLocal(null); // no dashboard: the built-in one, on the phone
-            return;
-        }
+        // Always the copy built into the app, on the phone: it opens at once and needs no internet. What is changed here
+        // is on the phone straight away and goes up to the dashboard (Raspberry Pi or Cloudflare) when it can.
+        // (It used to ask the dashboard for a page first, so a slow or restarting server showed "couldn't load web page".)
+        openLocal(null);
+        if (true) return;
         LinearLayout wait = new LinearLayout(this);
         wait.setOrientation(LinearLayout.VERTICAL);
         wait.setGravity(Gravity.CENTER);
