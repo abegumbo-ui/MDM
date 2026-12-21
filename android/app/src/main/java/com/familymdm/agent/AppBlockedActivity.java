@@ -63,7 +63,7 @@ public class AppBlockedActivity extends Activity {
         }
     }
 
-    private static String clock12(String hhmm) {
+    static String clock12(String hhmm) {
         try {
             String[] p = hhmm.split(":");
             int h = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());

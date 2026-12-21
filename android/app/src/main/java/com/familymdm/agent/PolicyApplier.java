@@ -468,6 +468,7 @@ final class PolicyApplier {
             allowedSet.remove(pkg);
         }
         Agent.prefs(c).edit().putString("scheduleLocked", schedLocked.toString()).apply();
+        Protection.holdSuspended(c); // schedule- and limit-locked apps are frozen too (and unfrozen when their time comes)
 
         // A Play Store window (see StoreAccess): while it is open the store is not hidden, whatever the lists say.
         StoreAccess.expireIfDue(c);
