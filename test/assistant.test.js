@@ -432,3 +432,19 @@ test("lock Google with our lock screen locks the APP, never the phone", () => {
   // the plain phone lock still works
   assert.ok((say("lock the phone").actions || []).some((a) => a.type === "command" && a.cmd === "lock"));
 });
+
+test("'between 5 a.m. and 2 p.m.' is one time range, never split at the 'and'", () => {
+  const r = say("Allow whatsapp every day between 5:00 a.m. and 2:00 p.m");
+  assert.ok(!/didn.t understand/i.test(r.say || ""), r.say);
+  assert.ok((r.actions || []).some((a) => a.type === "plan" && /9 hours/.test(a.plan.label || "")), "a 9 hour window from 5 AM");
+});
+
+test("a time range plus a short length asks which meaning, and each answer is complete", () => {
+  const r = say("Allow whatsapp every day for 3 minutes between 5:00 a.m. and 2:00 p.m");
+  assert.deepEqual(r.actions, []);
+  assert.equal(r.ask.options.length, 3);
+  const both = r.ask.options[0].reply.actions;
+  assert.ok(both.some((a) => a.type === "plan") && both.some((a) => a.type === "appLimit" && a.minutes === 3));
+  assert.ok(r.ask.options[1].reply.actions.some((a) => a.type === "plan" && /3 minutes/.test(a.plan.label)));
+  assert.ok(r.ask.options[2].reply.actions.some((a) => a.type === "plan" && /5:00 AM to 2:00 PM/.test(a.plan.label)));
+});

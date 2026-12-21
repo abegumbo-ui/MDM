@@ -1685,12 +1685,15 @@ function appRow(a,dv,opts){
  body.append(ctl);
  // Internet for this app, right here: on (filtered), on (not filtered) or off.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
-  const nb0=(dv.config.networkBlocklist||{})[a.p],skip0=(dv.config.filterSkipApps||[]).indexOf(a.p)>=0,curNet=nb0?'nonet':skip0?'skip':'normal';
-  const net=h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'mute small'},'Internet for this app:'));
+  const nb0=(dv.config.networkBlocklist||{})[a.p],skip0=(dv.config.filterSkipApps||[]).indexOf(a.p)>=0;
+  const lockedOff=((dv.config.apps||{})[a.p]||{}).mode==='broken'&&(dv.config.lockedInternet||[]).indexOf(a.p)<0;
+  const curNet=lockedOff?'nonet':nb0?'nonet':skip0?'skip':'normal';
+  const net=h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'mute small'},'Internet for this app:'+(lockedOff?' off while it is locked':'')));
   const ns=h('div',{class:'seg'});
   for(const o of [['normal','On, filtered',''],['skip','On, not filtered',''],['nonet','Off','block']]){
    const nbtn=h('button',{class:(curNet===o[0]?'on ':'')+o[2]},o[1]);
    nbtn.onclick=async function(){
+    if(lockedOff){snack((a.l||a.p)+' is locked, so it is offline. Unlock it, or turn on “Keep internet on while locked”, to change this.',1);return}
     if(curNet===o[0])return;
     const s2=new Set(dv.config.filterSkipApps||[]),nb=Object.assign({},dv.config.networkBlocklist||{});
     s2.delete(a.p);delete nb[a.p];if(o[0]==='skip')s2.add(a.p);if(o[0]==='nonet')nb[a.p]={paused:false};
@@ -5896,11 +5899,15 @@ function appDetailCard(dv,a,save){
   card.append(g)}
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
-  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p),curNet=nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
+  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p);
+  // A locked app is offline on the phone unless "Keep internet on while locked" is on: show what really applies.
+  const lockedOff=((c.apps||{})[a.p]||{}).mode==='broken'&&(c.lockedInternet||[]).indexOf(a.p)<0;
+  const curNet=lockedOff?'nonet':nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
   const ns=h('div',{class:'seg'});
   for(const o of [['normal','On, filtered',''],['skip','On, not filtered',''],['wifi','Wi-Fi only','']].concat(curNet==='hours'?[['hours','Set hours','']]:[]).concat([['nonet','Off','block']])){
    const b=h('button',{type:'button',class:(curNet===o[0]?'on ':'')+o[2]},o[1]);
    b.onclick=function(){
+    if(lockedOff){snack(name+' is locked, so it is offline. Turn on “Keep internet on while locked” below to let it online.',1);return}
     if(curNet===o[0])return;
     if(o[0]==='hours'){goMore('internet','appnet');return}
     const s2=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
@@ -5909,7 +5916,7 @@ function appDetailCard(dv,a,save){
     c.filterSkipApps=[...s2];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na;
     save(o[0]==='nonet'?'Internet off for '+name+' (it still works offline).':o[0]==='wifi'?name+': internet on Wi-Fi only.':'Internet on for '+name+'.')};
    ns.append(b)}
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Filtered: the web filter applies to it. Not filtered: it skips the filter. Wi-Fi only: no mobile data. Off: it cannot go online but still works offline. Set hours: Internet → Internet for apps.')),ns))}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Filtered: the web filter applies to it. Not filtered: it skips the filter. Wi-Fi only: no mobile data. Off: it cannot go online but still works offline. Set hours: Internet → Internet for apps.'+(lockedOff?' Locked, so it is offline now: turn on “Keep internet on while locked” below to change this.':''))),ns))}
  // 4a. A locked app is offline by default (so nothing can load in it); this keeps one online (Google, for Android Auto and the Assistant).
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser&&((c.apps||{})[a.p]||{}).mode==='broken')card.append(simpleSwitch('Keep internet on while locked','A locked app is offline by default, so nothing can load in it, even something already on its way. Turn this on for an app that must stay online while locked, for example Google, so Android Auto and the Assistant keep working.',
   (c.lockedInternet||[]).indexOf(a.p)>=0,function(on){const s=new Set(c.lockedInternet||[]);if(on)s.add(a.p);else s.delete(a.p);c.lockedInternet=[...s];save(name+(on?' keeps its internet while locked.':' goes offline while locked.'))}));
