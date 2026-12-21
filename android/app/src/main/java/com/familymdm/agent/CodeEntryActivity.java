@@ -44,7 +44,7 @@ public class CodeEntryActivity extends Activity {
         LinearLayout badge = new LinearLayout(this);
         badge.setGravity(Gravity.CENTER);
         GradientDrawable bb = new GradientDrawable();
-        bb.setColor(Ui.th(this) == Theme.CLASSIC ? 0xFF2B2D5C : Ui.th(this).accentContainer);
+        bb.setColor(Ui.th(this).surfaceHigh);
         bb.setCornerRadius(Ui.dp(this, 20));
         badge.setBackground(bb);
         ImageView shield = new ImageView(this);
@@ -95,7 +95,7 @@ public class CodeEntryActivity extends Activity {
                 b.setGravity(Gravity.CENTER);
                 b.setTextSize(digit ? 24 : key.equals("ABC") ? 14 : 22);
                 b.setTypeface(digit ? Typeface.DEFAULT : Typeface.DEFAULT_BOLD);
-                b.setTextColor(key.equals("ABC") ? (Ui.th(this) == Theme.CLASSIC ? 0xFFA5A8FF : Ui.th(this).accent) : Ui.th(this).text);
+                b.setTextColor(key.equals("ABC") ? Ui.th(this).muted : Ui.th(this).text);
                 b.setClickable(true);
                 b.setFocusable(true);
                 b.setContentDescription(key.equals("⌫") ? "Delete" : key.equals("ABC") ? "Type letters" : key);

@@ -55,22 +55,24 @@ final class Theme {
         this.warnContainer = light ? 0xFFFCEFD9 : 0xFF33290F;
     }
 
+    private static final Typeface HEADING = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
     static final Theme CLASSIC = new Theme("classic", "Classic", "Dark with blue", false,
-            0xFF0B0D12, 0xFF151922, 0xFF1D222C, 0xFF333A47, 0xFFF2F3F7, 0xFF98A2B3,
-            0xFF6366F1, 0xFFFFFFFF, 0xFF2B2D5C, 0xFFC7D2FE, 0xFF0F1219, 0xFFF97066, 20, 18,
-            Typeface.DEFAULT_BOLD, false, R.style.AppAlertDialogTheme);
-    static final Theme DAYLIGHT = new Theme("daylight", "Daylight", "Light, cream and green", true,
-            0xFFF6F4EF, 0xFFFFFFFF, 0xFFEFECE5, 0xFFE5E1D8, 0xFF1C1B19, 0xFF5E5A52,
-            0xFF1F6F4A, 0xFFFFFFFF, 0xFFE3EFE7, 0xFF164F35, 0xFFF6F4EF, 0xFFB42318, 18, 14,
-            Typeface.create(Typeface.SERIF, Typeface.BOLD), false, R.style.AppAlertDialogTheme_Daylight);
-    static final Theme MIDNIGHT = new Theme("midnight", "Midnight", "Black and amber", false,
-            0xFF000000, 0xFF1A1A1A, 0xFF262626, 0xFF333333, 0xFFF4F1EA, 0xFFA8A397,
-            0xFFF5A524, 0xFF000000, 0xFF3A2A08, 0xFFFFD48A, 0xFF000000, 0xFFFF6B5E, 28, 28,
-            Typeface.create("sans-serif-black", Typeface.NORMAL), false, R.style.AppAlertDialogTheme_Midnight);
-    static final Theme GARDEN = new Theme("garden", "Garden", "Soft colors, big tiles", true,
-            0xFFEEF2EC, 0xFFFFFFFF, 0xFFE3E9E1, 0xFFD5DDD2, 0xFF1E2A26, 0xFF55625D,
-            0xFF0F5C55, 0xFFFFFFFF, 0xFFD3E8E4, 0xFF0A403B, 0xFFFFFFFF, 0xFFB42318, 24, 22,
-            Typeface.create("sans-serif", Typeface.BOLD), true, R.style.AppAlertDialogTheme_Garden);
+            0xFF101214, 0xFF1A1D20, 0xFF26292D, 0xFF2E3236, 0xFFECEEF0, 0xFF9BA1A8,
+            0xFF7AB2F5, 0xFF0A1B2E, 0xFF1D3146, 0xFFCFE4FC, 0xFF101214, 0xFFF2766B, 12, 10,
+            HEADING, false, R.style.AppAlertDialogTheme);
+    static final Theme DAYLIGHT = new Theme("daylight", "Daylight", "White with green", true,
+            0xFFFFFFFF, 0xFFF5F6F5, 0xFFEBEDEB, 0xFFE3E6E3, 0xFF17191A, 0xFF626A66,
+            0xFF1B6B47, 0xFFFFFFFF, 0xFFDFEFE6, 0xFF14523A, 0xFFFFFFFF, 0xFFB3261E, 12, 10,
+            HEADING, false, R.style.AppAlertDialogTheme_Daylight);
+    static final Theme MIDNIGHT = new Theme("midnight", "Midnight", "Black with amber", false,
+            0xFF000000, 0xFF151515, 0xFF222222, 0xFF2A2A2A, 0xFFF0EEEA, 0xFF9C9993,
+            0xFFF0A93B, 0xFF1C1200, 0xFF33260D, 0xFFFFDFA6, 0xFF000000, 0xFFF2766B, 12, 10,
+            HEADING, false, R.style.AppAlertDialogTheme_Midnight);
+    static final Theme GARDEN = new Theme("garden", "Garden", "Light with colored icons", true,
+            0xFFF8FAF8, 0xFFFFFFFF, 0xFFE9EEEA, 0xFFDDE4DF, 0xFF1B2421, 0xFF5B6762,
+            0xFF0F5C55, 0xFFFFFFFF, 0xFFD6E9E5, 0xFF0A403B, 0xFFF8FAF8, 0xFFB3261E, 12, 10,
+            HEADING, true, R.style.AppAlertDialogTheme_Garden);
 
     static final Theme[] ALL = {CLASSIC, DAYLIGHT, MIDNIGHT, GARDEN};
 

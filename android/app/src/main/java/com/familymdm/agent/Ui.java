@@ -26,6 +26,9 @@ final class Ui {
     static final int OUTLINED = 2;
     static final int DANGER = 3;
 
+    /** Names, buttons and headings: a medium weight, not a heavy one. */
+    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+
     private Ui() {}
 
     /** Every AlertDialog in the app should be built from this instead of `new AlertDialog.Builder(c)`
@@ -44,7 +47,6 @@ final class Ui {
      * from here or from Theme directly, so all of them follow the look, including screens added later. */
     static int color(Context c, int res) {
         Theme t = Theme.get(c);
-        if (t == Theme.CLASSIC) return c.getColor(res);
         if (res == R.color.m3_primary) return t.accent;
         if (res == R.color.m3_on_primary) return t.onAccent;
         if (res == R.color.m3_primary_container) return t.accentContainer;
@@ -70,12 +72,11 @@ final class Ui {
         return th(c).light ? 0x1A000000 : 0x22FFFFFF;
     }
 
-    /** The small square behind a row's icon: {square color, icon color}. */
+    /** An icon on its own soft square (app grids): {square color, icon color}. Never the accent: that is kept for the one main button. */
     static int[] iconColors(Context c, String key) {
         Theme t = th(c);
         if (t.colorfulCards) return Theme.pastel(key);
-        if (t.light) return new int[]{t.accentContainer, t.onAccentContainer};
-        return new int[]{t.accent, t.onAccent};
+        return new int[]{t.surfaceHigh, t.text};
     }
 
     static GradientDrawable shape(int fill, int radiusPx, int strokeColor, int strokePx) {
@@ -116,7 +117,7 @@ final class Ui {
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(c, 18);
         box.setPadding(pad, pad, pad, pad);
-        box.setBackground(shape(th(c).surface, dp(c, th(c).radius + 4), th(c).light ? th(c).outline : 0, th(c).light ? 1 : 0));
+        box.setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
         add(parent, box, 14);
         return box;
     }
@@ -154,7 +155,7 @@ final class Ui {
         t.setTextSize(12);
         t.setTextColor(color(c, R.color.m3_on_surface_variant));
         t.setPadding(dp(c, 12), dp(c, 5), dp(c, 12), dp(c, 5));
-        t.setBackground(shape(color(c, R.color.m3_surface_container_high), dp(c, 14), 0, 0));
+        t.setBackground(shape(color(c, R.color.m3_surface_container_high), dp(c, 8), 0, 0));
         return t;
     }
 
@@ -162,12 +163,12 @@ final class Ui {
         Button b = new Button(c);
         b.setText(text);
         b.setAllCaps(false);
-        b.setTextSize(14);
-        b.setTypeface(Typeface.DEFAULT_BOLD);
+        b.setTextSize(15);
+        b.setTypeface(MEDIUM);
         b.setStateListAnimator(null);
         b.setElevation(0);
-        b.setMinHeight(dp(c, 52));
-        b.setMinimumHeight(dp(c, 52));
+        b.setMinHeight(dp(c, 48));
+        b.setMinimumHeight(dp(c, 48));
         b.setPadding(dp(c, 22), 0, dp(c, 22), 0);
         int fill = Color.TRANSPARENT;
         int stroke = 0;
@@ -190,7 +191,7 @@ final class Ui {
             default:
                 stroke = dp(c, 1);
                 strokeColor = color(c, R.color.m3_outline);
-                textColor = color(c, R.color.m3_primary);
+                textColor = color(c, R.color.m3_on_surface);
         }
         Drawable bg = new RippleDrawable(ColorStateList.valueOf(ripple(c)),
                 shape(fill, dp(c, th(c).buttonRadius), strokeColor, stroke), null);
@@ -297,30 +298,44 @@ final class Ui {
         return rowTile(c, label, null, iconRes, l);
     }
 
-    /** The same row with a smaller hint line under the label and an arrow on the right (like a settings list). */
+    /** A list row that draws a thin line under itself, starting where the words start. */
+    private static final class Row extends LinearLayout {
+        private final android.graphics.Paint line = new android.graphics.Paint();
+        private final int inset;
+        boolean plain; // no line (the red "I need help" row has its own background)
+
+        Row(Context c) {
+            super(c);
+            line.setColor(th(c).outline);
+            line.setStrokeWidth(Math.max(1, dp(c, 1) / 2f));
+            inset = dp(c, 40);
+        }
+
+        @Override
+        protected void dispatchDraw(android.graphics.Canvas g) {
+            super.dispatchDraw(g);
+            if (!plain) g.drawLine(inset, getHeight() - line.getStrokeWidth(), getWidth(), getHeight() - line.getStrokeWidth(), line);
+        }
+    }
+
+    /** One line of a list: a plain icon, a name, a smaller line under it and an arrow. Rows sit under each other with a thin line between. */
     static LinearLayout rowTile(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
+        LinearLayout t = new Row(c);
         t.setOrientation(LinearLayout.HORIZONTAL);
         t.setGravity(android.view.Gravity.CENTER_VERTICAL);
         t.setClickable(true);
         t.setFocusable(true);
-        int pad = dp(c, 14);
-        t.setPadding(pad, pad, dp(c, 16), pad);
-        Drawable bg = new RippleDrawable(ColorStateList.valueOf(ripple(c)),
-                shape(th(c).surface, dp(c, th(c).radius), th(c).light ? th(c).outline : 0, th(c).light ? 1 : 0), null);
-        t.setBackground(bg);
+        t.setMinimumHeight(dp(c, 60));
+        t.setPadding(0, dp(c, 12), 0, dp(c, 12));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), null, new android.graphics.drawable.ColorDrawable(Color.WHITE)));
 
-        int[] ic = iconColors(c, label);
         LinearLayout square = new LinearLayout(c);
         square.setGravity(android.view.Gravity.CENTER);
-        square.setBackground(shape(ic[0], dp(c, 12), 0, 0));
         ImageView icon = new ImageView(c);
         icon.setImageResource(iconRes);
-        icon.setColorFilter(ic[1]);
-        int iconSize = dp(c, 20);
-        square.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
-        int squareSize = dp(c, 40);
-        t.addView(square, new LinearLayout.LayoutParams(squareSize, squareSize));
+        icon.setColorFilter(th(c).colorfulCards ? Theme.pastel(label)[1] : th(c).muted);
+        square.addView(icon, new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        t.addView(square, new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
 
         LinearLayout words = new LinearLayout(c);
         words.setOrientation(LinearLayout.VERTICAL);
@@ -333,13 +348,14 @@ final class Ui {
             words.addView(sub);
         }
         LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        nameLp.leftMargin = dp(c, 14);
+        nameLp.leftMargin = dp(c, 16);
         t.addView(words, nameLp);
 
         TextView arrow = new TextView(c);
         arrow.setText("›");
-        arrow.setTextSize(24);
-        arrow.setTextColor(color(c, R.color.m3_on_surface_variant));
+        arrow.setTextSize(20);
+        arrow.setPadding(dp(c, 10), 0, dp(c, 2), dp(c, 2));
+        arrow.setTextColor(th(c).muted);
         t.addView(arrow);
 
         t.setOnClickListener(l);
@@ -380,13 +396,13 @@ final class Ui {
             boolean on = i == selected;
             TextView t = new TextView(c);
             t.setText(labels[i]);
-            t.setTypeface(Typeface.DEFAULT_BOLD);
+            t.setTypeface(MEDIUM);
             t.setSingleLine(true);
             if (pills) {
                 t.setTextSize(13);
                 t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
                 t.setTextColor(color(c, on ? R.color.m3_on_primary_container : R.color.m3_on_surface_variant));
-                t.setBackground(shape(color(c, on ? R.color.m3_primary_container : R.color.m3_surface_container_high), dp(c, 18), 0, 0));
+                t.setBackground(shape(color(c, on ? R.color.m3_primary_container : R.color.m3_surface_container_high), dp(c, 8), 0, 0));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(c, 8);
@@ -413,76 +429,35 @@ final class Ui {
     static TextView banner(Context c, String text) {
         TextView t = new TextView(c);
         t.setText(text);
-        t.setTextSize(26);
+        t.setTextSize(28);
         t.setTypeface(th(c).heading);
         t.setTextColor(color(c, R.color.m3_on_surface));
-        t.setPadding(dp(c, 6), dp(c, 14), dp(c, 6), dp(c, 6));
+        t.setPadding(0, dp(c, 20), 0, dp(c, 8));
         return t;
     }
 
     /* ---------------- the 2026-12 look: card grids, section labels, a bottom bar ---------------- */
 
-    /** Small grey capital letters over a group of cards ("QUICK", "ASK YOUR PARENT"). */
+    /** A small grey heading over a group of rows ("Ask your parent"). */
     static TextView sectionLabel(Context c, String text) {
         TextView t = new TextView(c);
-        t.setText(text.toUpperCase(java.util.Locale.ROOT));
-        t.setTextSize(13);
-        t.setTypeface(Typeface.DEFAULT_BOLD);
-        t.setLetterSpacing(0.05f);
+        t.setText(text);
+        t.setTextSize(14);
+        t.setTypeface(MEDIUM);
         t.setTextColor(color(c, R.color.m3_on_surface_variant));
-        t.setPadding(dp(c, 4), 0, 0, 0);
+        t.setPadding(0, 0, 0, 0);
         return t;
     }
 
-    /** A big card for a 2-column grid: a colored icon square, a title and an optional hint under it. */
+    /** One thing to do, with an optional hint. A list row like every other (it used to be a big tile). */
     static LinearLayout actionCard(Context c, String label, String hint, int iconRes, boolean accent, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setClickable(true);
-        t.setFocusable(true);
-        int pad = dp(c, 16);
-        t.setPadding(pad, pad, pad, pad);
-        t.setMinimumHeight(dp(c, 116));
-        Theme th = th(c);
-        int[] pastel = th.colorfulCards ? Theme.pastel(label) : null;
-        int cardFill = pastel != null ? pastel[0] : th.surface;
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)),
-                shape(cardFill, dp(c, th.radius), th.light && pastel == null ? th.outline : 0, th.light && pastel == null ? 1 : 0), null));
-        LinearLayout square = new LinearLayout(c);
-        square.setGravity(android.view.Gravity.CENTER);
-        int sqFill, icTint;
-        if (pastel != null) { sqFill = 0xCCFFFFFF; icTint = pastel[1]; }
-        else if (accent) { sqFill = th.light ? th.accentContainer : th.accent; icTint = th.light ? th.onAccentContainer : th.onAccent; }
-        else { sqFill = th == Theme.CLASSIC ? 0xFF2A2F3D : th.surfaceHigh; icTint = th == Theme.CLASSIC ? 0xFFFFFFFF : th.text; }
-        square.setBackground(shape(sqFill, dp(c, 12), 0, 0));
-        ImageView icon = new ImageView(c);
-        icon.setImageResource(iconRes);
-        icon.setColorFilter(icTint);
-        square.addView(icon, new LinearLayout.LayoutParams(dp(c, 20), dp(c, 20)));
-        t.addView(square, new LinearLayout.LayoutParams(dp(c, 40), dp(c, 40)));
-        TextView name = body(c, label, false);
-        name.setTextSize(15);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
-        if (pastel != null) name.setTextColor(pastel[1]);
-        LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nlp.topMargin = dp(c, 12);
-        t.addView(name, nlp);
-        if (hint != null && !hint.isEmpty()) {
-            TextView sub = body(c, hint, true);
-            sub.setTextSize(12);
-            if (pastel != null) sub.setTextColor((pastel[1] & 0x00FFFFFF) | 0xB3000000);
-            sub.setMaxLines(2);
-            sub.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            t.addView(sub);
-        }
-        t.setOnClickListener(l);
-        return t;
+        return rowTile(c, label, hint, iconRes, l);
     }
 
-    /** A 2-column grid for actionCard()s, with even gaps. */
+    /** Holds actionCard()s: one under the other. */
     static android.widget.GridLayout cardGrid(Context c) {
         android.widget.GridLayout g = new android.widget.GridLayout(c);
-        g.setColumnCount(2);
+        g.setColumnCount(1);
         g.setUseDefaultMargins(false);
         return g;
     }
@@ -492,10 +467,6 @@ final class Ui {
         lp.width = 0;
         lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
         lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
-        lp.rowSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, android.widget.GridLayout.FILL);
-        int g = dp(grid.getContext(), 5);
-        boolean left = grid.getChildCount() % 2 == 0;
-        lp.setMargins(left ? 0 : g, g, left ? g : 0, g);
         grid.addView(card, lp);
     }
 
@@ -503,9 +474,9 @@ final class Ui {
     static LinearLayout alertRow(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
         LinearLayout t = rowTile(c, label, hint, iconRes, l);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).dangerContainer, dp(c, th(c).radius), 0, 0), null));
-        View square = t.getChildAt(0);
-        square.setBackground(shape(0xFFDC2626, dp(c, 12), 0, 0));
-        ((ImageView) ((LinearLayout) square).getChildAt(0)).setColorFilter(0xFFFFFFFF);
+        t.setPadding(dp(c, 16), dp(c, 14), dp(c, 12), dp(c, 14));
+        ((Row) t).plain = true;
+        ((ImageView) ((LinearLayout) t.getChildAt(0)).getChildAt(0)).setColorFilter(th(c).error);
         return t;
     }
 
@@ -572,7 +543,7 @@ final class Ui {
     static final int NAV_HOME = 0, NAV_ASK = 1, NAV_APPS = 2, NAV_PARENT = 3;
 
     /**
-     * The bar at the bottom of the main screens: Home, Ask, Apps, Parent. The selected one has a pill behind its icon.
+     * The bar at the bottom of the main screens: Home, Ask, Apps, Parent. The selected one is in the look's accent color.
      * Home is the app's start screen; the others open over it and replace each other, so Back always goes Home.
      */
     static View bottomNav(android.app.Activity a, int selected) {
@@ -594,17 +565,16 @@ final class Ui {
             cell.setContentDescription(labels[i]);
             LinearLayout pill = new LinearLayout(a);
             pill.setGravity(android.view.Gravity.CENTER);
-            if (on) pill.setBackground(shape(th == Theme.CLASSIC ? 0xFF2B2D5C : th.accentContainer, dp(a, 14), 0, 0));
             ImageView icon = new ImageView(a);
             icon.setImageResource(icons[i]);
-            icon.setColorFilter(on ? (th == Theme.CLASSIC ? 0xFFF2F3F7 : th.onAccentContainer) : th.muted);
-            pill.addView(icon, new LinearLayout.LayoutParams(dp(a, 22), dp(a, 22)));
+            icon.setColorFilter(on ? th.accent : th.muted);
+            pill.addView(icon, new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24)));
             cell.addView(pill, new LinearLayout.LayoutParams(dp(a, 60), dp(a, 30)));
             TextView name = new TextView(a);
             name.setText(labels[i]);
             name.setTextSize(12);
-            name.setTextColor(on ? th.text : th.muted);
-            if (on) name.setTypeface(Typeface.DEFAULT_BOLD);
+            name.setTextColor(on ? th.accent : th.muted);
+            name.setTypeface(MEDIUM);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = dp(a, 4);
             cell.addView(name, nlp);
@@ -632,7 +602,7 @@ final class Ui {
         scroll.addView(content);
         frame.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         View line = new View(a);
-        line.setBackgroundColor(th(a) == Theme.CLASSIC ? 0xFF1E2330 : th(a).outline);
+        line.setBackgroundColor(th(a).outline);
         frame.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 1)));
         frame.addView(bottomNav(a, navSelected), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         a.setContentView(frame);
