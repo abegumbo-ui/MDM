@@ -1605,6 +1605,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
 }
 
 const SIMPLE_CONFIG_FIELDS = [
+  ["filterLockdown", "Cut the internet if the filter stops"],
+  ["freezeOnVpnDrop", "Freeze apps if the filter stops"],
   ["blockUnlisted", "Hide unlisted apps"],
   ["approveNew", "Hold new apps for approval"],
   ["homeScreen", "Home screen mode"],
@@ -1746,6 +1748,11 @@ export function summarizeConfigChange(before, after) {
     lines.push("Block Whole Network list changed");
   if (JSON.stringify(before.perAppDnsAllowlist || {}) !== JSON.stringify(after.perAppDnsAllowlist || {}))
     lines.push("Per-app DNS Hostname Allow changed");
+  // Never silent: a change none of the lines above has words for is still named (the settings history and the log go by this list).
+  if (!lines.length) {
+    const other = Object.keys(after).filter((k) => JSON.stringify(before[k]) !== JSON.stringify(after[k]));
+    if (other.length) lines.push("Changed: " + other.slice(0, 6).map((k) => k.replace(/([A-Z])/g, " $1").toLowerCase()).join(", "));
+  }
   return lines;
 }
 

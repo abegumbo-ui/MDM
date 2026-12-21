@@ -55,6 +55,7 @@ final class Api {
      */
     static JSONObject waitForWake(String origin, String bearer) throws IOException, JSONException {
         HttpURLConnection c = (HttpURLConnection) new URL(origin + "/agent/wait").openConnection(java.net.Proxy.NO_PROXY);
+        RelaySockets.use(c, c.getURL());
         try {
             c.setRequestMethod("POST");
             c.setConnectTimeout(15000);
@@ -150,6 +151,7 @@ final class Api {
         if (!url.startsWith("https://")) throw new IOException("server must be an https:// address");
         // Straight to the server: the app's own check-ins never go through the phone's inspection proxy (they need no inspection).
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
+        RelaySockets.use(c, c.getURL());
         try {
             c.setRequestMethod("POST");
             c.setConnectTimeout(15000);
@@ -187,6 +189,7 @@ final class Api {
     private static byte[] getBytesOnce(String url, String bearer) throws IOException {
         if (!url.startsWith("https://")) throw new IOException("server must be an https:// address");
         HttpURLConnection c = (HttpURLConnection) new URL(url).openConnection(java.net.Proxy.NO_PROXY);
+        RelaySockets.use(c, c.getURL());
         try {
             c.setRequestMethod("GET");
             c.setConnectTimeout(15000);

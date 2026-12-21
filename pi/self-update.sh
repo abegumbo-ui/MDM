@@ -38,7 +38,9 @@ CUR=$(cat "$STATE/current" 2>/dev/null || true)
 # Only a version whose checks passed.
 VERDICT=$(get "$API/commits/$SHA/check-runs?per_page=100" | node -e '
 let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{
- try{const runs=(JSON.parse(s).check_runs||[]).filter(r=>r.name==="build"||r.name==="test");
+ try{const all=(JSON.parse(s).check_runs||[]).filter(r=>r.name==="build"||r.name==="test");
+  // The same version is checked twice (main and the deploy branch). A check that passed once is enough: a stuck second copy held the Pi back.
+  const runs=all.filter(r=>r.status==="completed"||!all.some(q=>q.name===r.name&&q.conclusion==="success"));
   if(runs.some(r=>r.status!=="completed"))return console.log("wait");
   if(runs.some(r=>r.conclusion!=="success"))return console.log("failed");
   console.log(runs.length?"ok":"wait")}
