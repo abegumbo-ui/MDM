@@ -555,12 +555,22 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
         boolean musicBefore = musicPlaying();
         coverNow();
+        boolean homed = false;
         if (now - lastHomeAt > 400) {
             lastHomeAt = now;
             performGlobalAction(GLOBAL_ACTION_HOME);
             closeApp(pkg, musicBefore);
+            homed = true;
         }
-        showStopped(owner, now);
+        if (homed) {
+            // Home first, our page after it. Both are sent to Android at once and can arrive in either order; when Home came last it
+            // sent the page away the instant it started and Android threw it out ("recent-task-trimmed", seen on the A16 in the log:
+            // the page was destroyed 49 ms after it started), so only a blink was seen. The black cover hides this short wait.
+            final String o = owner;
+            main.postDelayed(() -> showStopped(o, System.currentTimeMillis()), 300);
+        } else {
+            showStopped(owner, now);
+        }
     }
 
     /** Android's own "Action not allowed. Contact your IT administrator" box (Settings' ActionDisabledByAdminDialog). False if the phone will not open it. */
