@@ -420,6 +420,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     && !Protection.crashes(this, Protection.GEMINI) && clsCs != null && clsCs.toString().startsWith("android.")) {
                 if (!googleHold) {
                     googleHold = true;
+                    coverNow(); // not even a first glimpse of the feed while we check which screen this is
                     holdGoogle(0);
                 }
                 return;
@@ -505,11 +506,13 @@ public class BlockAccessibilityService extends AccessibilityService {
         main.postDelayed(() -> {
             if (embeddedOwner != null || !inFront(Protection.GOOGLE) || !Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) {
                 googleHold = false;
+                main.post(uncover);
                 return;
             }
             if (Protection.googleScreenIsGemini(this)) {
                 embeddedOwner = Protection.GEMINI;
                 googleHold = false;
+                main.post(uncover);
                 return;
             }
             if (attempt < 3) {
@@ -523,9 +526,21 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
     private void blockNow(String pkg, String owner, long now) {
+        // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
+        // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
+        // left only a black blink.
+        if (now - lastNoteAt <= 3000 && (now - lastNoteAt < 1200 || inFront(getPackageName()))) {
+            if (now - lastRateNoteAt > 10_000) {
+                lastRateNoteAt = now;
+                Agent.addEvent(this, "restriction", "Block screen for " + pkg + " is already showing, left as it is");
+            }
+            return;
+        }
         // An app that keeps coming back by itself (Samsung's Software update while it downloads, for one) must not keep the
         // screen black: after a few returns in a row it is only sent home, quietly, when it is really on the screen.
-        if (reopensByItself(pkg, now)) {
+        // Not the Google app: its feed (the panel left of the home screen) comes back every time it is swiped to, and that
+        // must show our page every time, never just be sent home with nothing.
+        if (!Protection.GOOGLE.equals(pkg) && reopensByItself(pkg, now)) {
             if (now - lastQuietNoteAt > 20_000) {
                 lastQuietNoteAt = now;
                 Agent.addEvent(this, "restriction", "Nothing shown for " + pkg + ": it came back several times in a row, so it is only sent home for a few minutes");
