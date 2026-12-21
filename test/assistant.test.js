@@ -1,3 +1,4 @@
+import { uiSource } from "./helpers/ui-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import { assistantReply, ASSISTANT_JS } from "../src/assistant.js";
@@ -404,7 +405,7 @@ test("the browser copy still works after Cloudflare's packing (__name)", async (
   const out = await esbuild.build({ entryPoints: [new URL("../src/assistant.js", import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, "$1")], bundle: true, format: "esm", keepNames: true, write: false, platform: "neutral" });
   const mod = await import("data:text/javascript," + encodeURIComponent(out.outputFiles[0].text));
   const { readFileSync } = await import("node:fs");
-  const ui = readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const ui = uiSource();
   const shim = (ui.match(/var __name=[^\n]*\n/) || [""])[0];
   assert.ok(shim, "the page defines __name before the copied code");
   const ctx = vm.createContext({ window: {} });
