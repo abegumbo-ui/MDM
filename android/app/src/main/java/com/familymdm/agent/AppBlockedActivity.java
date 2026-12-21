@@ -83,6 +83,23 @@ public class AppBlockedActivity extends Activity {
         }
     }
 
+    /**
+     * OK / Back: to the home screen, then close. This page can now come up straight over Android's own "Action not allowed" box (no Home
+     * pressed first), and closing it alone would show that box again.
+     */
+    private void leave() {
+        try {
+            startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {
+        }
+        finish();
+    }
+
+    @Override
+    public void onBackPressed() {
+        leave();
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
@@ -152,7 +169,7 @@ public class AppBlockedActivity extends Activity {
             }), 8);
         }
         if (pkg != null) Ui.add(root, Ui.button(this, "I have a code", Ui.OUTLINED, v -> MyAppsActivity.code(this, pkg, label, this::finish)), online ? 8 : 28);
-        Ui.add(root, Ui.button(this, "OK", Ui.OUTLINED, v -> finish()), 8);
+        Ui.add(root, Ui.button(this, "OK", Ui.OUTLINED, v -> leave()), 8);
 
         android.widget.ScrollView scroll = new android.widget.ScrollView(this);
         scroll.setFillViewport(true);

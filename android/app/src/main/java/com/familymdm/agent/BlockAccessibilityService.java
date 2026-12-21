@@ -610,7 +610,9 @@ public class BlockAccessibilityService extends AccessibilityService {
         // the exception, its feed panel really draws pictures.
         if (!fromIconTap && (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg))) coverNow();
         boolean homed = false;
-        if (now - lastHomeAt > 400) {
+        // An icon tap on a frozen app: Android's box is in front and nothing of the app ever ran, so our page just goes straight over it
+        // (no Home first: that put the plain home screen on show for half a second). OK/Back on the page go Home themselves.
+        if (!fromIconTap && now - lastHomeAt > 400) {
             lastHomeAt = now;
             performGlobalAction(GLOBAL_ACTION_HOME);
             closeApp(pkg, musicBefore);
