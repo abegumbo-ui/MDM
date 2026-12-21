@@ -341,6 +341,50 @@ button.dcard:hover{background:var(--surface-2)}
 .quietlinks{display:flex;gap:18px;flex-wrap:wrap;margin-top:22px}
 .quietlinks a{color:var(--on-surface-variant);text-decoration:none;font-size:13px}
 .quietlinks a:hover{color:var(--on-surface);text-decoration:underline}
+/* ---- on a phone: one slim bar on top, the main places as tabs at the bottom, everything else under More ---- */
+#tabbar{display:none}
+#abeFab{overflow:hidden}
+.morelist button{display:flex;align-items:center;gap:14px;width:100%;padding:14px 4px;border:0;border-bottom:1px solid var(--outline-variant);background:none;color:var(--on-surface);font:500 16px Inter,system-ui,sans-serif;text-align:left;cursor:pointer}
+.morelist button svg{width:22px;height:22px;flex:none;color:var(--on-surface-variant)}
+.morelist button .badge{margin-left:auto}
+.badge{background:var(--primary);color:var(--on-primary);border-radius:999px;font-size:11px;font-weight:600;padding:1px 7px}
+@media (max-width:700px){
+  body{padding-bottom:calc(68px + env(safe-area-inset-bottom,0px))}
+  body.in-app #srv,#srv,#mode,.bar .out,body:not(.in-app) .bar .who{display:none}
+  header.bar{position:sticky;top:0}
+  .bar .top{flex-wrap:nowrap;height:54px;padding:0 14px;gap:10px}
+  .bar .brand{font-size:0;gap:0;flex:none}
+  .bar .crumbs{display:flex}
+  #tools:not(:empty){order:0;flex:1 1 auto}
+  .bar .top:has(#tools:not(:empty)) .crumbs{display:none}
+  #tools .search{flex:1 1 auto;min-width:0}
+  .shell>.side{display:none}
+  .shell{grid-template-columns:minmax(0,1fr)}
+  .pills{position:sticky;top:54px;z-index:3;background:var(--surface);margin:0 -14px 14px;padding:0 10px}
+  .pagehead h1,.ptitle{font-size:22px}
+  .bar .top{gap:10px}
+  #tools .search{position:relative}
+  #tools .search input{min-height:40px;padding-top:8px;padding-bottom:8px}
+  #tools .search .ico{top:12px}
+  /* the phone's name on its own line, its state in one row under it; inside a section only the name */
+  .pagehead>.avatar{display:none}
+  .pagehead>.grow{flex:1 1 100%;min-width:0}
+  .pagehead .chip{margin-right:6px}
+  body.insec .pagehead{margin-bottom:6px}
+  body.insec .pagehead h1{font-size:18px;color:var(--on-surface-variant);font-weight:500}
+  body.insec .pagehead .chip,body.insec .pagehead>.btn,body.insec .pagehead>.row{display:none}
+  .toolbar .btn.tonal{display:none}
+  main{padding:14px 14px 24px}
+  #tabbar{display:flex;position:fixed;left:0;right:0;bottom:0;z-index:50;background:var(--surface-1);border-top:1px solid var(--outline-variant);padding:6px 4px calc(6px + env(safe-area-inset-bottom,0px))}
+  #tabbar button{position:relative;flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;gap:3px;padding:6px 2px;border:0;background:none;color:var(--on-surface-variant);font:500 12px Inter,system-ui,sans-serif;cursor:pointer}
+  #tabbar button svg{width:24px;height:24px}
+  #tabbar button.on{color:var(--primary)}
+  #tabbar .badge{position:absolute;top:2px;left:calc(50% + 6px);padding:0 5px;font-size:10px;line-height:16px}
+  #abeFab{top:auto;bottom:calc(80px + env(safe-area-inset-bottom,0px));right:12px;width:46px;height:46px}
+  #abePanel{left:0;width:100%;max-width:100%}
+  .appsheet-in{max-height:92vh;max-height:92dvh}
+  #snack{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+}
 `;
 
 export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -416,7 +460,7 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>${STYLE}</style></head>
 <body>
-<header class="bar"><div class="top"><a class="brand" href="#devices"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg></span>LockGuard</a><div class="crumbs" id="crumbs"></div><span id="tools"></span><span id="srv"></span><span id="mode"></span><span class="who" id="who"></span><a class="out" href="/logout">Sign out</a></div></header>
+<header class="bar"><div class="top"><a class="brand" href="#devices"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg></span>LockGuard</a><div class="crumbs" id="crumbs"></div><span id="tools"></span><span id="srv"></span><span id="mode"></span><span class="who" id="who"></span><a class="out" href="/logout">Sign out</a></div></header><nav id="tabbar" aria-label="Main places"></nav>
 <main id="main">Loading…</main>
 <div id="snack"></div>
 <script>
@@ -547,7 +591,7 @@ const ICONS={
  key:'M12.65,10C11.83,7.67 9.61,6 7,6c-3.31,0 -6,2.69 -6,6s2.69,6 6,6c2.61,0 4.83,-1.67 5.65,-4H17v4h4v-4h2v-4H12.65zM7,14c-1.1,0 -2,-0.9 -2,-2c0,-1.1 0.9,-2 2,-2s2,0.9 2,2C9,13.1 8.1,14 7,14z',
  message:'M20,2L4,2c-1.1,0 -2,0.9 -2,2v18l4,-4h14c1.1,0 2,-0.9 2,-2L22,4c0,-1.1 -0.9,-2 -2,-2zM6,9h12v2L6,11L6,9zM14,14L6,14v-2h8v2zM18,8L6,8L6,6h12v2z',
  device:'M17,19L7,19L7,5h10v14zM17,1L7,1c-1.1,0 -2,0.9 -2,2v18c0,1.1 0.9,2 2,2h10c1.1,0 2,-0.9 2,-2L19,3c0,-1.1 -0.9,-2 -2,-2z',
- home:'M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z',
+ home:'M10,20v-6h4v6h5v-8h3L12,3 2,12h3v8z',more:'M3,18h18v-2H3v2zM3,13h18v-2H3v2zM3,6v2h18V6H3z',
  phone:'M6.62,10.79c1.44,2.83 3.76,5.14 6.59,6.59l2.2,-2.2c0.27,-0.27 0.67,-0.36 1.02,-0.24 1.12,0.37 2.33,0.57 3.57,0.57 0.55,0 1,0.45 1,1V20c0,0.55 -0.45,1 -1,1 -9.39,0 -17,-7.61 -17,-17 0,-0.55 0.45,-1 1,-1h3.5c0.55,0 1,0.45 1,1 0,1.25 0.2,2.45 0.57,3.57 0.11,0.35 0.03,0.74 -0.25,1.02l-2.2,2.2z',
  shield:'M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z',
  wifi:'M1,9l2,2c4.97,-4.97 13.03,-4.97 18,0l2,-2C16.93,2.93 7.08,2.93 1,9zM9,17l3,3 3,-3C13.35,15.34 10.66,15.34 9,17zM5,13l2,2c2.76,-2.76 7.24,-2.76 10,0l2,-2C15.14,9.14 8.87,9.14 5,13z',
@@ -648,7 +692,50 @@ function setCrumbs(parts){
   if(i)c.append(h('span',{class:'sep'},'/'));
   if(p[1]){const a=h('a',null,p[0]);a.onclick=function(){location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
-function render(){renderPage();keepTabsInView();switchTexts(document);abeFab()}
+function render(){renderPage();renderTabbar();keepTabsInView();switchTexts(document);abeFab()}
+/** "Computer view" (More, on a phone): the page laid out as wide as on a computer and shrunk to fit. Remembered in this browser. */
+function wideView(){try{return localStorage.getItem('wideView')==='1'}catch(e){return false}}
+function applyWide(){try{const v=document.querySelector('meta[name=viewport]');if(v)v.content=wideView()?'width=1000':'width=device-width,initial-scale=1'}catch(e){}}
+applyWide();
+/** The bottom tabs on a phone: the places used most; the rest is one tap away under More. (Hidden on a computer.) */
+function renderTabbar(){
+ const el=document.getElementById('tabbar');if(!el||!state)return;el.textContent='';
+ const d=tab==='devices'&&openId?devices.find(function(x){return x.id===openId}):null;
+ try{document.body.classList.toggle('insec',!!d&&!!deviceSection&&deviceSection!=='overview')}catch(e){}
+ const add=function(icon,label,on,n,go){const b=h('button',{type:'button',class:on?'on':''},svgIcon(icon,'currentColor'),h('span',null,label));if(n)b.append(h('span',{class:'badge'},String(n)));b.onclick=go;el.append(b)};
+ if(d){
+  const home=uiMode==='new'?!deviceSection:(!deviceSection||deviceSection==='overview');
+  const nHome=(d.messages||[]).length+(d.appRequests||[]).length;
+  add('home','Home',home,nHome,function(){if(uiMode==='new')backHome();else goTo('overview')});
+  if(can('apps'))add('apps','Apps',deviceSection==='apps',0,function(){goTo('apps')});
+  if(can('time'))add('clock','Time',deviceSection==='time',0,function(){goTo('time')});
+  if(can('browser'))add('globe','Web',deviceSection==='browser',(d.siteRequests||[]).length,function(){goTo('browser')});
+  add('more','More',!home&&['apps','time','browser'].indexOf(deviceSection)<0,0,function(){moreSheet(d)});
+ }else{
+  const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
+  add('device','Phones',tab==='devices',0,function(){location.hash='devices'});
+  add('message','Requests',tab==='requests',nReq,function(){location.hash='requests'});
+  if(state.session&&state.session.role==='admin')add('shield','Settings',tab==='settings',0,function(){location.hash='settings'});
+  add('more','More',['devices','requests','settings'].indexOf(tab)<0,0,function(){moreSheet(null)});
+ }}
+/** Everything that has no tab of its own, as a list over the page. */
+function moreSheet(d){
+ const card=h('div',{class:'card'},h('h2',null,'More')),list=h('div',{class:'morelist'});card.append(list);
+ const sheet=appSheet(card,function(){sheet.remove()});sheetTop=0;
+ const row=function(icon,label,go){const b=h('button',{type:'button'},svgIcon(icon,'currentColor'),h('span',null,label));b.onclick=function(){sheet.remove();go()};list.append(b)};
+ if(d){for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});
+  if(uiMode==='new'&&can('youtube'))row('apps','YouTube Music',function(){goTo('music')})}
+ const admin=state.session&&state.session.role==='admin',inApp=state.session&&state.session.phone;
+ if(!inApp){
+  if(d)row('device','All phones',function(){location.hash='devices'});
+  row('apps','Add a device',function(){location.hash='codes'});
+  row('device','Recently deleted',function(){location.hash='deleted'});
+  if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('phone','Clients',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
+  row('wifi','Server',function(){location.hash='server'})}
+ row('home',uiMode==='new'?'Switch to the Legacy look':'Switch to the New look',function(){setUiMode(uiMode==='new'?'legacy':'new')});
+ row('device',wideView()?'Phone view':'Computer view (small, everything at once)',function(){try{localStorage.setItem('wideView',wideView()?'0':'1')}catch(e){}applyWide();render()});
+ row('shield',inApp?'Close':'Sign out',function(){if(inApp&&window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'});
+ document.body.append(sheet)}
 /** Abe's face: a drawn likeness (short brown hair, clear glasses, smile, navy shirt) on black. */
 const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
 let abeOpen=!!window.AbeAiApp; // the Abe AI app opens straight to Abe
@@ -3100,6 +3187,14 @@ function renderBrowserSummary(m,dv){
  m.append(log)}
 
 /* ---------- requests from the phone's own menu: the Play Store, or one blocked app ---------- */
+/** A request's buttons: the likely answer first, "Say no" beside it, and the other choices behind "More". */
+function tidyRequest(row){
+ const all=[...row.children];if(all.length<4)return;
+ const no=all[all.length-1],rest=all.slice(1,-1),box=h('div',{class:'row',style:'display:none;flex:1 1 100%;margin-top:4px'});
+ for(const b of rest){b.className='btn tonal';box.append(b)}
+ const more=h('button',{type:'button',class:'btn outline'},'More');
+ more.onclick=function(){const open=box.style.display==='none';box.style.display=open?'':'none';more.textContent=open?'Less':'More'};
+ row.append(no,more,box)}
 function renderAppRequests(m,dv){
  const reqs=dv.appRequests||[];if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for from the phone\'s own menu.'));
@@ -3140,6 +3235,7 @@ function renderAppRequests(m,dv){
    row.append(timeBtn('Allow for…',async function(m){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg,until:Date.now()+m*60000};await saveConfigFor(dv,'Allowed for '+fmtMin(m)+'. It appears on the phone '+pickup()+'.');await dismiss('yes')}));
   }
   row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
+  tidyRequest(row);
   rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
    h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)),row)))}
  m.append(rc)}
@@ -4745,13 +4841,47 @@ function renderClients(m){
 }
 /** Everything that used to be shared by every phone, now that specific phone's own. */
 /* ---------- Settings hub: Permissions / Network / Updates / Device (Settings Menu is phone-only) ---------- */
+/** The restrictions in groups: [title, what it is about, keys]. A key in no group shows under "Rarely needed". */
+const RESTRICTION_GROUPS=[
+ ['Getting around LockGuard','Close all of these on any phone you want to stay protected.',['factoryResetDisabled','safeBootDisabled','debuggingDisabled','vpnConfigDisabled','privateDnsDisabled','dateTimeDisabled','networkResetDisabled','oemUnlockDisabled','addUserDisabled','addManagedProfileDisabled','addCloneProfileDisabled','addPrivateProfileDisabled']],
+ ['Apps and accounts','What may be installed, removed or changed.',['installAppsDisabled','installUnknownSourcesDisabled','unknownSourcesGloballyDisabled','uninstallAppsDisabled','appsControlDisabled','defaultAppsDisabled','modifyAccountsDisabled','runInBackgroundDisabled','createWindowsDisabled']],
+ ['Internet and connections','Wi-Fi, mobile data, hotspot, Bluetooth and cables.',['wifiConfigDisabled','wifiStateDisabled','addWifiConfigDisabled','wifiDirectDisabled','sharingAdminWifiDisabled','tetheringDisabled','wifiTetheringDisabled','mobileNetworksDisabled','dataRoamingDisabled','cellular2gDisabled','airplaneModeDisabled','bluetoothDisabled','configBluetoothDisabled','bluetoothSharingDisabled','nfcDisabled','changeNfcDisabled','usbFileTransferDisabled','physicalMediaDisabled']],
+ ['Calls, camera and microphone','',['outgoingCallsDisabled','smsDisabled','simGloballyDisabled','cameraDisabled','cameraToggleDisabled','recordAudioDisabled','unmuteMicDisabled','micToggleDisabled','cellBroadcastsDisabled']],
+ ['Screen, sound and lock','',['configCredentialsDisabled','biometricDisabled','screenTimeoutDisabled','brightnessDisabled','ambientDisplayDisabled','adjustVolumeDisabled','unmuteDeviceDisabled','wallpaperDisabled','setWallpaperDisabled','localeDisabled']],
+ ['Privacy','',['locationConfigDisabled','shareLocationDisabled','autofillDisabled','contentCaptureDisabled','contentSuggestionsDisabled','assistContentDisabled','printingDisabled']]];
+const RESTRICTION_WHY={factoryResetDisabled:'A reset would remove LockGuard and every rule.',safeBootDisabled:'Safe mode starts the phone without LockGuard.',debuggingDisabled:'Also stops a computer from installing or fixing anything on this phone.',vpnConfigDisabled:'Another VPN would take the place of the website filter.',privateDnsDisabled:'Private DNS can hide which sites are opened.',dateTimeDisabled:'Moving the clock would give more screen time.',addUserDisabled:'A second user would have none of these rules.',addPrivateProfileDisabled:'Apps in a private space are hidden from view.',installAppsDisabled:'Also stops updates from the Play Store.',modifyAccountsDisabled:'They cannot sign in to a new Google account either.',tetheringDisabled:'Stops sharing this phone\'s internet with other devices.',configCredentialsDisabled:'You set the screen lock from the dashboard.',smsDisabled:'Codes sent by text will not arrive.',simGloballyDisabled:'No calls, texts or mobile data at all.',recordAudioDisabled:'Voice messages and calls in apps stop working too.',runInBackgroundDisabled:'Messages may arrive late.',createWindowsDisabled:'Chat bubbles stop working.'};
+const RESTRICTION_LEVELS=[['Light','Only the ways around LockGuard, developer options left open.',[]],['Medium','Also: no removing apps, no unknown apps, no new accounts, no hotspot.',['uninstallAppsDisabled','installUnknownSourcesDisabled','modifyAccountsDisabled','tetheringDisabled','defaultAppsDisabled']],
+ ['Strict','Also: no new apps at all, no Wi-Fi or mobile network changes, no developer options, no files over USB.',['uninstallAppsDisabled','installUnknownSourcesDisabled','modifyAccountsDisabled','tetheringDisabled','defaultAppsDisabled','appsControlDisabled','installAppsDisabled','debuggingDisabled','wifiConfigDisabled','mobileNetworksDisabled','airplaneModeDisabled','usbFileTransferDisabled','physicalMediaDisabled','locationConfigDisabled']]];
+let restrictionSearch='';
 function renderPermissions(m,dv){
- const card=h('div',{class:'card'},h('h2',null,'Restrictions'),h('div',{class:'mute'},'Each switch saves immediately. The phone picks changes up '+pickup()+'.'));
- for(const k in state.restrictions){
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},state.restrictions[k].label),
-   sw(dv.config.restrictions[k],async function(on){dv.config.restrictions[k]=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}})))}
- m.append(card,h('div',{class:'card'},h('h2',null,'Good to know'),
-  h('div',{class:'mute'},'Blocking Developer options also turns off USB debugging, so adb stops working. If you need to get back in, send "Release device" from Device → Controls (or use recovery mode).')));
+ const r=dv.config.restrictions,all=state.restrictions;
+ const top=h('div',{class:'card'},h('h2',null,'Restrictions'),h('div',{class:'mute'},'Each switch saves immediately. The phone picks changes up '+pickup()+'.'));
+ // A level switches its own list on and the rest of the levels' switches off; everything else on this page stays as it is.
+ const base=RESTRICTION_GROUPS[0][2].filter(function(k){return k!=='debuggingDisabled'}),union=new Set(base);for(const l of RESTRICTION_LEVELS)for(const k of l[2])union.add(k);
+ const lv=h('div',{class:'row',style:'margin-top:12px'});
+ for(const l of RESTRICTION_LEVELS){const want=new Set(base.concat(l[2])),same=[...union].every(function(k){return !!r[k]===want.has(k)});
+  lv.append(btn(l[0]+(same?' ✓':''),same?'':'tonal',async function(){
+   const on=[...union].filter(function(k){return want.has(k)&&!r[k]}),off=[...union].filter(function(k){return !want.has(k)&&r[k]});
+   if(!on.length&&!off.length){snack('Already set.');return}
+   const names=function(a){return a.map(function(k){return '• '+all[k].label.split(' (')[0]}).join('\n')};
+   if(!confirm(l[0]+': '+l[1]+'\n'+(on.length?'\nSwitches on:\n'+names(on)+'\n':'')+(off.length?'\nSwitches off:\n'+names(off):'')))return;
+   for(const k of union)r[k]=want.has(k);await saveConfigFor(dv,l[0]+' is set.');render()}))}
+ top.append(lv,h('div',{class:'mute small',style:'margin-top:8px'},'Ready-made levels. You see what changes before it is saved, and can undo it in Overview, Activity log, Settings history.'));
+ const q=h('input',{type:'text',placeholder:'Search restrictions',value:restrictionSearch,style:'width:100%;margin-top:12px'});top.append(q);m.append(top);
+ const box=h('div');m.append(box);
+ const draw=function(){box.textContent='';const s=restrictionSearch.trim().toLowerCase(),used=new Set();let shown=0;
+  const group=function(title,about,keys,shut){keys=keys.filter(function(k){return all[k]});for(const k of keys)used.add(k);
+   const hit=keys.filter(function(k){return !s||(all[k].label+' '+(RESTRICTION_WHY[k]||'')).toLowerCase().indexOf(s)>=0});if(!hit.length)return;
+   const on=keys.filter(function(k){return r[k]}).length;
+   const card=h('div',{class:'card'},h('h2',null,title),h('div',{class:'mute'},(about?about+' ':'')+on+' of '+keys.length+' on.'));
+   const into=shut&&!s?h('details',{class:'more'},h('summary',null,'Show')):card;if(into!==card)card.append(into);
+   for(const k of hit)into.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',null,all[k].label),RESTRICTION_WHY[k]?h('div',{class:'mute small'},RESTRICTION_WHY[k]):null),
+    sw(r[k],async function(v){r[k]=v;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}})));
+   box.append(card);shown++};
+  for(const g of RESTRICTION_GROUPS)group(g[0],g[1],g[2],false);
+  group('Rarely needed','For phones with a second user or a work profile, and other odd cases.',Object.keys(all).filter(function(k){return !used.has(k)}),true);
+  if(!shown)box.append(h('div',{class:'card'},h('div',{class:'mute'},'Nothing matches.')))};
+ q.oninput=function(){restrictionSearch=q.value;draw()};draw();
 }
 function renderNetworkSection(m,dv){
  const wl=h('div',{class:'card'},h('h2',null,'Wi-Fi'));
@@ -4935,7 +5065,7 @@ function renderDeviceCard(m,dv){
  cmdDd('Release & remove app','release',{uninstall:true},'Release the device AND start removing the agent app? The phone will ask to confirm.','outline');
  cmdDd('Wipe','wipe',null,'ERASE this device completely?','danger');
  dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? Its settings go with it. The phone stays managed; use Release first if you want to actually free the phone. You can undo this for 30 days under Devices → Recently deleted.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
- devBox.append(dd);m.append(devBox);
+ devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'These cannot be undone from here, except Delete device (30 days).'),dd));m.append(devBox);
 
  const appr=h('div',{class:'card'},h('h2',null,'New apps'));
  appr.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hold newly installed apps until I approve them'),

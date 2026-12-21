@@ -82,3 +82,13 @@ test("every saved change has words, so the history never misses one", () => {
     if (JSON.stringify(a) !== JSON.stringify(b)) assert.ok(summarizeConfigChange(a, b).length > 0, JSON.stringify(patch));
   }
 });
+
+test("every restriction has one place on the dashboard, and the groups name only real ones", async () => {
+  const { RESTRICTIONS } = await import("../src/policy.js");
+  const ui = fs.readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const part = ui.slice(ui.indexOf("const RESTRICTION_GROUPS="), ui.indexOf("let restrictionSearch"));
+  const groups = part.slice(0, part.indexOf("const RESTRICTION_WHY"));
+  const keys = [...groups.matchAll(/'(\w+Disabled)'/g)].map((m) => m[1]);
+  assert.equal(new Set(keys).size, keys.length, "none twice");
+  for (const k of [...part.matchAll(/'?(\w+Disabled)'?/g)].map((m) => m[1])) assert.ok(RESTRICTIONS[k], k);
+});
