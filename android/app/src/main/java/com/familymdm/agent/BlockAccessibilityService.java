@@ -347,6 +347,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
+        feedDiag(pkg, event, clsCs);
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
@@ -543,7 +544,37 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
+    // Diagnostic, only while the Google app is blocked: the last few screen events of the Google app and the home screen (type, who, screen
+    // name; never any text), so the log shows whether any event arrives WHILE the Discover panel is dragged open or only after it is let go.
+    private final java.util.ArrayDeque<String> diagRing = new java.util.ArrayDeque<>();
+    private long diagDumpedAt;
+
+    private void feedDiag(String pkg, AccessibilityEvent event, CharSequence cls) {
+        boolean google = Protection.GOOGLE.equals(pkg);
+        if (!google && !pkg.contains("launcher")) return;
+        int ty = event.getEventType();
+        if (ty != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && ty != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && ty != AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
+        if (!Protection.crashes(this, Protection.GOOGLE)) return;
+        String c = cls == null ? "" : cls.toString();
+        c = c.substring(c.lastIndexOf('.') + 1);
+        diagRing.addLast(System.currentTimeMillis() + "|" + ty + (google ? "|G|" : "|L|") + c);
+        while (diagRing.size() > 30) diagRing.removeFirst();
+    }
+
+    private void dumpFeedDiag(long now) {
+        if (diagRing.isEmpty() || now - diagDumpedAt < 8000) return;
+        diagDumpedAt = now;
+        StringBuilder sb = new StringBuilder("Feed events (ms before this block | type | G=Google L=launcher | screen): ");
+        for (String s : diagRing) {
+            int i = s.indexOf('|');
+            sb.append(now - Long.parseLong(s.substring(0, i))).append(s.substring(i)).append("; ");
+        }
+        diagRing.clear();
+        Agent.addEvent(this, "restriction", sb.toString());
+    }
+
     private void blockNow(String pkg, String owner, long now) {
+        if (Protection.GOOGLE.equals(pkg)) dumpFeedDiag(now);
         // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
         // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
         // left only a black blink.
