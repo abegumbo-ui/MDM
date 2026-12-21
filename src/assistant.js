@@ -3284,6 +3284,21 @@ export function assistantReply(input0, ctx0) {
         return { say: "Closing the Play Store.", actions: [{ type: "command", cmd: "closeStore", args: {} }], last: { target: r.target } };
       case "allowApp": {
         const secs = r.dur.forever ? 0 : winOf(r);
+        // "allow it for 3 minutes between 5 AM and 2 PM": a time range AND a short length. It can mean "open all that time, 3 minutes
+        // of use a day" or "3 minutes at 5 AM"; it used to quietly do the second and drop the end of the range. Ask which.
+        if (planned && w.windowSecs && r.dur.found && !r.dur.forever && r.dur.secs > 0 && r.dur.secs < w.windowSecs && w.at && !r.noAsk) {
+          const [h0, m0] = String(w.at).split(":").map(Number), a0 = h0 * 60 + m0, a1 = (a0 + Math.round(w.windowSecs / 60)) % 1440;
+          const c12 = (mm) => ((Math.floor(mm / 60) + 11) % 12 + 1) + ":" + String(mm % 60).padStart(2, "0") + " " + (Math.floor(mm / 60) % 24 < 12 ? "AM" : "PM");
+          const rng = "every day from " + c12(a0) + " to " + c12(a1), lim = Math.max(1, Math.ceil(r.dur.secs / 60)), nm = r.target.label;
+          const winPlan = (lbl) => planOf("allowApp", w, { seconds: w.windowSecs, pkg: r.target.pkg }, lbl);
+          const lblWin = "Allow " + nm + " " + rng;
+          return { say: "I can read that two ways. Which one do you mean?", actions: [], last: { target: r.target },
+            ask: { question: nm + ", " + rng + ", " + fmtDur(lim * 60), options: [
+              { label: "Open " + rng.replace("every day from ", "").replace(" to ", " to ") + ", " + fmtDur(lim * 60) + " a day", reply: { say: "Planned: " + lblWin + ", and only " + fmtDur(lim * 60) + " of use a day. When the time is used up it closes until tomorrow.", actions: [{ type: "plan", plan: winPlan(lblWin + ", " + fmtDur(lim * 60) + " a day") }, { type: "appLimit", pkg: r.target.pkg, minutes: lim }], last: { target: r.target } } },
+              { label: "Just " + fmtDur(lim * 60) + " at " + c12(a0), reply: { say: "Planned: Allow " + nm + " for " + fmtDur(lim * 60) + ", every day at " + c12(a0) + ".", actions: [{ type: "plan", plan: planOf("allowApp", { ...w, windowSecs: 0 }, { seconds: lim * 60, pkg: r.target.pkg }, "Allow " + nm + " for " + fmtDur(lim * 60) + ", every day at " + c12(a0)) }], last: { target: r.target } } },
+              { label: "Open " + rng.replace("every day from ", "") + ", no limit", reply: { say: "Planned: " + lblWin + ".", actions: [{ type: "plan", plan: winPlan(lblWin) }], last: { target: r.target } } },
+            ] } };
+        }
         if (planned) {
           if (!secs) return askDuration(text, "app");
           const label = "Allow " + r.target.label + " for " + fmtDur(secs) + ", " + fmtWhen(w);
@@ -3694,6 +3709,8 @@ export function assistantReply(input0, ctx0) {
   const parts = msg.split(/\s*(?:;|(?<!\b[ap]\.m)[.?!]+\s+|\band then\b|\bthen\b|\band also\b|(?:,\s*(?:and\s+)?|\s+and\s+)(?=(?:block|blok|allow|open|close|give|giv|lock|unlock|turn|set|make|put|cancel|limit|let|say|deny|approve|no|cut|stop|bedtime|screen|download|save|filter|hide|keep|show|switch|enable|disable|activate|deactivate|freeze|unfreeze|send|include|install|could you|can you|please)\b))\s*/i).map((x) => x.trim()).filter((x) => x.length > 1);
   // "give WhatsApp 45 minutes a day and YouTube an hour a day": two times, one for each app.
   for (let i = parts.length - 1; i >= 0; i--) {
+    // "between 5 a.m. and 2 p.m." is one time range, not two requests (it used to become "Allow 2:00 p.m").
+    if (/\b(?:between|from)\s+\d{1,2}(?::\d{2})?\s*(?:[ap]\.?\s?m\.?)?\s+and\s+\d/i.test(parts[i])) continue;
     const bits = parts[i].split(/\s+and\s+/i);
     const timed = (x) => /\d|\b(an?|one|half)\s+(hour|hr|min)/i.test(x);
     // "10 minutes and 30 seconds" is one time, not two steps: each later part must name something.
