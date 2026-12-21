@@ -133,6 +133,12 @@ public class BlockAccessibilityService extends AccessibilityService {
     private final Handler main = new Handler(Looper.getMainLooper());
     private android.view.View cover;
 
+    /** LockGuard's block page is up and drawn: the black sheet may lift. (Lifted any earlier, what is under it showed while the page faded in.) */
+    static void pageIsUp() {
+        BlockAccessibilityService s = instance;
+        if (s != null) s.main.postDelayed(s.uncover, 250);
+    }
+
     /** A black sheet over the whole screen, added at once; it lifts by itself once the home screen is up. */
     private void coverNow() {
         try {
@@ -510,13 +516,13 @@ public class BlockAccessibilityService extends AccessibilityService {
         main.postDelayed(() -> {
             if (embeddedOwner != null || !inFront(Protection.GOOGLE) || !Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) {
                 googleHold = false;
-                main.post(uncover);
+                if (System.currentTimeMillis() - coveredAt > 1500) main.post(uncover); // a block is under way: its page lifts the sheet
                 return;
             }
             if (Protection.googleScreenIsGemini(this)) {
                 embeddedOwner = Protection.GEMINI;
                 googleHold = false;
-                main.post(uncover);
+                if (System.currentTimeMillis() - coveredAt > 1500) main.post(uncover); // a block is under way: its page lifts the sheet
                 return;
             }
             if (attempt < 3) {
@@ -543,8 +549,20 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
-    private long lastDragLook;
-    private boolean dragSeen;
+    private long dragLookUntil;
+    private long coveredAt; // when a block last put the black sheet up
+    private boolean dragSeen, dragLooking;
+    /** The home screen reports a change at most every 0.1 s, too slow for a quick flick: after each report its place is looked at every frame for a moment. */
+    private final Runnable dragLook = new Runnable() {
+        @Override
+        public void run() {
+            if (System.currentTimeMillis() > dragLookUntil || lookForDrag()) {
+                dragLooking = false;
+                return;
+            }
+            main.postDelayed(this, 16);
+        }
+    };
 
     /**
      * Google Discover, the panel left of the home screen, caught while it is still being dragged in. Its window belongs to the home screen and
@@ -555,18 +573,28 @@ public class BlockAccessibilityService extends AccessibilityService {
      */
     private boolean feedDragged(String pkg) {
         if (!"com.sec.android.app.launcher".equals(pkg)) return false;
+        if (!Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
+        dragLookUntil = System.currentTimeMillis() + 350;
+        if (lookForDrag()) return true;
+        if (!dragLooking) {
+            dragLooking = true;
+            main.postDelayed(dragLook, 16);
+        }
+        return false;
+    }
+
+    private boolean lookForDrag() {
         long now = System.currentTimeMillis();
-        if (now - lastDragLook < 40 || !Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
-        lastDragLook = now;
         boolean dragged = false;
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             java.util.List<AccessibilityNodeInfo> home = root == null ? null : root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
             if (home != null && !home.isEmpty()) {
                 android.graphics.Rect r = new android.graphics.Rect(), all = new android.graphics.Rect();
+                home.get(0).refresh(); // where it is now, not where it was at its last report
                 home.get(0).getBoundsInScreen(r);
                 root.getBoundsInScreen(all);
-                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.right, all.bottom, Ui.dp(this, 8));
+                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.right, all.bottom, Ui.dp(this, 4));
             }
         } catch (Exception ignored) {
         }
@@ -622,7 +650,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         boolean musicBefore = musicPlaying();
         // A frozen app never started, so there is nothing of it to hide: no black screen, straight to our page. The Google app is
         // the exception, its feed panel really draws pictures.
-        if (!fromIconTap && (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg))) coverNow();
+        if (!fromIconTap && (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg))) {
+            coveredAt = now;
+            coverNow();
+        }
         boolean homed = false;
         // An icon tap on a frozen app: Android's box is in front and nothing of the app ever ran, so our page just goes straight over it
         // (no Home first: that put the plain home screen on show for half a second). OK/Back on the page go Home themselves.

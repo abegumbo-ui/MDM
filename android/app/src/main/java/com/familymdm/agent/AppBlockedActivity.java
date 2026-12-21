@@ -94,7 +94,7 @@ public class AppBlockedActivity extends Activity {
     static boolean show(Context c, String pkg) {
         try {
             c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP));
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             return true;
         } catch (Exception e) {
             return false;
@@ -122,6 +122,12 @@ public class AppBlockedActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         build();
+    }
+
+    @Override
+    public void onWindowFocusChanged(boolean has) {
+        super.onWindowFocusChanged(has);
+        if (has) BlockAccessibilityService.pageIsUp();
     }
 
     @Override
