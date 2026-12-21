@@ -42,6 +42,7 @@ final class Protection {
                 .putString("crashPlain", join(policy.optJSONArray("crashPlain")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
+                .putBoolean("filterLockdown", policy.optBoolean("filterLockdown", false))
                 .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
                 .putString("inAppMode", policy.optString("inAppBrowsers", "off"))
                 .putString("inAppExceptions", join(policy.optJSONArray("inAppExceptions")))

@@ -1,15 +1,15 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { cleanStartConfig, normalizeConfig, buildAgentPolicy, RESTRICTIONS } from "../src/policy.js";
+import { NEW_PHONE_LOCKS, cleanStartConfig, normalizeConfig, buildAgentPolicy, RESTRICTIONS } from "../src/policy.js";
 
-// A phone enrolled now starts with NOTHING on (the administrator asked for this after USB debugging, the web and YouTube were all closed on a
-// brand-new tablet). Phones enrolled before keep what they have.
-test("the clean start has no restriction, no filter and nothing inspecting secure pages", () => {
+// A phone enrolled now starts locked against getting around LockGuard (asked for 2026-12-21), with the web and YouTube still open.
+// Phones enrolled before keep what they have.
+test("the clean start has only the protective locks, no filter and nothing inspecting secure pages", () => {
   const cfg = normalizeConfig(cleanStartConfig());
   assert.ok(Object.keys(RESTRICTIONS).length > 5);
-  for (const k of Object.keys(RESTRICTIONS)) assert.equal(cfg.restrictions[k], false, "restriction off: " + k);
-  assert.equal(cfg.restrictions.debuggingDisabled, false, "USB debugging stays usable");
+  for (const k of Object.keys(RESTRICTIONS)) assert.equal(cfg.restrictions[k], NEW_PHONE_LOCKS.includes(k), "restriction: " + k);
+  for (const k of NEW_PHONE_LOCKS) assert.ok(RESTRICTIONS[k], "a real restriction: " + k);
   assert.equal(cfg.browserFilter, "custom");
   assert.deepEqual(cfg.filterKinds, [], "no kind of site is closed");
   assert.equal(cfg.youtubeMode, "open");
@@ -18,7 +18,8 @@ test("the clean start has no restriction, no filter and nothing inspecting secur
   assert.equal(cfg.blockImages, false);
   assert.equal(cfg.safeSearch, false);
   const policy = buildAgentPolicy(cfg, [], {});
-  assert.deepEqual(policy.restrictions, [], "no restriction is sent to the phone");
+  assert.deepEqual([...policy.restrictions].sort(), NEW_PHONE_LOCKS.map((k) => RESTRICTIONS[k].key).sort(), "only the locks are sent to the phone");
+  for (const r of ["no_factory_reset", "no_safe_boot", "no_debugging_features", "no_config_vpn", "disallow_config_private_dns"]) assert.ok(policy.restrictions.includes(r), r);
   assert.equal(policy.youtubeMode, "open");
   assert.ok(!policy.filterBase || policy.filterBase.length === 0, "no blocklist is sent");
 });
@@ -45,7 +46,7 @@ test("a phone that enrolls now gets the clean start; a phone enrolled before kee
   const code = (await (await call("/api/codes", { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "enroll" }) })).json()).code;
   const enrolled = await (await call("/agent/enroll", { method: "POST", headers: J, body: JSON.stringify({ code, info: { manufacturer: "x", model: "NewPhone", versionCode: 999999 } }) })).json();
   const sync = await (await call("/agent/sync", { method: "POST", headers: { ...J, authorization: "Bearer " + enrolled.token }, body: JSON.stringify({ info: { versionCode: 999999 }, packages: [] }) })).json();
-  assert.deepEqual(sync.policy.restrictions, [], "a new phone starts with no restriction");
+  assert.equal(sync.policy.restrictions.length, NEW_PHONE_LOCKS.length, "a new phone starts with the protective locks");
   assert.equal(sync.policy.youtubeMode, "open");
   assert.equal(sync.policy.autoUpdate, true);
 

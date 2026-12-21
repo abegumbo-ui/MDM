@@ -326,6 +326,10 @@ public class AgentService extends Service {
         // For the dashboard's health check: is each part actually working on the phone?
         o.put("filterRunning", DnsFilterVpnService.filterRunning);
         o.put("proxyRunning", TlsInspection.running());
+        o.put("autoTime", android.provider.Settings.Global.getInt(getContentResolver(), android.provider.Settings.Global.AUTO_TIME, 0) == 1);
+        o.put("filterLockdown", !Agent.prefs(this).getString("filterLockdownKey", "").isEmpty());
+        o.put("secureSettings", checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED);
+        o.put("setupHold", PolicyApplier.setupHold(this));
         o.put("usageAccess", Agent.usageAccessOn(this));
         o.put("locationPerm", checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED);
         try {

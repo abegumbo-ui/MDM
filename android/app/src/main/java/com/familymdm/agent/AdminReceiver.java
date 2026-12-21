@@ -22,6 +22,7 @@ public class AdminReceiver extends DeviceAdminReceiver {
     @Override
     public void onProfileProvisioningComplete(Context context, Intent intent) {
         if (!Agent.dpm(context).isDeviceOwnerApp(context.getPackageName())) return;
+        PolicyApplier.firstLocks(context); // before anything else: factory reset, safe mode, other VPNs, private DNS...
         PersistableBundle extras = intent.getParcelableExtra(
                 android.app.admin.DevicePolicyManager.EXTRA_PROVISIONING_ADMIN_EXTRAS_BUNDLE);
         String server = extras == null ? null : extras.getString("server");

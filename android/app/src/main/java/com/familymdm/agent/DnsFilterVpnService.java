@@ -83,7 +83,8 @@ public class DnsFilterVpnService extends VpnService {
         android.content.SharedPreferences p = Agent.prefs(this);
         boolean allOff = EmergencyUnlock.isActive(this);
         boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this) || Protection.hasAppInternetRules(this) || DataLimits.anyOver(this);
-        boolean light = allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false)));
+        // With "Cut the internet if the filter stops", whatever does not come through here is refused by Android: everything must come through.
+        boolean light = p.getString("filterLockdownKey", "").isEmpty() && (allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false))));
         return (light ? "dns" : "full") + "|" + p.getString("filterSkipApps", "");
     }
 

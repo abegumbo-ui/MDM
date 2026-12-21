@@ -55,7 +55,7 @@ export const RESTRICTIONS = {
   locationConfigDisabled: { key: "no_config_location", label: "Block changing Location settings", on: false },
   airplaneModeDisabled: { key: "no_airplane_mode", label: "Block turning on Airplane mode", on: false },
   mobileNetworksDisabled: { key: "no_config_mobile_networks", label: "Block changing mobile network settings", on: false },
-  cameraDisabled: { key: "no_camera", label: "Block the camera", on: false },
+  cameraDisabled: { key: "no_camera", label: "Disable the camera entirely", on: false },
   tetheringDisabled: { key: "no_config_tethering", label: "Block Wi-Fi hotspot and tethering", on: false },
   vpnConfigDisabled: { key: "no_config_vpn", label: "Block adding or changing a VPN", on: false },
   // Unlike the rest of this list, Android's own constant for this one is spelled out in full --
@@ -107,7 +107,6 @@ export const RESTRICTIONS = {
   setWallpaperDisabled: { key: "no_set_wallpaper", label: "Block changing wallpaper (can still view it)", on: false },
   recordAudioDisabled: { key: "no_record_audio", label: "Block every app from recording audio", on: false },
   runInBackgroundDisabled: { key: "no_run_in_background", label: "Stop apps from running in the background", on: false },
-  cameraDisabled: { key: "no_camera", label: "Disable the camera entirely", on: false },
   unmuteDeviceDisabled: { key: "disallow_unmute_device", label: "Keep the ringer forced silent", on: false },
   dataRoamingDisabled: { key: "no_data_roaming", label: "Block enabling data roaming", on: false },
   setUserIconDisabled: { key: "no_set_user_icon", label: "Block changing the profile icon", on: false },
@@ -787,6 +786,13 @@ export function normalizeScreenTime(raw) {
   return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeSchedule(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
+/** Is anything on this phone decided by the time of day or by minutes used? Then its clock must not be changeable (see buildAgentPolicy). */
+export function hasTimeRules(cfg) {
+  const s = (cfg && cfg.screenTime) || {};
+  return !!(s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
+    (s.groups || []).length || Object.keys(s.siteLimits || {}).length || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
+}
+
 // Whole groups of apps that can be blocked with one switch, like other parental-control apps offer.
 // An app you explicitly set to Allow is never blocked by its group, so you can block "all social
 // media" and still leave one in. Messaging apps (WhatsApp, Signal, SMS) are deliberately not here.
@@ -981,14 +987,17 @@ export function effectiveYoutubeMode(cfg) {
 }
 
 /**
- * What a phone enrolled from now on starts with: NOTHING on. No restriction (USB debugging and Developer options stay usable), the whole web open
+ * What a phone enrolled from now on starts with: LOCKED against getting around LockGuard (NEW_PHONE_LOCKS: factory reset, safe mode, Developer
+ * options, other VPNs, private DNS, the clock...; asked for 2026-12-21), but nothing else chosen for the administrator: the whole web open
  * with no kind of site closed, no certificate for inspecting secure pages, YouTube as it is, no Browser extras (adult-site list, forced SafeSearch),
  * and the phone not closing its own Settings pages. The administrator switches on what they want (or applies a ready-made setup). Phones enrolled
  * before keep exactly what they have: this is only used for a record that has never had a saved config (see configOf in index.js).
  */
+export const NEW_PHONE_LOCKS = ["factoryResetDisabled", "safeBootDisabled", "debuggingDisabled", "vpnConfigDisabled", "privateDnsDisabled", "dateTimeDisabled", "addUserDisabled",
+  "addManagedProfileDisabled", "addCloneProfileDisabled", "addPrivateProfileDisabled", "installUnknownSourcesDisabled", "networkResetDisabled", "oemUnlockDisabled"];
 export function cleanStartConfig() {
   return {
-    restrictions: Object.fromEntries(Object.keys(RESTRICTIONS).map((k) => [k, false])),
+    restrictions: Object.fromEntries(Object.keys(RESTRICTIONS).map((k) => [k, NEW_PHONE_LOCKS.includes(k)])),
     browserFilter: "custom", // "Open web": nothing is closed unless a kind of site is chosen...
     filterKinds: [], // ...and none is chosen
     openWeb: true,
@@ -1153,6 +1162,7 @@ export function normalizeConfig(input) {
     // Faster internet: the phone's filter looks at site names only (no slow-down for apps).
     filterFast: c.filterFast === true,
     freezeOnVpnDrop: c.freezeOnVpnDrop === true,
+    filterLockdown: c.filterLockdown === true, // "Cut the internet if the filter stops"
     // Internet per app: only on Wi-Fi, or only at set hours (normalizeAppInternet).
     appInternet: normalizeAppInternet(c.appInternet),
     // A locked ("looks broken") app is offline by default; the apps listed here keep their internet while locked.
@@ -1466,7 +1476,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
     else show.add(pkg);
   }
   const restrictions = Object.entries(RESTRICTIONS)
-    .filter(([k]) => cfg.restrictions[k] || (k === "configCredentialsDisabled" && cfg.tlsInspection)) // with inspection on, the certificate cannot be removed
+    .filter(([k]) => cfg.restrictions[k] || (k === "configCredentialsDisabled" && cfg.tlsInspection) // with inspection on, the certificate cannot be removed
+      || (k === "dateTimeDisabled" && hasTimeRules(cfg))) // moving the clock would undo every limit
     .map(([, v]) => v.key);
   // The phone checks these against its own clock, so apps open and close on time even offline.
   const schedules = {};
@@ -1493,6 +1504,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
   out.freezeOnVpnDrop = cfg.freezeOnVpnDrop === true;
+  out.filterLockdown = cfg.filterLockdown === true;
   out.autoShotEvery = cfg.autoShotEvery;
   out.safeSearch = !cfg.safeSearchOff; // SafeSearch is on unless it was switched off
   out.youtubeDns = cfg.youtubeDns;

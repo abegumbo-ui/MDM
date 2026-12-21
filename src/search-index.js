@@ -23,8 +23,11 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Location","overview","status","Finds the phone once, right now. For a history of where it has been, and alerts for places like home or school, see Device → Location."],
 ["Activity","overview","status","No activity yet."],
 ["Messages from the phone","overview","messages","just now"],
+["Settings history","overview","log","The last 20 changes. Going back restores every setting of this phone to how it was just before that change, later changes included. Going back is itself a change, so you can undo i"],
 ["Dashboard log","overview","log","What was sent from here."],
 ["Phone log","overview","log","What the phone itself did and noticed."],
+["Protection","safety","health","6 of 20 ways around LockGuard are closed"],
+["Cut the internet if the filter stops","safety","health","Protection. Android itself refuses every connection that does not go through the filter, even in the seconds it restarts. Apps set to Not filtered still connect. Off: if the filter"],
 ["Health check","safety","health","Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how."],
 ["This phone has an older LockGuard that does not report everything the health check looks at.","safety","health","Health check. How to fix: Tap Update now."],
 ["Update this phone by itself","safety","health","Health check. New LockGuard versions (security fixes too) install on their own within a few hours, even if nobody presses Update. Switch this off for a phone you do not want update"],
@@ -446,6 +449,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Notification text","device","device","The DNS filter's notification (required by Android for any running foreground service -- it can't be hidden entirely). Can also be changed right on the phone (Settings → Device); w"]];
 // Every switch and what it changes: [setting, group, tab, settings when switched on, when switched off, card]. For Abe.
 export const SETTINGS_SWITCHES = [["Faster internet (lighter filter)","overview","status",{"filterFast":true},{"filterFast":null},""],
+["Cut the internet if the filter stops","safety","health",{"filterLockdown":true},{"filterLockdown":null},"Protection"],
 ["Update this phone by itself","safety","health",{"autoUpdate":true},{"autoUpdate":null},"Health check"],
 ["Message alerts","safety","msgalerts",{"messageAlerts":true},{"messageAlerts":null},""],
 ["Photo alerts (nudity)","safety","msgalerts",{"nudityAlerts":true},{"nudityAlerts":null},""],

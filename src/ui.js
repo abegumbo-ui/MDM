@@ -1320,6 +1320,7 @@ function renderDeviceDetail(m,d){
   const row=h('div',{class:'act'},'📤 '+ago(p.at));
   for(const c of p.changes)row.append(h('div',{class:'mute small',style:'margin-left:20px'},c));
   pl.append(row)}
+ renderConfigHistory(lg,d);
  lg.append(pl);
  const ll=h('div',{class:'card'},h('h2',null,'Phone log'),h('div',{class:'mute'},'What the phone itself did and noticed.'));
  if(!d.events.length)ll.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing logged yet.'));
@@ -1334,7 +1335,7 @@ function renderDeviceDetail(m,d){
  const tmg=h('section');buildTimeGroup(tmg,d);
  const devg=h('section');buildDeviceGroup(devg,d);
  const safety={health:h('section'),msgalerts:h('section'),screenshots:h('section'),remote:h('section')};
- renderHealth(safety.health,d);renderMsgAlerts(safety.msgalerts,d);renderNudityAlerts(safety.msgalerts,d);renderScreenshots(safety.screenshots,d);renderRemote(safety.remote,d);
+ renderProtection(safety.health,d);renderHealth(safety.health,d);renderMsgAlerts(safety.msgalerts,d);renderNudityAlerts(safety.msgalerts,d);renderScreenshots(safety.screenshots,d);renderRemote(safety.remote,d);
  const body={overview:{status:ov,messages:msgs,log:lg},safety:safety,apps:ap,youtube:ytg,time:tmg,browser:brg,calls:callsg,internet:internet,security:lk,device:devg};
 
  // ----- search: every group and tab -----
@@ -4309,6 +4310,47 @@ function essStatus(box,d){
   for(const r of mine){const ln=h('div',{class:'act',style:'cursor:pointer'},r[0]+'  '+r[1]);ln.onclick=function(){goTo(r[2],r[3]);window.scrollTo(0,0)};det.append(ln)}
   card.append(det)}
  box.append(card)}
+/** What keeps someone from getting around LockGuard: [setting, what it stops]. The same list a new phone starts with (NEW_PHONE_LOCKS). */
+const CORE_LOCKS=[['factoryResetDisabled','Factory reset from Settings'],['safeBootDisabled','Safe mode'],['vpnConfigDisabled','Another VPN instead of the filter'],['privateDnsDisabled','Private DNS'],['dateTimeDisabled','Moving the clock to get more time'],['addUserDisabled','A second user on the phone'],['addManagedProfileDisabled','A work profile'],['addCloneProfileDisabled','Cloned apps'],['addPrivateProfileDisabled','A private space'],['installUnknownSourcesDisabled','Apps from unknown places'],['networkResetDisabled','Resetting the network settings'],['oemUnlockDisabled','Unlocking the bootloader'],['debuggingDisabled','Developer options and USB debugging']];
+/** Protection score: every way around LockGuard, whether it is closed, and one button that closes them. */
+function renderProtection(m,d){
+ if(d.isBrowser||d.isWindows)return;
+ const i=d.info||{},r=(d.config||{}).restrictions||{};
+ const parts=[['LockGuard is the phone\'s manager',i.deviceOwner===true],['Accessibility is on',i.accessibility===true],['Usage access is on',i.usageAccess===true],['The website filter is running',i.filterRunning===true],['Battery saver leaves LockGuard alone',i.batteryUnrestricted===true],['The phone has a screen lock',i.screenLock===true],['An administrator code is set',!!d.masterSet]];
+ const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.map(function(x){return !!r[x[0]]}));
+ const good=all.filter(Boolean).length,pct=Math.round(100*good/all.length);
+ const col=pct>=90?'var(--ok)':pct>=60?'var(--warn)':'var(--error)';
+ const card=h('div',{class:'card'},h('h2',null,'Protection'),
+  h('div',{class:'row',style:'align-items:baseline;gap:10px'},h('span',{style:'font-size:30px;font-weight:600;color:'+col},pct+'%'),h('span',{class:'mute'},good+' of '+all.length+' ways around LockGuard are closed')),
+  h('div',{style:'height:8px;border-radius:4px;background:var(--outline-variant);margin:8px 0 12px;overflow:hidden'},h('div',{style:'height:100%;width:'+pct+'%;background:'+col})));
+ const openLocks=CORE_LOCKS.filter(function(x){return !r[x[0]]}),easy=openLocks.filter(function(x){return x[0]!=='debuggingDisabled'});
+ const lock=async function(keys,msg){d.config.restrictions=Object.assign({},r);for(const k of keys)d.config.restrictions[k]=true;await saveConfigFor(d,msg);render()};
+ if(can('security')&&openLocks.length)card.append(h('div',{class:'row',style:'margin-bottom:8px'},
+  easy.length?btn('Close all '+easy.length,'',function(){return lock(easy.map(function(x){return x[0]}),'Closed. The phone applies it '+pickup()+'.')}):null,
+  r.debuggingDisabled?null:btn('Block developer options','outline',function(){if(!confirm('Block Developer options? USB debugging stops too, so a computer can no longer install or fix anything on this phone. You can switch it back here.'))return;return lock(['debuggingDisabled'],'Developer options are blocked.')})));
+ const line=function(ok,t){return h('div',{class:'mute small',style:'margin-top:5px'+(ok?'':';color:var(--on-surface)')},(ok?'✅ ':'⚠️ ')+t)};
+ for(const x of openLocks)card.append(line(false,'Still possible: '+x[1]));
+ for(const p of parts)if(!p[1])card.append(line(false,'Not yet: '+p[0]));
+ const done=h('details',{class:'more',style:'margin-top:10px'},h('summary',null,'Closed ('+good+')'));
+ for(const x of CORE_LOCKS)if(r[x[0]])done.append(line(true,x[1]));
+ for(const p of parts)if(p[1])done.append(line(true,p[0]));
+ card.append(done);
+ if(i.setupHold)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Setup is still finishing: Developer options are blocked 10 minutes after LockGuard was installed.'));
+ if(can('internet'))card.append(simpleSwitch('Cut the internet if the filter stops','Android itself refuses every connection that does not go through the filter, even in the seconds it restarts. Apps set to Not filtered still connect. Off: if the filter ever stops, the internet keeps working while LockGuard starts it again.'+(d.config.filterLockdown&&i.filterLockdown===false?' The phone has not switched it on yet.':''),
+  !!d.config.filterLockdown,async function(on){d.config.filterLockdown=on;try{await saveConfigFor(d,on?'Cut the internet if the filter stops: on.':'Internet keeps working if the filter stops.')}catch(e){snack(e.message,1)}render()}));
+ m.append(card)}
+/** The last changes to this phone's settings, each with a way back to how everything stood before it. */
+function renderConfigHistory(m,d){
+ if(d.isBrowser||d.isWindows)return;
+ const card=h('div',{class:'card'},h('h2',null,'Settings history'),h('div',{class:'mute'},'The last 20 changes. Going back restores every setting of this phone to how it was just before that change, later changes included. Going back is itself a change, so you can undo it too.'));
+ const box=h('div',{style:'margin-top:8px'});
+ const show=async function(){box.replaceChildren(h('div',{class:'mute small'},'Loading...'));
+  try{const j=await call('GET','/api/devices/'+d.id+'/config-history');box.replaceChildren();
+   if(!j.history.length)box.append(h('div',{class:'mute small'},'No changes kept yet. They are kept from now on.'));
+   for(const x of j.history)box.append(h('div',{class:'setting',style:'align-items:flex-start'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},ago(x.at)+' · '+(x.who||'')),(x.changes||[]).slice(0,4).map(function(t){return h('div',{class:'mute small'},t)}),(x.changes||[]).length>4?h('div',{class:'mute small'},'and '+(x.changes.length-4)+' more'):null),
+    btn('Go back to before this','outline',async function(){if(!confirm('Put every setting of '+d.name+' back to how it was before this change ('+ago(x.at)+')?'))return;const res=await call('PUT','/api/devices/'+d.id+'/config-history',{at:x.at});snack(res.changes.length?'Went back: '+res.changes.length+' settings changed.':'Nothing was different.');load()})))
+  }catch(e){box.replaceChildren(h('div',{class:'mute small'},e.message))}};
+ card.append(btn('Show','tonal',show),box);m.append(card)}
 function renderHealthSummary(box,d){
  const p=healthProblems(d);if(!p.length)return;
  const bad=p.filter(function(x){return x.level==='bad'}).length;

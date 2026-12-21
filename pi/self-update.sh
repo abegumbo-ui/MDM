@@ -63,6 +63,15 @@ rm -f /tmp/mdm-pi-src/pi/deploy.ps1
 find /tmp/mdm-pi-src/pi -type f \( -name '*.sh' -o -name '*.service' -o -name '*.mjs' \) -exec sed -i 's/\r$//' {} +
 printf '%s  self-updated %s\n' "${SHA:0:7}" "$(date '+%Y-%m-%d %H:%M')" > /tmp/mdm-pi-src/VERSION
 
+# Nothing the Pi runs changed (a phone-only change): remember the version, but do not restart the server. Every restart is a few seconds in
+# which phones get no answer and fall back to Cloudflare.
+if [ -d "$APP/src" ] && diff -rq "$APP/src" /tmp/mdm-pi-src/src >/dev/null 2>&1 && diff -rq -x deploy.ps1 -x README.md "$APP/pi" /tmp/mdm-pi-src/pi >/dev/null 2>&1; then
+  echo "$SHA" > "$STATE/current"
+  log "$SHA changes nothing on the Pi: no restart"
+  rm -rf /tmp/mdm-pi-src
+  exit 0
+fi
+
 # Keep the running version to put back.
 rm -rf "$STATE/prev" && mkdir -p "$STATE/prev"
 cp -r "$APP/src" "$APP/pi" "$STATE/prev/" 2>/dev/null
