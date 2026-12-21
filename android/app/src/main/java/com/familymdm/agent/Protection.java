@@ -82,6 +82,17 @@ final class Protection {
                 }
                 want.add(p);
             }
+            // Apps locked by a schedule (open hours not open now) or by their daily time limit are frozen the same way, so a
+            // time lock can't be dodged by switching the accessibility service off. Tapping one shows LockGuard's page.
+            for (String p : Agent.prefs(c).getString("scheduleLocked", "").split(",")) {
+                if (p.isEmpty() || never.contains(p)) continue;
+                try {
+                    pm.getApplicationInfo(p, 0);
+                } catch (Exception e) {
+                    continue; // not installed
+                }
+                want.add(p);
+            }
             if (EmergencyUnlock.isActive(c)) want.clear();
             Set<String> had = Agent.getSet(c, "heldSuspend");
             Set<String> off = new HashSet<>(had);

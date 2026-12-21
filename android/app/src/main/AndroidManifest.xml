@@ -112,6 +112,10 @@
             android:exported="false" />
 
         <activity
+            android:name=".SchedulesActivity"
+            android:exported="false" />
+
+        <activity
             android:name=".AppBlockedActivity"
             android:excludeFromRecents="true"
             android:launchMode="singleTop"

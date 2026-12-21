@@ -164,6 +164,8 @@ final class ScreenTime {
 
     private static void tick(Context c) throws Exception {
         if (c == null || !Agent.isOwner(c)) return;
+        guardUsageAccess(c);
+        watchWindows(c);
         Tamper.check(c); // remembers the phone is on (for "was off for ...") and watches the SIM
         Whereabouts.check(c); // location history, when switched on
         JSONObject cfg = config(c);
@@ -341,6 +343,42 @@ final class ScreenTime {
             for (String pkg : timeUp) if (!was.contains(pkg)) Agent.addEvent(c, "restriction", labelOf(c, pkg) + " has used its time for today");
             Agent.putSet(c, "overLimit", over);
             PolicyApplier.applyStored(c); // hides the ones over their limit, shows the ones no longer over
+        }
+    }
+
+    /**
+     * Usage access is what counts the time. As device owner the Agent grants it to itself; if it is switched off anyway, the
+     * grant is put back on the next tick (every 30 seconds) and the dashboard's log says so. Nothing else is counting meanwhile
+     * except the accessibility service's own tally (FgLog), so the limits keep working, just less exactly.
+     */
+    private static void guardUsageAccess(Context c) {
+        if (Agent.usageAccessOn(c)) return;
+        SettingsMenu.tryGrantUsageAccess(c);
+        long now = System.currentTimeMillis();
+        if (now - Agent.prefs(c).getLong("usageOffNoteAt", 0) < 6 * 3600_000L) return;
+        Agent.prefs(c).edit().putLong("usageOffNoteAt", now).apply();
+        Agent.addEvent(c, "restriction", Agent.usageAccessOn(c)
+                ? "Usage access was off; LockGuard switched it back on"
+                : "Usage access is off and this phone would not let LockGuard switch it back on, so time limits count less exactly");
+    }
+
+    /**
+     * Apps with allowed hours: the moment a window opens or closes, the lock is re-applied (within 30 seconds), not at the
+     * next check-in. Remembers which apps were outside their hours at the last tick and re-applies when that list changes.
+     */
+    private static void watchWindows(Context c) {
+        try {
+            JSONObject s = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("schedules");
+            java.util.TreeSet<String> outside = new java.util.TreeSet<>();
+            for (java.util.Iterator<String> it = s == null ? new java.util.ArrayList<String>().iterator() : s.keys(); it.hasNext(); ) {
+                String pkg = it.next();
+                if (!PolicyApplier.withinSchedule(s.optJSONObject(pkg))) outside.add(pkg);
+            }
+            String now = android.text.TextUtils.join(",", outside);
+            if (now.equals(Agent.prefs(c).getString("schedOutside", ""))) return;
+            Agent.prefs(c).edit().putString("schedOutside", now).apply();
+            PolicyApplier.applyStored(c);
+        } catch (Exception ignored) {
         }
     }
 
