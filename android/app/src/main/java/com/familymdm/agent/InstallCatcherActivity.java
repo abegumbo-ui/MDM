@@ -89,12 +89,13 @@ public class InstallCatcherActivity extends Activity {
         Ui.add(root, t, 12);
         String body = problem != null ? problem
                 : held == null ? "One moment…"
-                : "Your parent was asked and can approve it from their dashboard. Or ask a parent or the administrator for a one-time install code and enter it here."
+                : (UserActivity.menuOn(this, "codes") ? "Your parent was asked and can approve it from their dashboard. Or ask a parent or the administrator for a one-time install code and enter it here."
+                        : "Your parent was asked. If they say yes, it installs by itself.")
                 + "\n\n" + HeldInstalls.describe(held);
         TextView m = Ui.body(this, body, false);
         m.setGravity(Gravity.CENTER);
         Ui.add(root, m, 12);
-        if (held != null) {
+        if (held != null && UserActivity.menuOn(this, "codes")) {
             Ui.add(root, Ui.button(this, "I have a code", Ui.TONAL, v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
                     .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install " + held.optString("label"))
                     .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the one-time install code you were given.")

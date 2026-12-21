@@ -180,7 +180,7 @@ public class MyAppsActivity extends Activity {
             btns.setPadding(0, Ui.dp(this, 10), 0, 0);
             final String l = label == null ? pkg : label;
             if (online()) btns.addView(Ui.button(this, asked(this, pkg) ? "Asked" : "Ask", Ui.TONAL, v -> ask(this, pkg, l, this::build)), weight());
-            btns.addView(Ui.button(this, "I have a code", Ui.OUTLINED, v -> code(this, pkg, l, this::build)), weight());
+            if (UserActivity.menuOn(this, "codes")) btns.addView(Ui.button(this, "I have a code", Ui.OUTLINED, v -> code(this, pkg, l, this::build)), weight());
             r.addView(btns);
         }
         return r;

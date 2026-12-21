@@ -183,7 +183,7 @@ public class AppBlockedActivity extends Activity {
         Ui.add(root, sub, 8);
 
         boolean canAsk = online && pkg != null && !look.optBoolean("noAsk", false);
-        boolean canCode = pkg != null && !look.optBoolean("noCode", false);
+        boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
         if (canAsk) {
             // One box and one button: with a few words written they go along with the request, without any it asks for how long.
             EditText why = Ui.field(this, "Why do you need it? (optional)");

@@ -351,7 +351,7 @@ function renderUserMenu(m,dv){
  const labels=state.userMenu||{};
  const card=h('div',{class:'card'},h('h2',null,'Phone menu'),h('div',{class:'mute'},'The buttons on the phone\'s own "User" screen (open the LockGuard app, then User). Switch off anything he should not see.'));
  for(const k in labels){
-  const on=k==='help'?!!(dv.config.userMenu&&dv.config.userMenu[k]===true):!dv.config.userMenu||dv.config.userMenu[k]!==false;
+  const on=k==='help'||k==='codes'?!!(dv.config.userMenu&&dv.config.userMenu[k]===true):!dv.config.userMenu||dv.config.userMenu[k]!==false;
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},labels[k]),sw(on,async function(v){
    dv.config.userMenu=dv.config.userMenu||{};dv.config.userMenu[k]=v;
    try{await saveConfigFor(dv,'Saved. The phone\'s menu changes '+pickup()+'.')}catch(e){snack(e.message,1)}})))}

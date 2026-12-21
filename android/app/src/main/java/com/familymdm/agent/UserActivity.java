@@ -23,6 +23,8 @@ public class UserActivity extends Activity {
     private static final long PICK_WINDOW_MS = 5 * 60 * 1000;
 
     private boolean showingUpdates;
+    /** The Updates page (its own row under Apps, and the button on Home): LockGuard itself, then every app with a newer version. */
+    private boolean updatesPage;
     private boolean updatesChecking;
     private String updatesError;
     private java.util.List<PlayUpdates.UpdateInfo> updatesList;
@@ -51,6 +53,11 @@ public class UserActivity extends Activity {
             tab = "apps";
             showingUpdates = true;
         }
+        if ("updates".equals(getIntent().getStringExtra(EXTRA_DO))) {
+            tab = "apps";
+            showingUpdates = true;
+            updatesPage = true;
+        }
         build();
         // Started from a card on the Home screen: go straight to that action.
         String act = getIntent().getStringExtra(EXTRA_DO);
@@ -68,7 +75,7 @@ public class UserActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
         root.setPadding(pad, Ui.dp(this, 12), pad, pad);
-        Ui.add(root, Ui.banner(this, "apps".equals(tab) ? "Apps" : "Ask"), 0);
+        Ui.add(root, Ui.banner(this, updatesPage ? "Updates" : "apps".equals(tab) ? "Apps" : "Ask"), 0);
 
         if (showingUpdates) {
             buildUpdatesSection(root);
@@ -80,7 +87,9 @@ public class UserActivity extends Activity {
 
     /** Whether the administrator left this button on (see the dashboard's "Phone menu" switches). "help" is off unless switched on. */
     static boolean menuOn(android.content.Context c, String key) {
-        boolean byDefault = !"help".equals(key);
+        // A phone without a dashboard has nobody to ask: there codes are the only way, so they always show.
+        if ("codes".equals(key) && Agent.standalone(c)) return true;
+        boolean byDefault = !"help".equals(key) && !"codes".equals(key);
         try {
             org.json.JSONObject menu = new org.json.JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("userMenu");
             return menu == null ? byDefault : menu.optBoolean(key, byDefault);
@@ -154,27 +163,25 @@ public class UserActivity extends Activity {
             Ui.add(root, grid, 0);
         }
 
-        // Every kind of code in one place: the parent's (administrator) code, the user code, one-time codes from the dashboard.
-        Ui.add(root, Ui.sectionLabel(this, "I have a code"), 28);
-        if (StoreAccess.hidden(this) && !StoreAccess.open(this)) {
-            Ui.add(root, Ui.rowTile(this, "Open the Play Store", "Your parent's code, the user code, or a one-time code", R.drawable.ic_bag_tile,
-                    v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                            .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
-                            .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
-                            .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)), 0);
+        // Every kind of code in one place, when the parent switched codes on (dashboard: Device, Phone menu). The parent's own screens are the Parent tab.
+        if (menuOn("codes")) {
+            java.util.List<android.view.View> codes = new java.util.ArrayList<>();
+            if (StoreAccess.hidden(this) && !StoreAccess.open(this)) {
+                codes.add(Ui.rowTile(this, "Open the Play Store", "Your parent's code, the user code, or a one-time code", R.drawable.ic_bag_tile,
+                        v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
+                                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
+                                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)));
+            }
+            if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) codes.add(Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()));
+            if (UnlockCode.siteCodesPossible(this)) codes.add(Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()));
+            int held = HeldInstalls.list(this).length();
+            if (held > 0) codes.add(Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()));
+            if (!codes.isEmpty()) {
+                Ui.add(root, Ui.sectionLabel(this, "I have a code"), 28);
+                for (android.view.View v : codes) Ui.add(root, v, 0);
+            }
         }
-        if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) {
-            Ui.add(root, Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()), 0);
-        }
-        if (UnlockCode.siteCodesPossible(this)) {
-            Ui.add(root, Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()), 0);
-        }
-        int held = HeldInstalls.list(this).length();
-        if (held > 0) {
-            Ui.add(root, Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()), 0);
-        }
-        Ui.add(root, Ui.rowTile(this, "Parent settings", "Your parent's administrator code", R.drawable.ic_shield,
-                v -> startActivity(new Intent(this, AdminCodeActivity.class))), 0);
 
         // LockGuard's own app store: search and install what the parent's rules allow.
         if (StoreRules.on(this)) {
@@ -375,6 +382,15 @@ public class UserActivity extends Activity {
             if (!StoreAccess.launch(this)) toast("The Play Store is not available on this phone.");
             return;
         }
+        if (online && !menuOn("codes")) {
+            Ui.alertDialog(this)
+                    .setTitle("The Play Store is closed")
+                    .setMessage("Your parent can open it for a while, or update an app for you.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Ask", (d, w) -> askStoreFor())
+                    .show();
+            return;
+        }
         Sheet.Builder b = Ui.alertDialog(this)
                 .setTitle("The Play Store is closed")
                 .setMessage(online ? "Ask your parent to open it for a while, or enter a code if you were given one." : "Enter the code to open it for a while.")
@@ -473,18 +489,21 @@ public class UserActivity extends Activity {
             updatingBox.setOrientation(LinearLayout.VERTICAL);
             Ui.add(root, updatingBox, 12);
             UpdateWatch.fill(this, updatingBox);
-            android.widget.GridLayout grid = Ui.cardGrid(this);
-            Ui.addCard(grid, Ui.actionCard(this, "My apps", "Blocked, waiting and time limits", R.drawable.ic_apps_tile, true, v -> startActivity(MyAppsActivity.open(this))));
-            Ui.addCard(grid, Ui.actionCard(this, "Schedules", "Time left, bedtime and open hours", R.drawable.ic_lock_tile, true, v -> startActivity(SchedulesActivity.open(this))));
-            if (StoreRules.on(this)) Ui.addCard(grid, Ui.actionCard(this, "App store", "Find and install apps", R.drawable.ic_bag_tile, true, v -> startActivity(new Intent(this, StoreActivity.class))));
-            if (menuOn("install")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
-            int heldCount = HeldInstalls.list(this).length();
-            if (heldCount > 0) Ui.addCard(grid, Ui.actionCard(this, "Waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_lock_tile, false, v -> showHeld()));
-            if (grid.getChildCount() > 0) Ui.add(root, grid, 12);
-            if (!menuOn("updates")) {
-                if (grid.getChildCount() == 0) Ui.card(this, root).addView(Ui.body(this, "Nothing here right now.", true));
+            if (!updatesPage) {
+                android.widget.GridLayout grid = Ui.cardGrid(this);
+                Ui.addCard(grid, Ui.actionCard(this, "Updates", SelfUpdate.ready() ? "A new LockGuard is ready" : "LockGuard and your apps", R.drawable.ic_update_tile, true,
+                        v -> startActivity(new Intent(this, UserActivity.class).putExtra(EXTRA_DO, "updates"))));
+                Ui.addCard(grid, Ui.actionCard(this, "My apps", "Blocked, waiting and time limits", R.drawable.ic_apps_tile, true, v -> startActivity(MyAppsActivity.open(this))));
+                Ui.addCard(grid, Ui.actionCard(this, "Schedules", "Time left, bedtime and open hours", R.drawable.ic_lock_tile, true, v -> startActivity(SchedulesActivity.open(this))));
+                if (StoreRules.on(this)) Ui.addCard(grid, Ui.actionCard(this, "App store", "Find and install apps", R.drawable.ic_bag_tile, true, v -> startActivity(new Intent(this, StoreActivity.class))));
+                if (menuOn("install") && menuOn("codes")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
+                int heldCount = HeldInstalls.list(this).length();
+                if (heldCount > 0 && menuOn("codes")) Ui.addCard(grid, Ui.actionCard(this, "Waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_lock_tile, false, v -> showHeld()));
+                Ui.add(root, grid, 12);
                 return;
             }
+            SelfUpdate.addTo(this, root);
+            if (!menuOn("updates")) return;
         }
 
         if ("off".equals(AppUpdatePolicy.userMode(this)) && !AppUpdatePolicy.showOthers(this)) {

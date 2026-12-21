@@ -703,7 +703,29 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
+    private int panelTries;
+
+    /** Is the Discover panel (still) in, wholly or partly? */
+    private boolean panelOpen() {
+        AccessibilityNodeInfo home = homePart;
+        if (home == null || !inFront("com.sec.android.app.launcher") || !home.refresh()) return false;
+        android.graphics.Rect r = new android.graphics.Rect();
+        home.getBoundsInScreen(r);
+        return r.left > Ui.dp(this, 4) && r.top <= 0;
+    }
+
     private void showStopped(String pkg, long now) {
+        // The page or box used to come up once in a while with the feed still standing behind it: pressing Home while the finger is down does not
+        // always close the panel. The black sheet stays and Home is pressed again until the home screen is back in its place.
+        if (Protection.GOOGLE.equals(pkg) && panelOpen() && panelTries < 10) {
+            panelTries++;
+            coveredAt = System.currentTimeMillis();
+            coverNow();
+            performGlobalAction(GLOBAL_ACTION_HOME);
+            main.postDelayed(() -> showStopped(pkg, System.currentTimeMillis()), 220);
+            return;
+        }
+        panelTries = 0;
         if (now - lastNoteAt <= 3000) {
             if (now - lastRateNoteAt > 10_000) {
                 lastRateNoteAt = now;
@@ -715,6 +737,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         // An app set to "Android's own not-allowed box" that is not frozen right now (the Google app is left unfrozen while Gemini
         // is allowed, because a frozen Google would stop Gemini too): Android's own "Action not allowed" box is shown for it here.
         if (Protection.plainFrozen(this, pkg) && androidNotAllowedBox()) {
+            main.postDelayed(uncover, 500); // Android's box is up by then
             Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, Android's own \"not allowed\" box shown" + (Protection.GOOGLE.equals(pkg) ? " [screen: " + googleDiag + "]" : ""));
             return;
         }

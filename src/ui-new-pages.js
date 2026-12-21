@@ -125,7 +125,7 @@ function appFacts(dv,a){
  else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
- if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if(!appFiltered(c,a.p))out.push(['Not filtered','']);
+ if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
  return out}
 /** The quick buttons on an app's tile or row. kind: 'allow' | 'block' | 'schedule'. Schedule = allowed only at set hours (08:00 to 17:00 on weekdays to start with), and its settings open so the days and hours can be changed. */
 function appQuick(dv,a,kind,save){
@@ -143,9 +143,9 @@ function appQuickButtons(dv,a,save){
  const box=h('div',{class:'qa'});
  const mk=function(glyph,cls,title,kind){const b=h('button',{type:'button',class:cls,title:title},glyph);b.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appQuick(dv,a,kind,save)};return b};
  if(appCategory(dv,a)==='block')box.append(mk('✓','ok','Allow '+(a.l||a.p),'allow'));
- else box.append(mk('✕','no','Block '+(a.l||a.p),'block'));
- if(appCategory(dv,a)!=='broken')box.append(mk('🔒','','Lock '+(a.l||a.p)+': it stays on the phone but can’t be opened','lock'));
- box.append(mk('🕐','','Allow only at set times: '+(a.l||a.p),'schedule'));
+ else box.append(mk('✕','','Block '+(a.l||a.p),'block'));
+ if(appCategory(dv,a)!=='broken')box.append(mk(svgIcon('lock','currentColor'),'','Lock '+(a.l||a.p)+': it stays on the phone but can’t be opened','lock'));
+ box.append(mk(svgIcon('clock','currentColor'),'','Allow only at set times: '+(a.l||a.p),'schedule'));
  return box}
 /** Which group an app is in on the Apps page: block / time (a daily limit or set hours) / allow / soft / default (no rule of its own). */
 function appCategory(dv,a){
@@ -262,7 +262,6 @@ function appDetailCard(dv,a,save){
   snack('Uninstall queued. The phone does it at its next check-in.');load()})));
  return card}
 function essApps(box,dv){
- renderPlayInstall(box,dv);
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render();if(appSel)restoreScroll(sheetBack)};
  const s=search.toLowerCase();
@@ -278,13 +277,13 @@ function essApps(box,dv){
  for(const o of [['list','List'],['tiles','Tiles']]){const b=h('button',{type:'button',class:appsView===o[0]?'on':''},o[1]);b.onclick=function(){if(appsView!==o[0])setAppsView(o[0])};seg.append(b)}
  // Sort: all apps in groups, or just one group. Always visible, with how many apps are in each.
  if(appsShow!=='all'&&!APP_GROUPS_SHOWN.some(function(g){return g[0]===appsShow}))appsShow='all';
- const chips=h('div',{class:'seg',style:'flex-wrap:wrap;margin-top:10px'});
+ const chips=h('div',{class:'seg chipline'});
  const chipDefs=[['all','All',apps.length]].concat(APP_GROUPS_SHOWN.map(function(g){return [g[0],g[1],(cats[g[0]]||[]).length]}));
  for(const o of chipDefs){
   if(o[0]==='soft'&&!o[2]&&appsShow!=='soft')continue;
   const b=h('button',{type:'button',class:appsShow===o[0]?'on':''},o[1]+' ('+o[2]+')');
   b.onclick=function(){if(appsShow!==o[0])setAppsShow(o[0])};chips.append(b)}
- bar.append(h('div',{class:'row',style:'flex-wrap:wrap'},q,seg),chips,h('div',{class:'mute small',style:'margin-top:8px'},'Tap an app to see and change everything for it. The round buttons under an app allow or block it, or allow it only at set hours, without opening it.'));
+ bar.append(h('div',{class:'row',style:'flex-wrap:wrap'},q,seg),chips,h('div',{class:'mute small',style:'margin-top:8px'},'Tap an app to change anything about it. The buttons beside it are shortcuts.'));
  box.append(bar);
  // New apps waiting for you.
  const pend=new Map();
@@ -317,7 +316,7 @@ function essApps(box,dv){
    for(const a of list0){
     const f=appFacts(dv,a);
     const row=h('button',{type:'button',class:'ctl'},appIconEl(a,40),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),
-     h('span',{class:'mute small'},f.length?f.map(function(x){return x[0]}).join(' · '):'Default')),h('span',{class:'mute'},'›'));
+     h('span',{class:'mute small'},f.length?f.map(function(x){return x[0]}).join(' · '):'No rule of its own')),h('span',{class:'mute'},'›'));
     row.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appSel=a.p;sheetTop=0;render();restoreScroll(sheetBack)};
     list.append(h('div',{class:'ctlrow'},row,appQuickButtons(dv,a,qsave)))}
    into.append(list)}};
@@ -326,11 +325,13 @@ function essApps(box,dv){
  if(s&&apps.length){const holder=h('div',{class:'card'},h('h2',null,'Best matches ('+apps.length+')'),h('div',{class:'mute small',style:'margin-bottom:8px'},'The closest match is first.'));drawApps(apps,holder);box.append(holder)}
  else for(const g of APP_GROUPS_SHOWN){
   if(appsShow!=='all'&&appsShow!==g[0])continue;
+  if(g[0]==='waiting'&&appsShow==='all'&&pend.size)continue; // already at the top, with Allow and Block
   const mine=cats[g[0]]||[];
   if(!mine.length&&appsShow==='all')continue;
   const holder=h('div',{class:'card'},h('h2',null,g[1]+' ('+mine.length+')'),h('div',{class:'mute small',style:'margin-bottom:8px'},g[2]));
   if(!mine.length)holder.append(h('div',{class:'mute'},'No apps here.'));else drawApps(mine,holder);
   box.append(holder)}
+ renderPlayInstall(box,dv);
  // The general rules, below the apps.
  const rules=h('div',{class:'card'},h('h2',null,'Rules'));
  rules.append(simpleSwitch('New apps wait for my approval','A new app stays hidden until you allow it.',!!c.approveNew,function(on){c.approveNew=on;save(on?'New apps will wait for you.':'New apps appear by themselves.')}));
