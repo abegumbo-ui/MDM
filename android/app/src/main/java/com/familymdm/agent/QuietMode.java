@@ -49,7 +49,8 @@ final class QuietMode {
         JSONObject q = policy.optJSONObject("quietMode");
         JSONArray f = policy.optJSONArray("focusTimes");
         Agent.prefs(c).edit().putString("quietMode", q == null ? "{}" : q.toString())
-                .putString("focusTimes", f == null ? "[]" : f.toString()).apply();
+                .putString("focusTimes", f == null ? "[]" : f.toString())
+                .putString("modeNow", policy.optJSONObject("modeNow") == null ? "" : policy.optJSONObject("modeNow").toString()).apply();
         cfg = null;
         cachedAt = 0;
     }
@@ -75,8 +76,20 @@ final class QuietMode {
         JSONObject entry = null;
         String name = "Shabbos mode";
         if (!EmergencyUnlock.isActive(c)) {
+            // A mode the parent switched on with one tap (School, Bedtime, Travel...) goes first; it ends by itself at its time.
+            try {
+                String mn = Agent.prefs(c).getString("modeNow", "");
+                JSONObject m = mn.isEmpty() ? null : new JSONObject(mn);
+                if (m != null && m.optLong("until", 0) > now) {
+                    on = true;
+                    until = m.optLong("until", 0);
+                    entry = m;
+                    name = m.optString("name", "Focus time");
+                }
+            } catch (Exception ignored) {
+            }
             JSONObject q = cfg(c);
-            if (q.optBoolean("on", false)) {
+            if (!on && q.optBoolean("on", false)) {
                 long[] w = window(c, q, now);
                 if (w != null && now >= w[0] && now < w[1]) {
                     on = true;

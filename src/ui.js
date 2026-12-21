@@ -1230,7 +1230,7 @@ function renderDeviceDetail(m,d){
  if(uiMode!=='new')renderWhatsOn(ov,d);
  renderAppRequests(ov,d);
  ytRequestsCard(ov,d,false);ytRequestsCard(ov,d,true);
- if(uiMode!=='new'){renderAllOff(ov,d);renderPause(ov,d);renderInternetOff(ov,d)}
+ if(uiMode!=='new'){renderModes(ov,d);renderAllOff(ov,d);renderPause(ov,d);renderInternetOff(ov,d)}
  renderLevels(ov,d);
  const info=h('div',{class:'card'},h('h2',null,'Phone'));
  info.append(kv('Recovery code',fmtRecovery(d.fallbackCode)||'not seen yet (needs a check-in on a current build)'),
@@ -2310,9 +2310,47 @@ function renderQuietMode(m,dv){
   sw(!!q.noInternet,function(on){save({noInternet:on},on?'No internet on Shabbos.':'Internet stays on for the open apps.')})));
  m.append(card)}
 
+/** Home → Modes: one tap puts the phone in School, Bedtime, Travel (or your own) until a time you pick. The phone keeps to it even offline. */
+function renderModes(col,d){
+ if(d.isWindows||d.isBrowser||!can('time'))return;
+ const c=d.config,list=c.modes||[],on=c.modeNow&&c.modeNow.until>Date.now()?c.modeNow:null;if(!list.length&&!on)return;
+ const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
+ const count=function(n){return n?' and '+n+(n===1?' app':' apps'):''};
+ const card=h('div',{class:'card quick'},h('h2',null,'Modes'));
+ if(on)card.append(h('div',{style:'font-weight:500;margin-top:4px'},on.name+' is on until '+hl(on.until)+'.'),h('div',{class:'mute small'},'Only calls'+count((on.allowApps||[]).length)+' open'+(on.noInternet?', with no internet':'')+'.'));
+ else card.append(h('div',{class:'mute small'},'Only calls and the apps you chose open, until the time you pick.'));
+ const row=h('div',{class:'row',style:'margin-top:8px'});
+ if(on)row.append(btn('End '+on.name+' now','',function(){c.modeNow=null;return save(on.name+' ends '+pickup()+'.')}));
+ for(const x of list)if(!on||on.name!==x.name)row.append(btn(x.name,'tonal',async function(){
+  const v=await ask(x.name,[{key:'minutes',label:'For how long',options:[['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['43200','Until I end it']],value:'120',maxMinutes:43200}],'Start','Only calls'+count((x.allowApps||[]).length)+' open'+(x.noInternet?', and there is no internet':'')+'. It ends by itself.');
+  if(!v)return;c.modeNow={name:x.name,until:Date.now()+Number(v.minutes)*60000,allowApps:x.allowApps||[],noInternet:!!x.noInternet};await save(x.name+' is on until '+hl(c.modeNow.until)+'.')}));
+ row.append(btn('Set up','outline',function(){goMore('time','limits')}));
+ card.append(row);col.append(card)}
+/** Screen time → what each mode does. */
+function renderModesSetup(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.modes||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.modes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const nameOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'One-tap modes'),h('div',{class:'mute'},'Start one from Home: only calls and the apps you pick here open until it ends. For the same hours every week, use Focus times below.'));
+ list.forEach(function(x,i){
+  const put=function(patch,msg){const n=list.slice();n[i]=Object.assign({},x,patch);return save(n,msg)};
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'}),name=h('input',{type:'text',value:x.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  name.onchange=function(){const v=name.value.trim();if(v&&v!==x.name)put({name:v},'Renamed to '+v+'.')};
+  box.append(h('div',{class:'row',style:'align-items:center'},name,btn('Delete','outline',function(){if(!confirm('Delete "'+x.name+'"?'))return;return save(list.filter(function(y,j){return j!==i}),x.name+' deleted.')})));
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+  for(const p of x.allowApps||[])chips.append(h('span',{class:'chip'},nameOf(p),h('button',{type:'button',class:'x',title:'Close it in this mode',onclick:function(){put({allowApps:x.allowApps.filter(function(q){return q!==p})},nameOf(p)+' closes in '+x.name+'.')}},'×')));
+  const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
+  for(const a of (dv.packages||[]).filter(function(y){return y.p!==SELF_PACKAGE&&(x.allowApps||[]).indexOf(y.p)<0}).sort(function(y,z){return (y.l||y.p).localeCompare(z.l||z.p)}))pick.append(new Option(a.l||a.p,a.p));
+  pick.onchange=function(){if(pick.value)put({allowApps:(x.allowApps||[]).concat([pick.value])},nameOf(pick.value)+' stays open in '+x.name+'.')};
+  box.append(chips,h('div',{class:'row',style:'margin-top:8px'},pick),h('div',{class:'row',style:'margin-top:8px;align-items:center'},btn(x.noInternet?'Internet is off in this mode':'Internet stays on in this mode','tonal',function(){return put({noInternet:!x.noInternet},x.noInternet?'Internet stays on in '+x.name+'.':'No internet in '+x.name+'.')})));
+  card.append(box)});
+ if(list.length<8)card.append(h('div',{class:'row',style:'margin-top:14px'},btn('+ Add a mode','outline',function(){let n='My mode',k=2;while(list.some(function(y){return y.name===n}))n='My mode '+(k++);return save(list.concat([{name:n,allowApps:[],noInternet:false}]),n+' added. Name it and pick its apps.')})));
+ m.append(card)}
 /** Screen time → Focus times (like Family Link's School time): named weekly hours when only calls and the chosen apps open, optionally offline. */
 function renderFocusTimes(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
+ renderModesSetup(m,dv);
  const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
@@ -3771,16 +3809,21 @@ async function addSite(dv,entry,extra){
 /** Copies another device's (or browser's) whole config -- or just its sites, into a browser -- over this one's. */
 function renderCloneCard(m,dv){
  const card=h('div',{class:'card'},h('h2',null,'Clone settings'),
-  h('div',{class:'mute'},dv.isBrowser?'Copy another phone\'s or browser\'s allowed sites into this browser, replacing its own.':'Copy another phone\'s or browser\'s settings into this one, replacing everything here: apps, sites, and every Settings toggle below (a browser only has sites to give).'));
+  h('div',{class:'mute'},dv.isBrowser?'Copy another phone\'s or browser\'s allowed sites into this browser, replacing its own.':'Copy settings from another phone into this one. Pick the parts; everything else here stays as it is. (A browser only has sites to give.)'));
  const options=[...devices.filter(function(x){return x.id!==dv.id}).map(function(x){return [x.id,x.name]}),
   ...browsers.filter(function(x){return x.id!==dv.id}).map(function(x){return [x.id+'|browser',x.name+' (Browser)']})];
  if(!options.length){card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No other device or browser to clone from yet.'));m.append(card);return}
  const sel=h('select',{style:'width:100%;margin-top:8px'},...options.map(function(o){return new Option(o[1],o[0])}));
- card.append(sel,h('div',{style:'margin-top:8px'},btn('Clone from this','outline',async function(){
-  if(!confirm('Replace this '+(dv.isBrowser?'browser\'s sites':'device\'s settings')+' with a copy of the selected one\'s? This cannot be undone.'))return;
-  const [rawId,kind]=sel.value.split('|');
-  await call('POST',(dv.isBrowser?'/api/browsers/':'/api/devices/')+dv.id+'/clone-from',{sourceId:rawId,browser:kind==='browser'});
-  snack('Cloned. Phones pick up the change '+pickup()+'.');load()})));
+ // Which parts to take.
+ const PARTS=[['apps','Apps'],['time','Screen time'],['browser','Browser and web'],['youtube','YouTube'],['calls','Calls and texts'],['internet','Internet'],['safety','Safety and alerts'],['security','Restrictions and security'],['device','Phone settings']].filter(function(x){return can(x[0])}),take=new Set(PARTS.map(function(x){return x[0]}));
+ const partBox=h('div',{class:'row',style:'margin-top:10px;gap:6px'});
+ if(!dv.isBrowser)for(const x of PARTS){const b=h('button',{type:'button',class:'btn'},'✓ '+x[1]);b.onclick=function(){if(take.has(x[0]))take.delete(x[0]);else take.add(x[0]);const on=take.has(x[0]);b.className='btn '+(on?'':'tonal');b.textContent=(on?'✓ ':'')+x[1]};partBox.append(b)}
+ card.append(sel,partBox,h('div',{style:'margin-top:12px'},btn('Copy into '+(dv.isBrowser?'this browser':dv.name),'outline',async function(){
+  const [rawId,kind]=sel.value.split('|'),fromBrowser=kind==='browser',sites=dv.isBrowser||fromBrowser;
+  if(!sites&&!take.size){snack('Choose at least one part.',1);return}
+  if(!confirm(sites?'Replace the sites here with a copy of the selected one\'s?':'Replace these parts of '+dv.name+' with a copy: '+PARTS.filter(function(x){return take.has(x[0])}).map(function(x){return x[1]}).join(', ')+'? You can go back in Overview, Activity log, Settings history.'))return;
+  const r=await call('POST',(dv.isBrowser?'/api/browsers/':'/api/devices/')+dv.id+'/clone-from',Object.assign({sourceId:rawId,browser:fromBrowser},sites?{}:{parts:[...take]}));
+  snack(r.changes&&!r.changes.length?'Nothing was different.':'Copied. Phones pick up the change '+pickup()+'.');load()})));
  m.append(card);
 }
 const BROWSER_GROUPS=[
@@ -4215,6 +4258,11 @@ function renderAlerts(m){
   if(a.pushCount)body.prepend(h('div',{class:'mute small',style:'margin-bottom:8px'},a.pushCount+(a.pushCount===1?' phone or computer gets':' phones or computers get')+' notifications.'));
   opt('weekly','Weekly report, Sunday evening: screen time, sites, calls, requests for each phone');
   opt('daily','A short summary of today, every evening at 8: screen time, blocked sites, worrying words, requests');
+  const qf=h('input',{type:'time',value:a.quietFrom||'22:00'}),qt=h('input',{type:'time',value:a.quietTo||'07:00'});
+  const zone=function(){try{return Intl.DateTimeFormat().resolvedOptions().timeZone||''}catch(e){return ''}};
+  qf.onchange=function(){save({quietFrom:qf.value,quietTz:zone()},'Quiet hours saved.')};qt.onchange=function(){save({quietTo:qt.value,quietTz:zone()},'Quiet hours saved.')};
+  body.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Quiet hours'),h('div',{class:'mute small'},'Alerts wait, and come together as one message when the quiet hours end.')),sw(a.quiet,function(on){save({quiet:on,quietTz:zone()},on?'Quiet hours are on.':'Quiet hours are off.')})),
+   h('div',{class:'row',style:'align-items:center'},h('span',{class:'mute'},'From'),qf,h('span',{class:'mute'},'to'),qt));
   card.append(h('div',{class:'mute small',style:'margin-top:8px'},'When someone taps "I need help" on a phone, you always get an alert.'));
  }).catch(function(e){body.textContent='';body.append(h('div',{class:'mute'},e.message))})}
 
@@ -4261,19 +4309,41 @@ function renderScreenByName(m,dv){
  card.append(out);
  m.append(card)}
 /** The parent's own words on the screen a blocked app shows ("Sorry, it's after 7"): for every app, or one app. */
-function renderBlockMessages(m,dv){
- const c=dv.config,msgs=Object.assign({},c.blockMessages||{});
- const save=async function(text){dv.config.blockMessages=msgs;try{await saveConfigFor(dv,text)}catch(e){snack(e.message,1)}render()};
- const all=h('input',{type:'text',maxlength:'200',placeholder:'e.g. Sorry, not now. Ask me later.',value:msgs['*']||'',style:'flex:1;min-width:0'});
- const card=h('div',{class:'card'},h('h2',null,'Your words on the blocked screen'),
-  h('div',{class:'mute'},'When a blocked app is opened, the phone shows LockGuard’s blocked screen. Write what it should say: for every app, or for one app (Abe can set this too: “block TikTok after 7 PM and the screen should say …”). Empty = the usual words.'),
-  h('div',{class:'row',style:'margin-top:10px;gap:8px;align-items:center'},h('span',{class:'small',style:'flex:none'},'Every app'),all,
-   btn('Save','tonal',function(){const v=all.value.trim();if(v)msgs['*']=v;else delete msgs['*'];save(v?'Saved. Blocked apps show your words.':'Back to the usual words.')})));
- const pkgs=Object.keys(msgs).filter(function(k){return k!=='*'});
- const label=function(p){const a=(c.apps||{})[p];return (a&&a.label)||((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p};
- for(const p of pkgs)card.append(h('div',{class:'row',style:'margin-top:8px;gap:8px;align-items:center'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},label(p)),h('div',{class:'mute small'},'“'+msgs[p]+'”')),
-  btn('Remove','outline',function(){delete msgs[p];save('Removed. '+label(p)+' shows the usual words.')})));
- m.append(card)}
+let blockDesignFor='*';
+function renderBlockMessages(m,dv,only){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,msgs=Object.assign({},c.blockMessages||{}),looks=JSON.parse(JSON.stringify(c.blockLooks||{}));
+ const label=function(p){if(p==='*')return 'Every app';const a=(c.apps||{})[p];return (a&&a.label)||((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p};
+ const who=only||blockDesignFor||'*',L=Object.assign({},looks[who]||{});
+ const card=h('div',{class:'card'},h('h2',null,only?'Block page for '+label(only):'Design the block page'),h('div',{class:'mute'},'What LockGuard shows when a blocked app is opened. '+(only?'What you leave empty follows the design for every app.':'Design it for every app, then change single apps where you like.')));
+ if(!only){const sel=h('select',{style:'width:100%;margin-top:10px'});sel.append(new Option('Every app','*'));
+  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))sel.append(new Option((a.l||a.p)+(msgs[a.p]||looks[a.p]?' (own design)':''),a.p));
+  sel.value=who;sel.onchange=function(){blockDesignFor=sel.value;render()};card.append(sel)}
+ const title=h('input',{type:'text',maxlength:'60',placeholder:'{app} is blocked',value:L.title||'',style:'width:100%'}),text=h('input',{type:'text',maxlength:'200',placeholder:'e.g. Sorry, not now. Ask me later.',value:msgs[who]||'',style:'width:100%'});
+ const field=function(name,el){return h('div',{style:'margin-top:12px'},h('div',{class:'small',style:'font-weight:500;margin-bottom:4px'},name),el)};
+ const PIC=[['','App icon'],['none','No picture'],['🔒','🔒'],['⏰','⏰'],['📚','📚'],['🌙','🌙'],['✋','✋'],['🙂','🙂'],['⭐','⭐']],pics=h('div',{class:'row',style:'gap:6px'}),picBtns=[];
+ const own=h('input',{type:'text',maxlength:'8',placeholder:'or your own emoji',value:L.icon&&!PIC.some(function(x){return x[0]===L.icon})?L.icon:'',style:'width:150px'});
+ const swb=h('div',{class:'swatches'});
+ const prev=h('div',{style:'border:1px solid var(--outline-variant);border-radius:14px;padding:22px 16px;margin-top:14px;text-align:center;background:var(--surface)'});
+ const paint=function(){
+  const v=Object.assign({},who==='*'?{}:(looks['*']||{}),L),app=who==='*'?'YouTube':label(who);
+  prev.textContent='';
+  if(v.icon!=='none')prev.append(h('div',{style:'font-size:40px;line-height:1.2'},v.icon||'📱'));
+  prev.append(h('div',{style:'font-size:20px;font-weight:600;margin-top:6px'},(v.title||'{app} is blocked').split('{app}').join(app)),h('div',{class:'mute',style:'margin-top:4px'},text.value.trim()||(who==='*'?'':msgs['*']||'')||'Your parent closed this app on this phone. If you need it, you can ask them.'));
+  if(!v.noAsk)prev.append(h('div',{style:'margin:14px auto 0;max-width:260px;padding:10px;border-radius:10px;font-weight:500;color:#fff;background:'+(v.color||'var(--primary)')},'Ask to open it'));
+  prev.append(h('div',{class:'row',style:'justify-content:center;margin-top:8px'},v.noCode?null:h('span',{class:'chip'},'I have a code'),h('span',{class:'chip'},v.noAsk?'OK':'Close')));
+  for(const x of picBtns)x[1].className='btn '+((L.icon||'')===x[0]?'':'tonal')};
+ for(const x of PIC){const b=h('button',{type:'button',class:'btn tonal'},x[1]);picBtns.push([x[0],b]);b.onclick=function(){if(x[0])L.icon=x[0];else delete L.icon;own.value='';paint()};pics.append(b)}
+ own.oninput=function(){const v=own.value.trim();if(v)L.icon=v;else delete L.icon;paint()};pics.append(own);
+ const colBtns=[];for(const col of BLOCK_PAGE_COLORS){const b=h('button',{type:'button',class:col===L.color?'on':'',title:col,style:'background:'+col});colBtns.push(b);b.onclick=function(){L.color=col;for(const x of colBtns)x.className='';b.className='on';paint()};swb.append(b)}
+ title.oninput=function(){const v=title.value.trim();if(v)L.title=v;else delete L.title;paint()};text.oninput=paint;
+ card.append(field('Headline ({app} becomes the name of the app)',title),field('Your words on the blocked screen',text),field('Picture',pics),field('Color of the main button',swb),
+  simpleSwitch('Show the "Ask to open it" button','They can ask you, and say why.',!L.noAsk,function(on){if(on)delete L.noAsk;else L.noAsk=true;paint()}),
+  simpleSwitch('Show the "I have a code" button','They can type a code you gave them.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
+ const save=async function(note){c.blockMessages=msgs;c.blockLooks=looks;try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
+ card.append(h('div',{class:'row',style:'margin-top:12px'},btn('Save','',function(){const w=text.value.trim();if(w)msgs[who]=w;else delete msgs[who];if(Object.keys(L).length)looks[who]=L;else delete looks[who];return save('Saved. '+(who==='*'?'Blocked apps show':label(who)+' shows')+' your block page '+pickup()+'.')}),
+  msgs[who]||looks[who]?btn('Back to the usual','outline',function(){delete msgs[who];delete looks[who];return save('The usual block page again.')}):null));
+ paint();m.append(card)}
 /** Whole screens blocked with ✓ Block this screen: listed here, and removed here or on the phone. */
 function renderBlockedScreens(m,dv){
  renderBlockMessages(m,dv);
@@ -5750,6 +5820,21 @@ function assistantCard(d){
  if(!mem.loaded){mem.loaded=true;mem.ready=false;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){mem.ready=true;if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}}).catch(function(){mem.ready=true})}
  return card}
 
+/** The cards of a phone's Home page (New look), in the order chosen on this device. What waits for an answer always stays on top. */
+const HOME_PARTS=[['tiles','Apps, websites, pictures, time'],['modes','Modes'],['now','Right now'],['quick','Quick actions'],['today','Screen time today']];
+function homeArrange(){let v={};try{v=JSON.parse(localStorage.getItem('homeParts')||'{}')||{}}catch(e){}
+ const all=HOME_PARTS.map(function(x){return x[0]}),order=(Array.isArray(v.order)?v.order:[]).filter(function(x){return all.indexOf(x)>=0});
+ for(const x of all)if(order.indexOf(x)<0)order.push(x);
+ return {order:order,off:Array.isArray(v.off)?v.off:[]}}
+function arrangeHome(){
+ const card=h('div',{class:'card'}),sheet=appSheet(card,function(){sheet.remove();render()});sheetTop=0;
+ const put=function(a){try{localStorage.setItem('homeParts',JSON.stringify(a))}catch(e){}draw()};
+ const draw=function(){const a=homeArrange();card.textContent='';card.append(h('h2',null,'Arrange this page'),h('div',{class:'mute'},'For this device. Requests and problems always stay on top.'));
+  a.order.forEach(function(id,i){const move=function(by){const o=a.order.slice(),j=i+by;if(j<0||j>=o.length)return;o[i]=o[j];o[j]=id;put({order:o,off:a.off})};
+   card.append(h('div',{class:'setting',style:'flex-wrap:nowrap'},h('div',{class:'grow'},HOME_PARTS.find(function(x){return x[0]===id})[1]),btn('↑','tonal',function(){move(-1)}),btn('↓','tonal',function(){move(1)}),
+    sw(a.off.indexOf(id)<0,function(on){put({order:a.order,off:on?a.off.filter(function(x){return x!==id}):a.off.concat([id])})})))});
+  card.append(h('div',{class:'row',style:'margin-top:12px'},btn('Done','',function(){sheet.remove();render()}),btn('Back to the usual','outline',function(){try{localStorage.removeItem('homeParts')}catch(e){}draw()})))};
+ draw();document.body.append(sheet)}
 function renderHomeNew(m,d){
  const sum=homeSummary(d);
  const col=h('div',{class:'homecol'});
@@ -5761,9 +5846,9 @@ function renderHomeNew(m,d){
  // The assistant: say what you want in your own words.
  // Abe: the floating button (bottom right).
  // The main controls first: apps, websites, pictures, time.
- col.append(coreTiles(d));
- // 2. Right now (pause the filter, everything off, more time, internet off), then the other quick buttons.
- renderRightNow(col,d);
+ const parts={};parts.tiles=coreTiles(d);
+ // 2. Modes, Right now, then the other quick buttons: in the order chosen under "Arrange this page".
+ parts.modes=h('div');renderModes(parts.modes,d);parts.now=h('div');renderRightNow(parts.now,d);
  const q=h('div',{class:'card quick'});
  const queue=async function(label,type,args){await call('POST','/api/devices/'+d.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone runs it at its next check-in.');load()};
  q.append(h('h2',null,'Quick actions'));
@@ -5781,7 +5866,7 @@ function renderHomeNew(m,d){
  const lastFix=(d.results||[]).slice().reverse().find(function(r){return r.type==='locate'&&r.ok});
  if(lastFix){let fix=null;try{fix=JSON.parse(lastFix.msg)}catch(e){}
   if(fix)q.append(h('div',{class:'mute small',style:'margin-top:8px'},'Last found '+ago(lastFix.at)+': ',h('a',{href:'https://maps.google.com/?q='+fix.lat+','+fix.lon,target:'_blank',rel:'noopener'},'open the map ↗')))}
- col.append(q);
+ parts.quick=q;
  // 3. Today.
  const usage=d.usage||{},days=Object.keys(usage).sort().reverse(),st=(d.config||{}).screenTime||{};
  if(days.length){
@@ -5790,7 +5875,8 @@ function renderHomeNew(m,d){
   if(limit)t.append(h('div',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*today.total/limit))+'%'})));
   const top=(today.apps||[]).slice(0,3);
   if(top.length)t.append(h('div',{class:'mute small',style:'margin-top:10px'},'Most used: '+top.map(function(a){return (a.l||a.p)+' '+fmtMin(a.m)}).join(' · ')));
-  col.append(t)}
+  parts.today=t}
+ const arr=homeArrange();for(const id of arr.order)if(parts[id]&&arr.off.indexOf(id)<0)col.append(parts[id]);
  m.append(col);
  // 4. The parts, one line each.
  const list=h('div',{class:'ctls'});
@@ -5810,6 +5896,7 @@ function renderHomeNew(m,d){
  more.ontoggle=function(){open['home-more']=more.open};
  more.append(h('summary',null,'Everything else'+(waiting?' ('+waiting+' waiting)':'')),list);
  m.append(more);
+ m.append(h('div',{class:'row',style:'margin-top:14px'},btn('Arrange this page','outline',arrangeHome)));
  m.append(h('div',{class:'mute small',style:'margin-top:14px'},'Want the old screen? Use the New / Legacy switch at the top.'))}
 
 /** One part of a phone, in the new look: the few things that matter on top, everything else under "More settings". */
@@ -6038,6 +6125,7 @@ function appDetailCard(dv,a,save){
    else setMode(o[0])};
   seg.append(b)}
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it shows LockGuard’s page. Android “not allowed”: it stays, but only Android’s own box shows. Default: whatever your general rules say.')),seg));
+ if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goMore('apps','blocking')})));
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
  if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));

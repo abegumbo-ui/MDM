@@ -14,6 +14,10 @@ export const DEFAULT_ALERTS = {
   weekly: true, // a summary of every phone, Sunday evenings
   daily: false, // a short summary of today, every evening at 8 (the phones' own time)
   apps: true, // a new app was installed on a phone
+  quiet: false, // quiet hours: alerts wait until they are over (a call for help never waits)
+  quietFrom: "22:00",
+  quietTo: "07:00",
+  quietTz: "", // the time zone of whoever set them, e.g. America/New_York
   messages: true, // worrying words in a child's chats (only phones with "Message alerts" on)
 };
 
@@ -58,17 +62,54 @@ export function mergeAlerts(current, body) {
     if (u && !validWebhook(u)) throw new Error("That is not a valid https:// address.");
     out.url = u;
   }
-  for (const k of ["offline", "battery", "requests", "tamper", "places", "weekly", "messages", "apps", "daily"]) if (typeof body[k] === "boolean") out[k] = body[k];
+  for (const k of ["offline", "battery", "requests", "tamper", "places", "weekly", "messages", "apps", "daily", "quiet"]) if (typeof body[k] === "boolean") out[k] = body[k];
+  for (const k of ["quietFrom", "quietTo"]) if (/^([01]\d|2[0-3]):[0-5]\d$/.test(body[k] || "")) out[k] = body[k];
+  if (typeof body.quietTz === "string" && body.quietTz && body.quietTz.length < 60) {
+    try {
+      new Intl.DateTimeFormat("en-US", { timeZone: body.quietTz });
+      out.quietTz = body.quietTz;
+    } catch {
+      // not a time zone: keep the old one
+    }
+  }
   const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, Math.round(Number(v))));
   if (body.offlineHours !== undefined && Number.isFinite(Number(body.offlineHours))) out.offlineHours = clamp(body.offlineHours, 1, 72);
   if (body.batteryPct !== undefined && Number.isFinite(Number(body.batteryPct))) out.batteryPct = clamp(body.batteryPct, 5, 50);
   return out;
 }
 
-/** Sends one message. Never throws: a broken webhook must not break whatever triggered it. */
-export async function sendAlert(env, title, message, alerts) {
+/** Is it quiet hours now, on the clock of whoever set them? The hours may run past midnight. */
+export function inQuietHours(a, now = Date.now()) {
+  if (!a.quiet || a.quietFrom === a.quietTo) return false;
+  let hm;
+  try {
+    hm = new Intl.DateTimeFormat("en-GB", { hour: "2-digit", minute: "2-digit", hourCycle: "h23", ...(a.quietTz ? { timeZone: a.quietTz } : {}) }).format(new Date(now));
+  } catch {
+    return false;
+  }
+  return a.quietFrom < a.quietTo ? hm >= a.quietFrom && hm < a.quietTo : hm >= a.quietFrom || hm < a.quietTo;
+}
+const HELD_KEY = "alertsheld";
+/** Quiet hours are over: what waited comes as one message. Called every 15 minutes with the other checks. */
+export async function flushHeldAlerts(env, now = Date.now()) {
+  const held = (await env.STATE.get(HELD_KEY, "json")) || [];
+  if (!held.length) return false;
+  const a = await getAlerts(env);
+  if (inQuietHours(a, now)) return false;
+  await env.STATE.put(HELD_KEY, "[]");
+  await sendAlert(env, held.length === 1 ? held[0].title : held.length + " alerts while it was quiet", held.map((x) => (held.length === 1 ? "" : x.title + ": ") + x.message).join("\n").slice(0, 3500), a, { urgent: true });
+  return true;
+}
+
+/** Sends one message. Never throws: a broken webhook must not break whatever triggered it. In quiet hours it waits, unless urgent. */
+export async function sendAlert(env, title, message, alerts, { urgent = false, now = Date.now() } = {}) {
   try {
     const a = alerts || (await getAlerts(env));
+    if (!urgent && inQuietHours(a, now)) {
+      const held = (await env.STATE.get(HELD_KEY, "json")) || [];
+      await env.STATE.put(HELD_KEY, JSON.stringify([...held, { title: String(title).slice(0, 100), message: String(message).slice(0, 500), at: now }].slice(-50)));
+      return { ok: true, held: true };
+    }
     const pushed = await sendPush(env, a, title, message);
     if (!a.url || !validWebhook(a.url)) return pushed ? { ok: true } : { ok: false, error: "no webhook set and no phone signed up for notifications" };
     const host = new URL(a.url).hostname;
@@ -106,6 +147,7 @@ export async function sendAlertLater(env, ctx, title, message) {
  * day sends one message, not ninety-six.
  */
 export async function checkDevices(env, devices, now = Date.now()) {
+  await flushHeldAlerts(env, now);
   const a = await getAlerts(env);
   if (!alertsOn(a) || (!a.offline && !a.battery)) return { sent: 0 };
   let sent = 0;
