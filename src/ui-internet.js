@@ -1,0 +1,718 @@
+// Internet per app, the block pages' look, the browser's rules, location, templates. Part of the dashboard page (see ui.js, which puts the parts together). Plain page script and CSS: no imports here.
+export const UI_INTERNET = String.raw`
+/* ---------- Internet: per-app filter modes ---------- */
+/** Sunset at a place on a day (the phone uses the same almanac formula: QuietMode.sunsetMs). A Date in this browser's time. */
+function sunsetAt(day,lat,lon){
+ const rad=Math.PI/180,sin=function(x){return Math.sin(x*rad)},norm=function(v,r){v%=r;return v<0?v+r:v};
+ const y=day.getFullYear(),mo=day.getMonth()+1,d=day.getDate();
+ const n=Math.floor(275*mo/9)-Math.floor((mo+9)/12)*(1+Math.floor((y-4*Math.floor(y/4)+2)/3))+d-30,lh=lon/15,t=n+(18-lh)/24,M=0.9856*t-3.289;
+ const L=norm(M+1.916*sin(M)+0.020*sin(2*M)+282.634,360);let RA=norm(Math.atan(0.91764*Math.tan(L*rad))/rad,360);RA=(RA+Math.floor(L/90)*90-Math.floor(RA/90)*90)/15;
+ const sd=0.39782*sin(L),cd=Math.cos(Math.asin(sd)),cosH=(Math.cos(90.833*rad)-sd*sin(lat))/(cd*Math.cos(lat*rad));if(cosH>1||cosH<-1)return null;
+ const ut=norm(Math.acos(cosH)/rad/15+RA-0.06571*t-6.622-lh,24);let ms=Date.UTC(y,mo-1,d)+ut*3600e3;const noon=new Date(y,mo-1,d,12).getTime();
+ while(ms<noon)ms+=86400e3;while(ms>noon+86400e3)ms-=86400e3;return new Date(ms)}
+/** Where the phone was last seen (its location history), or the first saved place; null if neither. */
+function phonePlace(dv){const l=(dv.locations||[])[(dv.locations||[]).length-1];if(l&&l.lat!=null)return {lat:l.lat,lon:l.lon,what:'where the phone was last'};
+ const p=(dv.config.places||[])[0];return p?{lat:p.lat,lon:p.lon,what:p.name}:null}
+/** "Fri 4:10 PM" */
+function shortWhen(d){return d.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}
+
+/** Screen time → Shabbos mode: only calls and chosen apps from Friday before sunset to Saturday night. */
+function renderQuietMode(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,q=Object.assign({on:false,how:'sunset',beforeMin:18,afterMin:50,fromDay:5,fromTime:'16:00',toDay:6,toTime:'18:30',allowApps:[],noInternet:false},c.quietMode||{});
+ const save=async function(next,msg){c.quietMode=Object.assign({},q,next);try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const place=phonePlace(dv);
+ const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:600;font-size:16px'},'Shabbos mode'),
+  h('div',{class:'mute small'},'Only calls and the apps you choose open; everything else goes straight back to the home screen. Incoming calls, the alarm clock and the keyboard always work. It starts and ends by itself, even with no internet.')),
+  sw(q.on,function(on){save({on:on,...(place&&!q.lat?{lat:place.lat,lon:place.lon}:{})},on?'Shabbos mode is on. It starts by itself each week.':'Shabbos mode is off.')})));
+ // This week, worked out here the same way the phone does.
+ const fri=new Date();fri.setDate(fri.getDate()+((5-fri.getDay()+7)%7));fri.setHours(12,0,0,0);const sat=new Date(fri.getTime()+86400e3);
+ let preview='';
+ if(q.how==='sunset'&&place){const a=sunsetAt(fri,place.lat,place.lon),b=sunsetAt(sat,place.lat,place.lon);
+  if(a&&b)preview='This week: starts '+shortWhen(new Date(a.getTime()-q.beforeMin*60e3))+', ends '+shortWhen(new Date(b.getTime()+q.afterMin*60e3))+' (sunset near '+place.what+').'}
+ else if(q.how==='sunset')preview='The phone works out sunset from where it is. Until it knows, it uses the set times below.';
+ else preview='Every week from '+DAY_NAMES[q.fromDay]+' '+q.fromTime+' to '+DAY_NAMES[q.toDay]+' '+q.toTime+'.';
+ card.append(h('div',{class:'notice',style:'margin-top:10px'},h('div',{style:'font-weight:500'},preview)));
+ const how=h('div',{class:'choice'});
+ for(const [v,l] of [['sunset','By sunset (automatic)'],['times','Set times']]){const b=h('button',{type:'button',class:q.how===v?'on':''},l);b.onclick=function(){save({how:v},v==='sunset'?'Shabbos mode follows sunset.':'Shabbos mode uses set times.')};how.append(b)}
+ card.append(h('div',{style:'margin-top:12px;font-weight:500'},'When'),how);
+ const minSel=function(vals,cur,label,key){const s=h('select');for(const v of vals)s.append(new Option(v+' minutes '+label,String(v)));if(!vals.includes(cur))s.append(new Option(cur+' minutes '+label,String(cur)));s.value=String(cur);
+  s.onchange=function(){const o={};o[key]=Number(s.value);save(o,'Saved.')};return s};
+ if(q.how==='sunset'){
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Starts on Friday'),h('div',{class:'mute small'},'Before sunset (candle lighting is usually 18 minutes before).')),minSel([0,10,18,20,30,40],q.beforeMin,'before sunset','beforeMin')),
+   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ends on Saturday night'),h('div',{class:'mute small'},'After sunset (42, 50 or 72 minutes, as your community keeps).')),minSel([42,50,60,72],q.afterMin,'after sunset','afterMin')))}
+ const daySel=function(cur){const s=h('select');DAY_NAMES.forEach(function(n,i){s.append(new Option(n,String(i)))});s.value=String(cur);return s};
+ const fd=daySel(q.fromDay),ft=h('input',{type:'time',value:q.fromTime}),td=daySel(q.toDay),tt=h('input',{type:'time',value:q.toTime});
+ card.append(h('div',{style:'margin-top:12px;font-weight:500'},q.how==='times'?'Set times':'Set times (used until the phone knows where it is)'),
+  h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},h('span',null,'From'),fd,ft,h('span',null,'to'),td,tt,btn('Save times','tonal',function(){save({fromDay:Number(fd.value),fromTime:ft.value||'16:00',toDay:Number(td.value),toTime:tt.value||'18:30'},'Times saved.')})));
+ // Apps that stay open.
+ const allowed=q.allowApps||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+ for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it on Shabbos',onclick:function(){save({allowApps:allowed.filter(function(x){return x!==p})},labelOf(p)+' closes on Shabbos again.')}},'×')));
+ const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Apps that stay open'),h('div',{class:'mute small'},'Calls, contacts, the clock and the keyboard are always open. Add others (a siddur, a calculator, a torch…).'),chips,
+  h('div',{class:'row',style:'margin-top:8px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}save({allowApps:[...allowed,pick.value]},labelOf(pick.value)+' stays open on Shabbos.')})));
+ card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'No internet either'),h('div',{class:'mute small'},'Every app is offline too. Calls and texts still work.')),
+  sw(!!q.noInternet,function(on){save({noInternet:on},on?'No internet on Shabbos.':'Internet stays on for the open apps.')})));
+ m.append(card)}
+
+/** Home → Modes: one tap puts the phone in School, Bedtime, Travel (or your own) until a time you pick. The phone keeps to it even offline. */
+function renderModes(col,d){
+ if(d.isWindows||d.isBrowser||!can('time'))return;
+ const c=d.config,list=c.modes||[],on=c.modeNow&&c.modeNow.until>Date.now()?c.modeNow:null;if(!list.length&&!on)return;
+ const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
+ const count=function(n){return n?' and '+n+(n===1?' app':' apps'):''};
+ const card=h('div',{class:'card quick'},h('h2',null,'Modes'));
+ if(on)card.append(h('div',{style:'font-weight:500;margin-top:4px'},on.name+' is on until '+hl(on.until)+'.'),h('div',{class:'mute small'},'Only calls'+count((on.allowApps||[]).length)+' open'+(on.noInternet?', with no internet':'')+'.'));
+ else card.append(h('div',{class:'mute small'},'Only calls and the apps you chose open, until the time you pick.'));
+ const row=h('div',{class:'row',style:'margin-top:8px'});
+ if(on)row.append(btn('End '+on.name+' now','',function(){c.modeNow=null;return save(on.name+' ends '+pickup()+'.')}));
+ for(const x of list)if(!on||on.name!==x.name)row.append(btn(x.name,'tonal',async function(){
+  const v=await ask(x.name,[{key:'minutes',label:'For how long',options:[['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['43200','Until I end it']],value:'120',maxMinutes:43200}],'Start','Only calls'+count((x.allowApps||[]).length)+' open'+(x.noInternet?', and there is no internet':'')+'. It ends by itself.');
+  if(!v)return;c.modeNow={name:x.name,until:Date.now()+Number(v.minutes)*60000,allowApps:x.allowApps||[],noInternet:!!x.noInternet};await save(x.name+' is on until '+hl(c.modeNow.until)+'.')}));
+ row.append(btn('Set up','outline',function(){goMore('time','limits')}));
+ card.append(row);col.append(card)}
+/** Screen time → what each mode does. */
+function renderModesSetup(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.modes||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.modes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const nameOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'One-tap modes'),h('div',{class:'mute'},'Start one from Home: only calls and the apps you pick here open until it ends. For the same hours every week, use Focus times below.'));
+ list.forEach(function(x,i){
+  const put=function(patch,msg){const n=list.slice();n[i]=Object.assign({},x,patch);return save(n,msg)};
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'}),name=h('input',{type:'text',value:x.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  name.onchange=function(){const v=name.value.trim();if(v&&v!==x.name)put({name:v},'Renamed to '+v+'.')};
+  box.append(h('div',{class:'row',style:'align-items:center'},name,btn('Delete','outline',function(){if(!confirm('Delete "'+x.name+'"?'))return;return save(list.filter(function(y,j){return j!==i}),x.name+' deleted.')})));
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+  for(const p of x.allowApps||[])chips.append(h('span',{class:'chip'},nameOf(p),h('button',{type:'button',class:'x',title:'Close it in this mode',onclick:function(){put({allowApps:x.allowApps.filter(function(q){return q!==p})},nameOf(p)+' closes in '+x.name+'.')}},'×')));
+  const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
+  for(const a of (dv.packages||[]).filter(function(y){return y.p!==SELF_PACKAGE&&(x.allowApps||[]).indexOf(y.p)<0}).sort(function(y,z){return (y.l||y.p).localeCompare(z.l||z.p)}))pick.append(new Option(a.l||a.p,a.p));
+  pick.onchange=function(){if(pick.value)put({allowApps:(x.allowApps||[]).concat([pick.value])},nameOf(pick.value)+' stays open in '+x.name+'.')};
+  box.append(chips,h('div',{class:'row',style:'margin-top:8px'},pick),h('div',{class:'row',style:'margin-top:8px;align-items:center'},btn(x.noInternet?'Internet is off in this mode':'Internet stays on in this mode','tonal',function(){return put({noInternet:!x.noInternet},x.noInternet?'Internet stays on in '+x.name+'.':'No internet in '+x.name+'.')})));
+  card.append(box)});
+ if(list.length<8)card.append(h('div',{class:'row',style:'margin-top:14px'},btn('+ Add a mode','outline',function(){let n='My mode',k=2;while(list.some(function(y){return y.name===n}))n='My mode '+(k++);return save(list.concat([{name:n,allowApps:[],noInternet:false}]),n+' added. Name it and pick its apps.')})));
+ m.append(card)}
+/** Screen time → Focus times (like Family Link's School time): named weekly hours when only calls and the chosen apps open, optionally offline. */
+function renderFocusTimes(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ renderModesSetup(m,dv);
+ const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Focus times'),h('div',{class:'mute'},'Like school time: on the days and hours you pick, only calls and the apps you choose open; everything else goes back to the home screen. Optionally no internet. They start and end by themselves, even with no internet.'));
+ list.forEach(function(ft,i){
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
+  const name=h('input',{type:'text',value:ft.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  box.append(h('div',{class:'row',style:'align-items:center'},name,sw(ft.on!==false,function(on){const n=list.slice();n[i]=Object.assign({},ft,{on:on});save(n,ft.name+(on?' is on.':' is off.'))}),
+   btn('Delete','outline',function(){if(!confirm('Delete "'+ft.name+'"?'))return;save(list.filter(function(x,j){return j!==i}),ft.name+' deleted.')})));
+  const days=dayPicker(ft.days),from=h('input',{type:'time',value:ft.from}),to=h('input',{type:'time',value:ft.to});
+  box.append(h('div',{style:'margin-top:8px'},days),h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
+   btn('Save','tonal',function(){const d=days.get();if(!d.length){snack('Pick at least one day.',1);return}if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
+    const n=list.slice();n[i]=Object.assign({},ft,{name:name.value.trim()||'Focus time',days:d,from:from.value,to:to.value});save(n,(name.value.trim()||'Focus time')+' saved: '+hoursText({days:d,from:from.value,to:to.value})+'.')})));
+  // Where: anywhere, or only while the phone is at one of the saved places (Device → Location).
+  const places=c.places||[],where=h('select',{style:'flex:1;min-width:160px'});
+  where.append(new Option('Anywhere',''));for(const p of places)where.append(new Option('Only at '+p.name,p.name));
+  if(ft.place&&!places.some(function(p){return p.name===ft.place}))where.append(new Option('Only at '+ft.place+' (place not saved any more)',ft.place));
+  where.value=ft.place||'';
+  where.onchange=function(){const n=list.slice();const v=Object.assign({},ft);if(where.value)v.place=where.value;else delete v.place;n[i]=v;
+   save(n,where.value?ft.name+' counts only while the phone is at '+where.value+'. The phone checks where it is every 5 minutes.':ft.name+' counts anywhere.')};
+  box.append(h('div',{class:'row',style:'margin-top:8px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'Where'),where,
+   places.length?null:btn('Save a place…','outline',function(){goMore('device','location')})));
+  const allowed=ft.allowApps||[];
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
+  for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it during this time',onclick:function(){const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.filter(function(x){return x!==p})});save(n,labelOf(p)+' closes during '+ft.name+' again.')}},'×')));
+  const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
+  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+  box.append(h('div',{class:'mute small',style:'margin-top:8px'},'Open during this time: calls, contacts, the clock, the keyboard'+(allowed.length?', and:':'.')),chips,
+   h('div',{class:'row',style:'margin-top:6px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.concat([pick.value])});save(n,labelOf(pick.value)+' stays open during '+ft.name+'.')})));
+  box.append(simpleSwitch('No internet during this time','Every app is offline too. Calls and texts still work.',!!ft.noInternet,function(on){const n=list.slice();n[i]=Object.assign({},ft,{noInternet:on});save(n,on?'No internet during '+ft.name+'.':'Internet stays on during '+ft.name+'.')}));
+  card.append(box)});
+ if(list.length<10){
+  const presets=[['School time',[1,2,3,4,5],'08:00','15:00',false],['Homework',[0,1,2,3,4],'16:00','18:00',false],['Dinner',[0,1,2,3,4,5,6],'18:30','19:15',true],['Custom',[1,2,3,4,5],'09:00','10:00',false]];
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const p of presets)add.append(btn('+ '+p[0],'outline',function(){save(list.concat([{name:p[0]==='Custom'?'Focus time':p[0],on:true,days:p[1],from:p[2],to:p[3],allowApps:[],noInternet:p[4]}]),p[0]+' added: '+hoursText({days:p[1],from:p[2],to:p[3]})+'. Change it below.')}));
+  card.append(add)}
+ m.append(card)}
+
+/** Minutes for each day of the week, Sunday first: "Usual" (null) keeps the normal limit, "No limit" is 0. .get() gives the list back, or null when every day is usual. */
+const DAY_MIN_CHOICES=[[15,'15 min'],[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
+function dayMinutes(vals){
+ const box=h('div',{class:'daymins'}),sels=[];
+ for(let i=0;i<7;i++){
+  const s=h('select');s.append(new Option('Usual',''),new Option('No limit','0'));for(const o of DAY_MIN_CHOICES)s.append(new Option(o[1],String(o[0])));
+  const v=vals&&vals[i]!=null?vals[i]:null;
+  if(v!=null&&v!==0&&!DAY_MIN_CHOICES.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v),String(v)));
+  s.value=v==null?'':String(v);sels.push(s);
+  box.append(h('label',{class:'daymin'},h('span',{class:'mute small'},DAY_NAMES[i]),s))}
+ box.get=function(){const a=sels.map(function(s){return s.value===''?null:parseInt(s.value,10)});return a.some(function(x){return x!==null})?a:null};
+ return box}
+function dayMinutesText(a){return (a||[]).map(function(v,i){return v==null?null:DAY_NAMES[i]+' '+(v===0?'no limit':fmtMin(v))}).filter(Boolean).join(' · ')}
+
+/** Time → a different limit on single days of the week, for the whole phone and for single apps. */
+function renderDayLimits(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
+ st.appLimits=st.appLimits||{};const adl=st.appDayLimits=st.appDayLimits||{};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Limits for each day of the week'),h('div',{class:'mute'},'Give some days a different amount: more on Sunday, less on school nights. "Usual" keeps the normal limit that day; "No limit" means no limit at all that day.'));
+ const whole=dayMinutes(st.dayLimits);
+ card.append(h('div',{style:'font-weight:500;margin-top:12px'},'The whole phone'),
+  h('div',{class:'mute small'},'Usual: '+(st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'no daily limit')+(st.weekendLimit?', '+fmtMin(st.weekendLimit)+' on the chosen days':'')+'.'),whole,
+  h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){st.dayLimits=whole.get();save(st.dayLimits?'Saved: '+dayMinutesText(st.dayLimits)+'.':'Every day has the usual limit again.')})));
+ card.append(h('div',{style:'font-weight:500;margin-top:16px'},'Single apps'));
+ const sel=h('select',{style:'flex:1;min-width:170px'}),holder=h('div');
+ const open=function(p){sel.value=p;holder.textContent='';if(!p)return;const ed=dayMinutes(adl[p]);
+  holder.append(h('div',{class:'mute small',style:'margin-top:8px'},'Usual for '+labelOf(p)+': '+(st.appLimits[p]?fmtMin(st.appLimits[p])+' a day':'no limit')+'.'),ed,
+   h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){const v=ed.get();if(v)adl[p]=v;else delete adl[p];save(labelOf(p)+(v?': '+dayMinutesText(v)+'.':': the usual limit every day.'))})))};
+ for(const p of Object.keys(adl))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},dayMinutesText(adl[p]))),
+  btn('Change','outline',function(){open(p)}),btn('Remove','outline',function(){delete adl[p];save(labelOf(p)+': the usual limit every day.')})));
+ sel.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&(!x.s||st.appLimits[x.p]||adl[x.p])}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))sel.append(new Option(a.l||a.p,a.p));
+ sel.onchange=function(){open(sel.value)};
+ card.append(h('div',{class:'row',style:'margin-top:8px'},sel),holder);
+ m.append(card)}
+
+/** Time → apps that share one allowance: "all games together 1 hour a day". */
+function renderSharedTime(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
+ const list=(st.groups||[]).map(function(g){return Object.assign({},g)});
+ const save=async function(next,msg){st.groups=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const pkgs=(dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
+ const labelOf=function(p){const a=pkgs.find(function(x){return x.p===p});return a?(a.l||p):p};
+ const usage=dv.usage||{},dk=Object.keys(usage).sort().reverse(),today=dk.length?usage[dk[0]]:null;
+ const usedOf=function(apps){if(!today||!today.apps)return null;let t=0;for(const a of today.apps)if(apps.includes(a.p))t+=a.m||0;return t};
+ const minSel=function(v,onpick){const s=h('select');for(const o of DAY_MIN_CHOICES)s.append(new Option(o[1]+' a day',String(o[0])));
+  if(v&&!DAY_MIN_CHOICES.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v)+' a day',String(v)));s.value=String(v||60);if(onpick)s.onchange=function(){onpick(parseInt(s.value,10))};return s};
+ const appSel=function(skip){const s=h('select',{style:'flex:1;min-width:170px'});s.append(new Option('Choose an app…',''));for(const a of pkgs.filter(function(x){return !skip.includes(x.p)&&!x.s}))s.append(new Option(a.l||a.p,a.p));return s};
+ const card=h('div',{class:'card'},h('h2',null,'Shared time for app groups'),h('div',{class:'mute'},'Several apps share one allowance, for example all games together 1 hour a day. When the group has used it, every app in the group closes until midnight. An app can still have its own limit as well.'));
+ list.forEach(function(g,i){
+  const set=function(patch,msg){const n=list.slice();n[i]=Object.assign({},g,patch);save(n,msg)};
+  const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
+  const name=h('input',{type:'text',value:g.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
+  name.onchange=function(){const v=name.value.trim()||g.name;set({name:v},'Renamed to '+v+'.')};
+  box.append(h('div',{class:'row',style:'align-items:center;flex-wrap:wrap'},name,minSel(g.minutes,function(v){set({minutes:v},g.name+': '+fmtMin(v)+' a day together.')}),
+   btn('Delete','outline',function(){if(!confirm('Delete the group "'+g.name+'"? Its apps keep their own limits.'))return;save(list.filter(function(x,j){return j!==i}),g.name+' deleted.')})));
+  const dayLim=g.days&&g.days[new Date().getDay()]!=null?g.days[new Date().getDay()]:g.minutes,used=usedOf(g.apps);
+  if(used!=null&&dayLim)box.append(h('div',{class:'mute small',style:'margin-top:6px'},'Used today: '+fmtMin(used)+' of '+fmtMin(dayLim)+(used>=dayLim?'. Closed until midnight.':'')),
+   h('div',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*used/dayLim))+'%'})));
+  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
+  for(const p of g.apps)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Take it out of the group',onclick:function(){
+   if(g.apps.length<2){snack('A group needs at least one app. Delete the group instead.',1);return}set({apps:g.apps.filter(function(x){return x!==p})},labelOf(p)+' is out of '+g.name+'.')}},'×')));
+  const pick=appSel(g.apps);
+  box.append(chips,h('div',{class:'row',style:'margin-top:6px'},pick,btn('Add to group','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}set({apps:g.apps.concat([pick.value])},labelOf(pick.value)+' now shares '+g.name+'\'s time.')})));
+  const dm=dayMinutes(g.days);
+  box.append(h('details',{class:'more',style:'margin-top:8px'},h('summary',null,'Different on some days'+(g.days?': '+dayMinutesText(g.days):'')),dm,
+   h('div',{class:'row',style:'margin-top:8px'},btn('Save','tonal',function(){const v=dm.get();set({days:v},v?g.name+': '+dayMinutesText(v)+'.':g.name+': the same every day.')}))));
+  card.append(box)});
+ if(list.length<20){
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const [k,label] of [['games','Games'],['social','Social media'],['video','Videos']])add.append(btn('+ '+label,'outline',function(){
+   const apps=pkgs.filter(function(x){return GROUP_PRESETS[k].includes(x.p)}).map(function(x){return x.p});
+   if(!apps.length){snack('None of the usual '+label.toLowerCase()+' apps is on this phone. Use "+ Your own" and choose them.',1);return}
+   save(list.concat([{name:label,apps:apps,minutes:60,days:null}]),label+': '+apps.length+' app'+(apps.length===1?'':'s')+' share 1 hour a day. Change it below.')}));
+  const own=h('div',{style:'display:none;margin-top:10px'});
+  add.append(btn('+ Your own','outline',function(){own.style.display=own.style.display==='none'?'':'none'}));
+  const gname=h('input',{type:'text',maxlength:'40',placeholder:'Name, for example Games',style:'flex:1;min-width:140px'}),gmin=minSel(60),gapp=appSel([]);
+  own.append(h('div',{class:'row',style:'flex-wrap:wrap'},gname,gmin),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},gapp,btn('Make the group','',function(){
+   if(!gapp.value){snack('Choose the first app. You can add more after.',1);return}const nm=gname.value.trim()||'Group '+(list.length+1);
+   save(list.concat([{name:nm,apps:[gapp.value],minutes:parseInt(gmin.value,10),days:null}]),nm+' made. Add more apps to it below.')})));
+  card.append(add,own)}
+ m.append(card)}
+
+/** Websites → hours for single sites: open only at set hours, or closed at set hours. */
+function renderSiteSchedules(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.siteSchedules||[]).slice();
+ const save=async function(next,msg){c.siteSchedules=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Website hours ('+list.length+')'),h('div',{class:'mute'},'A site that opens only at set hours (YouTube from 16:00 to 18:00), or one that is closed at set hours (no news in the morning). It works in every browser on the phone and in our Browser and YouTube, by the phone\'s own clock, also with no internet. Past midnight is fine: 22:00 to 06:00.'));
+ list.forEach(function(s,i){card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},s.host),h('div',{class:'mute small'},(s.mode==='never'?'Closed ':'Open only ')+hoursText(s))),
+  btn('Remove','outline',function(){save(list.filter(function(x,j){return j!==i}),s.host+': no set hours now.')})))});
+ if(list.length<40){
+  const host=h('input',{type:'text',placeholder:'youtube.com',style:'flex:2;min-width:160px'});
+  const mode=h('select',{style:'flex:1;min-width:170px'});mode.append(new Option('Open only at these hours','only'),new Option('Closed at these hours','never'));
+  const days=dayPicker([0,1,2,3,4,5,6]),from=h('input',{type:'time',value:'16:00'}),to=h('input',{type:'time',value:'18:00'});
+  mode.onchange=function(){if(mode.value==='never'&&from.value==='16:00'&&to.value==='18:00'){from.value='08:00';to.value='15:00'}};
+  card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Add hours for a site'),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},host,mode),h('div',{style:'margin-top:6px'},days),
+   h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
+    btn('Add','',function(){
+     const hv=(hostOfUrl(host.value.trim())||'').toLowerCase(),d=days.get();
+     if(!hv||hv.indexOf('.')<0||hv.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+     if(!d.length){snack('Pick at least one day.',1);return}
+     if(!from.value||!to.value||from.value===to.value){snack('Pick two different times.',1);return}
+     const e={host:hv,mode:mode.value,days:d,from:from.value,to:to.value};
+     save(list.concat([e]),hv+(e.mode==='never'?' is closed ':' opens only ')+hoursText(e)+'. The phone follows it '+pickup()+'.')})))}
+ m.append(card)}
+
+/** Time → earn screen time: chores the child can say they did on the phone; you approve and they get the minutes. */
+function renderChores(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,list=(c.chores||[]).map(function(x){return Object.assign({},x)});
+ const save=async function(next,msg){c.chores=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const mins=[[10,'10 min'],[15,'15 min'],[20,'20 min'],[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours']];
+ const minSel=function(v,on){const s=h('select');for(const o of mins)s.append(new Option(o[1],String(o[0])));if(v&&!mins.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v),String(v)));s.value=String(v||30);if(on)s.onchange=function(){on(parseInt(s.value,10))};return s};
+ const newId=function(){return 'c'+Date.now().toString(36).slice(-8)};
+ const card=h('div',{class:'card'},h('h2',null,'Earn extra time ('+list.length+')'),h('div',{class:'mute'},'Chores worth some minutes. On the phone they tap "I did a chore" (also on the "time is up" screen); it comes here as a request, and one tap gives the time. Extra time lifts the daily limit, app limits and bedtime while it lasts.'));
+ list.forEach(function(ch,i){
+  const name=h('input',{type:'text',value:ch.name,maxlength:'40',style:'flex:1;min-width:140px'});
+  name.onchange=function(){const n=list.slice();n[i]=Object.assign({},ch,{name:name.value.trim()||ch.name});save(n,'Saved.')};
+  card.append(h('div',{class:'row',style:'margin-top:10px;align-items:center;flex-wrap:wrap'},name,minSel(ch.minutes,function(v){const n=list.slice();n[i]=Object.assign({},ch,{minutes:v});save(n,ch.name+': '+fmtMin(v)+'.')}),
+   btn('Delete','outline',function(){save(list.filter(function(x,j){return j!==i}),ch.name+' deleted.')})))});
+ if(list.length<30){
+  const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
+  for(const p of [['Cleaned my room',30],['Homework done',30],['Read a book',30],['Helped with the dishes',15]])
+   if(!list.some(function(x){return x.name===p[0]}))add.append(btn('+ '+p[0],'outline',function(){save(list.concat([{id:newId(),name:p[0],minutes:p[1]}]),p[0]+' added: '+fmtMin(p[1])+'.')}));
+  const own=h('input',{type:'text',maxlength:'40',placeholder:'Your own, for example Walked the dog',style:'flex:1;min-width:160px'}),om=minSel(30);
+  card.append(add,h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},own,om,btn('Add','tonal',function(){if(!own.value.trim()){snack('Type the chore first.',1);return}
+   save(list.concat([{id:newId(),name:own.value.trim(),minutes:parseInt(om.value,10)}]),own.value.trim()+' added.')})))}
+ m.append(card)}
+
+/** The sites blocked inside one app: chips with ×, and a box to add one. Used on the app's page and on the Websites page (one list, appSiteBlocks). */
+function appSitesEditor(dv,pkg,name,save){
+ const c=dv.config,box=h('div');
+ const list=((c.appSiteBlocks||{})[pkg]||[]).slice();
+ const put=function(next,msg){const m=Object.assign({},c.appSiteBlocks||{});if(next.length)m[pkg]=next;else delete m[pkg];c.appSiteBlocks=m;save(msg)};
+ const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
+ for(const s of list)chips.append(h('span',{class:'chip bad'},s,h('button',{type:'button',class:'x',title:'Open it in '+name+' again',onclick:function(){put(list.filter(function(x){return x!==s}),s+' opens in '+name+' again.')}},'×')));
+ if(!list.length)chips.append(h('span',{class:'mute small'},'None.'));
+ const inp=h('input',{type:'text',placeholder:'youtube.com',style:'flex:1;min-width:150px'});
+ const add=function(){const v=(hostOfUrl(inp.value.trim())||'').toLowerCase();
+  if(!v||v.indexOf('.')<0||v.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+  if(list.includes(v)){snack(v+' is already blocked in '+name+'.',1);return}
+  put(list.concat([v]),v+' is blocked in '+name+'. The phone follows it '+pickup()+'.')};
+ inp.onkeydown=function(e){if(e.key==='Enter')add()};
+ box.append(chips,h('div',{class:'row',style:'margin-top:6px'},inp,btn('Block in this app','tonal',add)));
+ return box}
+
+/** Websites → every site blocked inside a single app, in one place (the same lists as on each app's page). */
+function renderAppSiteBlocks(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const map=c.appSiteBlocks||{},pkgs=Object.keys(map);
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'A site closed inside one app only, also in that app\'s built-in browser: for example youtube.com inside Instagram, while YouTube itself still works. The same lists are on each app\'s page under Apps.'));
+ for(const p of pkgs){
+  const open=btn('App settings','outline',function(){appSel=p;goTo('apps');scrollToAppDetail()});
+  card.append(h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:12px;padding-top:10px'},h('div',{class:'row',style:'align-items:center'},h('div',{class:'grow',style:'font-weight:500'},labelOf(p)),open),appSitesEditor(dv,p,labelOf(p),save)))}
+ const pick=h('select',{style:'flex:1;min-width:160px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!map[x.p]&&!x.prot}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ const site=h('input',{type:'text',placeholder:'youtube.com',style:'flex:1;min-width:140px'});
+ card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Block a site in one app'),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},pick,site,btn('Block','',function(){
+  const v=(hostOfUrl(site.value.trim())||'').toLowerCase();
+  if(!pick.value){snack('Choose the app first.',1);return}
+  if(!v||v.indexOf('.')<0||v.indexOf(' ')>=0){snack('Type a site, like youtube.com.',1);return}
+  const m2=Object.assign({},map);m2[pick.value]=(m2[pick.value]||[]).concat([v]);c.appSiteBlocks=m2;save(v+' is blocked in '+labelOf(pick.value)+'.')})));
+ m.append(card)}
+
+/** Pictures → how strict the check is, for the whole phone and for single browsers. */
+const PICTURE_LEVEL_CHOICES=[['strict','Strict','Hides more: also some pictures that are fine, like swimwear or close-ups of skin.'],['normal','Normal','The usual balance.'],['light','Light','Hides only what is clearly nudity. Fewer mistakes, but more gets through.']];
+const PICTURE_LEVEL_APPS=[['com.familymdm.browser','Our Browser and YouTube'],['com.android.chrome','Chrome'],['com.sec.android.app.sbrowser','Samsung Internet'],['com.microsoft.emmx','Edge']];
+function renderPictureLevel(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,lv=c.pictureLevel||'normal',per=Object.assign({},c.pictureLevelApps||{});
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const word=function(v){const o=PICTURE_LEVEL_CHOICES.find(function(x){return x[0]===v});return o?o[1]:'Normal'};
+ const card=h('div',{class:'card'},h('h2',null,'How strict the picture check is'),h('div',{class:'mute'},'How sure the phone has to be before it hides a picture.'+(c.blockImages||(c.pictureGuard||'off')==='off'?' It counts once pictures that may show nudity are hidden (above).':'')));
+ card.append(choiceList(PICTURE_LEVEL_CHOICES,lv,function(v){c.pictureLevel=v;save('Picture check: '+word(v)+'. From the next check-in.')}));
+ const installed=new Set((dv.packages||[]).map(function(x){return x.p}));
+ const rows=PICTURE_LEVEL_APPS.filter(function(a){return a[0]==='com.familymdm.browser'||installed.has(a[0])});
+ card.append(h('div',{style:'font-weight:500;margin-top:14px'},'A different level for one browser'));
+ for(const a of rows){
+  const s=h('select');s.append(new Option('Same as above ('+word(lv)+')',''));for(const o of PICTURE_LEVEL_CHOICES)s.append(new Option(o[1],o[0]));s.value=per[a[0]]||'';
+  s.onchange=function(){if(s.value)per[a[0]]=s.value;else delete per[a[0]];c.pictureLevelApps=per;save(a[1]+': '+(s.value?word(s.value):'the same as everywhere')+'.')};
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},a[1])),s))}
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Photo alerts use the level above. A picture of the screen that may show nudity is never sent to you, whatever the level.'));
+ m.append(card)}
+
+/** Internet → daily data limit per app. */
+function renderDataLimits(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,lim=c.dataLimits||{},save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const amount=function(mb){return mb>=1024?(Math.round(mb/102.4)/10)+' GB':mb+' MB'};
+ const card=h('div',{class:'card'},h('h2',null,'Daily data limit per app'),h('div',{class:'mute'},'Wi-Fi and mobile data together. Once an app has used its amount for the day it has no internet until midnight; it still opens and works offline. A video app uses about 1 GB an hour.'));
+ for(const p of Object.keys(lim))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},amount(lim[p])+' a day')),
+  btn('Remove','outline',function(){const n=Object.assign({},lim);delete n[p];c.dataLimits=n;save(labelOf(p)+': no data limit.')})));
+ const pick=h('select',{style:'flex:2;min-width:160px'});pick.append(new Option('Choose an app…',''));
+ for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!lim[x.p]}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ const mb=h('select',{style:'flex:1;min-width:110px'});for(const v of [100,250,500,1024,2048,5120])mb.append(new Option(amount(v)+' a day',String(v)));mb.value='500';
+ card.append(h('div',{class:'row',style:'margin-top:10px;flex-wrap:wrap'},pick,mb,btn('Add limit','',function(){if(!pick.value){snack('Choose an app first.',1);return}
+  c.dataLimits=Object.assign({},lim,{[pick.value]:Number(mb.value)});save(labelOf(pick.value)+': '+amount(Number(mb.value))+' a day.')})));
+ m.append(card)}
+
+/** Browser → the "not allowed" page: your own words and colour, with a live preview. */
+function renderBlockPageLook(m,dv){
+ if(dv.isWindows)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ let color=c.blockPageColor||BLOCK_PAGE_COLORS[0];
+ const msg=h('input',{type:'text',maxlength:'200',placeholder:'Contact your administrator if you have any questions.',style:'width:100%;margin-top:10px'});msg.value=c.blockPageMessage||'';
+ const pv=h('div',{class:'bp-preview'}),badge=h('div',{class:'bp-badge'},svgIcon('shield','#fff')),pmsg=h('p',null);
+ pv.append(badge,h('div',{class:'bp-title'},'This site is not allowed'),pmsg);
+ const paint=function(){badge.style.background=color;pmsg.textContent=msg.value.trim()||'Contact your administrator if you have any questions.'};msg.oninput=paint;
+ const sw2=h('div',{class:'swatches'});
+ for(const col of BLOCK_PAGE_COLORS){const b=h('button',{type:'button',class:col===color?'on':'',title:col,style:'background:'+col});b.onclick=function(){color=col;for(const x of sw2.children)x.className='';b.className='on';paint()};sw2.append(b)}
+ paint();
+ m.append(h('div',{class:'card'},h('h2',null,'Your "not allowed" page'),h('div',{class:'mute'},'What the phone shows when a site is closed: in the Browser, in YouTube and in Chrome. Say it your way.'),
+  msg,sw2,pv,h('div',{class:'row',style:'margin-top:10px'},btn('Save','',function(){c.blockPageMessage=msg.value.trim();c.blockPageColor=color;save('Saved. The phone shows it from the next check-in.')}),
+   (c.blockPageMessage||c.blockPageColor)?btn('Back to the usual','outline',function(){c.blockPageMessage='';c.blockPageColor='';save('The usual page again.')}):null)))}
+
+/** Device → Screen and sound: black and white screen, volume limit, never silent, lock screen message. */
+function renderScreenSound(m,dv){
+ if(dv.isWindows||dv.isBrowser)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ // Black and white.
+ const g=c.grayscale||{mode:'off'};
+ const gc=h('div',{class:'card'},h('h2',null,'Black and white screen'),h('div',{class:'mute'},'A grey screen makes games, videos and feeds much less tempting, while the phone works as usual. Many parents use it at night.'));
+ const seg=h('div',{class:'choice'});
+ const editor=h('div',{style:'margin-top:10px'});
+ const showHours=function(){const hs=g.mode==='hours'?g:{days:[0,1,2,3,4,5,6],from:'21:00',to:'07:00'};
+  const dp=dayPicker(hs.days),from=h('input',{type:'time',value:hs.from}),to=h('input',{type:'time',value:hs.to});
+  editor.textContent='';editor.append(h('div',{class:'mute small'},'Black and white on these days, from the first time to the second (past midnight is fine: 21:00 to 07:00).'),dp,
+   h('div',{class:'row',style:'margin-top:8px'},h('span',null,'From'),from,h('span',null,'to'),to,btn('Save','',function(){const d=dp.get();if(!d.length||!from.value||!to.value||from.value===to.value){snack('Pick days and two different times.',1);return}
+    c.grayscale={mode:'hours',days:d,from:from.value,to:to.value};save('Black and white '+hoursText(c.grayscale)+'.')})))};
+ for(const [v,l] of [['off','Off'],['always','Always'],['hours','At set hours']]){const b=h('button',{type:'button',class:g.mode===v?'on':''},l);
+  b.onclick=function(){if(v==='hours'){for(const x of seg.children)x.className='';b.className='on';showHours();return}c.grayscale={mode:v};save(v==='off'?'Colours are back.':'The screen is black and white from the next check-in.')};seg.append(b)}
+ gc.append(seg,editor);if(g.mode==='hours'){gc.append(h('div',{class:'mute small',style:'margin-top:6px'},'Now: '+hoursText(g)+'.'));showHours()}
+ m.append(gc);
+ // Sound.
+ const sc=h('div',{class:'card'},h('h2',null,'Sound'));
+ const vol=h('select');for(const [v,l] of [[0,'No limit'],[30,'Quiet (30%)'],[50,'Half (50%)'],[70,'70%'],[85,'85%']])vol.append(new Option(l,String(v)));vol.value=String(c.maxVolume||0);
+ if(!['0','30','50','70','85'].includes(vol.value)){vol.append(new Option(c.maxVolume+'%',String(c.maxVolume)));vol.value=String(c.maxVolume)}
+ vol.onchange=function(){c.maxVolume=Number(vol.value);save(c.maxVolume?'Music and videos never go louder than '+c.maxVolume+'%.':'No volume limit.')};
+ sc.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Volume limit'),h('div',{class:'mute small'},'The loudest music, videos and games may go, in headphones too (protects hearing). Turned straight back down if it goes higher.')),vol),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Never silent'),h('div',{class:'mute small'},'The ringer cannot be put on silent or vibrate, and never goes below a third of its volume, so your calls always ring.')),
+   sw(!!c.neverSilent,function(on){c.neverSilent=on;save(on?'The phone always rings.':'The ringer can be silenced again.')})));
+ m.append(sc);
+ // Lock screen message.
+ const lc=h('div',{class:'card'},h('h2',null,'Lock screen message'),h('div',{class:'mute'},'Shown on the lock screen, even when the phone is locked. For example: "If found, please call 555-123-4567".'));
+ const inp=h('input',{type:'text',maxlength:'140',placeholder:'If found, please call …',style:'flex:1;min-width:200px'});inp.value=c.lockScreenMessage||'';
+ lc.append(h('div',{class:'row',style:'margin-top:10px'},inp,btn('Save','',function(){c.lockScreenMessage=inp.value.trim();save(c.lockScreenMessage?'The lock screen shows it from the next check-in.':'Lock screen message removed.')}),
+  c.lockScreenMessage?btn('Remove','outline',function(){c.lockScreenMessage='';save('Lock screen message removed.')}):null));
+ m.append(lc)}
+
+/** Day buttons (S M T W T F S) that toggle; .get() gives the chosen days (0 = Sunday). */
+function dayPicker(days){
+ const box=h('div',{class:'days'});const on=new Set(days||[]);
+ ['S','M','T','W','T','F','S'].forEach(function(n,i){const b=h('button',{type:'button',class:on.has(i)?'on':'',title:DAY_NAMES[i]},n);b.onclick=function(){if(on.has(i))on.delete(i);else on.add(i);b.className=on.has(i)?'on':''};box.append(b)});
+ box.get=function(){return [...on].sort()};return box}
+/** "Mon–Fri 8:00–20:00": a schedule in a few words. */
+function hoursText(s){if(!s||!s.days)return '';const d=s.days.slice().sort().join(',');
+ const days=d==='1,2,3,4,5'?'Mon–Fri':d==='0,1,2,3,4,5,6'?'Every day':d==='0,6'?'Weekends':s.days.slice().sort().map(function(i){return DAY_NAMES[i]}).join(' ');
+ return days+' '+s.from+'–'+s.to}
+
+/** Internet for each app: filtered, not filtered, none (it still opens and works offline), Wi-Fi only, or only at set hours. */
+function renderAppFilterModes(m,dv){
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Choose for each app. Whatever you choose, the app itself still opens and works offline: only its connection changes. "Not filtered" helps when the filter breaks an app you trust.'));
+ const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{},ai=c.appInternet||{};
+ const OPTS=[['normal','Filtered'],['skip','Not filtered'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
+ const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:!appFiltered(c,p)?'skip':'normal'};
+ const setMode=function(p,mode,hours){const ns=new Set(c.filterSkipApps||[]),fo=new Set(c.filterOnlyApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
+  ns.delete(p);fo.delete(p);delete nb[p];delete na[p];
+  if(mode==='normal')fo.add(p);else if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
+  c.filterSkipApps=[...ns];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na};
+ // No filter, no apps: off by default.
+ card.append(simpleSwitch('Freeze apps if the filter stops','If the website filter stops for more than 20 seconds (turned off, crashed, or another VPN took its place), every app of their own is frozen until it\'s back: it stays on the phone but can\'t open. Calls, texts, Settings and LockGuard keep working, and so do the apps set to Not filtered below. Off: apps keep working while LockGuard starts the filter again.',
+  !!c.freezeOnVpnDrop,function(on){c.freezeOnVpnDrop=on;save(on?'Apps freeze if the filter stops.':'Apps keep working if the filter stops.')}));
+ // The default for apps with no choice of their own.
+ card.append(simpleSwitch('Apps are not filtered unless you choose','Every app goes online without the site filter, except web browsers and the apps you set to Filtered below. Off: every app is filtered unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
+  function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Apps are not filtered unless you set them to Filtered (browsers still are).':'Every app is filtered unless you set it to Not filtered.')}));
+ const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+ const row=function(a){
+  const cur=modeOf(a.p),s=h('select',{style:'max-width:220px'});for(const o of OPTS)s.append(new Option(o[1],o[0]));s.value=cur;
+  const wrap=h('div',{class:'setting',style:'flex-wrap:wrap'});
+  const name=h('div',{class:'grow'},h('div',{style:'font-weight:500'},a.l||a.p),cur==='hours'?h('div',{class:'mute small'},'Internet '+hoursText(ai[a.p])+'; offline the rest of the time'):cur==='wifi'?h('div',{class:'mute small'},'No internet on mobile data'):cur==='nonet'?h('div',{class:'mute small'},'Never goes online; still opens and works offline'):cur==='skip'?h('div',{class:'mute small'},'The site filter leaves it alone'):null);
+  const editor=h('div',{style:'flex:1 1 100%;display:none;margin-top:6px'});
+  const openHours=function(){const hs=ai[a.p]&&ai[a.p].mode==='hours'?ai[a.p]:{days:[1,2,3,4,5],from:'08:00',to:'20:00'};
+   const dp=dayPicker(hs.days),from=h('input',{type:'time',value:hs.from}),to=h('input',{type:'time',value:hs.to});
+   editor.textContent='';editor.append(h('div',{class:'mute small'},'Internet only on these days, between these times. Outside them the app still opens, offline.'),dp,
+    h('div',{class:'row',style:'margin-top:8px'},h('span',null,'From'),from,h('span',null,'to'),to,btn('Save','',function(){const d=dp.get();if(!d.length){snack('Pick at least one day.',1);return}
+     if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
+     setMode(a.p,'hours',{days:d,from:from.value,to:to.value});save((a.l||a.p)+': internet '+hoursText({days:d,from:from.value,to:to.value})+'.')}),
+     btn('Cancel','outline',function(){s.value=cur;editor.style.display='none'})));editor.style.display='block'};
+  s.onchange=function(){if(s.value==='hours'){openHours();return}editor.style.display='none';setMode(a.p,s.value);
+   save((a.l||a.p)+': '+({normal:'filtered as usual',skip:'not filtered',nonet:'no internet (it still works offline)',wifi:'internet on Wi-Fi only'}[s.value]||s.value)+'.')};
+  wrap.append(name,s,editor);
+  if(cur==='hours'){const edit=btn('Change hours','outline',openHours);edit.style.marginLeft='auto';name.append(edit)}
+  return wrap};
+ const changed=apps.filter(function(a){return modeOf(a.p)!=='normal'});
+ if(changed.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Set differently ('+changed.length+')'));for(const a of changed)card.append(row(a))}
+ const rest=apps.filter(function(a){return !changed.includes(a)});
+ if(rest.length){const more=h('details',{style:'margin-top:10px'},h('summary',{style:'cursor:pointer;font-weight:500'},(changed.length?'Every other app':'All apps')+' ('+rest.length+')'));
+  const q=h('input',{type:'text',placeholder:'Find an app',style:'width:100%;margin:8px 0'});const list=h('div');
+  const draw=function(){list.textContent='';for(const a of rest)if(fuzzyHit(q.value,(a.l||'')+' '+a.p.split('.').join(' ')))list.append(row(a))};q.oninput=draw;draw();
+  more.append(q,list);card.append(more)}
+ if(!apps.length)card.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
+ m.append(card)}
+
+/* ---------- Apps: WhatsApp Status and Channels ---------- */
+function renderWhatsApp(m,dv){
+ if(dv.isBrowser)return;
+ const c=dv.config,on=(dv.info||{}).accessibility;
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const row=function(key,title,desc){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},desc)),sw(c[key],function(v){c[key]=v;save(v?'Saved. Applies at the next check-in.':'Allowed again.')}))};
+ const card=h('div',{class:'card'},h('h2',null,'WhatsApp'),h('div',{class:'mute'},'Chats, groups and calls keep working. These close parts of WhatsApp the moment they open. They work by the name of WhatsApp\'s screens, so a WhatsApp update can stop them working until we adjust; the phone log says "Closed WhatsApp Status" each time it works.'),
+  row('blockWaStatus','Close Status','Watching other people\'s statuses.'),row('blockWaChannels','Close Channels','Following and reading channels.'),row('waTextOnly','Text and calls only','No photos, videos or voice messages: WhatsApp\'s media servers are blocked. Test it on the phone first: send yourself a text and a photo.'));
+ if((c.blockWaStatus||c.blockWaChannels)&&on===false)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone. Safety → Health check → Fix now.'));
+ m.append(card)}
+
+/* ---------- Browser: web pages inside apps ---------- */
+function renderInAppBrowsers(m,dv){
+ if(dv.isBrowser)return;
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const mode=c.inAppBrowsers||'off',on=(dv.info||{}).accessibility;
+ const card=h('div',{class:'card'},h('h2',null,'Web pages inside apps'),h('div',{class:'mute'},'When he taps a link inside an app like Instagram or Gmail, the page opens inside that app. Those pages are already filtered like Chrome; this closes them altogether, so links in apps do not open.'));
+ const opts=[['off','Allowed','Links in apps open as usual (still filtered).'],['tabs','Close browser pages opened by apps','The page an app opens on top of itself (Chrome, Samsung Internet...). Chrome itself still works. Some apps\' "Sign in with Google" uses this page, so a sign-in may be stopped too.'],['all','Close every web page inside apps (strictest)','Also pages built into apps. Some apps show their own screens as web pages (logins, help, some whole apps): add those below so they keep working.']];
+ for(const [v,l,d] of opts){const r=h('input',{type:'radio',name:'inapp'});r.checked=mode===v;r.onchange=function(){c.inAppBrowsers=v;save(v==='off'?'Links in apps open again.':'Saved. Applies at the next check-in.')};
+  card.append(h('label',{class:'setting',style:'cursor:pointer'},r,h('div',{class:'grow',style:'margin-left:10px'},h('div',{style:'font-weight:500'},l),h('div',{class:'mute small'},d))))}
+ if(mode!=='off'){
+  if(on===false)card.append(h('div',{class:'card',style:'border-color:var(--warn);margin-top:10px'},h('div',{style:'font-weight:500'},'Not working yet'),h('div',{class:'mute small'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone: Safety → Health check → Fix now. To stop it being switched off again, keep "Block changing apps in Settings" on (Security → Restrictions).')));
+  else if(on===undefined)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The phone has not said yet whether this is switched on (it needs the latest Agent build).'));
+  else card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Active on the phone.'));
+ }
+ if(mode==='all'){
+  const ex=new Set(c.inAppExceptions||[]);const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+  const box=h('details',{style:'margin-top:10px'},h('summary',{style:'cursor:pointer'},'Apps whose web pages stay allowed ('+ex.size+')'));
+  for(const a of apps){const cb=h('input',{type:'checkbox'});cb.checked=ex.has(a.p);cb.onchange=function(){if(cb.checked)ex.add(a.p);else ex.delete(a.p)};box.append(h('label',{class:'row',style:'cursor:pointer;margin:4px 0'},cb,a.l||a.p))}
+  box.append(h('div',{style:'margin-top:6px'},btn('Save','tonal',function(){c.inAppExceptions=[...ex];save('Saved.')})));
+  card.append(box)}
+ m.append(card)}
+
+/* ---------- Browser: filter schedule ---------- */
+const DAY_NAMES=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+function renderFilterSchedule(m,dv){
+ if(dv.isBrowser)return;
+ const c=dv.config,s=Object.assign({on:false,level:'strict',days:[0,1,2,3,4],from:'08:00',to:'15:00'},c.filterSchedule||{});
+ const LV=[['off','Approved sites only'],['strict','Strict'],['moderate','Moderate']];
+ const lv=h('select',null);for(const [v,l] of LV)lv.append(new Option(l,v));lv.value=s.level;
+ const days=h('div',{class:'row',style:'flex-wrap:wrap;margin-top:6px'});const boxes=[];
+ DAY_NAMES.forEach(function(n,i){const cb=h('input',{type:'checkbox'});cb.checked=s.days.includes(i);boxes.push(cb);days.append(h('label',{class:'row',style:'cursor:pointer;margin-right:10px'},cb,n))});
+ const from=h('input',{type:'time',value:s.from}),to=h('input',{type:'time',value:s.to});
+ const save=async function(on){c.filterSchedule={on:on,level:lv.value,days:boxes.map(function(b,i){return b.checked?i:-1}).filter(function(i){return i>=0}),from:from.value||'08:00',to:to.value||'15:00'};
+  try{await saveConfigFor(dv,on?'Schedule saved.':'Schedule off.')}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Filter schedule'),
+  h('div',{class:'mute small'},'A different level at set times, for example Strict on school days from 8:00 to 15:00. Uses the '+(dv.isWindows?'computer':'phone')+'\'s own clock; a change takes effect at its next check-in (within '+(dv.isWindows?'a minute':'about 5 minutes')+'). Outside these hours the level above applies.'+(s.on?' Now on: '+(LV.find(function(x){return x[0]===s.level})||[0,''])[1]+' '+s.from+' to '+s.to+'.':''))),
+  sw(s.on,function(on){save(on)})),
+  h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('span',null,'Level'),lv,h('span',null,'from'),from,h('span',null,'to'),to),days,
+  h('div',{style:'margin-top:8px'},btn('Save schedule','tonal',function(){save(true)})));
+ m.append(card)}
+
+/* ---------- Browser: sites visited ---------- */
+let sitesDay=null,sitesQuery='',sitesBlockedOnly=false;
+function renderSitesVisited(m,dv){
+ const c=dv.config,hist=dv.siteHistory||{},daysList=Object.keys(hist).sort().reverse();
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of the sites this phone opens'),
+  h('div',{class:'mute small'},(dv.isWindows?'Every website looked up on this computer, by any browser or program; background services are left out. Kept for two weeks.':'From every app, not only browsers; background services are left out. Kept for two weeks. The phone shows a key (VPN) icon while it runs.')+' The level filters (Strict, Moderate, safe search, blocked words) also fill this list when they are on.')),
+  sw(c.recordSites,async function(on){c.recordSites=on;try{await saveConfigFor(dv,on?'From the next check-in the phone keeps the list.':'Switched off.')}catch(e){snack(e.message,1)}render()}))));
+ if(!dv.isWindows){
+  const sc=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of searches'),
+   h('div',{class:'mute small'},'What is typed into search boxes in Google, YouTube, TikTok, Instagram and browsers. The child is told this is on. Uses LockGuard\'s accessibility, which it keeps on by itself.')),
+   sw(c.recordSearches,async function(on){c.recordSearches=on;try{await saveConfigFor(dv,on?'From the next check-in searches are kept.':'Switched off.')}catch(e){snack(e.message,1)}render()})));
+  const srch=(dv.searches||[]).slice().reverse();
+  if(srch.length){sc.append(h('div',{style:'margin-top:10px;font-weight:500'},'Searches ('+srch.length+')'));
+   for(const x of srch.slice(0,150))sc.append(h('div',{class:'act'},h('b',null,x.q),' · '+(CHAT_NAMES[x.app]||SEARCH_NAMES[x.app]||x.app)+' · '+ago(x.at)))}
+  else if(c.recordSearches)sc.append(h('div',{class:'mute small',style:'margin-top:8px'},'No searches yet.'));
+  m.append(sc);
+  const vc=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of YouTube videos watched'),
+   h('div',{class:'mute small'},'The name of each video watched for at least 10 seconds in the YouTube app. The child is told this is on. Uses LockGuard\'s accessibility, which it keeps on by itself.')),
+   sw(c.recordVideos,async function(on){c.recordVideos=on;try{await saveConfigFor(dv,on?'From the next check-in videos are listed.':'Switched off.')}catch(e){snack(e.message,1)}render()})));
+  const vids=(dv.videos||[]).slice().reverse();
+  if(vids.length){vc.append(h('div',{style:'margin-top:10px;font-weight:500'},'Videos ('+vids.length+')'));
+   for(const x of vids.slice(0,150))vc.append(h('div',{class:'act'},h('b',null,x.title),' · '+ago(x.at)))}
+  else if(c.recordVideos)vc.append(h('div',{class:'mute small',style:'margin-top:8px'},'No videos yet.'));
+  m.append(vc)}
+ const card=h('div',{class:'card'},h('h2',null,'Sites visited'));
+ if(!daysList.length){card.append(h('div',{class:'mute'},'Nothing yet. Sites show up after the phone\'s next check-ins.'));m.append(card);return}
+ if(!sitesDay||!hist[sitesDay])sitesDay=daysList[0];
+ const sel=h('select',null);for(const d of daysList)sel.append(new Option(new Date(d+'T12:00:00Z').toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'}),d));sel.value=sitesDay;sel.onchange=function(){sitesDay=sel.value;render()};
+ const q=h('input',{type:'text',placeholder:'Search sites',value:sitesQuery,style:'flex:1;min-width:150px'});q.oninput=function(){sitesQuery=q.value;draw()};
+ const bo=h('input',{type:'checkbox'});bo.checked=sitesBlockedOnly;bo.onchange=function(){sitesBlockedOnly=bo.checked;draw()};
+ card.append(h('div',{class:'row',style:'flex-wrap:wrap;margin:8px 0'},sel,q,h('label',{class:'row',style:'cursor:pointer'},bo,'Only blocked')));
+ const list=h('div');card.append(list);
+ const draw=function(){list.textContent='';
+  const rows=Object.entries(hist[sitesDay]||{}).filter(function(e){return fuzzyHit(sitesQuery,e[0].split('.').join(' '))&&(!sitesBlockedOnly||e[1][1])});
+  if(!rows.length){list.append(h('div',{class:'mute'},'No sites match.'));return}
+  for(const [site,r] of rows)list.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},site),r[2]?h('span',{class:'mute small'},r[2]):null,
+   r[1]?h('span',{class:'chip bad'},'blocked'+(r[1]<r[0]?' '+r[1]+' of '+r[0]:'')):h('span',{class:'mute small'},r[0]+'×')))};
+ draw();m.append(card)}
+
+/* ---------- Internet: only chosen apps get internet ---------- */
+function renderInternetApps(m,dv){
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Internet only for chosen apps'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only the apps ticked below can use the internet'),
+  h('div',{class:'mute small'},'Every other app still opens, but gets no internet. Calls and texts, notifications for the ticked apps, and Wi-Fi sign-in pages keep working. The phone shows a key (VPN) icon while this is on.')),
+  sw(c.internetOnlyApps,function(on){c.internetOnlyApps=on;save(on?'From the next check-in only the ticked apps have internet.':'Every app has internet again from the next check-in.')})));
+ const chosen=new Set(c.internetApps||[]),count=h('div',{style:'font-weight:500;margin-top:12px'},chosen.size+' app(s) ticked');
+ const list=h('div',{style:'margin-top:6px'});
+ const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE}).sort(function(a,b){return (a.s?1:0)-(b.s?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
+ for(const a of apps){const cb=h('input',{type:'checkbox'});cb.checked=chosen.has(a.p);cb.onchange=function(){if(cb.checked)chosen.add(a.p);else chosen.delete(a.p);count.textContent=chosen.size+' app(s) ticked'};
+  list.append(h('label',{class:'row',style:'cursor:pointer;margin:4px 0'},cb,(a.l||a.p)+(a.s?' (built in)':'')))}
+ if(!apps.length)list.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
+ card.append(count,list,h('div',{style:'margin-top:8px'},btn('Save the ticked apps','',function(){c.internetApps=[...chosen];save('Saved.')})));
+ m.append(card)}
+
+/* ---------- Device: location history and places ---------- */
+function distM(a,b,c,d){const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*6371000*Math.asin(Math.min(1,Math.sqrt(x)))}
+function placeAt(places,f){for(const p of places||[])if(distM(p.lat,p.lon,f.lat,f.lon)<=p.r)return p;return null}
+function mapLink(lat,lon,label){return h('a',{href:'https://maps.google.com/?q='+lat+','+lon,target:'_blank',rel:'noopener'},label||'Map')}
+function renderLocation(m,dv){
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const sel=h('select',null);for(const [v,l] of [[0,'Off'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour']]){const o=new Option(l,v);if((c.locationEvery||0)===v)o.selected=true;sel.append(o)}
+ sel.onchange=function(){c.locationEvery=Number(sel.value);save(c.locationEvery?'The phone notes its location every '+c.locationEvery+' minutes from the next check-in.':'Location history is off.')};
+ m.append(h('div',{class:'card'},h('h2',null,'Location history'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Note where the phone is'),
+  h('div',{class:'mute small'},'The phone checks its location this often and sends it with its next check-in. It uses a little battery, and Location has to be on, on the phone. "Locate now" on the Overview still works either way.')),sel)));
+ const hist=(dv.locations||[]).slice().reverse();
+ const hc=h('div',{class:'card'},h('h2',null,'Where it was'));
+ if(!hist.length)hc.append(h('div',{class:'mute'},c.locationEvery?'Nothing yet. The first location arrives within a few check-ins.':'Switch on location history above to see where the phone has been.'));
+ for(const f of hist.slice(0,40)){const p=placeAt(c.places,f);
+  hc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},new Date(f.at).toLocaleString()+(p?' · '+p.name:'')+(f.why==='sos'?' · asked for help':'')),h('span',{class:'mute small'},f.acc?'within '+Math.round(f.acc)+' m':''),mapLink(f.lat,f.lon)))}
+ m.append(hc);
+ const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Save places like home or school. With location history on, you get an alert (Settings → Alerts) when the phone arrives at or leaves one. It is only as quick as the location history: with "every 30 minutes" an arrival can show up to 30 minutes late.'));
+ (c.places||[]).forEach(function(p,i){pc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},p.name+' · within '+p.r+' m'),mapLink(p.lat,p.lon),btn('Remove','danger',function(){c.places.splice(i,1);save('Place removed.')})))});
+ const name=h('input',{type:'text',placeholder:'Name, e.g. Home',style:'flex:1;min-width:140px'});
+ const where=h('input',{type:'text',placeholder:'Paste a Google Maps link or coordinates; empty = where the phone was last',style:'flex:2;min-width:240px'});
+ const rad=h('select',null);for(const r of [100,200,500,1000])rad.append(new Option('within '+r+' m',r));rad.value='200';
+ pc.append(h('div',{class:'row',style:'margin-top:10px;flex-wrap:wrap'},name,where,rad,btn('Add place','',function(){
+  if(!name.value.trim()){snack('Give the place a name.',1);return}
+  let lat,lon;const mm=where.value.match(/(-?\d{1,2}\.\d+)\s*,\s*(-?\d{1,3}\.\d+)/);
+  if(mm){lat=Number(mm[1]);lon=Number(mm[2])}
+  else if(where.value.trim()){snack('No coordinates found in that. In Google Maps, press and hold the spot and copy the numbers that appear (like 40.6782, -73.9442).',1);return}
+  else{if(!hist[0]){snack('No location from the phone yet. Paste coordinates instead.',1);return}lat=hist[0].lat;lon=hist[0].lon}
+  c.places=(c.places||[]).concat([{name:name.value.trim(),lat:lat,lon:lon,r:Number(rad.value)}]);save('Place saved.')})));
+ m.append(pc)}
+
+/** Words that block any site name, page or search containing them. */
+function renderBlockedWords(m,dv){
+ const c=dv.config,ta=h('textarea',{rows:5,style:'width:100%;margin-top:8px',placeholder:'one word or phrase per line, e.g. casino'});ta.value=(c.blockedWords||[]).join('\n');
+ const card=h('div',{class:'card'},h('h2',null,'Blocked words'+((c.blockedWords||[]).length?' ('+c.blockedWords.length+')':'')),
+  h('div',{class:'mute'},'Any site, page or search that contains one of these is blocked. Short words (1 to 3 letters) only count as a whole word, so "sex" does not block "Sussex"; longer words also count inside other words, so "casino" blocks "onlinecasinos". A phrase counts when its words appear in that order. Hebrew works too.'),ta,
+  h('div',{style:'margin-top:8px'},btn('Save words','',async function(){c.blockedWords=ta.value.split(/\n+/).map(function(x){return x.trim()}).filter(Boolean);try{await saveConfigFor(dv,'Saved. Applies at the next check-in.')}catch(e){snack(e.message,1)}render()})));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},dv.isWindows?'On this computer: any website whose name contains one of these is blocked, in every browser and program.':dv.isBrowser?'Applies to this browser.':'In our own browsers: site names, pages and searches. In Chrome and every other app: site names (through the Agent\'s site filter). Words typed into a search in Chrome are only checked when Inspection is on.'));
+ m.append(card)}
+
+/* ---------- templates: one phone's settings, saved under a name, applied to others ---------- */
+function renderTemplateCard(m,dv){
+ const card=h('div',{class:'card'},h('h2',null,'Templates'),h('div',{class:'mute'},'Save everything set up for this phone (apps, filters, screen time, Chrome, safe search, menus...) under a name, then apply it to other phones in one go. Reset-protection accounts are never copied.'));
+ const name=h('input',{type:'text',placeholder:'Template name, e.g. Teen phone',style:'flex:1;min-width:180px'});
+ card.append(h('div',{class:'row',style:'margin-top:10px'},name,btn('Save as template','',async function(){
+  if(!name.value.trim()){snack('Give it a name first.',1);return}
+  await call('POST','/api/templates',{name:name.value.trim(),deviceId:dv.id});snack('Saved. Apply it to other phones from the Templates page.');name.value=''})));
+ const pick=h('select',{style:'flex:1;min-width:180px'},new Option('Loading templates…',''));
+ const apply=btn('Apply to this phone','tonal',async function(){
+  if(!pick.value){snack('Choose a template first.',1);return}
+  if(!confirm('Replace this phone\'s settings with the template "'+pick.options[pick.selectedIndex].text+'"? Its current settings are overwritten.'))return;
+  await call('POST','/api/templates/'+pick.value+'/apply',{deviceIds:[dv.id]});snack('Applied. The phone picks it up '+pickup()+'.');load()});
+ card.append(h('div',{class:'row',style:'margin-top:10px'},pick,apply));
+ call('GET','/api/templates').then(function(list){pick.textContent='';
+  if(!list.length){pick.append(new Option('No templates yet',''));return}
+  pick.append(new Option('Choose a template…',''));for(const t of list)pick.append(new Option(t.name,t.id))}).catch(function(){pick.textContent='';pick.append(new Option('Could not load templates',''))});
+ m.append(card)}
+/* ---------- Settings: other parents ---------- */
+function renderHelpers(m){
+ const card=h('div',{class:'card'},h('h2',null,'Other parents'),h('div',{class:'mute'},'Give another parent their own login to the same phones. "Full" can change everything you can, except two-step login and other logins. "View only" can look but not change anything. Every change is recorded in Activity with who made it.'));
+ const box=h('div',{style:'margin-top:10px'},h('div',{class:'mute'},'Loading…'));card.append(box);
+ const draw=function(){call('GET','/api/helpers').then(function(list){box.textContent='';
+  if(!list.length)box.append(h('div',{class:'mute small'},'No other logins yet.'));
+  for(const x of list)box.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x.name+' · login name '+x.id),h('span',{class:'chip'},x.viewOnly?'View only':'Full'),btn('Remove','danger',async function(){if(!confirm('Remove the login "'+x.id+'"? They are signed out at once.'))return;await call('DELETE','/api/helpers/'+x.id);draw()})));
+ }).catch(function(e){box.textContent='';box.append(h('div',{class:'mute'},e.message))})};
+ const name=h('input',{type:'text',placeholder:'Name, e.g. Sarah',style:'flex:1;min-width:120px'}),login=h('input',{type:'text',placeholder:'Login name',style:'flex:1;min-width:120px'}),pw=h('input',{type:'password',placeholder:'Password (8 or more)',style:'flex:1;min-width:140px'});
+ const vo=h('input',{type:'checkbox'});
+ card.append(h('div',{class:'row',style:'margin-top:12px;flex-wrap:wrap'},name,login,pw,h('label',{class:'row',style:'cursor:pointer'},vo,'View only'),btn('Add login','',async function(){
+  try{await call('POST','/api/helpers',{name:name.value.trim(),loginName:login.value.trim().toLowerCase(),password:pw.value,viewOnly:vo.checked});snack('Added. They sign in at this same address with their login name and password.');name.value='';login.value='';pw.value='';draw()}catch(e){snack(e.message,1)}})));
+ draw();m.append(card)}
+
+function renderTemplates(m){
+ const box=h('div',null,h('div',{class:'card'},h('div',{class:'mute'},'Loading…')));m.append(box);
+ call('GET','/api/templates').then(function(list){
+  box.textContent='';
+  if(!list.length){box.append(h('div',{class:'card empty'},h('h2',null,'No templates yet'),h('p',{class:'mute'},'Set up one phone the way you want, then on that phone\'s page open Device → Controls → Templates → "Save as template".')));return}
+  for(const t of list){
+   const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},t.name),h('span',{class:'mute small'},'from '+(t.from||'a phone')+' · '+ago(t.createdAt))));
+   card.append(h('div',{class:'mute'},t.summary&&t.summary.length?'Differs from a fresh phone in: '+t.summary.slice(0,12).join('; ')+(t.summary.length>12?'; and '+(t.summary.length-12)+' more':''):'Same as a fresh phone.'));
+   const picks=h('div',{style:'margin-top:10px'});
+   for(const d of devices){const cb=h('input',{type:'checkbox',value:d.id});picks.append(h('label',{class:'row',style:'cursor:pointer;margin:4px 0'},cb,d.name))}
+   card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Apply to'),picks,h('div',{class:'row',style:'margin-top:8px'},
+    btn('Apply to the chosen phones','',async function(){
+     const ids=[...picks.querySelectorAll('input:checked')].map(function(x){return x.value});
+     if(!ids.length){snack('Choose at least one phone.',1);return}
+     if(!confirm('Replace the settings of '+ids.length+' phone(s) with "'+t.name+'"?'))return;
+     const r=await call('POST','/api/templates/'+t.id+'/apply',{deviceIds:ids});snack('Applied to '+r.applied+' phone(s). They pick it up '+pickup()+'.');load()}),
+    btn('Delete template','danger',async function(){if(!confirm('Delete the template "'+t.name+'"? Phones it was applied to keep their settings.'))return;await call('DELETE','/api/templates/'+t.id);render()})));
+   box.append(card)}
+ }).catch(function(e){box.textContent='';box.append(h('div',{class:'card'},h('div',{class:'mute'},e.message)))})}
+
+/** Chrome's own settings, locked by the Agent (no certificate needed). */
+function renderChromeLock(m,dv){
+ const cp=dv.config.chromePolicy=dv.config.chromePolicy||{};
+ const save=async function(){try{await saveConfigFor(dv,'Saved. Chrome picks it up '+pickup()+' (the next time it starts).')}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Chrome'),h('div',{class:'mute'},'Locks settings inside Chrome itself, the way companies manage Chrome on work phones. He cannot change them in Chrome. To check on the phone, open chrome://policy in Chrome.'));
+ const row=function(k,title,text){card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},text)),sw(cp[k],function(v){cp[k]=v;save()})))};
+ row('noIncognito','No incognito tabs','Removes "New incognito tab", so everything opened in Chrome stays in its history.');
+ row('adultFilter','Google\'s adult-site filter','Chrome checks each site with Google and blocks adult ones, on top of the filter level.');
+ row('noSignin','No signing in to Chrome','Stops signing in to Chrome with a Google account (so no syncing in bookmarks and history from elsewhere).');
+ const c=dv.config,auto=[];
+ if(c.safeSearch)auto.push('SafeSearch');if(c.youtubeDns&&c.youtubeDns!=='off')auto.push('YouTube Restricted Mode');if(c.blockImages)auto.push('no pictures');
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},auto.length?'Also locked in Chrome from the settings above: '+auto.join(', ')+'. Hiding pictures this way needs no certificate.':'SafeSearch, YouTube Restricted Mode and "Block pictures" from the card above are also locked inside Chrome when you switch them on. Hiding pictures this way needs no certificate.'));
+ m.append(card)}
+
+/** Safe search, YouTube's own Restricted Mode, and hiding pictures. */
+/** Add-ons: put in or take out YouTube, the Browser add-on and the Browser app. */
+function renderAddons(m,dv){const c=dv.config;
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const has=function(p){return (dv.packages||[]).some(function(x){return x.p===p})};
+ const cmd=async function(type,args,msg){try{await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:args});snack(msg)}catch(e){snack(e.message,1)}load()};
+ m.append(h('div',{class:'card'},h('h2',null,'Add-ons'),h('div',{class:'mute'},'Put in or take out the extras on this phone. Each works with the same rules as everything else here.')));
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube'),
+  h('div',{class:'mute small'},'A YouTube icon on the phone, built into the LockGuard app. Choose what is allowed in the YouTube tab (left menu): only what you allow, restricted, or off.')),
+  sw(c.youtubeAddon,function(on){c.youtubeAddon=on;save(on?'YouTube goes on the phone at its next check-in.':'YouTube comes off the phone at its next check-in.')}))));
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music'),
+  h('div',{class:'mute small'},'A YouTube Music icon on the phone, built into the LockGuard app, under the same rules as YouTube (only what you allow, restricted, or off). Allow songs in the YouTube tab → YouTube Music.')),
+  sw(c.youtubeMusicAddon===true,function(on){c.youtubeMusicAddon=on;save(on?'YouTube Music goes on the phone at its next check-in.':'YouTube Music comes off the phone at its next check-in.')}))));
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Browser'),
+  h('div',{class:'mute small'},'The full Browser (tabs, favorites, history, the Allow list), built into the LockGuard app with its own icon: not a second app, nothing to connect, nothing separate to uninstall. It follows every rule on this dashboard.')),
+  sw(c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'Browser add-on goes on at the next check-in.':'Browser add-on comes off at the next check-in.')}))));
+}
+/** SafeSearch on or off, on its own (on unless switched off). */
+function renderSafeSearch(m,dv){const c=dv.config;if(dv.isBrowser||dv.isWindows)return;
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:600;font-size:17px'},'SafeSearch'),
+  h('div',{class:'mute'},'Google, Bing and DuckDuckGo show filtered results only, in Chrome, every other browser and every app, on every filter level. On unless you switch it off here.')),
+  sw(!c.safeSearchOff,async function(on){c.safeSearchOff=!on;c.safeSearch=on;try{await saveConfigFor(dv,on?'SafeSearch on.':'SafeSearch off.')}catch(e){snack(e.message,1)}render()}))))}
+function renderSearchPictures(m,dv){
+ const c=dv.config;
+ const save=async function(msg){try{await saveConfigFor(dv,msg||'Saved. Applies at the next check-in.')}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Safe search and pictures'));
+ if(!dv.isBrowser){
+
+  const yt=h('select',null,new Option('Off','off'),new Option('Moderate','moderate'),new Option('Strict','strict'));yt.value=c.youtubeDns||'off';
+  yt.onchange=function(){c.youtubeDns=yt.value;save()};
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Restricted Mode everywhere'),
+   h('div',{class:'mute'},'Turns on YouTube\'s own Restricted Mode in every browser and in the YouTube app itself, and locks it. Strict hides more than Moderate, and both hide comments. This is YouTube\'s filter, so it is good but not perfect.')),yt));
+ }
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block pictures on web pages'),
+  h('div',{class:'mute'},dv.isBrowser?'Pages load without any pictures in this browser.':'Pages load without pictures in our own browsers and in Chrome. Other browsers (Firefox, Samsung Internet...) only with Inspection (the last tab) on'+(c.tlsInspection?', which it is.':', which it is not right now.'))),
+  sw(c.blockImages,function(v){c.blockImages=v;save()})));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block videos on web pages'),
+  h('div',{class:'mute'},'Videos do not play on web pages (YouTube has its own choice above). Allow one site\'s videos with its "Allow videos" box in the Allow list. Works in our own browsers, in Chrome, and in other browsers with Inspection (the last tab) on.')),
+  sw(c.blockVideos,function(v){c.blockVideos=v;save()})));
+ if(!c.blockImages){
+  const pg=h('select',null);for(const [v,l] of [['off','Show all pictures'],['nudity','Hide pictures that may show nudity'],['skin','Hide those, and cover skin in every picture']])pg.append(new Option(l,v));
+  if((c.pictureGuard||'off')==='skin'){
+   const wh=h('select',null);for(const [v,l] of [['all','Everyone'],['women','Women only'],['men','Men only']])wh.append(new Option(l,v));
+   wh.value=c.skinWho||'all';wh.onchange=function(){c.skinWho=wh.value;save('Saved. From the next check-in.')};
+   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),
+    h('div',{class:'mute'},'Women only / men only: the phone tells men and women apart by their faces and bodies (NudeNet). When it cannot tell, it covers. Pictures only; videos are always covered for everyone.')),wh))}
+  pg.value=c.pictureGuard||'off';pg.onchange=function(){c.pictureGuard=pg.value;save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages (every browser)'),
+   h('div',{class:'mute'},'Every picture on a web page is checked on the phone before it shows. "Hide" greys out a picture that may show nudity. "Cover skin" also paints grey blocks over every skin-coloured patch (faces and hands too; it goes by colour). Works in our own Browser, and in Chrome, Samsung Internet and Edge when Inspection (the last tab) is on'+(c.tlsInspection?' (it is).':' (it is not right now).')+' Videos are not covered; pages with many pictures load a little slower.')),pg))}
+ if(!dv.isBrowser){
+  card.append(h('div',{class:'mute small',style:'margin-top:12px'},'Pictures and videos are chosen per site: open the Allow list (Sites) and use the Allow / Block boxes next to each site. Nothing to type or copy here.'));
+  const older=(c.imagesAllow||[]).slice();
+  if(older.length){card.append(h('div',{style:'font-weight:500;margin-top:8px'},'Older "show pictures anyway" sites'));
+   for(const x of older)card.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x),btn('Remove','outline',function(){c.imagesAllow=(c.imagesAllow||[]).filter(function(y){return y!==x});save('Removed.')})))}
+  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Safe search and YouTube Restricted Mode run through the Agent\'s site filter, so the phone shows a VPN (key) icon while either is on.'));
+ }
+ m.append(card)}
+`;

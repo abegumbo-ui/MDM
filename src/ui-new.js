@@ -1,0 +1,302 @@
+// The New look: its home, tiles and modes. Part of the dashboard page (see ui.js, which puts the parts together). Plain page script and CSS: no imports here.
+export const UI_NEW = String.raw`
+/* ---------- New look (like Family Link): a simple home, simple pages, and a switch back to the old look ---------- */
+// "New" is the default. "Legacy" is the old screen, unchanged. The choice is kept in this browser.
+let uiMode='legacy';try{const saved=localStorage.getItem('uiMode2');if(saved==='new')uiMode='new'}catch(e){} // Legacy unless New was picked, in the phone app's screen too (same as the browser)
+function setUiMode(v){uiMode=v;try{localStorage.setItem('uiMode2',v)}catch(e){}render()}
+Object.assign(ICONS,{
+ pin:'M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z',
+ play:'M10,16.5l6,-4.5 -6,-4.5v9zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z',
+ bell:'M12,22c1.1,0 2,-0.9 2,-2h-4c0,1.1 0.89,2 2,2zM18,16v-5c0,-3.07 -1.64,-5.64 -4.5,-6.32L13.5,4c0,-0.83 -0.67,-1.5 -1.5,-1.5s-1.5,0.67 -1.5,1.5v0.68C7.63,5.36 6,7.92 6,11v5l-2,2v1h16v-1l-2,-2z',
+ server:'M4,1h16c1.1,0 2,0.9 2,2v6c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2V3c0,-1.1 0.9,-2 2,-2zM6,7.5c0.83,0 1.5,-0.67 1.5,-1.5S6.83,4.5 6,4.5 4.5,5.17 4.5,6 5.17,7.5 6,7.5zM4,13h16c1.1,0 2,0.9 2,2v6c0,1.1 -0.9,2 -2,2H4c-1.1,0 -2,-0.9 -2,-2v-6c0,-1.1 0.9,-2 2,-2zM6,19.5c0.83,0 1.5,-0.67 1.5,-1.5s-0.67,-1.5 -1.5,-1.5 -1.5,0.67 -1.5,1.5 0.67,1.5 1.5,1.5z'});
+
+/** The two things at the top of every page: which server shows this page, and the New / Legacy switch. */
+/** The page you opened is Cloudflare's, the backup copy. When the Raspberry Pi answers, go to it (once per visit; add ?stay to the address to stay here). */
+let piChecked=false;
+function maybeGoToPi(){
+ try{
+  if(state&&state.session&&state.session.phone)return; // the phone app's screen stays on the server it signed in to
+  if(piChecked||!state||!state.server)return;
+  const s=state.server;
+  if(s.runtime!=='cloudflare'||!s.primary||s.outage)return;
+  piChecked=true;
+  if(sessionStorage.getItem('stayOnCloudflare'))return;
+  if(/[?&]stay\b/.test(location.search||'')){sessionStorage.setItem('stayOnCloudflare','1');return}
+  const ctl=new AbortController();const to=setTimeout(function(){ctl.abort()},4000);
+  fetch(s.primary+'/healthz',{mode:'no-cors',cache:'no-store',signal:ctl.signal}).then(function(){clearTimeout(to);location.replace(s.primary+(location.pathname||'/')+(location.hash||''))}).catch(function(){clearTimeout(to)})
+ }catch(e){}}
+function renderBar(){
+ maybeGoToPi();
+ const srv=document.getElementById('srv');
+ if(srv){srv.textContent='';const s=state&&state.server;
+  if(s){const pi=s.runtime==='pi';
+   // The badge says what is RUNNING: the Raspberry Pi, even when this page is the Cloudflare copy of the dashboard.
+   const piRuns=pi||(s.primary&&s.primaryUp);
+   // The copy built into the phone app: the settings live on the phone itself (no dashboard, or no internet right now).
+   if(s.runtime==='phone'){srv.append(h('span',{class:'srv ok',title:'These settings are kept and applied on this phone itself. A phone that has a dashboard sends changes made here to it when the internet is back.'},h('span',{class:'dot'}),'On this phone'))}
+   const label=pi?'Raspberry Pi':s.primary?(s.primaryUp?'Raspberry Pi is running':'Raspberry Pi is off · using Cloudflare'):'Cloudflare';
+   if(s.runtime!=='phone')srv.append(h('a',{class:'srv '+(piRuns?'ok':s.outage||s.primary?'warn':''),href:'#server',title:pi?'This page comes from your Raspberry Pi. Tap for details.':s.primary?(s.primaryUp?'The Raspberry Pi is running. This page is the Cloudflare copy of the dashboard. Tap for details.':'The Raspberry Pi does not answer, so phones use Cloudflare. Tap for details.'):'Cloudflare is the only server. Tap for details.'},h('span',{class:'dot'}),label))}}
+ const md=document.getElementById('mode');
+ if(md){md.textContent='';
+  const seg=h('div',{class:'modeseg',title:'New look, or the old look'});
+  for(const o of [['new','New'],['legacy','Legacy']]){const b=h('button',{type:'button',class:uiMode===o[0]?'on':''},o[1]);b.onclick=function(){if(uiMode!==o[0])setUiMode(o[0])};seg.append(b)}
+  md.append(seg)}}
+
+/** "via Raspberry Pi" / "via Cloudflare": which server this phone talked to last (only when a Pi is set up). */
+function viaChip(d){
+ const s=state&&state.server;if(!s||!s.primary||!d.via)return null;
+ const pi=d.via==='pi';
+ return h('span',{class:'chip '+(pi?'':'warn'),title:pi?'The phone talks to your Raspberry Pi.':'This phone\'s last check-in went through Cloudflare, the backup, because the Raspberry Pi did not answer it in time (it can be up for everyone else). The phone goes back to the Pi by itself.'},pi?'via Raspberry Pi':'via Cloudflare (backup, last check-in)')}
+
+/** One line for each part of a phone, shown on its home page. */
+function homeSummary(d){
+ const c=d.config||{},st=c.screenTime||{},i=d.info||{},now=Date.now(),out={};
+ const sites=Object.values(c.sites||{});
+ const nCh=sites.filter(function(x){return x.type==='youtube'}).length,nSites=sites.length-nCh;
+ const lvl={off:'Approved sites only',moderate:'Moderate filter',strict:'Strict filter',custom:'Open: only chosen kinds closed'}[c.browserFilter||'off']||'Approved sites only';
+ const blocked=Object.values(c.apps||{}).filter(function(a){return a.mode==='block'}).length,grp=(c.blockAppGroups||[]).length;
+ out.time=st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.bedtime?' · bedtime '+st.bedtime.from:''):(st.bedtime?'Bedtime '+st.bedtime.from+' to '+st.bedtime.to:'No limits set');
+ out.apps=([blocked?blocked+(blocked===1?' app':' apps')+' blocked':'',grp?grp+(grp===1?' group':' groups')+' blocked':''].filter(Boolean).join(' · ')||'No apps blocked')+(c.approveNew?' · new apps wait for you':'');
+ out.browser=lvl+' · '+nSites+(nSites===1?' site':' sites')+' approved'+(c.safeSearchOff?'':c.safeSearch?' · SafeSearch on':'');
+ const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
+ const nSongs=Object.values(c.sites||{}).filter(function(x){return isMusicUrl(x.url||'')}).length;
+ out.youtube=ytWords[ytWhich(c,'yt')]+(nCh?' · '+nCh+(nCh===1?' channel':' channels'):'');
+ out.music=ytWords[ytWhich(c,'music')]+(nSongs?' · '+nSongs+(nSongs===1?' song':' songs'):'');
+ const cin=c.callsIn||'all',cout=c.callsOut||'all';
+ out.calls=cin==='all'&&cout==='all'?'Anyone can call and be called':(cin==='list'||cout==='list'?'Only the allowed numbers':'Contacts and allowed numbers');
+ out.location=c.locationEvery?'Noted every '+c.locationEvery+' minutes':'Find it any time';
+ out.internet=(c.internetOffUntil||0)>now?'Off until '+hl(c.internetOffUntil):(c.pauseUntil||0)>now?'Web filter paused until '+hl(c.pauseUntil):(c.internetOnlyApps?'Only '+(c.internetApps||[]).length+' chosen apps':'On');
+ const pb=healthProblems(d),bad=pb.filter(function(x){return x.level==='bad'}).length;
+ out.safety=(bad?bad+(bad===1?' thing needs fixing':' things need fixing'):pb.length?'Something to look at':'Everything works')+(c.messageAlerts?' · message alerts on':'');
+ out.security=i.screenLock===undefined?'Lock, app lock, restrictions':'Screen lock '+(i.screenLock?'on':'off');
+ out.device=[i.android?'Android '+i.android:'',i.versionCode?'build '+i.versionCode:'',needsUpdate(d)?'update available':''].filter(Boolean).join(' · ')||'Updates, menus, controls';
+ out.status='Messages, activity and the phone\'s details';
+ const cl=controlsList(d),onCount=cl.parental.concat(cl.filtering).filter(function(x){return x.on}).length;
+ out.controls=onCount+' of '+(cl.parental.length+cl.filtering.length)+' switched on';
+ return out}
+
+/** What this account may use. The administrator may use everything; a client only the controls they were given (the server enforces it: this only hides what would be refused). */
+function can(group){const s=state&&state.session;if(!s||s.role!=='client')return true;return (s.perms||[]).indexOf(group)>=0}
+const ROW_PERM={time:'time',apps:'apps',browser:'browser',youtube:'youtube',music:'youtube',calls:'calls',location:'device',internet:'internet',safety:'safety',security:'security',device:'device'};
+const HOME_ROWS=[
+ ['controls','shield','Parental controls and filtering','controls',null],
+ ['time','clock','Screen time','time',null],
+ ['apps','apps','Apps','apps',null],
+ ['browser','globe','Browser and web','browser',null],
+ ['youtube','play','YouTube','youtube',null],
+ ['music','play','YouTube Music','music',null],
+ ['calls','phone','Calls and texts','calls',null],
+ ['location','pin','Location','device','location'],
+ ['internet','wifi','Internet','internet',null],
+ ['safety','bell','Safety and alerts','safety',null],
+ ['security','lock','Lock and security','security',null],
+ ['device','device','Phone settings','device',null],
+ ['status','doc','Status and activity','overview',null],
+ ['log','doc','Phone log: what it saw and did','overview','log']];
+const NEW_TITLES={overview:'Status and activity',safety:'Safety and alerts',apps:'Apps',youtube:'YouTube',music:'YouTube Music',time:'Screen time',browser:'Browser and web',calls:'Calls and texts',internet:'Internet',security:'Lock and security',device:'Phone settings'};
+
+/** Opens a group on one of its "more settings" tabs (the old tabs live inside "More settings" in the new look). */
+function goMore(sec,sub){open['more-'+sec]=true;goTo(sec,sub)}
+function backHome(){setDeviceSection(null);render();restoreScroll(scrollMem[viewKey()])}
+/** What the pictures of search results may do (also used by the New look's YouTube page). hide = nothing shows; skin = shows with skin covered; show = as they are. */
+const YT_SEARCH_PICS=[['hide','Hide their pictures'],['skin','Show with skin covered'],['show','Show them as they are']];
+const YT_SEARCH_PICS_SAVED={hide:'Search pictures are hidden.',skin:'Search pictures show with skin covered.',show:'Search pictures show as they are.'};
+/** Every parental control and every filter of one phone, with what is switched on now. Each item: {title, on, text, group (who may change it), go}. */
+function controlsList(d){
+ const c=d.config||{},st=c.screenTime||{},now=Date.now();
+ const nApps=function(mode){return Object.values(c.apps||{}).filter(function(a){return a.mode===mode}).length};
+ const nLimits=Object.keys(st.appLimits||{}).length,nSites=Object.keys(st.siteLimits||{}).length,nGroups=(c.blockAppGroups||[]).length;
+ const nBlocked=nApps('block')+nGroups;
+ const sites=Object.values(c.sites||{}),nSitesOk=sites.filter(function(x){return x.type!=='youtube'&&!isMusicUrl(x.url||'')}).length;
+ const lvl={off:'Approved sites only',moderate:'Medium',strict:'Strict',custom:'Open, only chosen kinds closed'}[c.browserFilter||'off']||'Approved sites only';
+ const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
+ const word=function(n,one,many){return n+' '+(n===1?one:many)};
+ const g=function(sec,sub){return function(){goTo(sec,sub);window.scrollTo(0,0)}};
+ const more=function(sec,sub){return function(){goMore(sec,sub);window.scrollTo(0,0)}};
+ const parental=[
+  {title:'Screen time per day',on:!!st.dailyLimit,text:st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No daily limit',group:'time',go:g('time')},
+  {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+st.bedtime.from+' to '+st.bedtime.to:'Not set',group:'time',go:g('time')},
+  {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','limits')},
+  {title:'Time limits for single apps',on:nLimits>0,text:nLimits?word(nLimits,'app has','apps have')+' a limit':'None set',group:'apps',go:g('apps')},
+  {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time')},
+  {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'group','groups'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
+  {title:'New apps wait for my approval',on:!!c.approveNew,text:c.approveNew?'A new app stays hidden until you allow it':'New apps appear by themselves',group:'apps',go:g('apps')},
+  {title:'Home screen mode',on:!!c.homeScreen,text:c.homeScreen?'Only allowed apps open':'Off',group:'apps',go:more('apps','kiosk')},
+  {title:'YouTube',on:ytWhich(c,'yt')!=='free',text:ytWords[ytWhich(c,'yt')],group:'youtube',go:g('youtube')},
+  {title:'YouTube Music',on:ytWhich(c,'music')!=='free',text:ytWords[ytWhich(c,'music')],group:'youtube',go:g('music')},
+  {title:'Who can call and be called',on:(c.callsIn||'all')!=='all'||(c.callsOut||'all')!=='all',text:(c.callsIn||'all')==='all'&&(c.callsOut||'all')==='all'?'Anyone':'Only allowed numbers or contacts',group:'calls',go:g('calls')},
+  {title:'Call and text logs',on:!!(c.callLog||c.textLog),text:[c.callLog?'calls':'',c.textLog?'texts':''].filter(Boolean).join(' and ')||'Not kept',group:'calls',go:g('calls')},
+  {title:'Location',on:!!c.locationEvery,text:c.locationEvery?'Noted every '+c.locationEvery+' minutes':'Find it any time',group:'device',go:g('device','location')},
+  {title:'Message alerts',on:!!c.messageAlerts,text:c.messageAlerts?'Worrying words in chats are reported':'Off',group:'safety',go:g('safety')},
+  {title:'Picture alerts',on:!!c.nudityAlerts,text:c.nudityAlerts?'Photos are checked on the phone':'Off',group:'safety',go:g('safety')},
+  {title:'History of sites, searches and videos',on:!!(c.recordSites||c.recordSearches||c.recordVideos),text:[c.recordSites?'sites':'',c.recordSearches?'searches':'',c.recordVideos?'videos':''].filter(Boolean).join(', ')||'Not kept',group:'browser',go:g('browser','history')}];
+ const filtering=[
+  {title:'Website filter level',on:true,text:lvl,group:'browser',go:g('browser')},
+  {title:'SafeSearch',on:!!c.safeSearch&&!c.safeSearchOff,text:c.safeSearch&&!c.safeSearchOff?'Forced on Google, Bing and DuckDuckGo':'Off',group:'browser',go:g('browser')},
+  {title:'Ads blocked',on:!!c.blockAds,text:c.blockAds?'On':'Off',group:'browser',go:g('browser')},
+  {title:'Pictures on web pages',on:!!(c.blockImages||(c.pictureGuard&&c.pictureGuard!=='off')),text:c.blockImages?'No pictures':(c.pictureGuard&&c.pictureGuard!=='off'?'Checked before they show':'All shown'),group:'browser',go:g('browser')},
+  {title:'Blocked words',on:(c.blockedWords||[]).length>0,text:(c.blockedWords||[]).length?word((c.blockedWords||[]).length,'word','words'):'None',group:'browser',go:g('browser','access')},
+  {title:'Allowed sites',on:nSitesOk>0,text:nSitesOk?word(nSitesOk,'site','sites'):'None',group:'browser',go:g('browser','sites')},
+  {title:'YouTube Restricted Mode',on:(c.youtubeDns||'off')!=='off',text:(c.youtubeDns||'off')==='off'?'Off':(c.youtubeDns==='strict'?'Strict':'Moderate'),group:'youtube',go:g('youtube')},
+  {title:'Blocked and allowed addresses',on:(c.dnsBlocklist||[]).length+(c.dnsAllowlist||[]).length>0,text:word((c.dnsBlocklist||[]).length,'blocked','blocked')+', '+word((c.dnsAllowlist||[]).length,'allowed','allowed'),group:'internet',go:g('internet','dns')},
+  {title:'Internet only for chosen apps',on:!!c.internetOnlyApps,text:c.internetOnlyApps?word((c.internetApps||[]).length,'app','apps'):'Off',group:'internet',go:g('internet','appnet')},
+  {title:'Web pages inside apps',on:!!(c.inAppBrowsers&&c.inAppBrowsers!=='off'),text:c.inAppBrowsers&&c.inAppBrowsers!=='off'?'Closed':'Open',group:'browser',go:g('browser','advanced')}];
+ const rightNow=[];
+ if((c.pauseUntil||0)>now)rightNow.push('Web filtering is paused until '+hl(c.pauseUntil));
+ if((c.internetOffUntil||0)>now)rightNow.push('The internet is off until '+hl(c.internetOffUntil));
+ if((c.restrictionsOffUntil||0)>now)rightNow.push('ALL restrictions are off until '+hl(c.restrictionsOffUntil));
+ return {parental:parental,filtering:filtering,rightNow:rightNow}}
+function renderControlsNew(m,d){
+ const cl=controlsList(d);
+ const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
+ m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},'Parental controls and filtering')));
+ m.append(h('div',{class:'mute',style:'margin-bottom:12px;max-width:720px'},'Everything this phone can do, and what is switched on now. Parental controls decide when and how much the phone and its apps are used. Filtering decides what content can be reached. Tap a line to change it.'));
+ if(cl.rightNow.length){
+  const rn=h('div',{class:'card',style:'border-color:var(--warn);max-width:720px'},h('h2',null,'Paused right now'));
+  for(const t of cl.rightNow)rn.append(h('div',{style:'margin:4px 0;font-weight:500'},t));
+  m.append(rn)}
+ const block=function(title,list){
+  const box=h('div',{class:'ctls',style:'margin-bottom:16px'});
+  const visible=list.filter(function(x){return can(x.group)});
+  for(const x of visible){
+   const b=h('button',{type:'button',class:'ctl'},h('span',{class:'grow'},h('span',{class:'ct'},x.title),h('span',{class:'mute'},x.text)),h('span',{class:'chip '+(x.on?'ok':'')},x.on?'On':'Off'),h('span',{class:'mute'},'›'));
+   b.onclick=x.go;box.append(b)}
+  m.append(h('h2',{style:'margin:18px 0 8px;font-size:17px'},title+' ('+visible.filter(function(x){return x.on}).length+' of '+visible.length+' on)'),box)};
+ block('Parental controls',cl.parental);
+ block('Filtering',cl.filtering)}
+function simpleSwitch(title,text,on,onchange){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),text?h('div',{class:'mute'},text):null),sw(on,onchange))}
+/** A column of big choices (like a radio list). choices = [[value,title,text],...] */
+function choiceList(choices,cur,onpick){
+ const box=h('div',{class:'choices'});
+ for(const o of choices){
+  const b=h('button',{type:'button',class:'choice'+(String(o[0])===String(cur)?' on':'')},h('span',{class:'rb'}),h('span',{class:'grow'},h('span',{class:'ct'},o[1]),o[2]?h('span',{class:'mute'},o[2]):null));
+  b.onclick=function(){if(String(o[0])!==String(cur))onpick(o[0])};box.append(b)}
+ return box}
+function siteRequestsCard(m,dv){
+ renderAbeApproved(m,dv);renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes,abe:r.abe}}),dv)}
+
+function renderDeviceNew(m,d,body){
+ const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='music'||deviceSection==='controls'||deviceSection==='pictures')?deviceSection:null;
+ if(!sec){renderHomeNew(m,d);return}
+ if(sec==='controls'){renderControlsNew(m,d);return}
+ if(sec==='pictures'){renderPicturesNew(m,d);return}
+ renderGroupNew(m,d,sec,body)}
+
+/** "Right now": the four things a parent reaches for in the moment, each asking for a time. In the New look they live only here. */
+function renderRightNow(col,d){
+ const c=d.config||{},now=Date.now();
+ const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
+ const queue=async function(label,type,args){await call('POST','/api/devices/'+d.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone runs it at its next check-in.');load()};
+ const card=h('div',{class:'card quick'},h('h2',null,'Right now'));
+ const row=h('div',{class:'row',style:'margin-top:8px'});
+ const say=[];
+ // 1. Pause the web filter.
+ const paused=(c.pauseUntil||0)>now;
+ if(paused)say.push('Web filter paused until '+hl(c.pauseUntil)+'.');
+ if(can('internet'))row.append(btn(paused?'Web filter back on':'Pause web filter','tonal',async function(){
+  if(paused){c.pauseUntil=0;await save('The web filter comes back on at the next check-in.');return}
+  const v=await ask('Pause the web filter',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['60','1 hour'],['180','3 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Pause','Every site opens for a while: blocked sites, kinds of site, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked apps stay blocked. It comes back by itself, even if the phone is offline.');
+  if(!v)return;c.pauseUntil=Date.now()+Number(v.minutes)*60000;await save('Paused until '+hl(c.pauseUntil)+'.')}));
+ // 2. All restrictions off.
+ const alloff=(c.restrictionsOffUntil||0)>now;
+ if(alloff)say.push('ALL restrictions are off until '+hl(c.restrictionsOffUntil)+'.');
+ if(can('time'))row.append(btn(alloff?'Turn everything back on':'All restrictions off',alloff?'':'tonal',async function(){
+  if(alloff){c.restrictionsOffUntil=0;await save('Restrictions come back on at the phone\'s next check-in.');return}
+  const v=await ask('Turn off ALL restrictions',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Turn off','The website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs all stand down. The phone stays managed and keeps reporting. Everything comes back by itself when the time is up, even with no internet.');
+  if(!v)return;c.restrictionsOffUntil=Date.now()+Number(v.minutes)*60000;c.restrictionsOffSince=Date.now();await save('All restrictions off until '+hl(c.restrictionsOffUntil)+'.')}));
+ // 3. More time.
+ if(can('time'))row.append(btn('Give more time','tonal',async function(){
+  const v=await ask('Give more screen time',[{key:'minutes',label:'How much',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours']],value:'15'}],'Give time','Added to today, on top of the daily limit and the limits on single apps and sites. It starts at the phone\'s next check-in.');
+  if(!v)return;await queue('Extra screen time','addTime',{minutes:Number(v.minutes)})}));
+ // 4. Internet off.
+ const off=(c.internetOffUntil||0)>now;
+ if(off)say.push('Internet off until '+hl(c.internetOffUntil)+'.');
+ if(can('internet'))row.append(btn(off?'Internet back on':'Internet off','tonal',async function(){
+  if(off){c.internetOffUntil=0;await save('The internet comes back on at the next check-in.');return}
+  const v=await ask('Turn the internet off',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['1440','Until tomorrow']],value:'60'}],'Turn off','No app can use the internet for a while. Calls and texts still work, and apps under "Internet only for chosen apps" keep theirs. It comes back by itself.');
+  if(!v)return;c.internetOffUntil=Date.now()+Number(v.minutes)*60000;await save('Internet off until '+hl(c.internetOffUntil)+'.')}));
+ card.append(row);
+ for(const t of say)card.append(h('div',{class:'mute small',style:'margin-top:8px;font-weight:500'},t));
+ if(can('internet'))card.append(simpleSwitch('Faster internet (lighter filter)','Only site names go through the phone\'s filter; the rest goes straight out, so apps are not slowed down. Blocked sites stay blocked.',!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}));
+ col.append(card)}
+
+/** One line saying what Pictures is set to (home tile, Websites page). */
+function picturesLine(c){return (c.blockImages?'No pictures':({nudity:'Possible nudity hidden',skin:'Nudity hidden, skin covered'}[c.pictureGuard]||'All pictures shown'))+(c.blockVideos?' · videos blocked':'')}
+/** The home rows that are big tiles at the top instead (Pictures has no row: it is a tile only). */
+const CORE_ROWS=['apps','browser','time'];
+/** The four main controls of a phone as big tiles on its home: apps, websites, pictures, time. Each says in a few words what it is set to. */
+function coreTiles(d){
+ const c=d.config||{},sum=homeSummary(d);
+ const grid=h('div',{class:'core'});
+ for(const t of [['apps','apps','Apps',sum.apps||''],['browser','globe','Websites',sum.browser||''],['pictures','image','Pictures',picturesLine(c)],['time','clock','Time',sum.time||'']]){
+  const perm=t[0]==='pictures'?'browser':ROW_PERM[t[0]];
+  if(perm&&!can(perm))continue;
+  const b=h('button',{type:'button'},h('span',{class:'avatar'},svgIcon(t[1],'currentColor')),h('span',{class:'ct'},t[2]),h('span',{class:'mute'},t[3]));
+  b.onclick=function(){goTo(t[0]);window.scrollTo(0,0)};
+  grid.append(b)}
+ return grid}
+/** Pictures, a page of its own in the new look. */
+function renderPicturesNew(m,d){
+ const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
+ m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},'Pictures and videos')));
+ const content=h('div',{class:'content'});
+ if(!can('browser'))content.append(h('div',{class:'card mute'},'You do not have access to this part.'));
+ else essPictures(content,d);
+ m.append(content)}
+/** Pictures and videos on web pages in one place: what is hidden, whose skin is covered, videos, the sites set differently, photo alerts. */
+function essPictures(box,dv){
+ const c=dv.config;
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const cur=c.blockImages?'none':(c.pictureGuard||'off');
+ const card=h('div',{class:'card'},h('h2',null,'Pictures on web pages'),h('div',{class:'mute',style:'margin-bottom:8px'},'Every picture is checked on the phone itself before it shows; nothing is sent anywhere. Works in our own Browser'+(c.tlsInspection?', Chrome, Samsung Internet and Edge.':'. For Chrome, Samsung Internet and Edge as well, Inspection has to be on (Websites → More settings).')));
+ card.append(choiceList([
+  ['off','Show all pictures',''],
+  ['nudity','Hide pictures that may show nudity','Everything else shows as it is.'],
+  ['skin','Hide those, and cover skin','Grey blocks over skin in every picture.'],
+  ['none','No pictures at all','Pages load with text only.']],cur,function(v){
+  if(v==='none')c.blockImages=true;else{c.blockImages=false;c.pictureGuard=v}
+  save(v==='off'?'All pictures shown.':v==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')}));
+ if(cur==='skin'){
+  const wh=h('div',{class:'seg'});
+  for(const o of [['all','Everyone'],['women','Women only'],['men','Men only']]){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];save('Saved. From the next check-in.')}};wh.append(b)}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),h('div',{class:'mute'},'When the phone cannot tell, it covers. Videos are covered for everyone.')),wh))}
+ box.append(card);
+ renderPictureLevel(box,dv);
+ const vc=h('div',{class:'card'},h('h2',null,'Videos on web pages'));
+ vc.append(choiceList([['allow','Play as they are',''],['block','Blocked','Videos do not play. YouTube has its own page.']],c.blockVideos?'block':'allow',function(v){c.blockVideos=v==='block';save(c.blockVideos?'Videos on web pages are blocked.':'Videos on web pages play.')}));
+ box.append(vc);
+ const sites=c.sites||{},diff=Object.keys(sites).filter(function(k){const s=sites[k]||{};return s.type!=='youtube'&&(s.pictures||s.videos||s.blockImages)});
+ const word=function(list,v){const o=list.find(function(x){return x[0]===v});return v&&o?o[1]:'normal'};
+ const sc=h('div',{class:'card'},h('h2',null,'Sites set differently ('+diff.length+')'),h('div',{class:'mute'},'Any approved site can show its pictures or videos differently: set it next to the site on the Websites page.'));
+ for(const k of diff){const s=sites[k];sc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},s.label||s.url),h('div',{class:'mute small'},'Pictures: '+word(SITE_PICTURE_CHOICES,s.pictures||(s.blockImages?'block':''))+' · Videos: '+word(SITE_VIDEO_CHOICES,s.videos||'')))))}
+ sc.append(h('div',{class:'row',style:'margin-top:10px'},btn('Open the Websites page','tonal',function(){goTo('browser');window.scrollTo(0,0)})));
+ box.append(sc);
+ if(!dv.isWindows&&!dv.isBrowser)renderNudityAlerts(box,dv)}
+/** The apps a plan is about (a planned "allow WhatsApp", a scheduled block of TikTok, no internet for an app). */
+function planApps(p){const s=p.set||{};return (p.pkg?[p.pkg]:[]).concat(Object.keys(s.apps||{})).concat(s.noInternetApps||[])}
+/** A short title for a plan in the list of schedules: the app it's about, or what it changes. */
+function planTitle(dv,p){
+ const apps=planApps(p);if(apps.length)return apps.map(function(x){return appLabelOf(dv,x)}).join(', ');
+ const s=p.set||{};
+ return s.internetOff?'Internet':s.browserFilter?'Web filter':s.grayscale?'Black and white':s.youtubeMode?'YouTube':/Store$/.test(p.type)?'Play Store':p.type==='lock'||p.type==='unlock'?'Phone lock':p.type==='addTime'?'Extra time':'Planned'}
+/** Every rule that runs on set days and hours, in one list (Time page): bedtime, apps open only at set times, apps online only at set hours, Shabbos mode. Tap one to change it. */
+function renderSchedules(box,dv){
+ const c=dv.config,st=c.screenTime||{},rows=[];
+ const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
+ if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),null]);
+ for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
+ for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goMore('internet','appnet')}])}
+ for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser');window.scrollTo(0,0)}]);
+ for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
+ const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',null]);
+ // Planned with Abe, the assistant (or here): each one, including the ones for single apps.
+ for(const p of (c.plans||[]))if(p.on!==false)rows.push([planTitle(dv,p),p.label||p.type,function(){backHome&&uiMode==='new'?backHome():goTo('overview');window.scrollTo(0,0)}]);
+ const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));
+ for(const r of rows){
+  const inner=[h('span',{class:'grow'},h('span',{class:'ct'},r[0]),h('span',{class:'mute'},r[1]))];
+  if(r[2]){const b=h('button',{type:'button',class:'ctl slim'},inner[0],h('span',{class:'mute'},'›'));b.onclick=r[2];card.append(b)}
+  else card.append(h('div',{class:'ctl slim'},inner[0]))}
+ if(!rows.length)card.append(h('div',{class:'mute',style:'margin-top:8px'},'Nothing yet.'));
+ card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Give an app set hours','tonal',function(){goTo('apps');window.scrollTo(0,0);snack('Tap an app, then switch on "Only at set times".')})));
+ box.append(card)}
+/** The home of one phone: what is waiting for you, the quick buttons, and one line for each part. */`;

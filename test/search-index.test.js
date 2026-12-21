@@ -1,10 +1,11 @@
+import { uiSource } from "./helpers/ui-source.mjs";
 // The search inside a phone must lead everywhere: every tab of every group has an entry, and no entry points at a tab or page that does not exist
 // (two entries once pointed at a "settings" group that is not a phone tab and just showed the Overview).
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
 
-const src = fs.readFileSync(new URL("../src/ui.js", import.meta.url), "utf8").replace(/\r\n/g, "\n");
+const src = uiSource();
 
 function slice(startMarker, endMarker, from = 0) {
   const i = src.indexOf(startMarker, from);

@@ -1,3 +1,4 @@
+import { uiSource } from "./helpers/ui-source.mjs";
 import test from "node:test";
 import assert from "node:assert/strict";
 import fs from "node:fs";
@@ -31,7 +32,7 @@ test("'Cut the internet if the filter stops' is off unless chosen, and reaches t
 });
 
 test("the dashboard's protection list is the list a new phone starts with", () => {
-  const ui = fs.readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const ui = uiSource();
   const line = ui.split("\n").find((l) => l.startsWith("const CORE_LOCKS="));
   for (const k of NEW_PHONE_LOCKS) assert.ok(line.includes("'" + k + "'"), k);
 });
@@ -85,7 +86,7 @@ test("every saved change has words, so the history never misses one", () => {
 
 test("every restriction has one place on the dashboard, and the groups name only real ones", async () => {
   const { RESTRICTIONS } = await import("../src/policy.js");
-  const ui = fs.readFileSync(new URL("../src/ui.js", import.meta.url), "utf8");
+  const ui = uiSource();
   const part = ui.slice(ui.indexOf("const RESTRICTION_GROUPS="), ui.indexOf("let restrictionSearch"));
   const groups = part.slice(0, part.indexOf("const RESTRICTION_WHY"));
   const keys = [...groups.matchAll(/'(\w+Disabled)'/g)].map((m) => m[1]);

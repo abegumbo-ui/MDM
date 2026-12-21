@@ -347,7 +347,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
-        feedDiag(pkg, event, clsCs);
+        if (feedDragged(pkg)) return;
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
@@ -543,43 +543,57 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
-    // Diagnostic, only while the Google app is blocked: the last few screen events of the Google app and the home screen (type, who, screen
-    // name; never any text), so the log shows whether any event arrives WHILE the Discover panel is dragged open or only after it is let go.
-    private final java.util.ArrayDeque<String> diagRing = new java.util.ArrayDeque<>();
-    private long diagDumpedAt;
+    private long lastDragLook;
+    private boolean dragSeen;
 
-    private void feedDiag(String pkg, AccessibilityEvent event, CharSequence cls) {
-        boolean google = Protection.GOOGLE.equals(pkg);
-        if (!google && !pkg.contains("launcher")) return;
-        int ty = event.getEventType();
-        if (ty != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && ty != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED && ty != AccessibilityEvent.TYPE_VIEW_SCROLLED) return;
-        if (!Protection.crashes(this, Protection.GOOGLE)) return;
-        String c = cls == null ? "" : cls.toString();
-        c = c.substring(c.lastIndexOf('.') + 1);
-        diagRing.addLast(System.currentTimeMillis() + "|" + ty + (google ? "|G|" : "|L|") + c);
-        while (diagRing.size() > 30) diagRing.removeFirst();
-    }
-
-    private void dumpFeedDiag(long now) {
-        if (diagRing.isEmpty() || now - diagDumpedAt < 8000) return;
-        diagDumpedAt = now;
-        StringBuilder sb = new StringBuilder("Feed events (ms before this block | type | G=Google L=launcher | screen): ");
-        for (String s : diagRing) {
-            int i = s.indexOf('|');
-            sb.append(now - Long.parseLong(s.substring(0, i))).append(s.substring(i)).append("; ");
+    /**
+     * Google Discover, the panel left of the home screen, caught while it is still being dragged in. Its window belongs to the home screen and
+     * Android does not list it for accessibility, and the Google app reports nothing until the finger is lifted, so its pictures could be
+     * looked at for as long as the finger stayed down. But the home screen itself slides aside by exactly as far as the panel has come in, and
+     * it reports changes all the while: with Google blocked, a home screen pushed to the right means the panel is coming.
+     * (Samsung's home screen, where this was measured; on others the panel is still caught when the finger is lifted.)
+     */
+    private boolean feedDragged(String pkg) {
+        if (!"com.sec.android.app.launcher".equals(pkg)) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastDragLook < 40 || !Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
+        lastDragLook = now;
+        boolean dragged = false;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            java.util.List<AccessibilityNodeInfo> home = root == null ? null : root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
+            if (home != null && !home.isEmpty()) {
+                android.graphics.Rect r = new android.graphics.Rect(), all = new android.graphics.Rect();
+                home.get(0).getBoundsInScreen(r);
+                root.getBoundsInScreen(all);
+                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.right, all.bottom, Ui.dp(this, 8));
+            }
+        } catch (Exception ignored) {
         }
-        diagRing.clear();
-        Agent.addEvent(this, "restriction", sb.toString());
+        if (!dragged) {
+            dragSeen = false;
+            return false;
+        }
+        if (!dragSeen) { // once per swipe
+            dragSeen = true;
+            googleDiag = "dragged in from the home screen";
+            blockNow(Protection.GOOGLE, Protection.GOOGLE, now);
+        }
+        return true;
     }
 
+    /** The home screen moved to the right and still full height. (While it is being edited, or behind the app list, it is smaller on every side.) */
+    static boolean pushedAside(int left, int top, int right, int bottom, int screenRight, int screenBottom, int slack) {
+        return left > slack && top <= 0 && right >= screenRight && bottom >= screenBottom;
+    }
+
+    /** A closed app was opened: black cover, home, close it, then the block page / Android's box for the app the screen belongs to. */
     private void blockNow(String pkg, String owner, long now) {
         blockNow(pkg, owner, now, false);
     }
 
     /** fromIconTap: a frozen app's icon was tapped (it never started, nothing of it to hide): no black cover, our page as fast as Home allows. */
     private void blockNow(String pkg, String owner, long now, boolean fromIconTap) {
-        if (Protection.GOOGLE.equals(pkg)) dumpFeedDiag(now);
         // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
         // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
         // left only a black blink.
