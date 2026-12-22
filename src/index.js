@@ -1074,7 +1074,7 @@ async function adminApiInner(request, env, url, session) {
   // Downloads straight from the dashboard: the phone app, the Windows phone-setup installer, LockGuard for Windows.
   // Raspberry Pi only: the newest copy is fetched from GitHub and passed through as it arrives (pi/server.mjs streams it,
   // nothing is stored). Cloudflare never carries these files (its free plan has a traffic limit).
-  const dlMatch = /^\/api\/downloads\/(phone-app|windows-setup|lockguard-windows)$/.exec(path);
+  const dlMatch = /^\/api\/downloads\/(phone-app|phone-setup|windows-setup|lockguard-windows)$/.exec(path);
   if (dlMatch && method === "GET") {
     if (env.RUNTIME !== "pi") return json({ error: "Downloads come from the Raspberry Pi dashboard (Cloudflare's free plan has a traffic limit)." }, 409);
     const repo = env.GITHUB_REPO || DEFAULT_REPO;
@@ -1084,6 +1084,10 @@ async function adminApiInner(request, env, url, session) {
       const v = await latestAgent(env);
       src = `${base}/mdm-agent.apk`;
       name = `LockGuard-phone${v ? "-" + v.versionCode : ""}.apk`;
+      type = "application/vnd.android.package-archive";
+    } else if (dlMatch[1] === "phone-setup") {
+      src = `${base}/mdm-otg-setup.apk`;
+      name = "LockGuard-setup-another-phone.apk";
       type = "application/vnd.android.package-archive";
     } else if (dlMatch[1] === "windows-setup") {
       src = `${base}/FamilyMdmSetup.exe`;
