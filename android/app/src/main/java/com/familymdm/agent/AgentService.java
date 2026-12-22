@@ -586,6 +586,19 @@ public class AgentService extends Service {
         Agent.adoptOverrides(this, reply.optJSONObject("overrides"), reply.optLong("overridesRev", 0), sentOverridesRev);
         Agent.adoptRestrictionOverrides(this, reply.optJSONObject("restrictionOverrides"), reply.optLong("restrictionOverridesRev", 0), sentRestrictionRev);
         Master.store(this, reply.optJSONObject("master"));
+        // The backup's copy can be older than what this phone already has (a change made on the Pi in the last minutes): then only the settings
+        // in this answer are left out. The Pi's own answer always counts.
+        long cfgAt = reply.optLong("cfgAt", 0), haveAt = Agent.prefs(this).getLong("cfgAt", 0);
+        if (Api.onBackup && haveAt > 0 && cfgAt < haveAt) {
+            reply.remove("policy");
+            reply.remove("config");
+            if (System.currentTimeMillis() - Agent.prefs(this).getLong("olderSettingsAt", 0) > 30 * 60_000L) {
+                Agent.prefs(this).edit().putLong("olderSettingsAt", System.currentTimeMillis()).apply();
+                Agent.addEvent(this, "local", "The backup had older settings: this phone kept its newer ones");
+            }
+        } else if (cfgAt > 0) {
+            Agent.prefs(this).edit().putLong("cfgAt", cfgAt).apply();
+        }
         PhoneRules.adopt(this, reply);
         if (!iconsSent.isEmpty()) {
             Set<String> sent = Agent.getSet(this, "icons_sent");
