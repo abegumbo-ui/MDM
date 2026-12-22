@@ -639,7 +639,53 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /** fromIconTap: a frozen app's icon was tapped (it never started, nothing of it to hide): no black cover, our page as fast as Home allows. */
+    private boolean bouncing;
+    private long bounceNotedAt;
+
+    /**
+     * A swipe to Google Discover: straight back to the home screen, like LockGuard's own accessibility page in Settings. No page and no box: nobody
+     * opened an app. The black sheet is up until the home screen is really back in its place. (Tapping the Google icon still shows the block page.)
+     */
+    private void bounceFeed(long now) {
+        coveredAt = now;
+        coverNow();
+        if (bouncing) return;
+        bouncing = true;
+        if (now - bounceNotedAt > 10_000) {
+            bounceNotedAt = now;
+            Agent.addEvent(this, "restriction", "Swiped to Google Discover: sent back to the home screen");
+        }
+        main.post(new Runnable() {
+            int tries, closed;
+
+            @Override
+            public void run() {
+                long n = System.currentTimeMillis();
+                closed = panelOpen() ? 0 : closed + 1;
+                if (closed >= 2 || ++tries > 30) { // twice in a row: not just between two frames
+                    bouncing = false;
+                    main.removeCallbacks(uncover);
+                    main.postDelayed(uncover, 120);
+                    return;
+                }
+                coveredAt = n;
+                coverNow();
+                if (closed == 0 && n - lastHomeAt > 800) { // two quick presses would open Samsung's recent apps
+                    lastHomeAt = n;
+                    performGlobalAction(GLOBAL_ACTION_HOME);
+                }
+                main.postDelayed(this, 120);
+            }
+        });
+    }
+
     private void blockNow(String pkg, String owner, long now, boolean fromIconTap) {
+        // Google frozen, and not from its icon: only its feed panel can be what is on the screen.
+        if (!fromIconTap && Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner)
+                && Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) {
+            bounceFeed(now);
+            return;
+        }
         // Our page was just started for this (it takes a moment to come up), or is on the screen: more events from the same
         // screen (the Google feed sends several) must not cover it again or press Home again, which threw the page away and
         // left only a black blink.
