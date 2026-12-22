@@ -64,6 +64,7 @@ public class MainActivity extends Activity {
     private LinearLayout statusIconBox;
     private android.widget.ImageView statusIcon;
     private android.widget.GridLayout quickGrid;
+    private LinearLayout todayBox;
     private LinearLayout homeRoot;
     private LinearLayout updatingBox;
     private final Runnable refreshUpdating = new Runnable() {
@@ -223,6 +224,9 @@ public class MainActivity extends Activity {
         updatingBox.setOrientation(LinearLayout.VERTICAL);
         updatingBox.setVisibility(View.GONE);
         Ui.add(actionsBox, updatingBox, 20);
+        todayBox = new LinearLayout(this); // "Today": what matters right now (fillQuick)
+        todayBox.setOrientation(LinearLayout.VERTICAL);
+        Ui.add(actionsBox, todayBox, 20);
         quickGrid = Ui.cardGrid(this);
         Ui.add(actionsBox, quickGrid, 16);
         Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 0);
@@ -697,6 +701,15 @@ public class MainActivity extends Activity {
     /** The Quick cards on Home: what the person holding the phone uses most, each opening the Ask screen at that action. */
     private void fillQuick(boolean online) {
         quickGrid.removeAllViews();
+        todayBox.removeAllViews();
+        java.util.List<String[]> today = SchedulesActivity.today(this);
+        todayBox.setVisibility(today.isEmpty() ? View.GONE : View.VISIBLE);
+        if (!today.isEmpty()) Ui.add(todayBox, Ui.sectionLabel(this, "Today"), 0);
+        for (String[] t : today) {
+            final boolean apps = "apps".equals(t[2]);
+            Ui.add(todayBox, Ui.rowTile(this, t[0], t[1], apps ? R.drawable.ic_message_tile : R.drawable.ic_schedule_tile, v -> startActivity(apps
+                    ? new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps") : SchedulesActivity.open(this))), 0);
+        }
         if (online && UserActivity.menuOn(this, "site")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for a site", null, R.drawable.ic_browser_tile, true, v -> openAsk("site")));
         if (online && UserActivity.menuOn(this, "app")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for an app", null, R.drawable.ic_apps_tile, true, v -> openAsk("app")));
         if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this))) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));

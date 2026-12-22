@@ -26,6 +26,7 @@ function healthProblems(d){
  if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
  // Android has no way for an app to switch usage access on: LockGuard's accessibility presses that switch. With accessibility off, Fix now cannot work, so say why instead of offering it.
+ if(i.secureSettings===false&&i.accessibility!==false)add('warn','LockGuard does not hold its special right yet, so if accessibility is switched off it cannot switch it back on by itself.','On Android 11 or newer it gives itself this right: the phone has to be unlocked and on Wi-Fi, and must not be touched for half a minute. Tap Fix now to do it right away.','fix');
  if(i.usageAccess===false&&i.accessibility===false)add('warn','Usage access is off on the phone, and LockGuard cannot switch it on while its accessibility is off (it uses accessibility to press that switch).','Fix accessibility first (the red line above); usage access then switches on by itself.');
  else if(i.usageAccess===false)add('warn','Usage access is off on the phone.','LockGuard switches it on by itself (its accessibility presses the switch while the phone is unlocked). Tap Fix now to make it try right away.','fix');
  if(i.batteryUnrestricted===false)add('warn','The phone\'s battery saver may put LockGuard to sleep, so it checks in late.','LockGuard sets its own battery to Unrestricted by itself. Tap Fix now to make it try right away.','fix');
@@ -88,7 +89,7 @@ const CORE_LOCKS=[['factoryResetDisabled','Factory reset from Settings'],['safeB
 function renderProtection(m,d){
  if(d.isBrowser||d.isWindows)return;
  const i=d.info||{},r=(d.config||{}).restrictions||{};
- const parts=[['LockGuard is the phone\'s manager',i.deviceOwner===true],['Accessibility is on',i.accessibility===true],['Usage access is on',i.usageAccess===true],['The website filter is running',i.filterRunning===true],['Battery saver leaves LockGuard alone',i.batteryUnrestricted===true],['The phone has a screen lock',i.screenLock===true],['An administrator code is set',!!d.masterSet]];
+ const parts=[['LockGuard is the phone\'s manager',i.deviceOwner===true],['Accessibility is on',i.accessibility===true],['It can switch accessibility back on by itself',i.secureSettings===true],['Usage access is on',i.usageAccess===true],['The website filter is running',i.filterRunning===true],['Battery saver leaves LockGuard alone',i.batteryUnrestricted===true],['The phone has a screen lock',i.screenLock===true],['An administrator code is set',!!d.masterSet]];
  const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.map(function(x){return !!r[x[0]]}));
  const good=all.filter(Boolean).length,pct=Math.round(100*good/all.length);
  const col=pct>=90?'var(--ok)':pct>=60?'var(--warn)':'var(--error)';

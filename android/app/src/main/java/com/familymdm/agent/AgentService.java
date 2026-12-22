@@ -821,6 +821,13 @@ public class AgentService extends Service {
                     RemoteControl.wakeBriefly(this); // the switches in Settings need the screen on (and unlocked)
                     // "Fix now" on the dashboard's health check: LockGuard itself -- its accessibility first (SelfSetup), then the rest.
                     if (getPackageName().equals(args.optString("packageName"))) SelfSetup.run(this, dpm, admin);
+                    if (getPackageName().equals(args.optString("packageName")) && !SelfRights.has(this)) {
+                        msg = SelfRights.start(this, true); // the special right first; the hourly check gives the rest
+                        ok = msg.startsWith("LockGuard");
+                        if (ok) break;
+                        msg += ". " + PermissionGrant.grantAll(this, args.getString("packageName"), true);
+                        break;
+                    }
                     msg = PermissionGrant.grantAll(this, args.getString("packageName"), true);
                     ok = !msg.contains("is not on the phone") && !msg.contains("not the phone's device owner");
                     break;

@@ -10,7 +10,7 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
-        // Only for the setup app's wireless-debugging library (LibADB Android).
+        // Only for the wireless-debugging library of LockGuard and the setup app (LibADB Android).
         maven { url 'https://jitpack.io'; content { includeGroupByRegex 'com\\.github\\.MuntashirAkon.*' } }
     }
 }
