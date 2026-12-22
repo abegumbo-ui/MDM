@@ -733,11 +733,15 @@ public class BlockAccessibilityService extends AccessibilityService {
     private void showStopped(String pkg, long now) {
         // The page or box used to come up once in a while with the feed still standing behind it: pressing Home while the finger is down does not
         // always close the panel. The black sheet stays and Home is pressed again until the home screen is back in its place.
-        if (Protection.GOOGLE.equals(pkg) && panelOpen() && panelTries < 10) {
+        if (Protection.GOOGLE.equals(pkg) && panelOpen() && panelTries < 14) {
             panelTries++;
             coveredAt = System.currentTimeMillis();
             coverNow();
-            performGlobalAction(GLOBAL_ACTION_HOME);
+            // Not twice in a row: Samsung takes two quick Home presses for the recent apps.
+            if (coveredAt - lastHomeAt > 800) {
+                lastHomeAt = coveredAt;
+                performGlobalAction(GLOBAL_ACTION_HOME);
+            }
             main.postDelayed(() -> showStopped(pkg, System.currentTimeMillis()), 220);
             return;
         }
