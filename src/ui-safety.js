@@ -249,8 +249,9 @@ function renderDownloads(m){
  const item=function(key,title,about){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},about)),
   h('a',{class:'btn',href:'/api/downloads/'+key,download:'',style:'text-decoration:none;white-space:nowrap'},'Download'))};
  card.append(
-  item('phone-app','Phone app (LockGuard)','The app for Android phones and tablets'+(latest&&latest.versionCode?', build '+latest.versionCode:'')+'. Install it on a phone to set it up by hand or to put it back.'),
-  item('windows-setup','Windows phone-setup installer (FamilyMdmSetup.exe)','Sets a phone up over a USB cable from a Windows PC: make an enrollment code here first (it will not start without one, and it types the code into the phone for you), then run it with the phone plugged in and USB debugging on. Windows may warn that it is not signed: More info, then Run anyway.'),
+  item('phone-app','Phone app (LockGuard)','The app for Android phones and tablets'+(latest&&latest.versionCode?', build '+latest.versionCode:'')+'. For putting it back on a phone. Installed by itself it cannot protect a phone: Android gives it its special rights only through one of the two setup programs below.'),
+  item('phone-setup','Set up a phone from another phone','No computer needed. Install this on your own phone, then connect the new phone with a cable or over Wi-Fi. It installs LockGuard, makes it the manager and gives it its special rights.'),
+  item('windows-setup','Windows phone-setup installer (FamilyMdmSetup.exe)','Sets a phone up over a USB cable from a Windows PC, special rights included: make an enrollment code here first (it will not start without one, and it types the code into the phone for you), then run it with the phone plugged in and USB debugging on. Windows may warn that it is not signed: More info, then Run anyway.'),
   item('lockguard-windows','LockGuard for Windows','The filter for Windows computers. Run it on the computer you want filtered.'));
 }
 
