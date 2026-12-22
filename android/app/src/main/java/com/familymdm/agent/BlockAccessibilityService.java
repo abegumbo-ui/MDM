@@ -351,6 +351,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             PermissionGrant.onScreen(this, pkgCs.toString());
             return;
         }
+        if (SelfRights.busy()) return; // LockGuard is working in Settings for itself: nothing is closed meanwhile
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();

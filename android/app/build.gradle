@@ -95,6 +95,7 @@ android {
 
     // yt-dlp's programs are packed as libraries that must be unpacked to run.
     packaging {
+        resources { excludes += ['META-INF/versions/9/OSGI-INF/MANIFEST.MF', 'META-INF/BCKEY.*', 'META-INF/BC*.SF', 'META-INF/BC*.DSA'] }
         jniLibs {
             useLegacyPackaging = true
         }
@@ -130,4 +131,8 @@ dependencies {
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     // The on-phone photo checker (NudityCheck); the model file comes from the "models" release at build time.
     implementation 'com.google.ai.edge.litert:litert:1.0.1'
+    // LockGuard gives itself its special right over the phone's own wireless debugging (SelfRights, AdbSelf). LibADB: used under Apache-2.0.
+    implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
+    implementation 'org.bouncycastle:bcpkix-jdk15to18:1.81'
+    implementation 'org.conscrypt:conscrypt-android:2.5.3'
 }

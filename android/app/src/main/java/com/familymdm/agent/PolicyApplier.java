@@ -564,7 +564,7 @@ final class PolicyApplier {
             for (String r : liftedForWindow(c)) if (wanted.remove(r)) tempCleared.add(r);
         }
         // The setup app works over USB debugging: on a brand-new phone, blocking it waits until setup had 10 minutes to finish.
-        if (wanted.contains("no_debugging_features") && setupHold(c)) wanted.remove("no_debugging_features");
+        if (wanted.contains("no_debugging_features") && (SelfRights.busy() || setupHold(c))) wanted.remove("no_debugging_features");
         Set<String> applied = Agent.getSet(c, "restrictions");
         Set<String> nowOn = new HashSet<>();
         android.os.Bundle already = null;

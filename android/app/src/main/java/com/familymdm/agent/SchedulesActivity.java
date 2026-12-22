@@ -220,6 +220,74 @@ public class SchedulesActivity extends Activity {
         Ui.setScreen(this, root, Ui.NAV_APPS);
     }
 
+    /**
+     * What matters right now, for Home: {title, line, "schedules" or "apps"}, at most five, empty when there is nothing to say.
+     * Time left today, bedtime or school, the app closest to its limit, apps opened for a while, and what was asked and not answered.
+     */
+    static java.util.List<String[]> today(Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        try {
+            JSONObject cfg = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("screenTime");
+            JSONObject rep = ScreenTime.report(c);
+            PackageManager pm = c.getPackageManager();
+            Calendar cal = Calendar.getInstance();
+            int dow = cal.get(Calendar.DAY_OF_WEEK) - 1, mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+            int daily = dailyLimitToday(cfg, dow);
+            if (daily > 0) {
+                int used = rep == null ? 0 : rep.optInt("total", 0);
+                out.add(new String[] {used >= daily ? "Screen time is used up" : Requests.words(daily - used) + " of screen time left",
+                        used >= daily ? "It starts again tomorrow" : "Used " + (used == 0 ? "none" : Requests.words(used)) + " of " + Requests.words(daily) + " today", "schedules"});
+            }
+            for (String[] k : new String[][] {{"bedtime", "Bedtime"}, {"schoolTime", "School time"}}) {
+                JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
+                int from = w == null ? -1 : minutesOf(w.optString("from")), to = w == null ? -1 : minutesOf(w.optString("to"));
+                if (from < 0 || to < 0) continue;
+                int[] days = intDays(w.optJSONArray("days"));
+                boolean todayToo = days.length == 0;
+                for (int d : days) todayToo |= d == dow;
+                if (ScreenTimeRules.inWindow(days, from, to, dow, mins)) out.add(new String[] {k[1] + " now", "Until " + AppBlockedActivity.clock12(w.optString("to")), "schedules"});
+                else if (todayToo && from > mins) out.add(new String[] {k[1] + " at " + AppBlockedActivity.clock12(w.optString("from")), "Starts in " + Requests.words(from - mins), "schedules"});
+            }
+            // The app with the least time left, once it has been used today.
+            JSONObject limits = cfg == null ? null : cfg.optJSONObject("appLimits"), dayLimits = cfg == null ? null : cfg.optJSONObject("appDayLimits");
+            JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
+            String best = null;
+            int bestLeft = Integer.MAX_VALUE;
+            for (int i = 0; apps != null && i < apps.length(); i++) {
+                JSONObject o = apps.optJSONObject(i);
+                if (o == null || o.optInt("m") <= 0) continue;
+                String p = o.optString("p");
+                int lim = limits == null ? 0 : limits.optInt(p, 0), v = ScreenTime.dayValue(dayLimits == null ? null : dayLimits.optJSONArray(p), dow);
+                if (v >= 0) lim = v;
+                if (lim <= 0 || MyAppsActivity.labelOf(pm, p) == null || lim - o.optInt("m") >= bestLeft) continue;
+                best = p;
+                bestLeft = Math.max(0, lim - o.optInt("m"));
+            }
+            if (best != null) out.add(new String[] {MyAppsActivity.labelOf(pm, best) + (bestLeft == 0 ? ": time's up" : ": " + Requests.words(bestLeft) + " left"), bestLeft == 0 ? "It opens again tomorrow" : "Its own limit for today", "schedules"});
+            DateFormat tf = DateFormat.getTimeInstance(DateFormat.SHORT);
+            java.util.HashSet<String> seen = new java.util.HashSet<>();
+            for (String key : new String[] {"appsUntil", "appsUntilLocal"}) {
+                JSONObject u = new JSONObject(Agent.prefs(c).getString(key, "{}"));
+                for (Iterator<String> it = u.keys(); it.hasNext(); ) {
+                    String p = it.next();
+                    if (u.optLong(p) <= System.currentTimeMillis() || MyAppsActivity.labelOf(pm, p) == null || !seen.add(p)) continue;
+                    out.add(new String[] {MyAppsActivity.labelOf(pm, p) + " is open", "Until " + tf.format(new Date(u.optLong(p))), "schedules"});
+                }
+            }
+            StringBuilder asked = new StringBuilder();
+            int n = 0;
+            for (String k : Agent.prefs(c).getAll().keySet()) {
+                if (!k.startsWith("askedApp.") || !MyAppsActivity.asked(c, k.substring(9))) continue;
+                String l = MyAppsActivity.labelOf(pm, k.substring(9));
+                if (l == null) continue;
+                asked.append(n++ == 0 ? "" : ", ").append(l);
+            }
+            if (n > 0) out.add(new String[] {n == 1 ? "1 request waiting" : n + " requests waiting", asked + ". Your parent has not answered yet", "apps"});
+        } catch (Exception ignored) {
+        }
+        return out.size() > 5 ? out.subList(0, 5) : out;
+    }
+
     /** The minutes allowed today for the whole phone: the day-of-week limit wins over the weekend one, which wins over the usual one. */
     private static int dailyLimitToday(JSONObject cfg, int dow) {
         if (cfg == null) return 0;

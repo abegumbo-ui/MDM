@@ -27,7 +27,7 @@ export const SETTINGS_INDEX = [["Something to look at","overview","status","This
 ["Settings history","overview","log","The last 20 changes. Going back restores every setting of this phone to how it was just before that change, later changes included. Going back is itself a change, so you can undo i"],
 ["Dashboard log","overview","log","What was sent from here."],
 ["Phone log","overview","log","What the phone itself did and noticed."],
-["Protection","safety","health","6 of 20 ways around LockGuard are closed"],
+["Protection","safety","health","6 of 21 ways around LockGuard are closed"],
 ["Cut the internet if the filter stops","safety","health","Protection. Android itself refuses every connection that does not go through the filter, even in the seconds it restarts. Apps set to Not filtered still connect. Off: if the filter"],
 ["Health check","safety","health","Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how."],
 ["This phone has an older LockGuard that does not report everything the health check looks at.","safety","health","Health check. How to fix: Tap Update now."],
