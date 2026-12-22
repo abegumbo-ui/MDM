@@ -206,6 +206,7 @@ final class SelfSetup {
         if (now.equals(before)) return;
         Agent.prefs(c).edit().putString("selfSetupResult", now).apply();
         if (problem == null) Agent.addEvent(c, "restriction", "The agent set itself up: its accessibility service is on and is kept on");
+        else if (android.os.Build.VERSION.SDK_INT >= 30) Agent.addEvent(c, "restriction", "Self set-up: LockGuard still needs its special right. It gives itself that once accessibility is on and the phone is unlocked on Wi-Fi (Safety → Health check)");
         else Agent.addEvent(c, "restriction", "Self set-up: " + problem + ". One tap on the phone is still needed (Safety → Health check).");
         Log.i(TAG, now);
     }
