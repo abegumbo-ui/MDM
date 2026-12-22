@@ -368,7 +368,29 @@ const limitsOf = (session) => (isAdmin(session) ? null : new Set(session && sess
 
 // ---- KV state ----
 const getJSON = async (env, key, dflt) => (await env.STATE.get(key, "json")) ?? dflt;
+/** A short fingerprint of a phone's settings (not for security: only to notice that they changed). */
+const configSig = (cfg) => {
+  const s = JSON.stringify(cfg || null);
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+  return (h >>> 0).toString(36) + s.length.toString(36);
+};
+/**
+ * When a phone's settings were last changed (cfgAt), sent with every check-in. While the Raspberry Pi restarts, a phone asks Cloudflare, whose copy
+ * can be a few minutes old: the phone then keeps what it has instead of going back to the older settings (seen 2026-12-21: an app's lock style
+ * "changed by itself"). On the backup only a change made there counts (setChanged), never its own tidying of old settings.
+ */
+export function stampConfig(env, d, setChanged = false) {
+  if (!d || !d.config) return d;
+  const sig = configSig(d.config);
+  if (d.cfgSig !== sig) {
+    if (setChanged || env.ROLE !== "backup") d.cfgAt = Math.max(Date.now(), (d.cfgAt || 0) + 1);
+    d.cfgSig = sig;
+  }
+  return d;
+}
 const putJSON = (env, key, val, opts) => {
+  if (key.startsWith("device:")) stampConfig(env, val);
   invalidateListCache(key);
   return env.STATE.put(key, JSON.stringify(val), opts);
 };
@@ -1288,6 +1310,7 @@ async function adminApiInner(request, env, url, session) {
       const changes = summarizeConfigChange(before, next);
       await keepConfigHistory(env, devConfig[1], session, before, ["Went back to the settings of an earlier time", ...changes]);
       d.config = next;
+      stampConfig(env, d, true);
       d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: ["Went back to earlier settings", ...changes] }].slice(-30);
       await putJSON(env, key, d);
       return json({ ok: true, changes });
@@ -1304,6 +1327,7 @@ async function adminApiInner(request, env, url, session) {
       }
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p); // everything installed now counts as already approved
       d.config = next;
+      stampConfig(env, d, true);
       const changes = summarizeConfigChange(before, next);
       if (changes.length) {
         d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes }].slice(-30);
@@ -1378,6 +1402,7 @@ async function adminApiInner(request, env, url, session) {
         d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: ["Settings copied from " + src.name, ...copied] }].slice(-30);
       }
       d.config = nextCfg;
+      stampConfig(env, d, true);
       await putJSON(env, key, d);
       return json({ ok: true, changes: copied });
     }
@@ -2593,7 +2618,7 @@ async function agentApi(request, env, url, ctx) {
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
-    return json({ policy, config, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
+    return json({ policy, config, cfgAt: d.cfgAt || 0, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
   }
   return json({ error: "Not found" }, 404);
 }

@@ -553,6 +553,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private volatile long dragLookUntil;
     private long coveredAt; // when a block last put the black sheet up
     private volatile boolean dragSeen, dragLooking;
+    private volatile long dragSeenAt;
     /** The part of the home screen that slides aside; kept, because finding it means searching the whole screen. */
     private volatile AccessibilityNodeInfo homePart;
     private Handler dragWatch; // its own thread: this service's main one is busy with every screen change
@@ -615,8 +616,10 @@ public class BlockAccessibilityService extends AccessibilityService {
             dragSeen = false;
             return false;
         }
-        if (!dragSeen) { // once per swipe
+        long seen = System.currentTimeMillis();
+        if (!dragSeen || seen - dragSeenAt > 2500) { // once per swipe (a next swipe can start before a look found the home screen back in its place)
             dragSeen = true;
+            dragSeenAt = seen;
             main.postAtFrontOfQueue(() -> {
                 googleDiag = "dragged in from the home screen";
                 blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
@@ -705,13 +708,26 @@ public class BlockAccessibilityService extends AccessibilityService {
     /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
     private int panelTries;
 
-    /** Is the Discover panel (still) in, wholly or partly? */
+    /**
+     * Is the Discover panel (still) in, wholly or partly? Partly: the home screen is pushed aside. Wholly: the home screen's app is in front but its
+     * home part is not on the screen any more, so it can't be found.
+     */
     private boolean panelOpen() {
-        AccessibilityNodeInfo home = homePart;
-        if (home == null || !inFront("com.sec.android.app.launcher") || !home.refresh()) return false;
-        android.graphics.Rect r = new android.graphics.Rect();
-        home.getBoundsInScreen(r);
-        return r.left > Ui.dp(this, 4) && r.top <= 0;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null || root.getPackageName() == null) return false;
+            if (Protection.GOOGLE.contentEquals(root.getPackageName())) return true;
+            if (!"com.sec.android.app.launcher".contentEquals(root.getPackageName())) return false;
+            java.util.List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
+            if (found == null || found.isEmpty()) return true;
+            AccessibilityNodeInfo home = found.get(0);
+            if (!home.refresh() || !home.isVisibleToUser()) return true;
+            android.graphics.Rect r = new android.graphics.Rect();
+            home.getBoundsInScreen(r);
+            return r.left > Ui.dp(this, 4);
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private void showStopped(String pkg, long now) {

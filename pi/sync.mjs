@@ -34,7 +34,7 @@ export const CLOUDFLARE_FREE_LIMITS = { requests: 100000, reads: 100000, writes:
 const utcDay = (t) => new Date(t).toISOString().slice(0, 10);
 
 /** What makes a phone record "really changed": who it is, its settings and what the administrator queued for it. */
-const REAL_FIELDS = ['id', 'name', 'tokenHash', 'ownerId', 'config', 'queue', 'enabled', 'filterOn', 'win', 'allowedPrograms'];
+const REAL_FIELDS = ['id', 'name', 'tokenHash', 'ownerId', 'config', 'cfgAt', 'cfgSig', 'queue', 'enabled', 'filterOn', 'win', 'allowedPrograms'];
 const isPhoneKey = (k) => /^(device|browserDevice|winDevice):/.test(k);
 const fpOf = (d) => crypto.createHash('sha1').update(JSON.stringify(REAL_FIELDS.map((f) => d[f]))).digest('hex');
 /** A phone record's settings fields (what the last copy to Cloudflare held), for the field-by-field merge. */

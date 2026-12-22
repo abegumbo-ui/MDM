@@ -76,3 +76,24 @@ test("copying chosen parts leaves the rest alone and can be undone", async () =>
   await call(`/api/devices/${to}/config-history`, { method: "PUT", headers: H, body: JSON.stringify({ at: h[0].at }) });
   assert.equal(cfg().screenTime.dailyLimit, 200);
 });
+
+test("a phone's settings carry when they changed; the backup's own tidying never makes old settings look new", async () => {
+  const { stampConfig } = await import("../src/index.js");
+  const pi = { ROLE: "main" }, cf = { ROLE: "backup" };
+  const d = { config: { a: 1 } };
+  stampConfig(pi, d);
+  const first = d.cfgAt;
+  assert.ok(first > 0);
+  stampConfig(pi, d);
+  assert.equal(d.cfgAt, first, "nothing changed");
+  const copy = JSON.parse(JSON.stringify(d));
+  d.config.a = 2;
+  stampConfig(pi, d);
+  assert.ok(d.cfgAt > first, "a change on the Pi is newer");
+  copy.config.b = 1;
+  stampConfig(cf, copy);
+  assert.equal(copy.cfgAt, first, "the backup tidied its old copy: still old");
+  copy.config.a = 3;
+  stampConfig(cf, copy, true);
+  assert.ok(copy.cfgAt > first, "a change saved on the backup's dashboard counts");
+});
