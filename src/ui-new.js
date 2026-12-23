@@ -210,6 +210,11 @@ function renderRightNow(col,d){
   if(off){c.internetOffUntil=0;await save('The internet comes back on at the next check-in.');return}
   const v=await ask('Turn the internet off',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['1440','Until tomorrow']],value:'60'}],'Turn off','No app can use the internet for a while. Calls and texts still work, and apps under "Internet only for chosen apps" keep theirs. It comes back by itself.');
   if(!v)return;c.internetOffUntil=Date.now()+Number(v.minutes)*60000;await save('Internet off until '+hl(c.internetOffUntil)+'.')}));
+ // 5. Talk to whoever has the phone, or find it.
+ if(can('device'))row.append(btn('Send a message','tonal',async function(){
+  const v=await ask('Send a message to this phone',[{key:'text',label:'Message',placeholder:'Dinner is ready. Come home.',max:300}],'Send','It comes up on the phone at once, over whatever is open, with a box to answer. The answer shows under Messages.');
+  if(!v||!String(v.text||'').trim())return;await queue('Message','message',{text:String(v.text).trim()})}),
+  btn('Make it ring','tonal',function(){return queue('Ringing','ring',{})}));
  card.append(row);
  for(const t of say)card.append(h('div',{class:'mute small',style:'margin-top:8px;font-weight:500'},t));
  if(can('internet'))card.append(simpleSwitch('Faster internet (lighter filter)','Only site names go through the phone\'s filter; the rest goes straight out, so apps are not slowed down. Blocked sites stay blocked.',!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}));

@@ -341,7 +341,7 @@ public class PanelActivity extends Activity {
         }
 
         /**
-         * Abe AI (the optional app with a language model on this phone): reword a sentence Abe's rules didn't
+         * A language model on this phone (Gemini Nano when the phone has it, else the optional Abe AI app): reword a sentence Abe's rules didn't
          * understand into plain commands. Answers window.__abeAi(cb, {text, ms, model} | {error}).
          * Abe AI only answers apps signed with LockGuard's key.
          */
@@ -349,14 +349,29 @@ public class PanelActivity extends Activity {
         public void abeAiRewrite(String text, String apps, String cb) {
             final String id = cb == null ? "" : cb.replaceAll("[^A-Za-z0-9_]", "");
             final String said = text == null ? "" : text;
-            final String list = apps == null ? "" : apps;
+            // "apps ## settings": the names the model may use.
+            final String[] names = (apps == null ? "" : apps).split("##", 2);
+            final String list = names[0].trim(), settings = names.length > 1 ? names[1].trim() : "";
             new Thread(() -> {
                 JSONObject o = new JSONObject();
                 try {
+                    String nano = NanoBrain.state(PanelActivity.this);
+                    if ("ready".equals(nano)) {
+                        long began = System.currentTimeMillis();
+                        try {
+                            o.put("text", NanoBrain.rewrite(said, list.length() > 4000 ? list.substring(0, 4000) : list, settings.length() > 3000 ? settings.substring(0, 3000) : settings));
+                            o.put("ms", System.currentTimeMillis() - began);
+                            o.put("model", "Gemini Nano");
+                            answerAbe(id, o);
+                            return;
+                        } catch (Exception busy) {
+                            o = new JSONObject(); // the Abe AI app, if it is here, answers instead
+                        }
+                    }
                     Bundle ex = new Bundle();
                     ex.putString("apps", list.length() > 4000 ? list.substring(0, 4000) : list);
                     Bundle b = getContentResolver().call(Uri.parse("content://com.familymdm.abeai.brain"), "rewrite", said, ex);
-                    if (b == null) o.put("error", "not-installed");
+                    if (b == null) o.put("error", nano != null ? "nano-soon" : "not-installed");
                     else {
                         if (b.getString("error") != null) o.put("error", b.getString("error"));
                         o.put("text", b.getString("text", ""));
@@ -364,11 +379,15 @@ public class PanelActivity extends Activity {
                         o.put("model", b.getString("model", ""));
                     }
                 } catch (Throwable t) {
-                    try { o.put("error", "not-installed"); } catch (Exception ignored) {}
+                    try { o.put("error", NanoBrain.state(PanelActivity.this) != null ? "nano-soon" : "not-installed"); } catch (Exception ignored) {}
                 }
-                final String js = "window.__abeAi&&window.__abeAi(" + JSONObject.quote(id) + "," + o + ")";
-                runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
+                answerAbe(id, o);
             }, "abe-ai").start();
+        }
+
+        private void answerAbe(String id, JSONObject o) {
+            final String js = "window.__abeAi&&window.__abeAi(" + JSONObject.quote(id) + "," + o + ")";
+            runOnUiThread(() -> { if (web != null) web.evaluateJavascript(js, null); });
         }
 
         /** The phone's own screen: recovery code, master code, emergency unlock, transfer owner, Settings menu learning. */

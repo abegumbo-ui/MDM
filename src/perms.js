@@ -41,7 +41,7 @@ export const KEY_GROUPS = {
 export const COMMAND_GROUPS = {
   addTime: "time",
   openStore: "apps", closeStore: "apps", install: "apps", uninstall: "apps", grantAll: "apps", updateApp: "apps", installApp: "apps", listSystemApps: "apps", findScreen: "apps", installHeld: "apps", dropHeld: "apps",
-  lock: "device", unlock: "device", locate: "device", reboot: "device", sync: "device", checkUpdates: "device", updateAgent: "device",
+  lock: "device", unlock: "device", locate: "device", message: "device", ring: "device", reboot: "device", sync: "device", checkUpdates: "device", updateAgent: "device",
   screenshot: "safety", live: "safety", control: "safety",
   deleteDownloads: "youtube", download: "youtube",
   addWifi: "internet",
