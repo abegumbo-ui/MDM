@@ -52,7 +52,26 @@ public class MyAppsActivity extends Activity {
     protected void onResume() {
         super.onResume();
         build();
+        tick.removeCallbacks(refreshUpdating);
+        tick.postDelayed(refreshUpdating, 2000);
     }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        tick.removeCallbacks(refreshUpdating);
+    }
+
+    /** "Updating now", refreshed while this screen is open. */
+    private LinearLayout updatingBox;
+    private final android.os.Handler tick = new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable refreshUpdating = new Runnable() {
+        @Override
+        public void run() {
+            if (updatingBox != null) UpdateWatch.fill(MyAppsActivity.this, updatingBox);
+            tick.postDelayed(this, 2000);
+        }
+    };
 
     private boolean online() {
         return !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
@@ -63,7 +82,15 @@ public class MyAppsActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
         root.setPadding(pad, Ui.dp(this, 12), pad, pad);
-        Ui.add(root, Ui.banner(this, "My apps"), 0);
+        Ui.add(root, Ui.banner(this, "Apps"), 0);
+        updatingBox = new LinearLayout(this);
+        updatingBox.setOrientation(LinearLayout.VERTICAL);
+        Ui.add(root, updatingBox, 4);
+        UpdateWatch.fill(this, updatingBox);
+        List<Button> top = new ArrayList<>();
+        if (StoreRules.on(this)) top.add(Ui.button(this, "App store", Ui.TONAL, v -> startActivity(new Intent(this, StoreActivity.class))));
+        top.add(Ui.button(this, SelfUpdate.ready() ? "Updates (1)" : "Updates", Ui.TONAL, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "updates"))));
+        Ui.add(root, Ui.buttonPairs(this, top), 8);
 
         JSONObject policy;
         try {
@@ -84,21 +111,56 @@ public class MyAppsActivity extends Activity {
             else blocked.put(label + "\u0000" + pkg, pkg);
         }
 
-        // Waiting for approval
-        Ui.add(root, Ui.sectionLabel(this, "Waiting for your parent's OK (" + waiting.size() + ")"), 16);
-        if (waiting.isEmpty()) Ui.add(root, Ui.body(this, "Nothing is waiting. New apps you install show here until your parent says yes.", true), 6);
-        for (String pkg : waiting.values()) Ui.add(root, row(pm, pkg, "Installed, waiting for an OK", true), 8);
-
-        // Blocked
-        Ui.add(root, Ui.sectionLabel(this, "Blocked (" + blocked.size() + ")"), 22);
-        if (blocked.isEmpty()) Ui.add(root, Ui.body(this, "No apps are blocked.", true), 6);
-        for (String pkg : blocked.values()) Ui.add(root, row(pm, pkg, "Blocked by your parent", true), 8);
-
-        // Time limits
+        // Time left first: it is what changes during the day.
         List<String[]> timed = timeLimited(policy, pm);
-        Ui.add(root, Ui.sectionLabel(this, "Time limits (" + timed.size() + ")"), 22);
-        if (timed.isEmpty()) Ui.add(root, Ui.body(this, "No apps have a time limit.", true), 6);
-        for (String[] t : timed) Ui.add(root, row(pm, t[0], t[1], false), 8);
+        if (!timed.isEmpty()) {
+            Ui.add(root, Ui.sectionLabel(this, "Time left"), 32);
+            for (String[] t : timed) Ui.add(root, line(pm, t[0], t[1], t.length > 2 ? Integer.parseInt(t[2]) : -1, t.length > 3 ? Integer.parseInt(t[3]) : 0, false), 4);
+        }
+        // Open only at set hours.
+        JSONObject sched = policy.optJSONObject("schedules");
+        TreeMap<String, String> hours = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+        for (Iterator<String> it = sched == null ? new ArrayList<String>().iterator() : sched.keys(); it.hasNext(); ) {
+            String pkg = it.next();
+            String label = labelOf(pm, pkg);
+            if (label != null && sched.optJSONObject(pkg) != null) hours.put(label + "\u0000" + pkg, pkg);
+        }
+        if (!hours.isEmpty()) {
+            Ui.add(root, Ui.sectionLabel(this, "Open at set hours"), 32);
+            for (String pkg : hours.values()) {
+                JSONObject w = sched.optJSONObject(pkg);
+                boolean open = PolicyApplier.withinSchedule(w);
+                Ui.add(root, line(pm, pkg, (open ? "Open now, until " + AppBlockedActivity.clock12(w.optString("to")) : "Opens at " + AppBlockedActivity.clock12(w.optString("from"))), -1, 0, false), 4);
+            }
+        }
+        if (!waiting.isEmpty()) {
+            Ui.add(root, Ui.sectionLabel(this, "Waiting for your parent's OK"), 32);
+            for (String pkg : waiting.values()) Ui.add(root, line(pm, pkg, "Installed", -1, 0, true), 4);
+        }
+        // Locked: taken off the phone, or still there but not opening.
+        for (String pkg : Agent.getSet(this, "heldSuspend")) {
+            String label = labelOf(pm, pkg);
+            if (label != null && !pkg.equals(StoreAccess.PKG) && !hours.containsValue(pkg) && Protection.crashes(this, pkg) && !Protection.scheduleLocked(this, pkg)) blocked.put(label + "\u0000" + pkg, pkg);
+        }
+        if (!blocked.isEmpty()) {
+            Ui.add(root, Ui.sectionLabel(this, "Locked"), 32);
+            for (String pkg : blocked.values()) Ui.add(root, line(pm, pkg, null, -1, 0, true), 4);
+        }
+        if (timed.isEmpty() && hours.isEmpty() && waiting.isEmpty() && blocked.isEmpty())
+            Ui.add(root, Ui.body(this, "All your apps are open, with no limits.", true), 28);
+        if (UserActivity.menuOn(this, "codes")) {
+            List<Button> codes = new ArrayList<>();
+            if (UserActivity.menuOn(this, "install")) codes.add(Ui.button(this, "Install from a file", Ui.TONAL, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "file"))));
+            int held = HeldInstalls.list(this).length();
+            if (held > 0) codes.add(Ui.button(this, held == 1 ? "1 app needs a code" : held + " apps need a code", Ui.TONAL, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "held"))));
+            if (!codes.isEmpty()) Ui.add(root, Ui.buttonPairs(this, codes), 32);
+        }
+        TextView all = Ui.body(this, "Bedtime and all times", false);
+        all.setTextColor(Ui.th(this).accent);
+        all.setTextSize(15);
+        all.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
+        all.setOnClickListener(v -> startActivity(SchedulesActivity.open(this)));
+        Ui.add(root, all, 24);
 
         Ui.setScreen(this, root, Ui.NAV_APPS);
     }
@@ -125,9 +187,7 @@ public class MyAppsActivity extends Activity {
                 int lim = limits.optInt(pkg, 0);
                 if (lim <= 0 || labelOf(pm, pkg) == null) continue;
                 int used = usedToday.optInt(pkg, 0);
-                String line = used >= lim ? "Time's up for today (" + Requests.words(lim) + " a day)"
-                        : Requests.words(Math.max(1, lim - used)) + " left today, of " + Requests.words(lim);
-                out.add(new String[]{pkg, line});
+                out.add(new String[]{pkg, used >= lim ? "Used up for today" : Requests.words(Math.max(1, lim - used)) + " left", String.valueOf(used), String.valueOf(lim)});
                 seen.add(pkg);
             }
         }
@@ -139,7 +199,7 @@ public class MyAppsActivity extends Activity {
                     String pkg = it.next();
                     long until = u.optLong(pkg);
                     if (until <= System.currentTimeMillis() || seen.contains(pkg) || labelOf(pm, pkg) == null) continue;
-                    out.add(new String[]{pkg, "Open until " + tf.format(new Date(until)) + ", then blocked again"});
+                    out.add(new String[]{pkg, "Open until " + tf.format(new Date(until))});
                     seen.add(pkg);
                 }
             } catch (Exception ignored) {
@@ -148,48 +208,62 @@ public class MyAppsActivity extends Activity {
         return out;
     }
 
-    private View row(PackageManager pm, String pkg, String line, boolean closed) {
+    /** One app: its icon, name and state; a bar when it has a limit; "Ask" (or a tap, for a code) when it is closed. */
+    private View line(PackageManager pm, String pkg, String state, int used, int limit, boolean closed) {
         Theme th = Ui.th(this);
+        String l0 = labelOf(pm, pkg);
+        final String l = l0 == null ? pkg : l0;
         LinearLayout r = new LinearLayout(this);
-        r.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 12);
-        r.setPadding(p, p, p, p);
-        r.setBackground(Ui.shape(th.surfaceHigh, Ui.dp(this, th.radius), 0, 0));
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         ImageView icon = new ImageView(this);
         Drawable d = iconOf(pm, pkg);
         if (d != null) icon.setImageDrawable(d);
-        top.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        if (closed) {
+            android.graphics.ColorMatrix grey = new android.graphics.ColorMatrix();
+            grey.setSaturation(0f);
+            icon.setColorFilter(new android.graphics.ColorMatrixColorFilter(grey));
+            icon.setAlpha(0.6f);
+        }
+        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
-        text.setPadding(Ui.dp(this, 12), 0, 0, 0);
-        String label = labelOf(pm, pkg);
-        TextView name = Ui.body(this, label == null ? pkg : label, false);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        text.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 10), 0);
+        TextView name = Ui.body(this, l, false);
+        name.setTextSize(16);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         text.addView(name);
-        TextView sub = Ui.body(this, line, true);
-        sub.setTextSize(13);
-        text.addView(sub);
-        top.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        r.addView(top);
+        if (state != null) {
+            TextView sub = Ui.body(this, state, true);
+            sub.setTextSize(13);
+            text.addView(sub);
+        }
+        if (limit > 0) Ui.add(text, DayView.bar(this, used, limit, 4), 6);
+        r.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (closed) {
-            LinearLayout btns = new LinearLayout(this);
-            btns.setPadding(0, Ui.dp(this, 10), 0, 0);
-            final String l = label == null ? pkg : label;
-            if (online()) btns.addView(Ui.button(this, asked(this, pkg) ? "Asked" : "Ask", Ui.TONAL, v -> ask(this, pkg, l, this::build)), weight());
-            if (UserActivity.menuOn(this, "codes")) btns.addView(Ui.button(this, "I have a code", Ui.OUTLINED, v -> code(this, pkg, l, this::build)), weight());
-            r.addView(btns);
+            boolean codes = UserActivity.menuOn(this, "codes");
+            if (online()) {
+                boolean asked = asked(this, pkg);
+                TextView ask = Ui.body(this, asked ? "Asked" : "Ask", false);
+                ask.setTextSize(15);
+                ask.setTypeface(Ui.MEDIUM);
+                ask.setTextColor(asked ? th.muted : th.accent);
+                ask.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
+                ask.setOnClickListener(v -> ask(this, pkg, l, this::build));
+                r.addView(ask);
+            }
+            if (codes) {
+                TextView code = Ui.body(this, "Code", false);
+                code.setTextSize(15);
+                code.setTypeface(Ui.MEDIUM);
+                code.setTextColor(th.muted);
+                code.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
+                code.setOnClickListener(v -> code(this, pkg, l, this::build));
+                r.addView(code);
+            }
         }
         return r;
-    }
-
-    private LinearLayout.LayoutParams weight() {
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        lp.rightMargin = Ui.dp(this, 8);
-        return lp;
     }
 
     /** Ask the parent (with how long); the answer comes back as a notification. */

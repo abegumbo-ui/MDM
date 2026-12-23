@@ -49,9 +49,11 @@ public class UserActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if ("apps".equals(getIntent().getStringExtra(EXTRA_TAB))) {
-            tab = "apps";
-            showingUpdates = true;
+        if ("apps".equals(getIntent().getStringExtra(EXTRA_TAB))) { // the Apps screen is its own
+            startActivity(MyAppsActivity.open(this));
+            overridePendingTransition(0, 0);
+            finish();
+            return;
         }
         if ("updates".equals(getIntent().getStringExtra(EXTRA_DO))) {
             tab = "apps";
@@ -64,6 +66,8 @@ public class UserActivity extends Activity {
         if ("site".equals(act)) promptSiteRequest();
         else if ("app".equals(act)) promptAppRequest();
         else if ("code".equals(act)) codeMenu();
+        else if ("file".equals(act)) promptInstallCode();
+        else if ("held".equals(act)) showHeld();
         else if ("message".equals(act)) promptMessage(!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null);
     }
 
@@ -131,9 +135,9 @@ public class UserActivity extends Activity {
         for (String l : lines) Ui.add(card, Ui.body(this, "•  " + l, false), 6);
     }
 
-    /** The things the person holding the phone can do or ask for, without any code: big cards two to a row, the rest as buttons. */
+    /** One box for anything, quick choices under it, and below them what was asked and what the parent said. */
     private void buildMenu(LinearLayout root) {
-        boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
+        final boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
         if (online && menuOn("help")) {
             Ui.add(root, Ui.alertRow(this, "I need help", "Tells your parent now, with where you are", R.drawable.ic_bell_tile, v -> Ui.alertDialog(this)
                     .setTitle("Ask for help?")
@@ -145,73 +149,133 @@ public class UserActivity extends Activity {
                     })
                     .show()), 12);
         }
-        android.widget.GridLayout grid = Ui.cardGrid(this);
-        if (online && menuOn("site")) Ui.addCard(grid, Ui.actionCard(this, "A site or video", "For a set time", R.drawable.ic_browser_tile, true, v -> promptSiteRequest()));
-        if (online && menuOn("app")) Ui.addCard(grid, Ui.actionCard(this, "A blocked app", "For a set time", R.drawable.ic_apps_tile, true, v -> promptAppRequest()));
+        if (menuOn("message") || online) {
+            final android.widget.EditText box = Ui.field(this, online ? "What do you need?" : "Write a note for the administrator");
+            box.setSingleLine(false);
+            box.setMinLines(3);
+            box.setGravity(android.view.Gravity.TOP);
+            box.setTextSize(17);
+            box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+            if (draft != null) box.setText(draft);
+            Ui.add(root, box, 12);
+            asking = box;
+            Ui.add(root, Ui.button(this, "Send", Ui.FILLED, v -> {
+                String text = box.getText().toString().trim();
+                if (text.isEmpty()) {
+                    toast("Write what you need first.");
+                    return;
+                }
+                draft = null;
+                box.setText("");
+                send(text, online);
+                build();
+            }), 10);
+        }
+
+        // The usual ones, one tap each.
+        java.util.List<android.view.View> quick = new java.util.ArrayList<>();
+        if (online && menuOn("app")) quick.add(chip("An app", v -> promptAppRequest()));
+        if (online && menuOn("site")) quick.add(chip("A website or video", v -> promptSiteRequest()));
+        if (online) quick.add(chip("More time", v -> {
+            Agent.addAppRequest(this, "time", null, null);
+            AgentService.requestSync();
+            toast("Asked for more time. You get a notification with the answer.");
+            build();
+        }));
         if (menuOn("store")) {
-            String hint = "Open it for a while";
-            if (StoreAccess.open(this)) {
-                int left = StoreAccess.minutesLeft(this);
-                hint = left < 0 ? "Open now" : "Open " + left + " more min";
-            }
-            Ui.addCard(grid, Ui.actionCard(this, "Play Store", hint, R.drawable.ic_bag_tile, true, v -> openStore(online)));
+            int left = StoreAccess.open(this) ? StoreAccess.minutesLeft(this) : 0;
+            quick.add(chip(!StoreAccess.open(this) ? "Play Store" : left < 0 ? "Play Store, open now" : "Play Store, " + left + " min left", v -> openStore(online)));
         }
-        if (menuOn("message")) Ui.addCard(grid, Ui.actionCard(this, "Write a message", "With a photo if you like", R.drawable.ic_message_tile, true, v -> promptMessage(online)));
-        if (online && Chores.any(this)) Ui.addCard(grid, Ui.actionCard(this, "I did a chore", "Earn screen time", R.drawable.ic_schedule_tile, false, v -> Chores.ask(this, false)));
-        if (grid.getChildCount() > 0) {
-            Ui.add(root, Ui.sectionLabel(this, "Ask your parent"), 28);
-            Ui.add(root, grid, 0);
-        }
-
-        // Every kind of code in one place, when the parent switched codes on (dashboard: Device, Phone menu). The parent's own screens are the Parent tab.
-        if (menuOn("codes")) {
-            java.util.List<android.view.View> codes = new java.util.ArrayList<>();
-            if (StoreAccess.hidden(this) && !StoreAccess.open(this)) {
-                codes.add(Ui.rowTile(this, "Open the Play Store", "Your parent's code, the user code, or a one-time code", R.drawable.ic_bag_tile,
-                        v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
-                                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
-                                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)));
-            }
-            if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) codes.add(Ui.rowTile(this, "Open a blocked app", "With the user code, for a while", R.drawable.ic_apps_tile, v -> codeApp()));
-            if (UnlockCode.siteCodesPossible(this)) codes.add(Ui.rowTile(this, "Open a website", "With the user code or a website code from your parent", R.drawable.ic_browser_tile, v -> codeSite()));
-            int held = HeldInstalls.list(this).length();
-            if (held > 0) codes.add(Ui.rowTile(this, "Install a waiting app", held + (held == 1 ? " app is" : " apps are") + " waiting for a one-time code", R.drawable.ic_lock_tile, v -> showHeld()));
-            if (!codes.isEmpty()) {
-                Ui.add(root, Ui.sectionLabel(this, "I have a code"), 28);
-                for (android.view.View v : codes) Ui.add(root, v, 0);
-            }
-        }
-
-        // LockGuard's own app store: search and install what the parent's rules allow.
-        if (StoreRules.on(this)) {
-            Ui.add(root, Ui.sectionLabel(this, "App store"), 28);
-            Ui.add(root, Ui.rowTile(this, "App store", "Find and install apps your parent allows", R.drawable.ic_bag_tile,
-                    v -> startActivity(new Intent(this, StoreActivity.class))), 0);
-        }
-
-        java.util.List<android.widget.Button> more = new java.util.ArrayList<>();
-        if (online && menuOn("checkin")) more.add(Ui.button(this, "Check in", Ui.TONAL, v -> {
+        if (online && Chores.any(this)) quick.add(chip("I did a chore", v -> Chores.ask(this, false)));
+        if (online && menuOn("checkin")) quick.add(chip("Tell them where I am", v -> {
             Whereabouts.checkIn(this);
             toast("Checking in. Your location is on its way.");
         }));
-        if (FilterGuard.wanted(this)) more.add(Ui.button(this, "Fix my internet", Ui.TONAL, v -> {
-            FilterGuard.restart(this);
-            toast("Restarting the filter. Try again in a few seconds.");
-        }));
-        if (online) more.add(Ui.button(this, "Refresh", Ui.TONAL, v -> {
-            AgentService.requestSync();
-            toast("Checking in...");
-        }));
-        if (!more.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "More"), 28);
-            Ui.add(root, Ui.buttonPairs(this, more), 10);
+        if (!quick.isEmpty()) Ui.add(root, Ui.wrapRow(this, quick), 14);
+
+        // Every kind of code in one place, when the parent switched codes on (dashboard: Phone settings, Phone menu). The parent's own screens are the Parent tab.
+        if (menuOn("codes")) {
+            java.util.List<android.view.View> codes = new java.util.ArrayList<>();
+            if (StoreAccess.hidden(this) && !StoreAccess.open(this)) codes.add(chip("Play Store", v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                    .putExtra(CodeEntryActivity.EXTRA_TITLE, "Open the Play Store")
+                    .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Any code you were given works here.")
+                    .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Open"), REQUEST_STORE_CODE)));
+            if (UnlockCode.isSet(this) && UnlockCode.may(this, "apps")) codes.add(chip("A blocked app", v -> codeApp()));
+            if (UnlockCode.siteCodesPossible(this)) codes.add(chip("A website", v -> codeSite()));
+            int held = HeldInstalls.list(this).length();
+            if (held > 0) codes.add(chip(held == 1 ? "A waiting app" : held + " waiting apps", v -> showHeld()));
+            if (!codes.isEmpty()) {
+                Ui.add(root, Ui.sectionLabel(this, "Open with a code"), 32);
+                Ui.add(root, Ui.wrapRow(this, codes), 10);
+            }
         }
-        if (grid.getChildCount() == 0 && more.isEmpty()) {
-            LinearLayout card = Ui.card(this, root);
-            card.addView(Ui.body(this, "Nothing to do here right now.", true));
+
+        org.json.JSONArray log = AskLog.list(this);
+        if (log.length() > 0) {
+            Ui.add(root, Ui.sectionLabel(this, "Your requests"), 36);
+            for (int i = 0; i < log.length() && i < 12; i++) if (log.optJSONObject(i) != null) Ui.add(root, DayView.askLine(this, log.optJSONObject(i)), i == 0 ? 8 : 6);
         }
     }
+
+    private android.widget.EditText asking;
+    /** What was being written when the screen was drawn again (coming back from another app). */
+    private String draft;
+
+    private android.view.View chip(String label, android.view.View.OnClickListener l) {
+        android.widget.Button b = Ui.button(this, label, Ui.TONAL, l);
+        b.setTextSize(14);
+        b.setMinHeight(Ui.dp(this, 42));
+        b.setMinimumHeight(Ui.dp(this, 42));
+        b.setMinWidth(0);
+        b.setMinimumWidth(0);
+        b.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
+        return b;
+    }
+
+    /** Written in their own words: a site address, a blocked app's name, more time or the Play Store become a request the parent answers with one tap; anything else is a message. */
+    private void send(String text, boolean online) {
+        if (!online) {
+            AdminMessages.add(this, text, null);
+            toast("Saved for the administrator.");
+            return;
+        }
+        String low = text.toLowerCase(java.util.Locale.ROOT);
+        java.util.regex.Matcher site = java.util.regex.Pattern.compile("(?:https?://)?((?:[a-z0-9-]+\\.)+[a-z]{2,24}(?:/\\S*)?)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
+        String what = null;
+        if (menuOn("site") && site.find()) {
+            Agent.addSiteRequest(this, "https://" + site.group(1), text.length() > site.group().length() + 3 ? text : null, 0);
+            what = site.group(1);
+        }
+        if (what == null && menuOn("app")) {
+            String best = null, bestPkg = null;
+            for (String pkg : Agent.getSet(this, "hidden")) {
+                String l = MyAppsActivity.labelOf(getPackageManager(), pkg);
+                if (l == null || l.length() < 3 || (best != null && l.length() <= best.length())) continue;
+                if (java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(l.toLowerCase(java.util.Locale.ROOT)) + "(?![a-z0-9])").matcher(low).find()) {
+                    best = l;
+                    bestPkg = pkg;
+                }
+            }
+            if (best != null) {
+                Agent.addAppRequest(this, StoreAccess.PKG.equals(bestPkg) ? "store" : "app", StoreAccess.PKG.equals(bestPkg) ? null : bestPkg, StoreAccess.PKG.equals(bestPkg) ? null : best, 0);
+                Agent.prefs(this).edit().putLong("askedApp." + bestPkg, System.currentTimeMillis()).apply();
+                what = best;
+            }
+        }
+        if (what == null && java.util.regex.Pattern.compile("\\b(more|extra|another)\\b.{0,20}\\b(time|min|minutes|hour|hours)\\b|\\bplay store\\b").matcher(low).find()) {
+            boolean store = low.contains("play store");
+            Agent.addAppRequest(this, store ? "store" : "time", null, null);
+            what = store ? "the Play Store" : "more time";
+        }
+        // Their own words go along, unless the request already says it all.
+        if (what == null || text.split("\\s+").length > 4) {
+            AdminMessages.add(this, text, null);
+            Agent.addMessage(this, text);
+        }
+        AgentService.requestSync();
+        toast(what == null ? "Sent to your parent." : "Asked for " + what + ". You get a notification with the answer.");
+    }
+
     /** "I have a code" (the user code, not the administrator's): what to open, then how long, then the code. */
     private void codeMenu() {
         java.util.List<String> labels = new java.util.ArrayList<>();
@@ -464,7 +528,10 @@ public class UserActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        if (!showingUpdates) build(); // the Play Store row shows the time left
+        if (!showingUpdates) {
+            if (asking != null && asking.getText().length() > 0) draft = asking.getText().toString();
+            build(); // the Play Store row shows the time left, and answers may have come
+        }
         tick.removeCallbacks(refreshUpdating);
         tick.postDelayed(refreshUpdating, 2000);
         UpdateQueue.listen(queueChanged);
@@ -489,19 +556,6 @@ public class UserActivity extends Activity {
             updatingBox.setOrientation(LinearLayout.VERTICAL);
             Ui.add(root, updatingBox, 12);
             UpdateWatch.fill(this, updatingBox);
-            if (!updatesPage) {
-                android.widget.GridLayout grid = Ui.cardGrid(this);
-                Ui.addCard(grid, Ui.actionCard(this, "Updates", SelfUpdate.ready() ? "A new LockGuard is ready" : "LockGuard and your apps", R.drawable.ic_update_tile, true,
-                        v -> startActivity(new Intent(this, UserActivity.class).putExtra(EXTRA_DO, "updates"))));
-                Ui.addCard(grid, Ui.actionCard(this, "My apps", "Blocked, waiting and time limits", R.drawable.ic_apps_tile, true, v -> startActivity(MyAppsActivity.open(this))));
-                Ui.addCard(grid, Ui.actionCard(this, "Schedules", "Time left, bedtime and open hours", R.drawable.ic_lock_tile, true, v -> startActivity(SchedulesActivity.open(this))));
-                if (StoreRules.on(this)) Ui.addCard(grid, Ui.actionCard(this, "App store", "Find and install apps", R.drawable.ic_bag_tile, true, v -> startActivity(new Intent(this, StoreActivity.class))));
-                if (menuOn("install") && menuOn("codes")) Ui.addCard(grid, Ui.actionCard(this, "Install from a file", "Needs a code from your parent", R.drawable.ic_device_tile, true, v -> promptInstallCode()));
-                int heldCount = HeldInstalls.list(this).length();
-                if (heldCount > 0 && menuOn("codes")) Ui.addCard(grid, Ui.actionCard(this, "Waiting for a code", heldCount + (heldCount == 1 ? " app was" : " apps were") + " stopped from installing", R.drawable.ic_lock_tile, false, v -> showHeld()));
-                Ui.add(root, grid, 12);
-                return;
-            }
             SelfUpdate.addTo(this, root);
             if (!menuOn("updates")) return;
         }

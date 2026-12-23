@@ -289,7 +289,7 @@ public class SchedulesActivity extends Activity {
     }
 
     /** The minutes allowed today for the whole phone: the day-of-week limit wins over the weekend one, which wins over the usual one. */
-    private static int dailyLimitToday(JSONObject cfg, int dow) {
+    static int dailyLimitToday(JSONObject cfg, int dow) {
         if (cfg == null) return 0;
         int limit = cfg.optInt("dailyLimit", 0);
         int weekend = cfg.optInt("weekendLimit", 0);
@@ -299,7 +299,7 @@ public class SchedulesActivity extends Activity {
         return today >= 0 ? today : limit;
     }
 
-    private static int minutesOf(String hhmm) {
+    static int minutesOf(String hhmm) {
         try {
             String[] p = hhmm.split(":");
             int h = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());
@@ -309,7 +309,7 @@ public class SchedulesActivity extends Activity {
         }
     }
 
-    private static int[] intDays(JSONArray d) {
+    static int[] intDays(JSONArray d) {
         int[] out = new int[d == null ? 0 : d.length()];
         for (int i = 0; i < out.length; i++) out[i] = d.optInt(i, -1);
         return out;
@@ -329,12 +329,9 @@ public class SchedulesActivity extends Activity {
     // ---- rows ----
 
     private LinearLayout rowBox() {
-        Theme th = Ui.th(this);
         LinearLayout r = new LinearLayout(this);
         r.setOrientation(LinearLayout.VERTICAL);
-        int p = Ui.dp(this, 12);
-        r.setPadding(p, p, p, p);
-        r.setBackground(Ui.shape(th.surfaceHigh, Ui.dp(this, th.radius), 0, 0));
+        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         return r;
     }
 
@@ -351,7 +348,7 @@ public class SchedulesActivity extends Activity {
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(pkg == null ? 0 : Ui.dp(this, 12), 0, 0, 0);
         TextView name = Ui.body(this, title, false);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextSize(16);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         text.addView(name);
@@ -366,25 +363,19 @@ public class SchedulesActivity extends Activity {
     private View limitRow(String pkg, String title, String line, int used, int limit) {
         LinearLayout r = rowBox();
         r.addView(head(pkg, title, line));
-        Theme th = Ui.th(this);
-        float f = limit <= 0 ? 0f : Math.min(1f, (float) used / limit);
-        LinearLayout track = new LinearLayout(this);
-        track.setBackground(Ui.shape(th.outline, Ui.dp(this, 4), 0, 0));
-        View fill = new View(this);
-        fill.setBackground(Ui.shape(used >= limit ? th.error : th.accent, Ui.dp(this, 4), 0, 0));
-        track.addView(fill, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, f));
-        track.addView(new View(this), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f - f));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(this, 8));
-        lp.topMargin = Ui.dp(this, 10);
-        r.addView(track, lp);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = Ui.dp(this, 8);
+        lp.leftMargin = pkg == null ? 0 : Ui.dp(this, 56);
+        r.addView(DayView.bar(this, used, limit, 4), lp);
         return r;
     }
 
     /** A row for a time window of the phone (bedtime, school). */
     private View windowRow(String title, String when, String state, boolean active) {
         LinearLayout r = rowBox();
-        r.addView(head(null, title, when + ". " + state));
-        if (active) r.setBackground(Ui.shape(Ui.th(this).accentContainer, Ui.dp(this, Ui.th(this).radius), 0, 0));
+        View h = head(null, title, active ? when + ". " + state : when);
+        if (active) ((TextView) ((LinearLayout) ((LinearLayout) h).getChildAt(0)).getChildAt(0)).setTextColor(Ui.th(this).accent);
+        r.addView(h);
         return r;
     }
 

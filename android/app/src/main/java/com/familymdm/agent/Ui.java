@@ -583,7 +583,8 @@ final class Ui {
                 android.content.Intent go;
                 if (index == NAV_HOME) go = new android.content.Intent(a, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 else if (index == NAV_PARENT) go = new android.content.Intent(a, AdminCodeActivity.class);
-                else go = new android.content.Intent(a, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, index == NAV_APPS ? "apps" : "ask");
+                else if (index == NAV_APPS) go = MyAppsActivity.open(a);
+                else go = new android.content.Intent(a, UserActivity.class);
                 a.startActivity(go);
                 a.overridePendingTransition(0, 0);
                 if (!(a instanceof MainActivity) && index != NAV_PARENT) a.finish();
