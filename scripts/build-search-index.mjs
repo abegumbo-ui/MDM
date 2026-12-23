@@ -201,8 +201,9 @@ async function buildIndexOffline() {
             patch[want ? "on" : "off"] = diff;
             vm.runInContext("(function(b){const c=devices[0].config;for(const k of Object.keys(c))delete c[k];Object.assign(c,JSON.parse(b))})", ctx)(before);
           }
-          // A switch that removes its setting when turned off: null means "take it away".
-          for (const [a, b] of [["on", "off"], ["off", "on"]]) for (const k of Object.keys(patch[a] || {})) if (!(k in (patch[b] || {}))) (patch[b] = patch[b] || {})[k] = null;
+          // A key only one side changes: the other side leaves it as the sample phone has it (so a switch that is already on there still
+          // says "on: true", not "on: take the setting away"). null means the setting is not there at all.
+          for (const [a, b] of [["on", "off"], ["off", "on"]]) for (const k of Object.keys(patch[a] || {})) if (!(k in (patch[b] || {}))) { const was = JSON.parse(before)[k]; (patch[b] = patch[b] || {})[k] = was === undefined ? null : was; }
           const keys = Object.keys(patch.on || {}).concat(Object.keys(patch.off || {}));
           const simple = Object.values(patch.on || {}).concat(Object.values(patch.off || {})).every((v) => v === null || typeof v !== "object");
           if (keys.length && simple && JSON.stringify(patch.on) !== JSON.stringify(patch.off)) switches.push([sw.entry[0], g.k, s, patch.on, patch.off, sw.title && sw.title !== sw.entry[0] ? sw.title : ""]);

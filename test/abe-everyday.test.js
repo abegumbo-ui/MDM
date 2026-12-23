@@ -105,3 +105,26 @@ test("weekday and weekend time, and an app only on Saturday nights", () => {
   assert.equal(y.actions[0].mode, "block");
   assert.deepEqual(y.actions[1].plan.days, [6]);
 });
+
+test("one night, modes and plain questions: nothing is changed for longer or wider than asked", async () => {
+  const { assistantReply } = await import("../src/assistant.js");
+  const apps = [{ p: "com.snapchat.android", l: "Snapchat" }, { p: "com.zhiliaoapp.musically", l: "TikTok" }, { p: "com.spotify.music", l: "Spotify" }, { p: "com.google.android.youtube", l: "YouTube" }];
+  const config = { apps: { "com.zhiliaoapp.musically": { mode: "soft" } }, screenTime: { bedtime: { days: [0, 1, 2, 3, 4], from: "22:00", to: "07:00" } } };
+  const at = (when, text) => assistantReply(text, { apps, plans: [], config, now: new Date(2026, 11, 23, ...when).getTime() });
+  const one = at([15, 0], "no bedtime tonight").actions;
+  assert.equal(one.length, 1);
+  assert.deepEqual([one[0].plan.type, one[0].plan.at, one[0].plan.minutes, one[0].plan.date], ["addTime", "22:00", 540, "2026-12-23"], "bedtime itself stays");
+  assert.equal(at([22, 30], "he can stay up till midnight tonight").actions[0].plan.minutes, 90);
+  const two = at([15, 0], "move bedtime to 9 on school nights and 11 on weekends").actions;
+  assert.equal(two[0].schedule.from, "21:00");
+  assert.deepEqual([two[1].patch.focusTimes[0].from, two[1].patch.focusTimes[0].days], ["23:00", [5, 6]]);
+  const keep = at([15, 0], "keep our youtube open in school mode");
+  assert.deepEqual(keep.actions, [], "asked first, and never opens all of YouTube");
+  assert.deepEqual(keep.ask.options[0].reply.actions[0].patch.modes[0].allowApps, ["com.familymdm.agent.youtube"]);
+  const away = at([15, 0], "take away snapchat until friday").actions;
+  assert.equal(away[0].type, "plan");
+  assert.ok(away[0].plan.seconds > 0, "it ends by itself");
+  assert.deepEqual(at([15, 0], "stop him from factory resetting it").actions[0].patch, { "restrictions/factoryResetDisabled": true });
+  assert.match(at([15, 0], "what's blocked right now").say, /TikTok/, "an app behind our block page counts as blocked");
+  assert.match(at([15, 0], "allow the channel mark rober").say, /mark rober/);
+});
