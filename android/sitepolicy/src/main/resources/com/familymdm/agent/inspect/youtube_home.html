@@ -1,0 +1,79 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>YouTube</title>
+<!-- Our YouTube's own home page ("Only what I allow"): the allowed channels, their newest videos, the allowed single videos, downloads,
+     search and Ask. Shown by YoutubeAddonActivity instead of YouTube's page. The data it is filled with: {channels:[{h,t,i}],videos:[{v,t,i}],
+     downloads:[{v,t,i}],search:bool,dl:bool}. The newest videos arrive later through lgHome.channel({h,t,i,videos:[{v,t,d,a}]}). -->
+<style>
+:root{--bg:#fff;--text:#0f0f0f;--soft:#606060;--line:#e5e5e5;--chip:#f2f2f2;--on:#0f0f0f;--onText:#fff;--red:#e1002d}
+@media (prefers-color-scheme:dark){:root{--bg:#0f0f0f;--text:#f1f1f1;--soft:#aaa;--line:#2b2b2b;--chip:#272727;--on:#f1f1f1;--onText:#0f0f0f}}
+[hidden]{display:none!important}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+body{margin:0;background:var(--bg);color:var(--text);font-family:Roboto,Arial,sans-serif;padding-bottom:28px}
+a{color:inherit;text-decoration:none}
+button{font:inherit;color:inherit;border:0;background:none;padding:0}
+header{position:sticky;top:0;background:var(--bg);z-index:5;padding:10px 16px 8px}
+.top{display:flex;align-items:center;gap:10px;height:40px}
+.top b{font-size:20px;letter-spacing:-.4px;flex:1}
+.top svg{width:24px;height:24px;fill:currentColor;display:block}
+.top .ic{width:40px;height:40px;display:flex;align-items:center;justify-content:center;border-radius:50%}
+.find{display:flex;align-items:center;gap:10px;height:44px;border-radius:22px;background:var(--chip);padding:0 16px;margin-top:8px}
+.find svg{width:20px;height:20px;fill:var(--soft);flex:none}
+.find input{flex:1;min-width:0;border:0;outline:0;background:none;color:inherit;font-size:16px}
+.chs{display:flex;align-items:flex-start;gap:16px;overflow-x:auto;padding:14px 16px 6px;scrollbar-width:none}
+.chs::-webkit-scrollbar,.chips::-webkit-scrollbar{display:none}
+.chs button{flex:none;width:68px;text-align:center}
+.pic{width:60px;height:60px;border-radius:50%;margin:0 auto 6px;background:var(--chip) center/cover;display:flex;align-items:center;justify-content:center;font-size:24px;font-weight:500;color:var(--soft)}
+.chs .on .pic{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--text)}
+.chs span{font-size:12px;line-height:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;color:var(--soft)}
+.chs .on span{color:var(--text);font-weight:500}
+h2{font-size:18px;font-weight:700;margin:22px 16px 12px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:20px 14px;padding:8px 0}
+.v{display:block}
+.th{position:relative;aspect-ratio:16/9;background:var(--chip) center/cover}
+@media (min-width:640px){.grid{padding:8px 16px}.th{border-radius:12px}}
+.th i{position:absolute;right:8px;bottom:8px;background:rgba(0,0,0,.8);color:#fff;font:500 12px Roboto,Arial,sans-serif;border-radius:4px;padding:2px 5px}
+.inf{display:flex;gap:12px;padding:12px 16px 0}
+.inf .pic{width:36px;height:36px;margin:0;flex:none;font-size:15px}
+.t{font-size:15px;font-weight:500;line-height:21px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.s{font-size:12.5px;color:var(--soft);margin-top:3px}
+.row{display:flex;gap:12px;overflow-x:auto;padding:0 16px 4px;scrollbar-width:none}.row::-webkit-scrollbar{display:none}
+.row .v{flex:none;width:168px}.row .th{border-radius:10px}.row .t{font-size:13.5px;line-height:18px;margin-top:8px}
+.note{margin:26px 16px;color:var(--soft);font-size:15px;line-height:22px}
+.btn{display:inline-block;margin-top:14px;padding:11px 20px;border-radius:22px;background:var(--on);color:var(--onText);font-weight:500;font-size:15px}
+.wait .th{animation:p 1.2s ease-in-out infinite}.wait .bar{height:14px;border-radius:7px;background:var(--chip);margin-top:4px;width:70%}
+@keyframes p{50%{opacity:.5}}
+</style></head><body>
+<header><div class="top"><b>YouTube</b><a class="ic" id="dls" href="mdmguard://downloads" aria-label="Downloads" hidden><svg viewBox="0 0 24 24"><path d="M11 4h2v8.2l3.1-3.1 1.4 1.4L12 16l-5.5-5.5 1.4-1.4 3.1 3.1zM5 18h14v2H5z"/></svg></a><a class="ic" href="mdmguard://ask" aria-label="Ask for a channel or video"><svg viewBox="0 0 24 24"><path d="M11 5h2v6h6v2h-6v6h-2v-6H5v-2h6z"/></svg></a></div>
+<form class="find" id="find" hidden><svg viewBox="0 0 24 24"><path d="M10 4a6 6 0 104 10.5l4.7 4.7 1.4-1.4-4.7-4.7A6 6 0 0010 4zm0 2a4 4 0 110 8 4 4 0 010-8z"/></svg><input id="q" type="search" placeholder="Search" autocomplete="off" enterkeyhint="search"></form></header>
+<main id="m"></main>
+<script>
+window.lgHome=(function(data){
+ var chans=data.channels||[],news={},pick=null,got={},done=0,m=document.getElementById('m');
+ function el(t,c,x){var e=document.createElement(t);if(c)e.className=c;if(x!=null)e.textContent=x;return e}
+ function pic(c){var p=el('div','pic');var u=c&&c.i;if(u&&/^https:\/\//.test(u))p.style.backgroundImage='url("'+u.replace(/["\\\n]/g,'')+'")';else p.textContent=((c&&c.t)||'?').replace(/^@/,'').charAt(0).toUpperCase();return p}
+ function age(a){var x=/(\d+)\s*(min|h|d|w|mo|y)/.exec(a||'');return x?x[1]*{min:1,h:60,d:1440,w:10080,mo:43200,y:525600}[x[2]]:9e9}
+ function nice(a){var x=/(\d+)\s*(min|h|d|w|mo|y)/.exec(a||'');if(!x)return a||'';var n=+x[1],w={min:'minute',h:'hour',d:'day',w:'week',mo:'month',y:'year'}[x[2]];return n+' '+w+(n===1?'':'s')+' ago'}
+ function card(v,c,small){var a=el('a','v');a.href=v.local?'mdmguard://play?id='+v.v:'https://m.youtube.com/watch?v='+v.v;
+  var th=el('div','th');th.style.backgroundImage='url("https://i.ytimg.com/vi/'+v.v+'/'+(small?'mqdefault':'hqdefault')+'.jpg")';if(v.d)th.appendChild(el('i','',v.d));a.appendChild(th);
+  if(small){a.appendChild(el('div','t',v.t||'Video'));return a}
+  var inf=el('div','inf'),tx=el('div');inf.appendChild(pic(c));tx.appendChild(el('div','t',v.t||'Video'));tx.appendChild(el('div','s',[c&&c.t,nice(v.a)].filter(Boolean).join(' · ')));inf.appendChild(tx);a.appendChild(inf);return a}
+ function row(title,list){if(!list.length)return;m.appendChild(el('h2','',title));var r=el('div','row');list.forEach(function(v){r.appendChild(card(v,null,true))});m.appendChild(r)}
+ function draw(){
+  m.textContent='';
+  if(chans.length){var s=el('div','chs');chans.forEach(function(c){var b=el('button',pick===c.h?'on':'');b.type='button';b.appendChild(pic(c));b.appendChild(el('span','',(c.t||c.h).replace(/^@/,'')));b.onclick=function(){pick=pick===c.h?null:c.h;draw();window.scrollTo(0,0)};s.appendChild(b)});m.appendChild(s)}
+  if(!pick){row('Downloaded',(data.downloads||[]).map(function(d){return{v:d.v,t:d.t,local:true}}));row('Videos picked for you',data.videos||[])}
+  var all=[];chans.forEach(function(c,i){if(pick&&pick!==c.h)return;(news[c.h]||[]).forEach(function(v,k){all.push({v:v,c:c,o:age(v.a),k:k})})});
+  all.sort(function(a,b){return a.o-b.o||a.k-b.k});if(!pick)all=all.slice(0,60);
+  var who=pick&&chans.filter(function(c){return c.h===pick})[0];
+  if(chans.length)m.appendChild(el('h2','',who?who.t:'New from your channels'));
+  if(all.length){var g=el('div','grid');all.forEach(function(x){g.appendChild(card(x.v,x.c))});m.appendChild(g);
+   if(who){var w=el('div','note');var o=el('a','btn','Everything from '+who.t);o.href='https://m.youtube.com/'+who.h+'/videos';w.appendChild(o);m.appendChild(w)}}
+  else if(chans.length&&done<chans.length&&!(pick&&news[pick])){var g2=el('div','grid wait');for(var i=0;i<3;i++){var a=el('div','v');a.appendChild(el('div','th'));var f=el('div','inf');f.appendChild(el('div','pic'));f.appendChild(el('div','bar'));a.appendChild(f);g2.appendChild(a)}m.appendChild(g2)}
+  else if(chans.length){var n=el('div','note','The newest videos could not be loaded. Tap a channel, or check the internet and open YouTube again.');if(who){n.appendChild(document.createElement('br'));var o2=el('a','btn','Open '+who.t);o2.href='https://m.youtube.com/'+who.h;n.appendChild(o2)}m.appendChild(n)}
+  if(!chans.length&&!(data.videos||[]).length){var e=el('div','note','Nothing is allowed here yet. Ask your parent for a channel or a video you want to watch.');e.appendChild(document.createElement('br'));var b2=el('a','btn','Ask for a channel or video');b2.href='mdmguard://ask';e.appendChild(b2);m.appendChild(e)}}
+ if(data.search){var f=document.getElementById('find');f.hidden=false;f.onsubmit=function(){var q=document.getElementById('q').value.trim();if(q)location.href='https://m.youtube.com/results?search_query='+encodeURIComponent(q);return false}}
+ if(data.dl||(data.downloads||[]).length)document.getElementById('dls').hidden=false;
+ draw();
+ return{channel:function(c){got[c.h]=1;done=Object.keys(got).length;chans.forEach(function(x){if(x.h!==c.h)return;if(c.t&&(!x.t||x.t.charAt(0)==='@'))x.t=c.t;if(!x.i&&c.i)x.i=c.i});if(c.videos&&c.videos.length)news[c.h]=c.videos;var y=window.pageYOffset;draw();window.scrollTo(0,y)}}
+})(__LG_DATA__);
+</script></body></html>

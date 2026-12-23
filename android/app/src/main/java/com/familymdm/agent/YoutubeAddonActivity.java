@@ -317,8 +317,72 @@ public class YoutubeAddonActivity extends Activity {
         showingBlock = false;
         lastAllowed = url;
         web.stopLoading();
+        if (ownHome() && isHome(url)) {
+            openOwnHome();
+            return;
+        }
         loadingOn();
         web.loadUrl(url);
+    }
+
+    // ---------- our own home page ("Only what I allow"): the allowed channels and their newest videos, without YouTube's own page ----------
+
+    private boolean ownHome() {
+        return !music() && "channels".equals(mode());
+    }
+
+    private static boolean isHome(String url) {
+        return url != null && SitePolicy.youtubeKind(url) == SitePolicy.YT_HOME;
+    }
+
+    private void openOwnHome() {
+        final java.util.ArrayList<String> handles = new java.util.ArrayList<>();
+        String html = null;
+        try {
+            JSONArray channels = new JSONArray(), videos = new JSONArray();
+            JSONArray a = policy().optJSONArray("sites");
+            for (int i = 0; a != null && i < a.length(); i++) {
+                JSONObject s = a.optJSONObject(i);
+                if (s == null || SitePolicy.isExpired(s)) continue;
+                String thumb = s.optString("thumb", "");
+                if (!thumb.startsWith("https://")) thumb = "";
+                if ("youtube".equals(s.optString("type"))) {
+                    String handle = s.optString("id", "");
+                    if (!handle.matches("@[a-z0-9._-]{3,30}")) continue;
+                    handles.add(handle);
+                    channels.put(new JSONObject().put("h", handle).put("t", s.optString("label", handle).replaceFirst("^YouTube channel ", "")).put("i", thumb));
+                } else {
+                    String u = s.optString("url", ""), h = SitePolicy.hostOf(u);
+                    if (h == null || "music.youtube.com".equals(h) || !(SitePolicy.isYoutubeHost(h) || "youtu.be".equals(h))) continue;
+                    String id = SitePolicy.youtubeVideoId(u);
+                    String t = s.optString("label", "");
+                    if (id != null) videos.put(new JSONObject().put("v", id).put("t", "YouTube video".equals(t) ? "" : t));
+                }
+            }
+            String page = YoutubeScripts.load("youtube_home.html");
+            if (page != null) html = page.replace("__LG_DATA__", new JSONObject().put("channels", channels).put("videos", videos).put("downloads", Downloads.forPages(this, false))
+                    .put("search", policy().optBoolean("youtubeSearch", true)).put("dl", Downloads.allowed(this)).toString().replace("</", "<\\/"));
+        } catch (Exception ignored) {
+        }
+        if (html == null) { // never leave the screen empty: YouTube's own page with the list on it, as before
+            loadingOn();
+            web.loadUrl(home());
+            return;
+        }
+        homeNews.clear();
+        web.loadDataWithBaseURL(HOME_YT, html, "text/html", "utf-8", HOME_YT);
+        YtChannels.load(this, handles, c -> runOnUiThread(() -> {
+            if (web == null || isFinishing()) return;
+            homeNews.put(c.optString("h"), c);
+            tellHome(web, c);
+        }));
+    }
+
+    /** What the channels sent so far: told to the page again when it (re)appears, also after Back. */
+    private final Map<String, JSONObject> homeNews = new java.util.LinkedHashMap<>();
+
+    private static void tellHome(WebView view, JSONObject c) {
+        view.evaluateJavascript("window.lgHome&&lgHome.channel(" + c.toString().replace("</", "<\\/") + ")", null);
     }
 
     private void show(String html) {
@@ -418,6 +482,10 @@ public class YoutubeAddonActivity extends Activity {
                 showingBlock = false;
                 lastAllowed = url;
                 view.evaluateJavascript("window.__mdmTrusted=" + trusted + ";", null);
+                // YouTube's own "Home" button: our home page instead (looked at a moment later, so our page coming back is not opened twice).
+                if (ownHome() && isHome(url)) slow.postDelayed(() -> {
+                    if (web == view && !isFinishing() && ownHome()) view.evaluateJavascript("location.pathname==='/'&&!window.lgHome", v -> { if ("true".equals(v)) openOwnHome(); });
+                }, 700);
             }
         }
 
@@ -442,6 +510,7 @@ public class YoutubeAddonActivity extends Activity {
             // Back from a stale copy of a blocked page (restored from the history) goes to the last allowed page too.
             if ("about:blank".equals(url)) showingBlock = true;
             if (url != null && url.startsWith("http")) loadingOff();
+            if (ownHome() && isHome(url)) for (JSONObject c : homeNews.values()) tellHome(view, c);
             scripts(view, url);
         }
 
@@ -455,7 +524,7 @@ public class YoutubeAddonActivity extends Activity {
                 // Search results shown with skin covered: YouTube's video pictures get the skin covering.
                 if ("off".equals(guard) && "skin".equals(p.optString("youtubeSearchPictures", "hide")) && "channels".equals(mode())
                         && url.matches("^https://i[0-9]?\\.ytimg\\.com/vi(_webp)?/.*")) guard = "skin";
-                if (!trusted && ("nudity".equals(guard) || "skin".equals(guard)) && isPicture(request) && !allowedThumb(url))
+                if (!trusted && !allowedOnly(url) && ("nudity".equals(guard) || "skin".equals(guard)) && isPicture(request) && !allowedThumb(url))
                     return filteredPicture(request, guard, p.optString("skinWho", "all"));
             } catch (Exception ignored) {
                 // never break the page because of a problem here
@@ -494,7 +563,8 @@ public class YoutubeAddonActivity extends Activity {
         }
         if ("skin".equals(p.optString("pictureGuard", "off"))) { String v = YoutubeScripts.load("video_skin.js"); if (v != null) js.append(v); }
         if (Downloads.allowed(this)) { String d = YoutubeScripts.load("youtube_download.js"); if (d != null) js.append(d); }
-        view.evaluateJavascript(js.toString(), null);
+        // Our own home page needs none of these: everything on it is allowed.
+        view.evaluateJavascript(ownHome() && isHome(url) ? "if(!window.lgHome){" + js + "}" : js.toString(), null);
     }
 
     /** Covers the videos that may not be watched (every page in "Only what I allow"; suggestions in Restricted). */
@@ -636,6 +706,14 @@ public class YoutubeAddonActivity extends Activity {
             if ("accept".equalsIgnoreCase(e.getKey()) && e.getValue() != null && e.getValue().startsWith("image/")) return true;
         String path = r.getUrl().getPath() == null ? "" : r.getUrl().getPath().toLowerCase(java.util.Locale.ROOT);
         return path.endsWith(".jpg") || path.endsWith(".jpeg") || path.endsWith(".png") || path.endsWith(".webp");
+    }
+
+    /** A picture of a video from an allowed channel (their newest videos on our home page). */
+    private boolean allowedOnly(String url) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("^https://i[0-9]?\\.ytimg\\.com/vi(?:_webp)?/([A-Za-z0-9_-]{11})/").matcher(url);
+        if (!m.find()) return false;
+        String h = YoutubeLookup.cached(this, m.group(1));
+        return h != null && !h.isEmpty() && SitePolicy.youtubeChannelAllowed(h, sites());
     }
 
     /** Thumbnails of allowed videos show as they are. */
