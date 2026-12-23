@@ -140,7 +140,74 @@ export function assistantReply(input0, ctx0) {
       const restrict = (key) => ({ type: "config", patch: { ["restrictions/" + key]: true } });
       // A lock from here ends after 8 hours at most (the server's limit), so a longer one is a mode: only calls work until then.
       const shutFor = (n, name) => (n <= 480 ? { type: "command", cmd: "lock", args: { minutes: n } } : { type: "config", patch: { modeNow: { name, until: until(n), allowApps: [], noInternet: false } } });
+      const modes = Array.isArray(cfg.modes) && cfg.modes.length ? cfg.modes : [{ name: "School", allowApps: [], noInternet: false }, { name: "Bedtime", allowApps: [], noInternet: true }, { name: "Travel", allowApps: ["com.google.android.apps.maps", "com.waze", "com.spotify.music"], noInternet: false }];
       const isQ = /^(?:is|are|can|could|does|do|did|has|have|what|which|who|how|why|when|where|should)\b/.test(g);
+      // ---- Round 23 ---- (a long message holds several requests: the rules below take it apart)
+      if (g.length < 120) {
+      // Bedtime for one night. Extra time is planned for the hour bedtime starts, so nothing opens earlier and tomorrow is as always.
+      if (/\btonight\b/.test(g) && !/\bevery\b/.test(g) && (/\bbedtime\b/.test(g) || /\bstay up\b|\bup late\b/.test(g))) {
+        const bed = st.bedtime;
+        if (!bed) return say("There’s no bedtime set, so nothing closes the phone tonight.", [], { links: [place("Set times", "time", "times")] });
+        const F = toM(bed.from), T = toM(bed.to), day = D.getDay(), late = minNow < T && F > T && (bed.days || []).includes((day + 6) % 7);
+        if (!late && !(bed.days || []).includes(day)) return say("There’s no bedtime tonight anyway: it isn’t set for this day.");
+        const off = /\b(?:no|skip|cancel|without|forget|remove|turn off)\b/.test(g), m = /\b(?:till|til|until|to|at|for)\s+(midnight|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)(?!\s*(?:min|hour|hr))\b/.exec(g), h = /\b(\d+)\s*(minutes?|mins?|hours?|hrs?)\b|\b(?:an|one) hour\b/.exec(g);
+        const span = (a, b) => (((b - a) % 1440) + 1440) % 1440;
+        let len = 0;
+        if (off) len = span(F, T);
+        else if (h) len = h[1] ? +h[1] * (/^h/.test(h[2]) ? 60 : 1) : 60;
+        else if (m) { let t = m[1] === "midnight" ? 0 : clockOf(m[1], true); if (/^12\b/.test(m[1]) && !/pm/.test(m[1])) t = 0; if (/^[1-5]\b/.test(m[1]) && !/pm/.test(m[1])) t = clockOf(m[1] + " am"); len = span(F, t); if (len > span(F, T)) return say("Tonight’s bedtime is " + clk(F) + ". An earlier one just for tonight: say “lock the phone at " + clk(t) + "”."); if (!len) return say("Bedtime is " + clk(F) + " tonight already."); }
+        if (!len) return { say: "", actions: [], ask: { question: "Bedtime is " + clk(F) + ". How late tonight?", options: [[60, "1 hour later"], [120, "2 hours later"], [span(F, T), "No bedtime tonight"]].map(([n, label]) => ({ label, text: n === span(F, T) ? "no bedtime tonight" : "let him stay up " + n + " minutes later tonight" })) } };
+        const inBed = late || span(F, minNow) < span(F, T), from = inBed ? minNow + 1 : F, left = inBed ? len - span(F, minNow) : len;
+        if (left <= 1) return say("That time has already passed.");
+        const label = off ? "No bedtime tonight" : "Up until " + clk(F + len) + " tonight", dd = new Date(nowO + (inBed ? 60000 : 0));
+        const date = dd.getFullYear() + "-" + String(dd.getMonth() + 1).padStart(2, "0") + "-" + String(dd.getDate()).padStart(2, "0");
+        return say(label + ". From tomorrow bedtime is " + clk(F) + " again. His screen time limit doesn’t count in that stretch either.", [{ type: "plan", plan: { id: "bed" + (nowO % 1e9).toString(36), on: true, at: hm(from), type: "addTime", label, minutes: left, date } }]);
+      }
+      // One bedtime on school nights, a later one at the weekend: the phone keeps one bedtime, so the other is a focus time.
+      { const m = /\bbedtime\b.*?\b(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s+(?:on\s+)?(?:school nights|weekdays|week nights|weeknights|during the week)\b.*?\b(midnight|\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s+(?:on\s+)?(?:the\s+)?weekends?\b/.exec(g);
+        if (m) { const a = clockOf(m[1], true), b = m[2] === "midnight" || /^12\b(?!.*pm)/.test(m[2]) ? 0 : clockOf(m[2], true), to = (st.bedtime && st.bedtime.to) || "07:00", rest = (cfg.focusTimes || []).filter((f) => f && f.name !== "Weekend bedtime");
+          return say("Bedtime is " + clk(a) + " Sunday to Thursday, and " + clk(b) + " on Friday and Saturday. Both end at " + clk(toM(to)) + ".", [{ type: "bedtime", schedule: { days: [0, 1, 2, 3, 4], from: hm(a), to } }, { type: "config", patch: { focusTimes: rest.concat([{ name: "Weekend bedtime", on: true, days: b < 720 ? [0, 6] : [5, 6], from: hm(b), to, allowApps: [], noInternet: false }]) } }], { links: [place("Set times", "time", "times")] }); } }
+      // An app that stays open in a one-tap mode. Ours count as apps too; this never opens more of YouTube itself.
+      { const m = /^(?:keep|leave|let|allow|have)\b(.+?)\b(?:in|during|on|while)\s+(?:the\s+)?(school|bedtime|travel|[a-z]+)(?:\s+(?:mode|time|hours))?$/.exec(g), named = m && modes.find((x) => String(x.name).toLowerCase() === m[2]);
+        if (named && (/\bmode$/.test(g) || /\bmusic\b/.test(m[1])) && !many) {
+          const ours = /\bour (youtube music|music|youtube|browser)\b/.exec(m[1]), a = !ours && appIn(m[1]); let add = [];
+          if (ours) add = [[{ youtube: "com.familymdm.agent.youtube", browser: "com.familymdm.agent.browser" }[ours[1]] || "com.familymdm.agent.music", "Our " + { youtube: "YouTube", browser: "Browser" }[ours[1]]]].map(([p, l]) => [p, /undefined/.test(l) ? "Our YouTube Music" : l]);
+          else if (a) add = [[a.p, a.l]];
+          else if (/\bmusic\b/.test(m[1])) add = appsWith(/spotify|24 ?six|music|zing|naki|pandora|deezer|tidal/i).slice(0, 8).map((p) => [p, apps21.find((x) => x.p === p).l]).concat(cfg.youtubeMusicAddon ? [["com.familymdm.agent.music", "Our YouTube Music"]] : []);
+          const now = new Set(named.allowApps || []), fresh = add.filter(([p]) => !now.has(p)), names = add.map((x) => x[1]).join(", ");
+          if (add.length && !fresh.length) return say(names + " already stays open in " + named.name + " mode.");
+          if (add.length) return yesNo("Keep " + names + " open whenever " + named.name + " mode is on? Everything else stays closed in it.", "Keep open", { say: names + " stays open in " + named.name + " mode.", actions: [{ type: "config", patch: { modes: modes.map((x) => (x === named ? { ...x, allowApps: [...now, ...fresh.map((x2) => x2[0])] } : x)) } }] });
+          if (/\bmusic\b/.test(m[1])) return say("I don’t see a music app on this phone to keep open.");
+        } }
+      // "Take away Snapchat until Friday": the same as blocking it until then, and it comes back by itself.
+      { const a = appIn(g), m = /^(?:take away|take|no|no more|remove)\b.*?\b((?:until|till|til|for)\s+(?!good|ever|him|her|now)[a-z0-9: ]+)$/.exec(g); if (a && m && !many && !/\binternet\b|\bevery\b|\bfrom \d/.test(g) && (/^take\b.*\baway\b/.test(g) || /^(?:no|remove)\b/.test(g))) return again("block " + a.l + " " + m[1].replace(/^til?l?\b/, "until")); }
+      if (/\bfactory ?reset(?:ting)?\b|\breset(?:ting)? (?:it|the phone|his phone|her phone)\b/.test(g) && /\b(?:stop|block|prevent|dont let|do not let|cant|never|keep)\b/.test(g) && !/\b(?:disable|unblock|turn off|allow|remove|take off)\b/.test(g)) return (cfg.restrictions || {}).factoryResetDisabled ? say("He can’t: resetting from the phone’s Settings is already blocked.") : say("Resetting the phone from its Settings is blocked now. The buttons-and-restart way is harder to stop, and I can’t promise that one.", [restrict("factoryResetDisabled")]);
+      if (/\bads?\b/.test(g) && /\byoutube\b/.test(g) && /\b(?:inappropriate|bad|stop|no|block|remove|hide|dirty|gross|awful|terrible|get rid)\b/.test(g)) return say("Our own YouTube shows no ads now. The regular YouTube app brings its own ads and I can’t take those out, so ours is the safer one.", [{ type: "config", patch: { blockAds: true, adsYoutubeOff: null } }], { links: [place("YouTube", "youtube", "yt")] });
+      if (/\bcomments?\b/.test(g) && /\byoutube\b/.test(g) && !many) return say("Our own YouTube never shows comments. In the regular YouTube app I can’t take them out.", [], { links: [place("YouTube", "youtube", "yt")] });
+      if (/\bgoogle images?\b|\bimage search\b/.test(g) && /\b(?:bad|saw|sees|seeing|inappropriate|dirty|porn)\b/.test(g)) return cfg.blockImageSearch ? say("Image search is already blocked. If he saw it on a website, tell me its address and I’ll block it.") : say("Image search is blocked now, and SafeSearch is on.", [{ type: "config", patch: { blockImageSearch: true, safeSearch: true, safeSearchOff: null } }]);
+      // A little each day, and never at night.
+      { const a = appIn(g), m = /\b(\d+)\s*(minutes?|mins?|min|hours?|hrs?)\b/.exec(g); if (a && m && /\bnot (?:at night|after|at bedtime|in the evening)\b/.test(g)) { const n = +m[1] * (/^h/.test(m[2]) ? 60 : 1), aft = /\bnot after\s+(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)/.exec(g), from = aft ? clockOf(aft[1], true) : st.bedtime ? toM(st.bedtime.from) : 1260, fresh = (s) => assistantReply(s, { ...(ctx0 || {}), __r21: true, config: { ...cfg, apps: { ...(cfg.apps || {}), [a.p]: undefined } } }), r1 = fresh("limit " + a.l + " to " + n + " minutes a day"), r2 = fresh("block " + a.l + " every day from " + clk(from) + " to 7 AM"); if ((r1.actions || []).length && (r2.actions || []).length) return say(a.l + ": " + lenText(n) + " a day, and closed from " + clk(from) + " to 7 AM." + (shut(a) ? " It was blocked, so I’ve allowed it first." : ""), [...(shut(a) ? [{ type: "app", pkg: a.p, label: a.l, mode: "allow" }] : []), ...r1.actions, ...r2.actions.filter((x) => x.type !== "app" || x.mode !== "allow")], { last: { target: { kind: "app", pkg: a.p, label: a.l } } }); } }
+      if (/^(?:only|just)\b.*\b(?:on weekdays|on school days|during the week)$/.test(g) && /\bcalls?\b/.test(g)) { const a = appIn(g), name = "Weekdays", put = (from, to, w) => ({ say: "On weekdays, " + w + ", only calls" + (a ? " and " + a.l : "") + " open.", actions: [{ type: "config", patch: { focusTimes: (cfg.focusTimes || []).filter((f) => f && f.name !== name).concat([{ name, on: true, days: [1, 2, 3, 4, 5], from, to, allowApps: a ? [a.p] : [], noInternet: false }]) } }] }); return { say: "", actions: [], ask: { question: "Which hours on weekdays?", options: [{ label: "School hours (8 to 3)", reply: put("08:00", "15:00", "from 8 AM to 3 PM") }, { label: "All day", reply: put("00:00", "23:59", "all day") }] } }; }
+      if (/^no more (?:extra |bonus )?(?:screen )?time (?:today|tonight|for today)$|^no more extra\b/.test(g)) return say("OK. He only gets extra time when you give it, so nothing more is added. If he asks, it waits for your answer.");
+      // Too much phone; keeps asking.
+      if (/\b(?:way )?too (?:much|long)\b/.test(g) && /\b(?:phone|screen|on it)\b/.test(g) && !appIn(g) && !/\d|\b(?:limit|cut|set|lock|block)\b/.test(g)) return { say: st.dailyLimit ? "His limit is " + lenText(st.dailyLimit) + " a day now." : "There’s no daily limit yet, so nothing stops him.", actions: [], ask: { question: "Set it to", options: [60, 90, 120, 180].filter((n) => n !== st.dailyLimit && (!st.dailyLimit || n < st.dailyLimit)).slice(0, 3).map((n) => ({ label: lenText(n) + " a day", text: "limit the phone to " + n + " minutes a day" })) } };
+      if (/\bkeeps? (?:on )?asking\b/.test(g) && /\b(?:more )?time\b/.test(g)) return { say: "You can settle it once instead of every day. " + (st.dailyLimit ? "He has " + lenText(st.dailyLimit) + " a day now." : "There’s no daily limit now."), actions: [], ask: { question: "", optional: true, options: [{ label: "More on weekends only", text: (st.dailyLimit || 120) + " minutes on weekdays and " + ((st.dailyLimit || 120) + 60) + " minutes on weekends" }, { label: "15 minutes now", text: "give him 15 more minutes" }, { label: "Leave it", reply: { say: "OK. It stays as it is.", actions: [] } }] } };
+      // Requests that wait.
+      { const yes = /^(?:approve|allow|accept|say yes to)\s+(?:whatever|what|anything|everything|all)\b.*\b(?:wait\w*|ask\w*|request\w*|pending)\b/.test(g), no = /^say no to (?:that|it|him|her)$|^(?:tell him|tell her) no$/.test(g), q = ctxO.requests || []; if (yes || no) { if (!q.length) return say("Nothing is waiting for an answer from this phone."); if (q.length === 1 || no) return again(no ? "deny the last request" : "approve the last request"); return again("what requests are waiting"); } }
+      if (/^(?:what|which)(?: apps?| things)? (?:can|may|could) (?:he|she|they) (?:still )?(?:use|open|play|do)\b/.test(g) && /\bstill\b/.test(g)) return again("which apps can he open");
+      if (/\bin (?:class|shul|a meeting|davening)\b/.test(g) && /\b(?:quiet|silent|silence)\b/.test(g)) return { say: "I can’t mute it from here, but School mode closes everything except calls and the apps you chose for it.", actions: [], ask: { question: "Turn on School mode?", options: [["1 hour", "1 hour"], ["2 hours", "2 hours"]].map(([label, l]) => ({ label, text: "school mode for " + l })).concat([{ label: "Not now", reply: { say: "OK, nothing changed.", actions: [] } }]) } };
+      if (/^wake (?:him|her|them) up\b/.test(g)) return say("I can’t set an alarm on his phone. When it’s time, say “ring his phone” and it rings loud, even on silent, until he presses Stop.");
+      if (/^block (?:that|this|the) channel$/.test(g)) return say("Which one? With “Only what I allow” every channel is closed until you pick it. Take one off the list here.", [], { links: [place("YouTube", "youtube", "yt")] });
+      // How the filter holds up: said as it is.
+      if (/\bmusic\b.*\bstops?\b.*\bscreen\b/.test(g)) return say("In our YouTube Music it now keeps playing with the screen off; update LockGuard on his phone if it doesn’t. In another music app, check that its battery setting isn’t “Restricted”.");
+      if (/\b(?:without|no) (?:wifi|wi fi|internet|service)\b/.test(g) && /\b(?:work|works|filter|run|happens)\b/.test(g)) return say("Yes. The rules are kept on the phone, so blocking, limits and bedtime go on with no Wi-Fi and with no internet at all. Only your new changes wait: they arrive the next time it’s online.");
+      if (/\b(?:other|friends?|neighbors?|someone elses) (?:hotspot|wifi|wi fi|internet)\b|\bhotspot\b.*\bfriend/.test(g)) return say("That doesn’t get around it. The filter runs on his phone, not on your Wi-Fi, so it’s the same on every network.");
+      if (/\b(?:phone|battery) (?:died|is dead|dies)\b/.test(g)) return say("When it’s charged and on again, the filter starts with it. Until then there’s nothing to filter, and your changes wait for it.");
+      if (/\b(?:deletes?|uninstalls?|removes?)\b.*\b(?:lockguard|the filter|this app|the app)\b/.test(g) && /\b(?:what|can|could|if|he|she)\b/.test(g) && !/^(?:please )?(?:delete|uninstall|remove)\b/.test(g)) { const fr = (cfg.restrictions || {}).factoryResetDisabled; return fr ? say("He can’t delete it like other apps, and resetting the phone from its Settings is blocked too.") : { say: "He can’t delete it like other apps. A factory reset would take it off, and that isn’t blocked yet.", actions: [], ask: { question: "", optional: true, options: [{ label: "Block factory reset", text: "stop him from factory resetting it" }] } }; }
+      if (/\b(?:figured out|found|knows|learned|learnt|worked out)\b.*\b(?:turn it off|turn off|get around|bypass|get past|disable|remove it)\b/.test(g)) { return say("What did he do? Tell me in a few words, like “he restarts it” or “he uses another VPN”, and I’ll say whether it’s closed. The Health check lists what is still open and closes it with one button.", [], { links: [place("Health check", "security", "health")] }); }
+      if (/\b(?:second|another|other|secret|old) (?:phone|device|tablet)\b/.test(g) && /^(?:he|she|they|my)\b/.test(g)) return say("LockGuard only covers the phones it’s on. Set that one up too, from Downloads, and you can copy this phone’s settings to it.", [], { links: [place("Downloads", "downloads", "")] });
+      if (/\bcamp\b|\baway for\b/.test(g) && /\b(?:what do i do|what should i|what now)\b/.test(g)) return say("His rules go with him: they’re on the phone and work anywhere. Your changes reach it whenever it’s online. Worth doing before he goes: check the daily limit, and allow the apps he needs there. Tell me “camp” things one by one, like “allow Maps” or “2 hours a day”.");
+      }
       // The phone itself, not an app called "Phone".
       if (/^(?:lock|unlock)\s+(?:up\s+)?(?:the|his|her|their|my (?:son|daughter|kid)s)?\s*(?:phone|tablet|device)\b(?! app)/.test(g) && !many && !/\b(?:every|at (?:\d|nite|night|noon|bed)|from|tomorrow|between|when|on (?:mon|tue|wed|thu|fri|sat|sun))\b/.test(g)) {
         if (/^unlock/.test(g)) { if (!lengthOf(g)) return say("Unlocking the phone (if it’s locked from here).", [{ type: "command", cmd: "unlock", args: {} }]); }
@@ -229,13 +296,13 @@ export function assistantReply(input0, ctx0) {
     // Modes: School, Bedtime, Travel or the parent's own; "only calls"; "only music for an hour".
     {
       const modes = Array.isArray(cfg.modes) && cfg.modes.length ? cfg.modes : [{ name: "School", allowApps: [] }, { name: "Bedtime", allowApps: [], noInternet: true }, { name: "Travel", allowApps: appsWith(/\bmaps\b|waze|spotify|music|24 ?six/i) }];
-      const start = (x, n) => say(x.name + " is on until " + clk(minNow + n) + (n >= 1440 ? " (" + lenText(n) + ")" : "") + ". Only calls" + ((x.allowApps || []).length ? " and " + (x.allowApps || []).map((p) => (apps21.find((a) => a.p === p) || {}).l || (p === "com.familymdm.agent.music" ? "our YouTube Music" : p)).join(", ") : "") + " open" + (x.noInternet ? ", with no internet" : "") + ". Say “end " + x.name.toLowerCase() + "” to stop it sooner.", [{ type: "config", patch: { modeNow: { name: x.name, until: until(n), allowApps: x.allowApps || [], noInternet: !!x.noInternet } } }]);
+      const start = (x, n) => say(x.name + " is on until " + clk(minNow + n) + (n >= 1440 ? " (" + lenText(n) + ")" : "") + ". Only calls" + ((x.allowApps || []).length ? " and " + (x.allowApps || []).map((p) => (apps21.find((a) => a.p === p) || {}).l || p).join(", ") : "") + " open" + (x.noInternet ? ", with no internet" : "") + ". Say “end " + x.name.toLowerCase() + "” to stop it sooner.", [{ type: "config", patch: { modeNow: { name: x.name, until: until(n), allowApps: x.allowApps || [], noInternet: !!x.noInternet } } }]);
       const askLen = (x) => ({ say: "", actions: [], ask: { question: "For how long?", options: [[60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [43200, "Until I end it"]].map(([n, l]) => ({ label: l, reply: n === 43200 ? { ...start(x, n), say: x.name + " is on until you end it." } : start(x, n) })) } });
       if (cfg.modeNow && cfg.modeNow.until > nowO && /^(?:end|stop|turn off|finish|cancel|exit|leave)\b/.test(g) && (/\bmode\b/.test(g) || g.includes(String(cfg.modeNow.name).toLowerCase()))) return say(cfg.modeNow.name + " is over. Everything works as usual again.", [{ type: "config", patch: { modeNow: null } }]);
       const named = modes.find((x) => new RegExp("\\b" + String(x.name).toLowerCase().replace(/[^a-z0-9 ]/g, "") + "\\s+mode\\b").test(g));
       if (named && /\b(?:put|start|turn on|switch|set|go|use|enable|activate|do)\b/.test(g) && !/\bevery\b|\bset up\b/.test(g)) { const n = lengthOf(g); return n ? start(named, n) : askLen(named); }
       if (/^(?:only|just|nothing but|allow only|let (?:him|her|them) only)\s+(?:(?:make |take )?(?:phone )?calls?|call)\b/.test(g) && !appIn(g) && !/\b(?:from|to|with|mom|dad|contacts?|numbers?|family)\b/.test(g)) { const x = { name: "Calls only", allowApps: [] }, n = lengthOf(g); return n ? start(x, n) : askLen(x); }
-      if (/\bmusic\b/.test(g) && /\b(?:nothing else|only|just)\b/.test(g) && !/\byoutube music\b/.test(g)) { const m = appsWith(/spotify|24 ?six|music|zing|naki|pandora|deezer|tidal/i).filter((p) => !/youtube(?!.*music)/.test(p)); if (m.length) { const x = { name: "Music only", allowApps: m.slice(0, 8).concat(cfg.youtubeMusicAddon ? ["com.familymdm.agent.music"] : []) }, n = lengthOf(g); return n ? start(x, n) : askLen(x); } }
+      if (/\bmusic\b/.test(g) && /\b(?:nothing else|only|just)\b/.test(g) && !/\byoutube music\b/.test(g)) { const m = appsWith(/spotify|24 ?six|music|zing|naki|pandora|deezer|tidal/i).filter((p) => !/youtube(?!.*music)/.test(p)); if (m.length) { const x = { name: "Music only", allowApps: m.slice(0, 8) }, n = lengthOf(g); return n ? start(x, n) : askLen(x); } }
     }
     // "Make Facebook unusable but leave the icon."
     if (/\b(?:leave|keep|with)\b.{0,14}\bicon\b/.test(g) && /\b(?:unusable|not (?:work|open|usable)|locked?|cant|stop(?:s|ped)? working|block)\b/.test(g)) { const a = appIn(g); if (a) return again("make " + a.l + " look broken"); }
@@ -247,7 +314,7 @@ export function assistantReply(input0, ctx0) {
       return say("From the next check-in: pictures that may show nudity are hidden, and skin is covered" + (who === "women" ? " on women" : who === "men" ? " on men" : "") + " in every other picture. The phone checks each one itself, so a few can slip by or be covered for nothing. It works on web pages, not inside apps.", [{ type: "config", patch: { pictureGuard: "skin", skinWho: who } }], { links: [place("Pictures", "browser", "pictures")] }); }
     if (!many && /\bvideos?\b/.test(g) && /\b(?:websites?|web ?pages?|web|sites?|online|internet)\b/.test(g) && /\b(?:stop|block|no|dont|disable|turn off|prevent)\b/.test(g) && !/\byoutube\b|\bstreaming\b/.test(g)) return say("Videos don’t play on web pages any more. YouTube has its own setting, and one site can still be allowed under Websites → Sites.", [{ type: "config", patch: { blockVideos: true } }]);
     // YouTube channels and songs: found on the dashboard, where the parent sees them before allowing.
-    { const m = /^(?:allow|approve|unblock|add|let (?:him|her|them) (?:watch|see|have))\s+(?:the\s+)?(.{2,50}?)\s+(?:youtube )?channel\b/.exec(g);
+    { const m = /^(?:allow|approve|unblock|add|let (?:him|her|them) (?:watch|see|have))\s+(?:the\s+)?(.{2,50}?)\s+(?:youtube )?channel\b/.exec(g.replace(/^(\w+(?: \w+){0,2}?) (?:the )?(?:youtube )?channel (?!on\b|for\b|only\b)(.{3,50})$/, "$1 $2 channel"));
       if (m && !/\b(?:this|all|every|any)\b/.test(m[1])) return say("I’ll look for “" + m[1] + "” on YouTube. Tap below, check it’s the right one, and press Allow.", [], { links: [{ label: "Find “" + m[1] + "”", g: "youtube", s: "yt", find: { kind: "channel", q: m[1] } }] }); }
     { const m = /^(?:let (?:him|her|them) (?:play|listen to|hear|have)|allow|approve|add)\s+(.{2,50}?)(?:s)?\s+(?:songs?|music|album|albums)\b/.exec(g);
       if (m && !/\b(?:youtube|all|any|every|spotify|only)\b/.test(m[1]) && !appIn(m[1])) return say("I’ll look for “" + m[1] + "” in YouTube Music. Tap below and allow one song, or everything by them.", [], { links: [{ label: "Find “" + m[1] + "”", g: "youtube", s: "music", find: { kind: "music", q: m[1] } }] }); }
@@ -1571,7 +1638,9 @@ export function assistantReply(input0, ctx0) {
     const nm = ctxO.deviceName || "the phone";
     const userApps = appsO.filter((a) => !a.s);
     const hidden = new Set((ph && ph.hidden) || []);
-    const isBlocked = (a) => hidden.has(a.p) || a.h === true;
+    const cfgQ = (ctxO.config && ctxO.config.apps) || {};
+  // Hidden, or kept on the phone but closed (our block page, "not allowed", looks broken).
+  const isBlocked = (a) => { const c = cfgQ[a.p]; return hidden.has(a.p) || a.h === true || !!(c && /^(?:block|hide|soft|broken)$/.test(String(c.mode || "")) && !(c.until && c.until <= nowO)); };
     const dF = new Date(nowO);
     const ymdF = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0");
     const clockF = (t) => { const d = new Date(t); const h = d.getHours(), m = d.getMinutes(); return (h % 12 || 12) + ":" + String(m).padStart(2, "0") + (h < 12 ? " AM" : " PM"); };
@@ -2539,12 +2608,13 @@ export function assistantReply(input0, ctx0) {
     return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
-  const WEAK = { freezeOnVpnDrop: null, filterLockdown: null, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null, abeAutoApprove: true };
+  const WEAK = { freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneAdminLocked: false, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
+  const weakens = (k, v) => k in WEAK && (v === null || v === undefined ? false : v) === WEAK[k]; // "taken away" counts as off
   function setSwitch(hit, on, name) {
     const patch = on ? hit.on : hit.off;
     const label = name || "“" + hit.t + "”";
     const where = hit.where ? " (" + hit.where + ")" : "";
-    if (Object.keys(patch).some((k) => k in WEAK && patch[k] === WEAK[k])) return { say: "I can’t turn " + (on ? "on " : "off ") + label + where + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + hit.t, go: { g: hit.g, s: hit.s, t: hit.t } }], optional: true }, actions: [], guarded: true };
+    if (Object.keys(patch).some((k) => weakens(k, patch[k]))) return { say: "I can’t turn " + (on ? "on " : "off ") + label + where + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + hit.t, go: { g: hit.g, s: hit.s, t: hit.t } }], optional: true }, actions: [], guarded: true };
     return { say: (on ? "Turned on " : "Turned off ") + label + where + ".", actions: [{ type: "config", patch }], why: "you asked to turn something " + (on ? "on" : "off") + " → the switch that fits is “" + hit.t + "”" + (hit.where ? " (" + hit.where + ")" : "") + " → checked the ground rules" };
   }
   /** "turn on block ads", "hide the app icon", "stop keeping a list of searches": any switch, on or off. */
@@ -2705,7 +2775,7 @@ export function assistantReply(input0, ctx0) {
   // ---- Reading the phone's settings as they are now ----
   const cfg = ctx.config && typeof ctx.config === "object" ? ctx.config : null;
   const cfgAt = (k) => (cfg ? k.split("/").reduce((o, p) => (o && typeof o === "object" ? o[p] : undefined), cfg) : undefined);
-  const same = (v, want) => (want === null ? v === undefined || v === null || v === false || (Array.isArray(v) && !v.length) : JSON.stringify(v) === JSON.stringify(want));
+  const same = (v, want) => (want === null || want === false ? v === undefined || v === null || v === false || (Array.isArray(v) && !v.length) : JSON.stringify(v) === JSON.stringify(want));
   function stateOf(c) {
     if (!cfg) return null;
     if (c.kind === "switch") {
@@ -2761,7 +2831,7 @@ export function assistantReply(input0, ctx0) {
     if (c.kind === "switch") {
       for (const on of st === "on" ? [false] : st === "off" ? [true] : [true, false]) {
         const p = on ? c.on : c.off;
-        if (!Object.keys(p).some((k) => k in WEAK && p[k] === WEAK[k])) opts.push({ label: (on ? "Turn it on" : "Turn it off"), text: "switch: " + c.t + "|" + c.g + "|" + c.s + (on ? " on" : " off") });
+        if (!Object.keys(p).some((k) => weakens(k, p[k]))) opts.push({ label: (on ? "Turn it on" : "Turn it off"), text: "switch: " + c.t + "|" + c.g + "|" + c.s + (on ? " on" : " off") });
       }
     } else if (c.kind === "choice") {
       for (const o of c.opts) if (o[0] !== st && !Object.keys(o[1]).some((k) => k in WEAKV && o[1][k] === WEAKV[k])) opts.push({ label: o[0], text: "choice: " + c.t + "|" + c.g + "|" + c.s + "=" + o[0] });

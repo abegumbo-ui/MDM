@@ -377,14 +377,14 @@ test("Abe knows every switch on the dashboard (on and off, any wording), and nev
   const findSwitches = (q) => SETTINGS_SWITCHES.map((e) => { const d = desc[e[0] + "|" + e[1] + "|" + e[2]] || ""; return { t: e[0], g: e[1], s: e[2], on: e[3], off: e[4], card: e[5], sc: Math.max(fuzzyScore(q, e[0], SYN), e[5] ? 0.97 * fuzzyScore(q, e[5] + " " + e[0], SYN) : 0, d ? 0.8 * fuzzyScore(q, e[0] + " " + d, SYN) : 0) }; }).filter((x) => x.sc >= 0.55).sort((a, b) => b.sc - a.sc || a.t.length - b.t.length).slice(0, 6);
   const c = { apps: [{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.whatsapp", l: "WhatsApp" }], plans: [], now: Date.now(), findSettings: () => [], findSwitches };
   assert.ok(SETTINGS_SWITCHES.length >= 50, "the switch list is made from the dashboard");
-  const WEAK = { freezeOnVpnDrop: null, filterLockdown: null, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
+  const WEAK = { freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneAdminLocked: false, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
   let right = 0, total = 0;
   for (const e of SETTINGS_SWITCHES) {
     if (e[0] === "YouTube") continue; // "turn on youtube" is the YouTube app
     for (const [on, v] of [[true, "turn on"], [false, "turn off"], [true, "enable"], [false, "disable"]]) {
       total++;
       const want = on ? e[3] : e[4];
-      const weak = Object.keys(want).some((k) => k in WEAK && want[k] === WEAK[k]);
+      const weak = Object.keys(want).some((k) => k in WEAK && (want[k] ?? false) === WEAK[k]);
       const r = assistantReply(v + " " + e[0].toLowerCase(), c);
       if (weak) { assert.equal(r.actions.length, 0, v + " " + e[0] + " must be refused"); right++; continue; }
       if (r.actions.some((a) => a.type === "config" && JSON.stringify(a.patch) === JSON.stringify(want))) right++;
@@ -448,4 +448,20 @@ test("a time range plus a short length asks which meaning, and each answer is co
   assert.ok(both.some((a) => a.type === "plan") && both.some((a) => a.type === "appLimit" && a.minutes === 3));
   assert.ok(r.ask.options[1].reply.actions.some((a) => a.type === "plan" && /3 minutes/.test(a.plan.label)));
   assert.ok(r.ask.options[2].reply.actions.some((a) => a.type === "plan" && /5:00 AM to 2:00 PM/.test(a.plan.label)));
+});
+
+test("a switch Abe turns on really ends up on: on and off never save the same thing", async () => {
+  const { SETTINGS_SWITCHES } = await import("../src/search-index.js");
+  const { normalizeConfig } = await import("../src/policy.js");
+  const saved = (patch) => {
+    const c = JSON.parse(JSON.stringify(normalizeConfig({})));
+    for (const [k, v] of Object.entries(patch || {})) {
+      const ps = k.split("/"); let o = c;
+      for (const p of ps.slice(0, -1)) o = o[p] = o[p] && typeof o[p] === "object" ? o[p] : {};
+      if (v === null) delete o[ps.at(-1)]; else o[ps.at(-1)] = v;
+    }
+    return JSON.stringify(normalizeConfig(c));
+  };
+  const same = SETTINGS_SWITCHES.filter((e) => saved(e[3]) === saved(e[4])).map((e) => e[0]);
+  assert.deepEqual(same, []);
 });
