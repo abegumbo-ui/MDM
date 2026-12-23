@@ -87,3 +87,17 @@ test("only our YouTube, that one, off early, more on weekends", () => {
   const both = talk("block reddit").r.actions.map((a) => a.type);
   assert.deepEqual(both, ["app", "site"], "the app and its website");
 });
+
+test("a third dozen: asking is never allowing, and adding a day keeps the first", () => {
+  assert.deepEqual(talk("give me the schedule for tiktok").r.actions, []);
+  assert.match(talk("whats his limit").r.say, /no daily limit/);
+  assert.deepEqual(talk("allow instagram on saturday", "and sunday").plans.map((p) => p.date), ["2026-12-26", "2026-12-27"]);
+  const limits = talk("snapchat 30 min a day", "tiktok same", "youtube double").config.screenTime.appLimits;
+  assert.deepEqual(limits, { "com.snapchat.android": 30, "com.zhiliaoapp.musically": 30, "com.google.android.youtube": 60 });
+  assert.equal(talk("open snapchat for 20 minutes", "20 more").config.apps["com.snapchat.android"].until, NOW + 40 * 60000);
+  const today = talk("whats his limit", "raise it to 3 hours", "only today").r;
+  assert.deepEqual([today.actions, today.undoLast], [[], true], "not a limit for every day");
+  const bed = talk("set bedtime 10 to 7", "make it 11 on fridays", "and wake up at 8").config.screenTime.bedtime;
+  assert.deepEqual(bed, { days: [0, 1, 2, 3, 4, 6], from: "22:00", to: "08:00" });
+  assert.ok(talk("block roblox", "until tomorrow").plans.length === 1, "it ends by itself");
+});
