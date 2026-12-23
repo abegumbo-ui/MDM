@@ -81,7 +81,8 @@ final class AdbSelf {
         Thread.sleep(500);
         if (!manager.connect(HOST, port) && !manager.isConnected()) throw new IOException("the phone's wireless debugging did not answer");
         String me = c.getPackageName();
-        for (String cmd : new String[] {"pm grant " + me + " " + SelfRights.PERM, "appops set " + me + " GET_USAGE_STATS allow",
+        for (String perm : SelfRights.missing(c)) shell("pm grant " + me + " " + perm);
+        for (String cmd : new String[] {"appops set " + me + " GET_USAGE_STATS allow",
                 "appops set " + me + " SYSTEM_ALERT_WINDOW allow", "dumpsys deviceidle whitelist +" + me}) shell(cmd);
     }
 
