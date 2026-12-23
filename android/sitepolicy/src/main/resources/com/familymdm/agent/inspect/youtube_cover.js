@@ -33,7 +33,8 @@
     '.mdm-ask:not(.mdm-skin) img,.mdm-ask:not(.mdm-skin) yt-image,.mdm-ask video,.mdm-ask:not(.mdm-skin) ytm-thumbnail-overlay-time-status-renderer,.mdm-ask:not(.mdm-skin) .video-thumbnail-img{visibility:hidden !important}' +
     '.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) a#thumbnail,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background:' + logo('#4F46E5') + ' center/34px 34px no-repeat,#ececf4 !important}' +
     '.mdm-ask-btn{display:inline-block;margin:6px 12px 12px;padding:10px 18px;border-radius:20px;border:0;background:#4F46E5;color:#fff;font:500 14px Roboto,Arial,sans-serif;cursor:pointer}' +
-    '@media(prefers-color-scheme:dark){#mdm-block{background:#111318;color:#e6e1e5}#mdm-block .c{background:#1b1d24}#mdm-block p{color:#a8a8b3}}';
+    'html[dark] .mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,html[dark] .mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,html[dark] .mdm-ask:not(.mdm-skin) a#thumbnail,html[dark] .mdm-ask:not(.mdm-skin) .compact-media-item-image,html[darker-dark-theme] .mdm-ask:not(.mdm-skin) .media-item-thumbnail-container{background-color:#1f1f1f !important}' +
+      '@media(prefers-color-scheme:dark){.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background-color:#1f1f1f !important}#mdm-block{background:#111318;color:#e6e1e5}#mdm-block .c{background:#1b1d24}#mdm-block p{color:#a8a8b3}}';
 
   var TILE = ['ytm-video-with-context-renderer', 'ytm-compact-video-renderer', 'ytm-video-card-renderer', 'ytm-media-item',
     'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2', 'ytm-reel-item-renderer', 'ytm-playlist-video-renderer',

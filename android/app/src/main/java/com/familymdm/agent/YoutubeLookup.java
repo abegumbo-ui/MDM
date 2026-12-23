@@ -113,6 +113,11 @@ final class YoutubeLookup {
         }
     }
 
+    /** The channel is already known (the video came from that channel's own page). Kept in memory only. */
+    static synchronized void know(String videoId, String handle) {
+        if (videoId.matches("[A-Za-z0-9_-]{11}") && handle != null) memory.put(videoId, handle);
+    }
+
     private static synchronized void remember(Context c, String videoId, String handle) {
         memory.put(videoId, handle);
         SharedPreferences p = prefs(c);

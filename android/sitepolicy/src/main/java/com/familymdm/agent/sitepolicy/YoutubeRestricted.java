@@ -56,6 +56,8 @@ public final class YoutubeRestricted {
             + "var st=document.createElement('style');st.textContent=" + jsString(HIDE_CSS)
             + ";(document.head||document.documentElement).appendChild(st);"
             // YouTube changes pages without reloading: mark the home page (and feeds) so only there the feed is emptied.
-            + "var mark=function(){var p=location.pathname;document.documentElement.classList.toggle('mdm-yt-home',p==='/'||p==='/feed/trending'||p==='/feed/explore');};"
+            + "var mark=function(){var p=location.pathname;document.documentElement.classList.toggle('mdm-yt-home',p==='/'||p==='/feed/trending'||p==='/feed/explore');"
+            // "Open App": there is no YouTube app to open here.
+            + "document.querySelectorAll('ytm-mobile-topbar-renderer a,ytm-mobile-topbar-renderer button,ytm-mobile-topbar-renderer ytm-button-renderer,header a,header button').forEach(function(b){if(/^\\s*open app\\s*$/i.test(b.textContent||''))b.style.setProperty('display','none','important');});};"
             + "mark();setInterval(mark,400);})();";
 }
