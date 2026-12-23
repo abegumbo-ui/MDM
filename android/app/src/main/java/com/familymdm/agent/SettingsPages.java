@@ -44,7 +44,7 @@ final class SettingsPages {
         }
     }
 
-    /** Is Android's "Advanced Protection" on (Android 16 and newer)? On Android 17 it can take Accessibility away from apps. For the dashboard's health check. */
+    /** Is Android's "Advanced Protection" on (Android 16 and newer)? From Android 17 on it keeps some apps from using Accessibility. For the dashboard's health check. */
     static boolean advancedProtection(Context c) {
         if (android.os.Build.VERSION.SDK_INT < 36) return false;
         try {

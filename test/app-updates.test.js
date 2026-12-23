@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeAppUpdates, normalizeConfig, buildAgentPolicy, normalizeStore } from "../src/policy.js";
+import { normalizeAppUpdates, normalizeConfig, buildAgentPolicy, normalizeStore, summarizeConfigChange } from "../src/policy.js";
 
 test("app updates settings: safe defaults, bad values dropped", () => {
   assert.deepEqual(normalizeAppUpdates(undefined), { user: "all", userApps: [], never: [], ask: [], auto: "off", others: "ask", abeApproves: false });
@@ -42,4 +42,13 @@ test("an app installed from our store under the rules is not held as new, even i
   assert.ok(!p.pending.includes("com.new.app"));
   assert.ok(p.pending.includes("com.other"));
   assert.equal(p.store.maxAge, 13, "the phone gets the store rules");
+});
+test("the closed Play Store may keep working in the background: off unless switched on, and it says so in the history", () => {
+  assert.equal(normalizeConfig({}).storeBackground, false);
+  const closed = { apps: { "com.android.vending": { mode: "block" } } };
+  assert.equal(buildAgentPolicy(normalizeConfig(closed), []).storeBackground, undefined);
+  const on = buildAgentPolicy(normalizeConfig({ ...closed, storeBackground: true }), [{ p: "com.android.vending", l: "Google Play Store", s: true }]);
+  assert.equal(on.storeBackground, true);
+  assert.ok(on.hide.includes("com.android.vending"), "still closed: the phone freezes it instead of taking it away");
+  assert.deepEqual(summarizeConfigChange(normalizeConfig(closed), normalizeConfig({ ...closed, storeBackground: true })), ["Closed Play Store: keeps working in the background"]);
 });

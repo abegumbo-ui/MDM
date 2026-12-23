@@ -36,7 +36,11 @@ public class ShareActivity extends Activity {
         final String app = u != null && "play.google.com".equals(u.getHost()) && "/store/apps/details".equals(u.getPath()) ? u.getQueryParameter("id") : null;
         if (app != null && UserActivity.menuOn(this, "app")) askApp(app, text, link);
         else if (link != null && UserActivity.menuOn(this, "site")) askLink(link, u);
-        else message(text.trim());
+        else if (UserActivity.menuOn(this, "message")) message(text.trim());
+        else {
+            Say.it(this, "Your parent doesn't take requests from here.", true);
+            finish();
+        }
     }
 
     private void askApp(final String pkg, String text, String link) {

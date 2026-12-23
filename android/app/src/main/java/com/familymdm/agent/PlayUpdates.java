@@ -396,6 +396,7 @@ public final class PlayUpdates {
     private static File download(String url, Map<String, String> cookies, File out, long expected, Bytes onBytes) throws IOException {
         long have = 0;
         for (int stuck = 0; ; ) {
+            final long from = have;
             try {
                 have = piece(url, cookies, out, have, expected, onBytes);
                 if (expected <= 0 || have == expected) return out;
@@ -403,10 +404,9 @@ public final class PlayUpdates {
             } catch (Final e) {
                 throw new IOException(e.getMessage());
             } catch (IOException e) {
-                long now = out.exists() ? out.length() : 0;
-                stuck = now > have ? 0 : stuck + 1;
-                have = expected > 0 && now > expected ? 0 : now;
-                if (stuck >= 5) throw e;
+                have = out.exists() ? out.length() : 0;
+                stuck = have > from ? 0 : stuck + 1;
+                if (stuck >= 5 || (expected > 0 && have > expected)) throw e; // more than there should be: another file than the one asked for
                 try {
                     Thread.sleep(1500L * (stuck + 1));
                 } catch (InterruptedException ie) {
