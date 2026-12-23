@@ -117,10 +117,9 @@ final class UpdateRows {
 
     /** locked: they may not update it themselves; the row is grayed and its button is Ask. */
     static LinearLayout row(Context c, String pkg, String label, long size, Actions actions, boolean locked) {
-        LinearLayout row = new LinearLayout(c);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
+        Ui.Row row = Ui.row(c, null);
+        row.inset = Ui.dp(c, 78);
+        row.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
 
         // icon inside its ring
         FrameLayout iconBox = new FrameLayout(c);
@@ -144,7 +143,6 @@ final class UpdateRows {
         words.setOrientation(LinearLayout.VERTICAL);
         TextView title = Ui.body(c, label, false);
         title.setTextSize(16);
-        title.setTypeface(Typeface.DEFAULT_BOLD);
         title.setSingleLine(true);
         title.setEllipsize(TextUtils.TruncateAt.END);
         words.addView(title);
@@ -186,7 +184,7 @@ final class UpdateRows {
         row.addView(words, wl);
 
         // right side: Update button, or a round X / retry / check
-        Button update = locked ? Ui.button(c, "Ask", Ui.TONAL, v -> actions.ask(pkg, label)) : Ui.button(c, "Update", Ui.OUTLINED, v -> actions.update(pkg, label));
+        Button update = locked ? Ui.button(c, "Ask", Ui.TONAL, v -> actions.ask(pkg, label)) : Ui.button(c, "Update", Ui.TONAL, v -> actions.update(pkg, label));
         if (locked) {
             iv.setAlpha(0.45f);
             title.setAlpha(0.6f);
@@ -194,6 +192,10 @@ final class UpdateRows {
         update.setTag("update");
         update.setMinWidth(0);
         update.setMinimumWidth(0);
+        update.setMinHeight(Ui.dp(c, 38));
+        update.setMinimumHeight(Ui.dp(c, 38));
+        update.setTextSize(14);
+        update.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 16), 0);
         row.addView(update, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         ImageView side = new ImageView(c);
         side.setTag("side");

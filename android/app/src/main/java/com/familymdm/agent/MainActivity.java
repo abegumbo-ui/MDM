@@ -63,7 +63,7 @@ public class MainActivity extends Activity {
     private android.widget.Button refreshButton;
     private LinearLayout statusIconBox;
     private android.widget.ImageView statusIcon;
-    private android.widget.GridLayout quickGrid;
+    private LinearLayout quickGrid;
     private LinearLayout homeRoot;
     private LinearLayout updatingBox;
     private final Runnable refreshUpdating = new Runnable() {
@@ -106,26 +106,24 @@ public class MainActivity extends Activity {
         int pad = Ui.dp(this, 20);
         root.setPadding(pad, Ui.dp(this, 12), pad, pad);
 
-        // The header: the shield and the name.
+        // The header: the name, a new LockGuard when there is one, and the three dots.
         LinearLayout header = new LinearLayout(this);
         header.setOrientation(LinearLayout.HORIZONTAL);
         header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        android.widget.ImageView mark = new android.widget.ImageView(this);
-        mark.setImageResource(R.drawable.ic_shield);
-        mark.setColorFilter(Theme.get(this).muted);
-        header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
-        headName = Ui.sectionLabel(this, "LockGuard");
-        headName.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        TextView headName = Ui.headline(this, "LockGuard");
+        headName.setTextSize(24);
+        headName.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));
         header.addView(headName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         android.widget.ImageView menu = new android.widget.ImageView(this);
         menu.setImageResource(R.drawable.ic_more_dots);
-        menu.setColorFilter(Theme.get(this).muted);
-        menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        menu.setColorFilter(Theme.get(this).text);
+        menu.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
+        android.util.TypedValue round = new android.util.TypedValue();
+        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, round, true);
+        menu.setBackgroundResource(round.resourceId);
         menu.setContentDescription("More");
         menu.setOnClickListener(v -> moreMenu());
-        header.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 44)));
-        headMark = mark;
-        header.setOnClickListener(v -> aboutPhone());
+        header.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
         Ui.add(root, header, 0);
         logoHolder = new LinearLayout(this);
         logoHolder.setOrientation(LinearLayout.VERTICAL);
@@ -134,8 +132,11 @@ public class MainActivity extends Activity {
         // How the phone is: the headline of the page, with two small buttons under it.
         statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setPadding(0, Ui.dp(this, 20), 0, Ui.dp(this, 8));
-        Ui.add(root, statusCard, 0);
+        statusCard.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
+        statusCard.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.ripple(this)),
+                Ui.shape(Theme.get(this).surface, Ui.dp(this, Theme.get(this).radius), 0, 0), null));
+        statusCard.setOnClickListener(v -> aboutPhone());
+        Ui.add(root, statusCard, 8);
         LinearLayout statusRow = new LinearLayout(this);
         statusRow.setOrientation(LinearLayout.HORIZONTAL);
         statusRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
@@ -143,19 +144,22 @@ public class MainActivity extends Activity {
         statusIconBox.setGravity(android.view.Gravity.CENTER);
         statusIcon = new android.widget.ImageView(this);
         statusIcon.setImageResource(R.drawable.ic_shield);
-        statusIconBox.addView(statusIcon, new LinearLayout.LayoutParams(Ui.dp(this, 26), Ui.dp(this, 26)));
-        statusRow.addView(statusIconBox, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        statusIconBox.addView(statusIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
+        statusRow.addView(statusIconBox, new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
         LinearLayout statusWords = new LinearLayout(this);
         statusWords.setOrientation(LinearLayout.VERTICAL);
         status = Ui.body(this, "", false);
-        status.setTextSize(26);
-        status.setTypeface(Theme.get(this).heading);
+        status.setTextSize(17);
+        status.setLineSpacing(0f, 1f);
+        status.setTypeface(Ui.MEDIUM);
         statusWords.addView(status);
         updateText = Ui.body(this, "", true);
+        updateText.setTextSize(13);
         statusWords.addView(updateText);
         LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         swl.leftMargin = Ui.dp(this, 14);
         statusRow.addView(statusWords, swl);
+        statusRow.addView(Ui.chevron(this));
         statusCard.addView(statusRow);
         refreshButton = Ui.button(this, "Refresh", Ui.TONAL, v -> {
             AgentService.requestSync();
@@ -170,10 +174,11 @@ public class MainActivity extends Activity {
         java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
         statusButtons.add(refreshButton);
         statusButtons.add(updateButton);
-        Ui.add(statusCard, Ui.buttonPairs(this, statusButtons), 20);
+        statusTools = Ui.buttonPairs(this, statusButtons);
+        Ui.add(statusCard, statusTools, 16);
         dayBox = new LinearLayout(this);
         dayBox.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, dayBox, 28);
+        Ui.add(root, dayBox, 0);
 
         // ---- step 1: device owner (shown until the adb command has been run) ----
         ownerBox = Ui.card(this, root);
@@ -234,10 +239,11 @@ public class MainActivity extends Activity {
         updatingBox.setOrientation(LinearLayout.VERTICAL);
         updatingBox.setVisibility(View.GONE);
         Ui.add(actionsBox, updatingBox, 20);
-        askButton = Ui.button(this, "Ask for something", Ui.FILLED, v -> DayView.openAsk(this));
-        Ui.add(actionsBox, askButton, 32);
-        quickGrid = Ui.cardGrid(this);
-        Ui.add(actionsBox, quickGrid, 8);
+        quickGrid = new LinearLayout(this);
+        quickGrid.setOrientation(LinearLayout.VERTICAL);
+        Ui.add(root, quickGrid, 0);
+        root.removeView(quickGrid);
+        root.addView(quickGrid, root.indexOfChild(dayBox)); // a new LockGuard, a code: right under the state of the phone
         switchBox = Ui.card(this, actionsBox);
         switchBox.addView(Ui.titleText(this, "Dashboard"));
         switchBox.addView(Ui.body(this, "Want to control this phone from a dashboard website instead?", true));
@@ -674,16 +680,14 @@ public class MainActivity extends Activity {
         status.setTextColor(off ? look.error : look.text);
         android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
         ib.setColor(off ? look.dangerContainer : good ? look.goodContainer : look.warnContainer);
-        ib.setCornerRadius(Ui.dp(this, 26));
+        ib.setCornerRadius(Ui.dp(this, 21));
         statusIconBox.setBackground(ib);
-        // All well: one quiet line at the top. Anything else: the big words, so it cannot be missed.
+        // All well: two short lines. Anything else: what is wrong in full, with the buttons.
         plainStatus = title + "\n" + sub;
-        statusCard.setVisibility(good ? View.GONE : View.VISIBLE);
-        headName.setText(good ? title : "LockGuard");
-        headMark.setColorFilter(good ? look.good : look.muted);
+        if (good) updateText.setText(enrolled ? "Checked in " + lastText : "Offline, on this phone only");
+        statusTools.setVisibility(good ? View.GONE : View.VISIBLE);
         dayBox.setVisibility(active ? View.VISIBLE : View.GONE);
         if (active) DayView.fill(this, dayBox);
-        askButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         fillQuick(enrolled);
         refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         logoHolder.removeAllViews();
@@ -707,19 +711,17 @@ public class MainActivity extends Activity {
         }
     }
 
-    private TextView headName;
-    private android.widget.ImageView headMark;
+    private View statusTools;
     private LinearLayout dayBox;
-    private android.widget.Button askButton;
     private String plainStatus = "";
 
     /** Under the main button: only what is worth a line today (a new LockGuard, a code). */
     private void fillQuick(boolean online) {
         quickGrid.removeAllViews();
-        if (SelfUpdate.ready()) Ui.addCard(quickGrid, Ui.actionCard(this, "A new LockGuard is ready", "Tap to install it", R.drawable.ic_update_tile, true, v -> openAsk("updates")));
+        if (SelfUpdate.ready()) Ui.add(quickGrid, Ui.rowTile(this, "A new LockGuard is ready", "Tap to install it", R.drawable.ic_update_tile, v -> openAsk("updates")), 12);
         if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this)))
-            Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
-        if (!online) Ui.addCard(quickGrid, Ui.actionCard(this, "Write a note for the administrator", null, R.drawable.ic_message_tile, false, v -> promptMessage()));
+            Ui.add(quickGrid, Ui.rowTile(this, "I have a code", null, R.drawable.ic_lock_tile, v -> openAsk("code")), 12);
+        if (!online) Ui.add(quickGrid, Ui.rowTile(this, "Write a note for the administrator", null, R.drawable.ic_message_tile, v -> promptMessage()), 12);
     }
 
     /** The three dots: everything that is not about today. */

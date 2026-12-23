@@ -59,7 +59,7 @@ public class SchedulesActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         int pad = Ui.dp(this, 20);
         root.setPadding(pad, Ui.dp(this, 12), pad, pad);
-        Ui.add(root, Ui.banner(this, "Schedules"), 0);
+        Ui.add(root, Ui.banner(this, "Limits and bedtime"), 0);
 
         JSONObject policy;
         try {
@@ -91,13 +91,13 @@ public class SchedulesActivity extends Activity {
             int used = rep == null ? 0 : rep.optInt("total", 0);
             Ui.add(phone, limitRow(null, "Screen time today", used >= daily
                     ? "Used up for today (" + Requests.words(daily) + "). The phone opens again tomorrow."
-                    : Requests.words(Math.max(1, daily - used)) + " left today, of " + Requests.words(daily), used, daily), phoneRows++ == 0 ? 0 : 8);
+                    : Requests.words(Math.max(1, daily - used)) + " left today, of " + Requests.words(daily), used, daily), phoneRows++ == 0 ? 10 : 10);
         }
         JSONObject bed = cfg == null ? null : cfg.optJSONObject("bedtime");
         if (bed != null && minutesOf(bed.optString("from")) >= 0 && minutesOf(bed.optString("to")) >= 0) {
             boolean now = ScreenTimeRules.inWindow(intDays(bed.optJSONArray("days")), minutesOf(bed.optString("from")), minutesOf(bed.optString("to")), dow, mins);
             Ui.add(phone, windowRow("Bedtime", AppBlockedActivity.clock12(bed.optString("from")) + " to " + AppBlockedActivity.clock12(bed.optString("to")) + daysText(bed.optJSONArray("days")),
-                    now ? "Bedtime now. The phone is locked." : "Not now", now), phoneRows++ == 0 ? 0 : 8);
+                    now ? "Bedtime now. The phone is locked." : "Not now", now), phoneRows++ == 0 ? 10 : 10);
         }
         JSONObject school = cfg == null ? null : cfg.optJSONObject("schoolTime");
         if (school != null && minutesOf(school.optString("from")) >= 0 && minutesOf(school.optString("to")) >= 0) {
@@ -105,11 +105,11 @@ public class SchedulesActivity extends Activity {
             JSONObject brk = cfg.optJSONObject("schoolBreak");
             if (now && brk != null && mins >= minutesOf(brk.optString("from")) && mins < minutesOf(brk.optString("to"))) now = false;
             Ui.add(phone, windowRow("School time", AppBlockedActivity.clock12(school.optString("from")) + " to " + AppBlockedActivity.clock12(school.optString("to")) + daysText(school.optJSONArray("days")),
-                    now ? "School time now. Only the basics open." : "Not now", now), phoneRows++ == 0 ? 0 : 8);
+                    now ? "School time now. Only the basics open." : "Not now", now), phoneRows++ == 0 ? 10 : 10);
         }
         if (phoneRows > 0) {
-            Ui.add(root, Ui.sectionLabel(this, "This phone"), 16);
-            Ui.add(root, phone, 6);
+            Ui.add(root, Ui.sectionLabel(this, "This phone"), 8);
+            Ui.add(root, phone, 0);
             shown += phoneRows;
         }
 
@@ -138,13 +138,12 @@ public class SchedulesActivity extends Activity {
             limited.put(label + "\u0000" + pkg, new String[]{pkg, String.valueOf(lim)});
         }
         if (!limited.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Apps with a daily limit (" + limited.size() + ")"), 22);
-            int n = 0;
+            Ui.add(root, Ui.sectionLabel(this, "Apps with a daily limit (" + limited.size() + ")"), 28);
             for (String[] e : limited.values()) {
                 int lim = Integer.parseInt(e[1]), u = used.optInt(e[0], 0);
                 String line = u >= lim ? "Time's up for today (" + Requests.words(lim) + " a day). Opens again tomorrow."
                         : Requests.words(Math.max(1, lim - u)) + " left today, of " + Requests.words(lim);
-                Ui.add(root, limitRow(e[0], MyAppsActivity.labelOf(pm, e[0]), line, u, lim), n++ == 0 ? 6 : 8);
+                Ui.add(root, limitRow(e[0], MyAppsActivity.labelOf(pm, e[0]), line, u, lim), 10);
             }
             shown += limited.size();
         }
@@ -167,9 +166,9 @@ public class SchedulesActivity extends Activity {
                 String l = MyAppsActivity.labelOf(pm, apps.optString(i));
                 if (l != null && names.length() < 60) names.append(names.length() == 0 ? "" : ", ").append(l);
             }
-            if (gShown++ == 0) Ui.add(root, Ui.sectionLabel(this, "Apps that share time"), 22);
+            if (gShown++ == 0) Ui.add(root, Ui.sectionLabel(this, "Apps that share time"), 28);
             Ui.add(root, limitRow(null, g.optString("name", "Group"), (sum >= lim ? "Used up for today. " : Requests.words(Math.max(1, lim - sum)) + " left of " + Requests.words(lim) + ". ")
-                    + names, sum, lim), gShown == 1 ? 6 : 8);
+                    + names, sum, lim), 10);
             shown++;
         }
 
@@ -184,13 +183,12 @@ public class SchedulesActivity extends Activity {
             hours.put(label + "\u0000" + pkg, pkg);
         }
         if (!hours.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Apps with open hours (" + hours.size() + ")"), 22);
-            int n = 0;
+            Ui.add(root, Ui.sectionLabel(this, "Apps with open hours (" + hours.size() + ")"), 28);
             for (String pkg : hours.values()) {
                 JSONObject w = sched.optJSONObject(pkg);
                 boolean open = PolicyApplier.withinSchedule(w);
                 String when = "Open " + AppBlockedActivity.clock12(w.optString("from")) + " to " + AppBlockedActivity.clock12(w.optString("to")) + daysText(w.optJSONArray("days"));
-                Ui.add(root, appRow(pm, pkg, when + ". " + (open ? "Open now." : "Locked now.")), n++ == 0 ? 6 : 8);
+                Ui.add(root, appRow(pm, pkg, when + ". " + (open ? "Open now." : "Locked now.")), 10);
             }
             shown += hours.size();
         }
@@ -206,8 +204,8 @@ public class SchedulesActivity extends Activity {
                     String pkg = it.next();
                     long until = u.optLong(pkg);
                     if (until <= System.currentTimeMillis() || !seen.add(pkg) || MyAppsActivity.labelOf(pm, pkg) == null) continue;
-                    if (n++ == 0) Ui.add(root, Ui.sectionLabel(this, "Open for a while"), 22);
-                    Ui.add(root, appRow(pm, pkg, "Open until " + tf.format(new Date(until)) + ", then locked again"), n == 1 ? 6 : 8);
+                    if (n++ == 0) Ui.add(root, Ui.sectionLabel(this, "Open for a while"), 28);
+                    Ui.add(root, appRow(pm, pkg, "Open until " + tf.format(new Date(until)) + ", then locked again"), 10);
                     shown++;
                 }
             } catch (Exception ignored) {
@@ -329,9 +327,11 @@ public class SchedulesActivity extends Activity {
     // ---- rows ----
 
     private LinearLayout rowBox() {
-        LinearLayout r = new LinearLayout(this);
+        Ui.Row r = Ui.row(this, null);
         r.setOrientation(LinearLayout.VERTICAL);
-        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        r.setGravity(Gravity.NO_GRAVITY);
+        r.setMinimumHeight(0);
+        r.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
         return r;
     }
 
@@ -342,7 +342,7 @@ public class SchedulesActivity extends Activity {
             ImageView icon = new ImageView(this);
             Drawable d = MyAppsActivity.iconOf(getPackageManager(), pkg);
             if (d != null) icon.setImageDrawable(d);
-            top.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+            top.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         }
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
@@ -365,8 +365,8 @@ public class SchedulesActivity extends Activity {
         r.addView(head(pkg, title, line));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(this, 8);
-        lp.leftMargin = pkg == null ? 0 : Ui.dp(this, 56);
-        r.addView(DayView.bar(this, used, limit, 4), lp);
+        lp.leftMargin = pkg == null ? 0 : Ui.dp(this, 52);
+        r.addView(DayView.bar(this, used, limit, 5), lp);
         return r;
     }
 

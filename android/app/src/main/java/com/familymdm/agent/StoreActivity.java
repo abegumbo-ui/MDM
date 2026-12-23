@@ -188,8 +188,12 @@ public class StoreActivity extends Activity {
             return false;
         });
         bar.addView(field, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button sb = Ui.button(this, "Search", Ui.FILLED, v -> go.run());
-        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ImageView sb = Ui.icon(this, R.drawable.ic_search_line, Ui.th(this).onAccent);
+        sb.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
+        sb.setBackground(Ui.shape(Ui.th(this).accent, Ui.dp(this, 16), 0, 0));
+        sb.setContentDescription("Search");
+        sb.setOnClickListener(v -> go.run());
+        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50));
         sbl.leftMargin = Ui.dp(this, 8);
         bar.addView(sb, sbl);
         Ui.add(root, bar, 12);
@@ -202,13 +206,12 @@ public class StoreActivity extends Activity {
             LinearLayout chips = new LinearLayout(this);
             for (String id : cats) {
                 boolean on = query.isEmpty() && id.equals(category);
-                Button b = Ui.button(this, CATEGORIES.get(id), on ? Ui.FILLED : Ui.TONAL, v -> {
+                TextView b = Ui.pill(this, CATEGORIES.get(id), on, v -> {
                     query = "";
                     category = id;
                     load();
                 });
-                b.setMinWidth(0);
-                b.setMinimumWidth(0);
+                if (!on) b.setTextColor(Ui.th(this).text);
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = Ui.dp(this, 8);
                 chips.addView(b, lp);
@@ -217,8 +220,8 @@ public class StoreActivity extends Activity {
             Ui.add(root, hs, 12);
         }
 
-        if (!query.isEmpty()) Ui.add(root, Ui.sectionLabel(this, "Results for \"" + query + "\""), 16);
-        else if (category != null) Ui.add(root, Ui.sectionLabel(this, "Popular in " + CATEGORIES.get(category)), 16);
+        if (!query.isEmpty()) Ui.add(root, Ui.sectionLabel(this, "Results for \"" + query + "\""), 24);
+        else if (category != null) Ui.add(root, Ui.sectionLabel(this, "Popular in " + CATEGORIES.get(category)), 24);
 
         if (loading) {
             Ui.add(root, Ui.body(this, "Looking…", true), 12);
@@ -242,7 +245,7 @@ public class StoreActivity extends Activity {
                 hidden++;
                 continue;
             }
-            Ui.add(root, row(a, v), 8);
+            Ui.add(root, row(a, v), 10);
             shown++;
         }
         if (shown == 0) Ui.add(root, Ui.body(this, "Nothing found that's open on this phone.", true), 12);
@@ -251,10 +254,9 @@ public class StoreActivity extends Activity {
 
     /** One result: icon, name, developer · ★ · age rating, and its button on the right. */
     private View row(PlayAnon.StoreApp a, StoreRules.Verdict v) {
-        Theme th = Ui.th(this);
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.Row r = Ui.row(this, null);
+        r.inset = Ui.dp(this, 78);
+        r.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
         // App pages (description, ratings) only when the parent turns them on; otherwise just the name and the button.
         if (StoreRules.cfg(this).optBoolean("details", false)) {
             r.setClickable(true);
@@ -265,8 +267,10 @@ public class StoreActivity extends Activity {
         }
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        WebImage.load(icon, a.iconUrl, Ui.dp(this, 52));
-        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
+        WebImage.load(icon, a.iconUrl, Ui.dp(this, 48));
+        icon.setBackground(Ui.shape(0, Ui.dp(this, 12), 0, 0));
+        icon.setClipToOutline(true); // every app's picture with the same round corners
+        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
@@ -366,6 +370,10 @@ public class StoreActivity extends Activity {
         if (small) {
             b.setMinWidth(0);
             b.setMinimumWidth(0);
+            b.setMinHeight(Ui.dp(this, 38));
+            b.setMinimumHeight(Ui.dp(this, 38));
+            b.setTextSize(14);
+            b.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
         }
         b.setTag(v);
         buttons.put(a.pkg, b);

@@ -88,6 +88,17 @@ final class Ui {
     }
 
     static void add(LinearLayout parent, View child, int topMarginDp) {
+        // Rows added one after the other become one rounded list by themselves, on every screen.
+        if (child instanceof Row && !((Row) child).plain && !(parent instanceof Group)) {
+            View last = parent.getChildCount() == 0 ? null : parent.getChildAt(parent.getChildCount() - 1);
+            if (last instanceof Group) {
+                ((Group) last).addView(child, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                return;
+            }
+            Group g = new Group(parent.getContext());
+            g.addView(child, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            child = g;
+        }
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(parent.getContext(), topMarginDp);
@@ -115,10 +126,10 @@ final class Ui {
     static LinearLayout card(Context c, LinearLayout parent) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(c, 18);
+        int pad = dp(c, 20);
         box.setPadding(pad, pad, pad, pad);
         box.setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
-        add(parent, box, 14);
+        add(parent, box, 12);
         return box;
     }
 
@@ -167,8 +178,8 @@ final class Ui {
         b.setTypeface(MEDIUM);
         b.setStateListAnimator(null);
         b.setElevation(0);
-        b.setMinHeight(dp(c, 48));
-        b.setMinimumHeight(dp(c, 48));
+        b.setMinHeight(dp(c, 50));
+        b.setMinimumHeight(dp(c, 50));
         b.setPadding(dp(c, 22), 0, dp(c, 22), 0);
         int fill = Color.TRANSPARENT;
         int stroke = 0;
@@ -212,8 +223,8 @@ final class Ui {
         e.setTextSize(15);
         e.setTextColor(color(c, R.color.m3_on_surface));
         e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
-        e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        e.setBackground(shape(th(c).surface, dp(c, Math.min(th(c).buttonRadius, 16)), color(c, R.color.m3_outline), dp(c, 1)));
+        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        e.setBackground(shape(th(c).surfaceHigh, dp(c, 16), 0, 0));
         return e;
     }
 
@@ -298,67 +309,155 @@ final class Ui {
         return rowTile(c, label, null, iconRes, l);
     }
 
-    /** A list row that draws a thin line under itself, starting where the words start. */
-    private static final class Row extends LinearLayout {
-        private final android.graphics.Paint line = new android.graphics.Paint();
-        private final int inset;
-        boolean plain; // no line (the red "I need help" row has its own background)
+    /** One row of a list. Ui.add() puts rows that follow each other into one rounded Group. */
+    static final class Row extends LinearLayout {
+        /** Where the thin line above the next row starts, from the left edge. */
+        int inset;
+        /** Not part of a list (the red "I need help" row has its own background). */
+        boolean plain;
 
         Row(Context c) {
             super(c);
+            inset = dp(c, 18);
+        }
+    }
+
+    /** A rounded list: its rows, with a thin line between them. */
+    static final class Group extends LinearLayout {
+        private final android.graphics.Paint line = new android.graphics.Paint();
+
+        Group(Context c) {
+            super(c);
+            setOrientation(VERTICAL);
             line.setColor(th(c).outline);
-            line.setStrokeWidth(Math.max(1, dp(c, 1) / 2f));
-            inset = dp(c, 40);
+            setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
+            setClipToOutline(true);
         }
 
         @Override
         protected void dispatchDraw(android.graphics.Canvas g) {
             super.dispatchDraw(g);
-            if (!plain) g.drawLine(inset, getHeight() - line.getStrokeWidth(), getWidth(), getHeight() - line.getStrokeWidth(), line);
+            int inset = -1, high = Math.max(1, dp(getContext(), 1) / 2);
+            for (int i = 0; i < getChildCount(); i++) {
+                View ch = getChildAt(i);
+                if (ch.getVisibility() == GONE) continue;
+                if (inset >= 0) g.drawRect(inset, ch.getTop(), getWidth(), ch.getTop() + high, line);
+                inset = ch instanceof Row ? ((Row) ch).inset : dp(getContext(), 18);
+            }
         }
+    }
+
+    /** An empty row to fill in: side by side, with a touch ripple when it does something. */
+    static Row row(Context c, View.OnClickListener l) {
+        Row r = new Row(c);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(c, 18), dp(c, 12), dp(c, 18), dp(c, 12));
+        r.setMinimumHeight(dp(c, 64));
+        if (l != null) {
+            r.setClickable(true);
+            r.setFocusable(true);
+            r.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), null, new android.graphics.drawable.ColorDrawable(Color.WHITE)));
+            r.setOnClickListener(l);
+        }
+        return r;
+    }
+
+    /** A title with a smaller line under it, taking the free width of a row. */
+    static LinearLayout words(Context c, String title, String sub) {
+        LinearLayout w = new LinearLayout(c);
+        w.setOrientation(LinearLayout.VERTICAL);
+        TextView name = body(c, title, false);
+        name.setTextSize(16);
+        name.setLineSpacing(0f, 1f);
+        w.addView(name);
+        if (sub != null && !sub.isEmpty()) {
+            TextView s = body(c, sub, true);
+            s.setTextSize(13);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.topMargin = dp(c, 2);
+            w.addView(s, lp);
+        }
+        return w;
+    }
+
+    static ImageView icon(Context c, int res, int tint) {
+        ImageView i = new ImageView(c);
+        i.setImageResource(res);
+        i.setColorFilter(tint);
+        return i;
+    }
+
+    /** The small arrow at the end of a row that opens something. */
+    static View chevron(Context c) {
+        ImageView i = icon(c, R.drawable.ic_chevron, th(c).muted);
+        i.setAlpha(0.7f);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
+        lp.leftMargin = dp(c, 10);
+        i.setLayoutParams(lp);
+        return i;
+    }
+
+    /** A small colored label: "Allowed", "Waiting", "No". */
+    static TextView badge(Context c, String text, int fill, int ink) {
+        TextView t = new TextView(c);
+        t.setText(text);
+        t.setTextSize(12);
+        t.setTypeface(MEDIUM);
+        t.setTextColor(ink);
+        t.setSingleLine(true);
+        t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
+        t.setBackground(shape(fill, dp(c, 20), 0, 0));
+        return t;
+    }
+
+    /** A small button inside a row ("Ask"). */
+    static TextView pill(Context c, String text, boolean strong, View.OnClickListener l) {
+        Theme th = th(c);
+        TextView t = badge(c, text, strong ? th.accentContainer : th.surfaceHigh, strong ? th.onAccentContainer : th.muted);
+        t.setTextSize(14);
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setMinHeight(dp(c, 36));
+        t.setPadding(dp(c, 18), 0, dp(c, 18), 0);
+        if (l != null) {
+            t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(strong ? th.accentContainer : th.surfaceHigh, dp(c, 20), 0, 0), null));
+            t.setOnClickListener(l);
+        }
+        return t;
+    }
+
+    /** A round button with its name under it (Home's quick actions). */
+    static View roundAction(Context c, String label, int iconRes, View.OnClickListener l) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+        int[] ic = iconColors(c, label);
+        LinearLayout ring = new LinearLayout(c);
+        ring.setGravity(android.view.Gravity.CENTER);
+        ring.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).colorfulCards ? ic[0] : th(c).surface, dp(c, 28), 0, 0), null));
+        ring.addView(icon(c, iconRes, th(c).colorfulCards ? ic[1] : th(c).text), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        ring.setOnClickListener(l);
+        ring.setContentDescription(label);
+        col.addView(ring, new LinearLayout.LayoutParams(dp(c, 56), dp(c, 56)));
+        TextView name = body(c, label, true);
+        name.setTextSize(13);
+        name.setSingleLine(true);
+        name.setGravity(android.view.Gravity.CENTER);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(c, 8);
+        col.addView(name, lp);
+        return col;
     }
 
     /** One line of a list: a plain icon, a name, a smaller line under it and an arrow. Rows sit under each other with a thin line between. */
     static LinearLayout rowTile(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
-        LinearLayout t = new Row(c);
-        t.setOrientation(LinearLayout.HORIZONTAL);
-        t.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        t.setClickable(true);
-        t.setFocusable(true);
-        t.setMinimumHeight(dp(c, 60));
-        t.setPadding(0, dp(c, 12), 0, dp(c, 12));
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), null, new android.graphics.drawable.ColorDrawable(Color.WHITE)));
-
-        LinearLayout square = new LinearLayout(c);
-        square.setGravity(android.view.Gravity.CENTER);
-        ImageView icon = new ImageView(c);
-        icon.setImageResource(iconRes);
-        icon.setColorFilter(th(c).colorfulCards ? Theme.pastel(label)[1] : th(c).muted);
-        square.addView(icon, new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
-        t.addView(square, new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
-
-        LinearLayout words = new LinearLayout(c);
-        words.setOrientation(LinearLayout.VERTICAL);
-        TextView name = body(c, label, false);
-        name.setTextSize(16);
-        words.addView(name);
-        if (hint != null && !hint.isEmpty()) {
-            TextView sub = body(c, hint, true);
-            sub.setTextSize(13);
-            words.addView(sub);
-        }
-        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        nameLp.leftMargin = dp(c, 16);
-        t.addView(words, nameLp);
-
-        TextView arrow = new TextView(c);
-        arrow.setText("›");
-        arrow.setTextSize(20);
-        arrow.setPadding(dp(c, 10), 0, dp(c, 2), dp(c, 2));
-        arrow.setTextColor(th(c).muted);
-        t.addView(arrow);
-
-        t.setOnClickListener(l);
+        Row t = row(c, l);
+        t.inset = dp(c, 58);
+        t.addView(icon(c, iconRes, th(c).colorfulCards ? Theme.pastel(label)[1] : th(c).text), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        wl.leftMargin = dp(c, 16);
+        t.addView(words(c, label, hint), wl);
+        t.addView(chevron(c));
         return t;
     }
 
@@ -402,7 +501,7 @@ final class Ui {
                 t.setTextSize(13);
                 t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
                 t.setTextColor(color(c, on ? R.color.m3_on_primary_container : R.color.m3_on_surface_variant));
-                t.setBackground(shape(color(c, on ? R.color.m3_primary_container : R.color.m3_surface_container_high), dp(c, 8), 0, 0));
+                t.setBackground(shape(color(c, on ? R.color.m3_primary_container : R.color.m3_surface_container_high), dp(c, 20), 0, 0));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(c, 8);
@@ -429,10 +528,11 @@ final class Ui {
     static TextView banner(Context c, String text) {
         TextView t = new TextView(c);
         t.setText(text);
-        t.setTextSize(28);
+        t.setTextSize(32);
+        t.setLetterSpacing(-0.01f);
         t.setTypeface(th(c).heading);
         t.setTextColor(color(c, R.color.m3_on_surface));
-        t.setPadding(0, dp(c, 20), 0, dp(c, 8));
+        t.setPadding(dp(c, 4), dp(c, 28), 0, dp(c, 12));
         return t;
     }
 
@@ -445,38 +545,16 @@ final class Ui {
         t.setTextSize(14);
         t.setTypeface(MEDIUM);
         t.setTextColor(color(c, R.color.m3_on_surface_variant));
-        t.setPadding(0, 0, 0, 0);
+        t.setPadding(dp(c, 4), 0, 0, 0);
         return t;
-    }
-
-    /** One thing to do, with an optional hint. A list row like every other (it used to be a big tile). */
-    static LinearLayout actionCard(Context c, String label, String hint, int iconRes, boolean accent, View.OnClickListener l) {
-        return rowTile(c, label, hint, iconRes, l);
-    }
-
-    /** Holds actionCard()s: one under the other. */
-    static android.widget.GridLayout cardGrid(Context c) {
-        android.widget.GridLayout g = new android.widget.GridLayout(c);
-        g.setColumnCount(1);
-        g.setUseDefaultMargins(false);
-        return g;
-    }
-
-    static void addCard(android.widget.GridLayout grid, View card) {
-        android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
-        lp.width = 0;
-        lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
-        lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
-        grid.addView(card, lp);
     }
 
     /** The red row for "I need help". */
     static LinearLayout alertRow(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
         LinearLayout t = rowTile(c, label, hint, iconRes, l);
         t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).dangerContainer, dp(c, th(c).radius), 0, 0), null));
-        t.setPadding(dp(c, 16), dp(c, 14), dp(c, 12), dp(c, 14));
         ((Row) t).plain = true;
-        ((ImageView) ((LinearLayout) t.getChildAt(0)).getChildAt(0)).setColorFilter(th(c).error);
+        ((ImageView) t.getChildAt(0)).setColorFilter(th(c).error);
         return t;
     }
 
@@ -551,9 +629,9 @@ final class Ui {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         Theme th = th(a);
         bar.setBackgroundColor(th.navBg);
-        bar.setPadding(dp(a, 8), dp(a, 8), dp(a, 8), dp(a, 12));
+        bar.setPadding(dp(a, 8), dp(a, 10), dp(a, 8), dp(a, 12));
         String[] labels = {"Home", "Ask", "Apps", "Parent"};
-        int[] icons = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_bag_tile, R.drawable.ic_shield};
+        int[] icons = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_apps_tile, R.drawable.ic_shield_line};
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             boolean on = i == selected;
@@ -565,15 +643,16 @@ final class Ui {
             cell.setContentDescription(labels[i]);
             LinearLayout pill = new LinearLayout(a);
             pill.setGravity(android.view.Gravity.CENTER);
+            pill.setBackground(shape(on ? th.accentContainer : Color.TRANSPARENT, dp(a, 16), 0, 0));
             ImageView icon = new ImageView(a);
             icon.setImageResource(icons[i]);
-            icon.setColorFilter(on ? th.accent : th.muted);
+            icon.setColorFilter(on ? th.onAccentContainer : th.muted);
             pill.addView(icon, new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24)));
-            cell.addView(pill, new LinearLayout.LayoutParams(dp(a, 60), dp(a, 30)));
+            cell.addView(pill, new LinearLayout.LayoutParams(dp(a, 64), dp(a, 32)));
             TextView name = new TextView(a);
             name.setText(labels[i]);
             name.setTextSize(12);
-            name.setTextColor(on ? th.accent : th.muted);
+            name.setTextColor(on ? th.text : th.muted);
             name.setTypeface(MEDIUM);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = dp(a, 4);
@@ -602,9 +681,8 @@ final class Ui {
         android.widget.ScrollView scroll = new android.widget.ScrollView(a);
         scroll.addView(content);
         frame.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        View line = new View(a);
-        line.setBackgroundColor(th(a).outline);
-        frame.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(a, 1)));
+        scroll.setVerticalScrollBarEnabled(false);
+        if (android.os.Build.VERSION.SDK_INT >= 26) scroll.setDefaultFocusHighlightEnabled(false); // else the whole page turns gray after a key press
         frame.addView(bottomNav(a, navSelected), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         a.setContentView(frame);
     }
@@ -617,8 +695,8 @@ final class Ui {
         e.setTextSize(15);
         e.setTextColor(color(c, R.color.m3_on_surface));
         e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
-        e.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 12));
-        e.setBackground(shape(th(c).surface, dp(c, Math.min(th(c).buttonRadius, 16)), color(c, R.color.m3_outline), dp(c, 1)));
+        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        e.setBackground(shape(th(c).surfaceHigh, dp(c, 16), 0, 0));
         e.setThreshold(1);
         return e;
     }
