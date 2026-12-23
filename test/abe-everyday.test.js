@@ -128,3 +128,19 @@ test("one night, modes and plain questions: nothing is changed for longer or wid
   assert.match(at([15, 0], "what's blocked right now").say, /TikTok/, "an app behind our block page counts as blocked");
   assert.match(at([15, 0], "allow the channel mark rober").say, /mark rober/);
 });
+
+test("a typo in the time never makes it for good, and days end on their last day", async () => {
+  const { assistantReply } = await import("../src/assistant.js");
+  const { normalizePlans, applySettingPlans } = await import("../src/policy.js");
+  const now = new Date(2026, 11, 23, 15, 0).getTime();
+  const say = (text) => assistantReply(text, { apps: [{ p: "com.snapchat.android", l: "Snapchat" }, { p: "com.android.chrome", l: "Chrome" }], plans: [], config: {}, now });
+  const minutes = (text) => Math.round((say(text).actions[0].until - now) / 60000);
+  assert.equal(minutes("allow snapchat for 45 mni"), 45);
+  assert.equal(minutes("allow snapchat for an huor"), 60);
+  assert.equal(minutes("allow snapchat for 2 months"), 60 * 1440);
+  assert.equal(say("pls bock acccess to chrome").actions[0].mode, "block", "never the opposite");
+  const tz = -new Date(now).getTimezoneOffset();
+  const shutOn = (text, ...day) => !!applySettingPlans({ apps: {}, plans: normalizePlans([say(text).actions[0].plan]) }, new Date(...day).getTime(), tz).config.apps["com.snapchat.android"];
+  assert.deepEqual([shutOn("block snapchat for 6 days", 2026, 11, 23, 15, 1), shutOn("block snapchat for 6 days", 2026, 11, 29, 20), shutOn("block snapchat for 6 days", 2026, 11, 30, 9)], [true, true, false]);
+  assert.deepEqual([shutOn("no snapchat until december 25", 2026, 11, 24, 20), shutOn("no snapchat until december 25", 2026, 11, 25, 9)], [true, false]);
+});

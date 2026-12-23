@@ -94,6 +94,33 @@ export function assistantReply(input0, ctx0) {
     const cfg = ctxO.config || {}, st = cfg.screenTime || {}, apps21 = (ctxO.apps || []).filter((a) => a && a.p && a.l && a.p !== "com.familymdm.agent");
     const again = (t) => assistantReply(t, { ...(ctx0 || {}), __r21: true });
     // The reason they give ("because he cleaned his room") and "everything else off" are not part of the request.
+    /** "mni", "miinutes", "huors" → the time word it was meant to be; null when it is right already or something else. */
+    function timeWord(w) {
+      w = String(w).toLowerCase();
+      if (/^(?:m|min|mins|minute|minutes|h|hr|hrs|hour|hours|month|months)$/.test(w)) return null;
+      const off = (a, b) => { // letters added, left out, changed, or two swapped
+        const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+        for (let j = 1; j <= b.length; j++) d[0][j] = j;
+        for (let i = 1; i <= a.length; i++) for (let j = 1; j <= b.length; j++) {
+          d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+          if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+        }
+        return d[a.length][b.length];
+      };
+      if (/^(?:mni|mnis|mnin|minn|miin|misn|mims|mns)$/.test(w)) return "min";
+      if (w.length >= 5 && w[0] === "m" && /n/.test(w) && Math.min(off(w, "minute"), off(w, "minutes")) <= 2) return "minutes";
+      if (/^(?:hsr|hhr|hrr|hrss)$/.test(w)) return "hours";
+      if (w.length >= 4 && w[0] === "h" && Math.min(off(w, "hour"), off(w, "hours")) <= 1) return "hours";
+      return null;
+    }
+    // A mistyped "minutes" or "hours" after a number ("for 45 mni"): without this the time is lost and the app opens for good.
+    textO = textO.replace(/(\d|\b(?:an?|one|two|three|half an?|couple of) )(\s*)([mh][a-z]{2,8})\b/gi, (all, n, gap, w) => { const x = timeWord(w); return x ? n + (gap || (/ $/.test(n) ? "" : " ")) + (/^(?:an?|one|half)/i.test(n) ? x.replace(/s$/, "") : x) : all; })
+      // Weeks and months are days here, or "for 2 months" would mean for good.
+      .replace(/\b(for|next) (\d+|a|one|two|three|a couple of) (weeks?|months?)\b(?! from)/gi, (all, p, n, w) => p + " " + (({ a: 1, one: 1, two: 2, three: 3, "a couple of": 2 }[n.toLowerCase()] || +n) * (/^w/i.test(w) ? 7 : 30)) + " days")
+      // "bock access to Chrome" must never be read as opening it.
+      .replace(/\b(un)?(?:bock|blok|blcok|bolck|blokc|lbock|bloc|blck|blocck|bblock|blpck|vlock|blokk)(ed|ing)?\b/gi, (all, un, end) => (un || "") + "block" + (end || ""))
+      .replace(/\bac+c?es+s?\b/gi, "access")
+      .replace(/\b(?:wh?at'?s|whast|wat's|what'?s)[ -]ap+\b(?!s)(?! (?:is|does|did|do|uses?|was|should i|has)\b(?! (?:blocked|allowed|open)))/gi, "WhatsApp");
     textO = textO.replace(/[,.]?\s+(?:because|cuz|cause|since|as)\s+(?:he|she|they|i|my|it|we)(?:'?s|'?re|'?ve)?\b.*$/i, "")
       .replace(/^((?:only|just|allow only|allow just|keep only|open only|nothing but)\b.{3,80}?)[,;]?\s*(?:and\s+)?(?:block |close |lock )?\b(?:everything|anything|all|the rest)(?:\s+else)?(?:\s+(?:is |stays? |should be |turned )?(?:off|blocked|closed|locked))?\s*$/i, "$1").trim();
     const g = textO.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9:.%+ ]+/g, " ").replace(/\s+/g, " ").replace(/^(?:hey |hi |ok |okay |so |abe |please |pls |can you |could you |will you |i want (?:you )?to |i need (?:you )?to |i d like to )+/, "").trim();
@@ -179,6 +206,19 @@ export function assistantReply(input0, ctx0) {
           if (add.length) return yesNo("Keep " + names + " open whenever " + named.name + " mode is on? Everything else stays closed in it.", "Keep open", { say: names + " stays open in " + named.name + " mode.", actions: [{ type: "config", patch: { modes: modes.map((x) => (x === named ? { ...x, allowApps: [...now, ...fresh.map((x2) => x2[0])] } : x)) } }] });
           if (/\bmusic\b/.test(m[1])) return say("I don’t see a music app on this phone to keep open.");
         } }
+      // Closed for days: a plan with a last day, or "for 6 days" would mean for good.
+      { const m = /^(?:block|close|lock|no|take away|take|ban)\b(.+?)\b(?:for (?:the next )?(\d+) days?|(?:until|till|til) (jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* (\d{1,2})(?:st|nd|rd|th)?)$/.exec(g);
+        if (m && !many && !/\b(?:every|except|from|at|internet|screen|phone)\b/.test(m[1]) && (m[3] || (+m[2] >= 2 && +m[2] <= 400))) {
+          const t1 = " " + m[1].replace(/[^a-z0-9]+/g, " ").trim() + " ", list = apps21.filter((a) => { const l = a.l.toLowerCase().replace(/[^a-z0-9]+/g, " ").trim(); return l.length > 2 && t1.includes(" " + l + " "); }), a1 = appIn(m[1]);
+          const go = list.length ? list : a1 ? [a1] : [];
+          if (go.length) {
+            const end = new Date(nowO); // the last day it is closed
+            if (m[3]) { end.setMonth("jan feb mar apr may jun jul aug sep oct nov dec".split(" ").indexOf(m[3]), +m[4] - 1); end.setHours(23, 59, 0, 0); if (end.getTime() < nowO) end.setFullYear(end.getFullYear() + 1); }
+            else end.setDate(end.getDate() + +m[2]);
+            const ymd = (d) => d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"), names = go.map((a) => a.l).join(", ");
+            const day = end.toLocaleDateString("en-US", { weekday: "long", month: "long", day: "numeric" }), set = { apps: Object.fromEntries(go.map((a) => [a.p, { mode: "block", label: a.l }])) };
+            return say(names + (go.length > 1 ? " are" : " is") + " blocked through " + day + ". After that " + (go.length > 1 ? "they open" : "it opens") + " again by " + (go.length > 1 ? "themselves" : "itself") + ".", [{ type: "plan", plan: { id: "days" + (nowO % 1e9).toString(36), on: true, days: [0, 1, 2, 3, 4, 5, 6], at: "00:00", type: "setting", seconds: 86400, from: ymd(D), to: ymd(end), label: names + " blocked through " + day, set } }], { last: { target: { kind: "app", pkg: go[0].p, label: go[0].l } } });
+          } } }
       // "Take away Snapchat until Friday": the same as blocking it until then, and it comes back by itself.
       { const a = appIn(g), m = /^(?:take away|take|no|no more|remove)\b.*?\b((?:until|till|til|for)\s+(?!good|ever|him|her|now)[a-z0-9: ]+)$/.exec(g); if (a && m && !many && !/\binternet\b|\bevery\b|\bfrom \d/.test(g) && (/^take\b.*\baway\b/.test(g) || /^(?:no|remove)\b/.test(g))) return again("block " + a.l + " " + m[1].replace(/^til?l?\b/, "until")); }
       if (/\bfactory ?reset(?:ting)?\b|\breset(?:ting)? (?:it|the phone|his phone|her phone)\b/.test(g) && /\b(?:stop|block|prevent|dont let|do not let|cant|never|keep)\b/.test(g) && !/\b(?:disable|unblock|turn off|allow|remove|take off)\b/.test(g)) return (cfg.restrictions || {}).factoryResetDisabled ? say("He can’t: resetting from the phone’s Settings is already blocked.") : say("Resetting the phone from its Settings is blocked now. The buttons-and-restart way is harder to stop, and I can’t promise that one.", [restrict("factoryResetDisabled")]);
