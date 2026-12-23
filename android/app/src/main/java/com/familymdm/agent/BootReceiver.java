@@ -8,6 +8,12 @@ public class BootReceiver extends BroadcastReceiver {
     @Override
     public void onReceive(Context context, Intent intent) {
         if (Intent.ACTION_BOOT_COMPLETED.equals(intent.getAction())) Tamper.onBoot(context);
+        // Updated: whatever this version newly needs, it gives itself now, not at the next hourly look.
+        if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {
+            final Context app = context.getApplicationContext();
+            Agent.prefs(app).edit().putLong("selfGrantAt", System.currentTimeMillis()).apply();
+            new Thread(() -> PermissionGrant.grantAll(app, app.getPackageName(), true, false), "grant-after-update").start();
+        }
         Agent.startServiceIfEnrolled(context);
         // LockGuard was just updated from its Updates page: open that page again, so the person sees it worked.
         if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(intent.getAction())) {

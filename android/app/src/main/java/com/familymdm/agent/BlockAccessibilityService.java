@@ -93,6 +93,126 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private long a11yPollUntil, a11yBackAt, a11yLoggedAt;
+    // ---------- the switch of the Discover panel itself ----------
+
+    private static final String HOME_APP = "com.sec.android.app.launcher";
+    private static final String MEDIA_PAGE = "com.android.homescreen.settings.MinusOnePageSettingActivity";
+    private boolean mediaWorking;
+    private long mediaTriedAt;
+
+    /** Google locked for good (not just outside its hours), so the Discover panel must be switched off. */
+    private boolean discoverMustBeOff() {
+        try {
+            return ("," + Agent.prefs(this).getString("crashApps", "") + ",").contains("," + Protection.GOOGLE + ",")
+                    && !EmergencyUnlock.isActive(this) && Agent.dpm(this).isDeviceOwnerApp(getPackageName());
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
+     * Samsung's home screen has a page with one switch for the Discover panel ("Add media page to Home screen"). Android gives a manager no call for
+     * it, so LockGuard presses it, like its other switches: off when Google is locked, and whoever opens the page meanwhile is sent home, like
+     * from LockGuard's own accessibility page. Switched on some other way (editing the home screen), the next swipe to it switches it off again.
+     */
+    private void watchMediaPage(String cls) {
+        if (mediaWorking) return;
+        boolean page = MEDIA_PAGE.equals(cls);
+        if (!page && !cls.endsWith("LauncherActivity")) return;
+        android.content.SharedPreferences p = Agent.prefs(this);
+        if (!discoverMustBeOff()) {
+            if (p.getBoolean("mediaPageOff", false)) p.edit().remove("mediaPageOff").apply();
+            return;
+        }
+        if (page) mediaPageOff(true);
+        else if (!p.getBoolean("mediaPageOff", false) && !bouncing && System.currentTimeMillis() - p.getLong("mediaPageFailAt", 0) > 6 * 3600_000L) mediaPageOff(false);
+    }
+
+    /** opened: a person opened the page. Otherwise LockGuard opens it itself (only from the home screen, never over an app in use). */
+    private void mediaPageOff(boolean opened) {
+        long now = System.currentTimeMillis();
+        if (mediaWorking || !discoverMustBeOff()) return;
+        if (!opened) {
+            if (now - mediaTriedAt < 20_000) return;
+            mediaTriedAt = now;
+            android.content.Intent i = new android.content.Intent().setClassName(HOME_APP, MEDIA_PAGE).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK
+                    | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION | android.content.Intent.FLAG_ACTIVITY_NO_HISTORY | android.content.Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS);
+            try {
+                if (getSystemService(android.app.KeyguardManager.class).isKeyguardLocked()) return;
+                if (getPackageManager().resolveActivity(i, 0) == null) { // another home screen: only the swipe is stopped there
+                    Agent.prefs(this).edit().putLong("mediaPageFailAt", now).apply();
+                    return;
+                }
+                coveredAt = now;
+                coverNow();
+                startActivity(i);
+            } catch (Exception e) {
+                Agent.prefs(this).edit().putLong("mediaPageFailAt", now).apply();
+                main.post(uncover);
+                return;
+            }
+        } else {
+            coveredAt = now;
+            coverNow();
+        }
+        mediaWorking = true;
+        main.post(new Runnable() {
+            int tries;
+            boolean pressed;
+            long pressedAt;
+
+            @Override
+            public void run() {
+                long n = System.currentTimeMillis();
+                coveredAt = n;
+                coverNow();
+                Boolean on = null;
+                try {
+                    AccessibilityNodeInfo root = getRootInActiveWindow();
+                    AccessibilityNodeInfo sw = root == null ? null : byId(root, "sesl_switchbar_switch");
+                    if (sw != null && sw.refresh()) {
+                        on = sw.isChecked();
+                        if (on && n - pressedAt > 900) {
+                            AccessibilityNodeInfo t = sw;
+                            while (t != null && !t.isClickable()) t = t.getParent();
+                            if (t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                                pressed = true;
+                                pressedAt = n;
+                            }
+                        }
+                    }
+                } catch (Exception ignored) {
+                }
+                if (Boolean.FALSE.equals(on)) {
+                    Agent.prefs(BlockAccessibilityService.this).edit().putBoolean("mediaPageOff", true).remove("mediaPageFailAt").apply();
+                    end(opened ? "Someone opened the Discover switch: " + (pressed ? "switched off again and " : "") + "sent home"
+                            : pressed ? "Google is locked: its Discover page was switched off on the home screen" : null);
+                    return;
+                }
+                if (++tries > 30) {
+                    if (!opened) Agent.prefs(BlockAccessibilityService.this).edit().putLong("mediaPageFailAt", n).apply();
+                    end("The Discover switch could not be switched off here; swiping to it is still stopped");
+                    return;
+                }
+                main.postDelayed(this, 120);
+            }
+
+            private void end(String note) {
+                if (note != null) Agent.addEvent(BlockAccessibilityService.this, "restriction", note);
+                lastHomeAt = System.currentTimeMillis();
+                performGlobalAction(GLOBAL_ACTION_HOME);
+                main.removeCallbacks(uncover);
+                main.postDelayed(uncover, 450);
+                main.postDelayed(() -> mediaWorking = false, 700);
+            }
+        });
+    }
+
+    private static AccessibilityNodeInfo byId(AccessibilityNodeInfo root, String id) {
+        java.util.List<AccessibilityNodeInfo> l = root.findAccessibilityNodeInfosByViewId(HOME_APP + ":id/" + id);
+        return l == null || l.isEmpty() ? null : l.get(0);
+    }
+
     private boolean a11yPolling;
 
     /**
@@ -356,6 +476,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
         if (feedDragged(pkg)) return;
+        if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
@@ -667,6 +788,11 @@ public class BlockAccessibilityService extends AccessibilityService {
                     bouncing = false;
                     main.removeCallbacks(uncover);
                     main.postDelayed(uncover, 120);
+                    // It could be swiped to, so its switch is on: off with it (behind the same black sheet).
+                    if (closed >= 2) {
+                        Agent.prefs(BlockAccessibilityService.this).edit().remove("mediaPageOff").apply();
+                        mediaPageOff(false);
+                    }
                     return;
                 }
                 coveredAt = n;
