@@ -69,3 +69,39 @@ test("an app is not deleted from the chat, and the reason given is not part of t
   assert.equal(r.actions[0].cmd, "addTime");
   assert.equal(r.actions[0].args.minutes, 30);
 });
+
+const phoneApps = [["com.samsung.android.dialer", "Phone"], ["com.samsung.android.messaging", "Messages"], ["com.google.android.googlequicksearchbox", "Google"], ["com.google.android.apps.maps", "Maps"], ["com.zhiliaoapp.musically", "TikTok"], ["com.instagram.android", "Instagram"]].map(([p, l]) => ({ p, l }));
+const say2 = (t, config = {}) => assistantReply(t, { apps: phoneApps, plans: [], now, config, phone: {}, history: [], requests: [], findSettings: () => [], findSwitches: () => [], status: () => "" });
+
+test("locking the phone locks the phone, not an app that is called Phone", () => {
+  assert.deepEqual(say2("lock the phone for 90 minutes").actions, [{ type: "command", cmd: "lock", args: { minutes: 90 } }]);
+  assert.deepEqual(say2("lock his phone").actions[0].cmd, "lock");
+  const long = say2("lock the phone for 12 hours").actions[0]; // one lock lasts 8 hours at most
+  assert.equal(long.patch.modeNow.until, now + 720 * 60000);
+  assert.deepEqual(say2("unlock the phone").actions[0].cmd, "unlock");
+});
+test("asking to stop a thing never does the thing", () => {
+  assert.deepEqual(say2("dont let him take screenshots").actions, []);
+  assert.deepEqual(say2("turn off his location").actions, []);
+  assert.deepEqual(say2("dont block google maps").actions.map((a) => a.label + " " + a.mode), ["Maps allow"], "Maps only, not Google");
+  assert.deepEqual(say2("unblock everything", { apps: { "com.zhiliaoapp.musically": { mode: "block" } } }).actions, [], "asks first");
+});
+test("grounded for a week, and ungrounded", () => {
+  const m = patch(say2("hes grounded for a week")).modeNow;
+  assert.equal(m.until, now + 7 * 1440 * 60000);
+  assert.equal(say2("hes grounded for 2 hours").actions[0].cmd, "lock");
+  assert.equal(say2("ungrounded").actions[0].cmd, "unlock");
+});
+test("a basic phone asks first and keeps calls and texts", () => {
+  const r = say2("make it like a basic phone");
+  assert.deepEqual(r.actions, []);
+  const blocked = r.ask.options[0].reply.actions.map((a) => a.label);
+  assert.ok(blocked.includes("TikTok") && !blocked.includes("Phone") && !blocked.includes("Messages"));
+});
+test("weekday and weekend time, and an app only on Saturday nights", () => {
+  const r = say2("only 1 hour a day on weekdays and 3 on weekends");
+  assert.deepEqual(r.actions, [{ type: "dailyLimit", minutes: 60 }, { type: "config", patch: { "screenTime/weekendLimit": 180, "screenTime/weekendDays": [0, 6] } }]);
+  const y = say2("let him use instagram only on saturday nights");
+  assert.equal(y.actions[0].mode, "block");
+  assert.deepEqual(y.actions[1].plan.days, [6]);
+});
