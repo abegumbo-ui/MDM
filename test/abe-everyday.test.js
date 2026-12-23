@@ -1,0 +1,71 @@
+// Everyday messages that are not "block X" (assistant.js, Round 21), each with what must come out of it.
+import test from "node:test";
+import assert from "node:assert/strict";
+import { assistantReply } from "../src/assistant.js";
+
+const apps = [["com.whatsapp", "WhatsApp"], ["com.zhiliaoapp.musically", "TikTok"], ["com.google.android.youtube", "YouTube"], ["com.roblox.client", "Roblox"], ["com.spotify.music", "Spotify"], ["com.facebook.katana", "Facebook"], ["com.netflix.mediaclient", "Netflix"], ["com.waze", "Waze"]].map(([p, l]) => ({ p, l }));
+const base = { apps: { "com.zhiliaoapp.musically": { mode: "block" } }, screenTime: { dailyLimit: 120, bedtime: { days: [0, 1, 2, 3, 4], from: "22:00", to: "07:00" }, appLimits: {} }, browserFilter: "moderate", safeSearch: true };
+const now = new Date(2026, 11, 23, 15, 0).getTime(); // 3 PM
+const usage = { "2026-12-22": { total: 90, apps: [] }, "2026-12-23": { total: 75, apps: [{ p: "com.roblox.client", l: "Roblox", m: 40 }] } };
+const say = (t, config = base) => assistantReply(t, { apps, plans: [], now, config, phone: { usage }, history: [], requests: [], findSettings: () => [], findSwitches: () => [], status: () => "", deviceName: "Dovid", agent: { build: 1490, latest: 1500 } });
+const patch = (r) => Object.assign({}, ...(r.actions || []).filter((a) => a.type === "config").map((a) => a.patch));
+
+test("bedtime moves later, earlier or to a time, and keeps its days and its end", () => {
+  assert.deepEqual(say("make bedtime half an hour later").actions, [{ type: "bedtime", schedule: { days: [0, 1, 2, 3, 4], from: "22:30", to: "07:00" } }]);
+  assert.equal(say("move bedtime to 9:30").actions[0].schedule.from, "21:30");
+  assert.match(say("can he use his phone at night").say, /^No\. It locks from 10 PM to 7 AM/);
+});
+test("modes start for a time, ask how long when it was not said, and end", () => {
+  const m = patch(say("start travel mode until 5")).modeNow;
+  assert.equal(m.name, "Travel");
+  assert.equal(m.until, now + 120 * 60000);
+  assert.deepEqual(m.allowApps, ["com.spotify.music", "com.waze"], "never TikTok, whose package name says music");
+  assert.equal(say("put the phone in school mode").ask.options.length, 4);
+  assert.equal(patch(say("only calls for 2 hours")).modeNow.allowApps.length, 0);
+  const on = { ...base, modeNow: { name: "School", until: now + 1e6 } };
+  assert.equal(patch(say("end school mode", on)).modeNow, null);
+});
+test("a message or a ring goes to the phone", () => {
+  assert.deepEqual(say("send him a message saying come home").actions, [{ type: "command", cmd: "message", args: { text: "Come home" } }]);
+  assert.equal(say("say dinner is ready on his phone").actions[0].args.text, "Dinner is ready");
+  assert.equal(say("tell him to call me").actions[0].args.text, "Call me");
+  assert.equal(say("ring the phone i cant find it").actions[0].cmd, "ring");
+});
+test("questions change nothing", () => {
+  for (const q of ["why cant he open tiktok", "how much was he on roblox today", "can he factory reset it", "is reddit blocked", "is there an update", "what is he looking at right now", "how long was he on the phone yesterday"]) assert.deepEqual(say(q).actions, [], q);
+  assert.match(say("how much was he on roblox today").say, /Roblox: 40 min today, of 1 h 15 min in all/);
+  assert.match(say("how long was he on the phone yesterday").say, /^1 h 30 min/);
+});
+test("a channel or a singer is looked up, never opened as the whole of YouTube", () => {
+  const r = say("allow the nasa channel on youtube");
+  assert.deepEqual(r.actions, []);
+  assert.deepEqual(r.links[0].find, { kind: "channel", q: "nasa" });
+  assert.deepEqual(say("let him play avraham fried songs").links[0].find, { kind: "music", q: "avraham fried" });
+});
+test("what was already stricter is never loosened", () => {
+  assert.deepEqual(say("i dont want him to see pictures of women online", { ...base, blockImages: true }).actions, []);
+  assert.deepEqual(say("i dont want him to see pictures of women online", { ...base, pictureGuard: "skin" }).actions, []);
+  assert.deepEqual(say("dont let strangers call him", { ...base, callsIn: "list" }).actions, []);
+  assert.deepEqual(say("no gambling sites").actions, []);
+  assert.ok(say("turn off the filter for 10 minutes").actions.length === 0);
+  assert.ok(say("remove lockguard").actions.length === 0);
+});
+test("web safety in plain words", () => {
+  assert.deepEqual(patch(say("i dont want him to see pictures of women online")), { pictureGuard: "skin", skinWho: "women" });
+  assert.deepEqual(patch(say("stop videos from playing on websites")), { blockVideos: true });
+  assert.deepEqual(patch(say("he keeps getting ads")), { blockAds: true });
+  assert.deepEqual(patch(say("dont let him use incognito")), { "chromePolicy/noIncognito": true });
+  assert.deepEqual(patch(say("block news websites")), { filterExtras: ["news"] });
+  assert.deepEqual(patch(say("dont let strangers call him")), { callsIn: "contacts" });
+  assert.deepEqual(patch(say("lower the volume max to half")), { maxVolume: 50 });
+  const r = say("let him on espn just for today");
+  assert.equal(r.actions[0].host, "espn.com");
+  assert.equal(r.actions[0].until, new Date(2026, 11, 24).getTime());
+});
+test("an app is not deleted from the chat, and the reason given is not part of the request", () => {
+  assert.deepEqual(say("uninstall netflix").actions, []);
+  assert.equal(say("make facebook unusable but leave the icon").actions[0].mode, "broken");
+  const r = say("give him an extra half hour today because he cleaned his room");
+  assert.equal(r.actions[0].cmd, "addTime");
+  assert.equal(r.actions[0].args.minutes, 30);
+});

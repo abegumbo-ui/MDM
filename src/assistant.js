@@ -88,6 +88,162 @@ export function assistantReply(input0, ctx0) {
   }
   // "Unlock the phone app" is about the Phone (dialer) app, not unlocking the phone itself: said the way Abe already understands it.
   textO = textO.replace(/\b(un)?lock(?:ed)?\s+(?:the\s+|his\s+|her\s+|their\s+)?(phone|dialer|calling|calls?)\s+app\b/gi, (m, un, w) => (un ? "unblock" : "block") + " the " + w + " app");
+  // ---- Round 21: everyday things parents say that are not "block X". Each one is recognised as a whole and answered with what
+  // the dashboard can really do. Nothing here loosens the filter; anything else falls through to the rules below. ----
+  if (!ctxO.__r21) {
+    const cfg = ctxO.config || {}, st = cfg.screenTime || {}, apps21 = (ctxO.apps || []).filter((a) => a && a.p && a.l && a.p !== "com.familymdm.agent");
+    const again = (t) => assistantReply(t, { ...(ctx0 || {}), __r21: true });
+    // The reason they give ("because he cleaned his room") and "everything else off" are not part of the request.
+    textO = textO.replace(/[,.]?\s+(?:because|cuz|cause|since|as)\s+(?:he|she|they|i|my|it|we)(?:'?s|'?re|'?ve)?\b.*$/i, "")
+      .replace(/^((?:only|just|allow only|allow just|keep only|open only|nothing but)\b.{3,80}?)[,;]?\s*(?:and\s+)?(?:block |close |lock )?\b(?:everything|anything|all|the rest)(?:\s+else)?(?:\s+(?:is |stays? |should be |turned )?(?:off|blocked|closed|locked))?\s*$/i, "$1").trim();
+    const g = textO.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9:.%+ ]+/g, " ").replace(/\s+/g, " ").replace(/^(?:hey |hi |ok |okay |so |abe |please |pls |can you |could you |will you |i want (?:you )?to |i need (?:you )?to |i d like to )+/, "").trim();
+    // Several requests in one message: the rules below take them apart one by one, so only the whole-message kinds are looked at here.
+    const many = /(?:[,;.]|\band\b|\bthen\b|\balso\b|\bbut\b|\bplus\b).*\b(?:block|allow|open|close|turn|set|limit|hide|lock|give|make|no|put|dont|bedtime|max)\b/i.test(textO.replace(/['’]/g, ""));
+    const NICK21 = { insta: "instagram", snap: "snapchat", yt: "youtube", fb: "facebook", "tik tok": "tiktok", "whats app": "whatsapp" };
+    const appIn = (s) => {
+      let best = null; const t = " " + s.replace(/[^a-z0-9 ]+/g, " ") + " ";
+      for (const a of apps21) { const l = a.l.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9]+/g, " ").trim(); if (l.length > 2 && t.includes(" " + l + " ") && (!best || l.length > best.n)) best = { a, n: l.length }; }
+      if (!best) for (const k of Object.keys(NICK21)) if (t.includes(" " + k + " ")) { const a = apps21.find((x) => x.l.toLowerCase() === NICK21[k]); if (a) best = { a, n: 3 }; }
+      return best && best.a;
+    };
+    const shut = (a) => ((cfg.apps || {})[a.p] || {}).mode === "block" || ((cfg.apps || {})[a.p] || {}).mode === "broken";
+    /** Apps by name (never the package name: TikTok's says "musically"), without the ones that are blocked. */
+    const appsWith = (re) => apps21.filter((a) => re.test(a.l) && !/tik ?tok/i.test(a.l) && !shut(a)).map((a) => a.p);
+    const D = new Date(nowO), minNow = D.getHours() * 60 + D.getMinutes();
+    const clk = (min) => { min = ((min % 1440) + 1440) % 1440; const h = Math.floor(min / 60), m = min % 60; return (h % 12 || 12) + (m ? ":" + String(m).padStart(2, "0") : "") + (h < 12 ? " AM" : " PM"); };
+    const hm = (min) => { min = ((min % 1440) + 1440) % 1440; return String(Math.floor(min / 60)).padStart(2, "0") + ":" + String(min % 60).padStart(2, "0"); };
+    const toM = (s) => { const [h, m] = String(s || "0:0").split(":").map(Number); return h * 60 + (m || 0); };
+    /** "9", "9:30", "9 pm" → minutes; evening = a bare hour from 1 to 11 means PM. */
+    const clockOf = (s, evening) => { const m = /\b(\d{1,2})(?:[:.](\d{2}))?\s*(am|pm|a m|p m)?\b/.exec(s || ""); if (!m || +m[1] > 24) return null; let h = +m[1] % 24; const ap = (m[3] || "").replace(" ", ""); if (ap === "pm" && h < 12) h += 12; if (ap === "am" && h === 12) h = 0; if (!ap && evening && h >= 1 && h < 12) h += 12; return h * 60 + (+m[2] || 0); };
+    /** "for 2 hours", "for the next hour", "until 5", "till bedtime", "tonight", "today" → minutes from now; null when not said. */
+    const lengthOf = (s) => {
+      let m;
+      if (/\bhalf an? hour\b|\bhalf hour\b/.test(s)) return 30;
+      if ((m = /\b(\d+(?:\.\d+)?)\s*(minutes?|mins?|min|hours?|hrs?|hr|days?)\b/.exec(s))) return Math.round(+m[1] * (/^d/.test(m[2]) ? 1440 : /^h/.test(m[2]) ? 60 : 1));
+      if (/\b(?:an|one|next|a) hour\b/.test(s)) return 60;
+      if (/\b(?:two|couple(?: of)?) hours\b/.test(s)) return 120;
+      if ((m = /\b(?:until|till|til)\s+(?:about\s+)?(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm|a m|p m)?)\b/.exec(s))) { let t = clockOf(m[1], false); if (!/[ap] ?m/.test(m[1]) && t <= minNow && t + 720 > minNow && t < 720) t += 720; if (t <= minNow) t += 1440; return t - minNow; }
+      if (/\b(?:until|till|til) (?:the )?morning\b/.test(s)) return ((7 * 60 - minNow + 1440) % 1440) || 1440;
+      if (/\b(?:tonight|until midnight|rest of (?:the|to) ?day|for today|today only|just today)\b/.test(s)) return 1440 - minNow;
+      return null; };
+    const lenText = (n) => (n >= 1440 && n % 1440 === 0 ? n / 1440 + (n === 1440 ? " day" : " days") : n >= 60 ? Math.floor(n / 60) + (n < 120 ? " hour" : " hours") + (n % 60 ? " and " + (n % 60) + " minutes" : "") : n + " minutes");
+    const until = (n) => nowO + n * 60000;
+    const place = (label, gr, tab, extra) => ({ label, g: gr, s: tab, ...(extra || {}) });
+    const say = (s, actions, more) => ({ say: s, actions: actions || [], ...(more || {}) });
+    const his = /\b(?:her|she|daughter|girl)\b/.test(g) ? "her" : "him";
+
+    // "Why can't he open TikTok?" → what is really in the way.
+    if (/^(?:why|how come)\b/.test(g) && /\b(?:cant|cannot|can not|doesnt|isnt|wont|not)\b/.test(g)) { const a = appIn(g); if (a) return again((his === "her" ? "she" : "he") + " says " + a.l + " doesnt work"); }
+    // Bedtime: later, earlier, or to a time.
+    if (!many && /\bbed ?time\b/.test(g) && !/\b(?:off|remove|cancel|delete|no bedtime|when|what|is)\b/.test(g)) {
+      const b = st.bedtime, shift = /\b(later|earlier|sooner)\b/.exec(g), n = lengthOf(g);
+      if (shift && n && b) { const from = toM(b.from) + (shift[1] === "later" ? n : -n); return say("Bedtime starts at " + clk(from) + " now (it was " + clk(toM(b.from)) + ") and still ends at " + clk(toM(b.to)) + ".", [{ type: "bedtime", schedule: { ...b, from: hm(from) } }], { why: "moved the start of bedtime" }); }
+      if (shift && !b) return say("There’s no bedtime set yet. Tell me one, like “bedtime 9 PM to 7 AM”.");
+      const to = /\b(?:to|at|be|is)\s+(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)$/.exec(g);
+      if (to && b && /\b(?:make|move|set|change|push|put)\b/.test(g)) { const from = clockOf(to[1], true); return say("Bedtime starts at " + clk(from) + " now (it was " + clk(toM(b.from)) + ") and still ends at " + clk(toM(b.to)) + ".", [{ type: "bedtime", schedule: { ...b, from: hm(from) } }]); }
+    }
+    if (/^(?:can|may|does|do|is) (?:he|she|they|my \w+)\b.*\b(?:use|on|have|open)\b.*\bphone\b.*\b(?:at night|all night|after bedtime|in the night|late)\b/.test(g)) return st.bedtime ? say("No. It locks from " + clk(toM(st.bedtime.from)) + " to " + clk(toM(st.bedtime.to)) + ((st.bedtime.days || []).length && st.bedtime.days.length < 7 ? ", on the nights you chose" : ", every night") + ". Calls for help still work.", [], { links: [place("Bedtime", "time", "hours")] }) : say("Yes, nothing locks it at night. Tell me a bedtime, like “bedtime 10 PM to 7 AM”.", [], { links: [place("Bedtime", "time", "hours")] });
+    // "Give him an extra half hour today": now, not at a time of day.
+    if (/\b(?:extra|more|bonus)\b/.test(g) && /\b(?:give|add|let)\b/.test(g) && lengthOf(g.replace(/\b(?:today|tonight)\b/g, "")) && /\b(?:today|tonight|now)\b/.test(g) && !/\b(?:every|at \d|tomorrow)\b/.test(g)) return again(textO.replace(/\s*\b(?:for )?(?:today|tonight|right now|now)\b/gi, ""));
+    if (/\b(?:safest|safe|best|good|kosher)\b.*\b(?:messengers?|messaging|chat|texting)\b(?: apps?)?/.test(g) && !appIn(g.replace(/messenger/g, ""))) return say("The phone’s own texts are the simplest: no groups of strangers, no videos, and you can keep a log.\nWhatsApp is next, with Status, Channels and media closed (one switch each). Snapchat, Instagram, Discord and Telegram are the ones to avoid for a child.", [], { links: [place("WhatsApp switches", "apps", "rules"), place("Texts log", "calls", "texts")] });
+    // "No phone at the table, 6 to 7 every night": the phone locks at that time.
+    { const m = /^(?:no|without)\s+(?:phone|phones|screens?|device)\b.*?\b(?:from\s+)?(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\s*(?:to|till|until|-)\s*(\d{1,2}(?:[:.]\d{2})?\s*(?:am|pm)?)\b(.*)$/.exec(g);
+      if (m) { const eve = /night|evening|dinner|supper|table/.test(g), a = clockOf(m[1], eve || !/am/.test(m[2])), b = clockOf(m[2], eve || !/am/.test(m[2])); const days = /\b(?:mon|tues|wednes|thurs|fri|satur|sun)days?\b.*|\bschool (?:nights|days)\b|\bweekdays?\b|\bweekends?\b/.exec(m[3] || ""); return again("lock the phone every " + (days ? days[0].replace(/^every /, "").replace(/s\b/g, "").replace(/school (night|day)/, "weekday") : "day") + " from " + clk(a) + " to " + clk(b)); } }
+    // How much was he on it?
+    if (!many && /^(?:how (?:much|long)|what did (?:he|she|they)|what(?:s| is| was) (?:his|her|their) (?:screen time|usage) (?:today|yesterday)|screen time (?:today|yesterday)|what has (?:he|she|they))\b/.test(g) && /\b(?:today|yesterday|on|use|used|using|play|played|do|did|doing|screen time|usage|spend|spent)\b/.test(g) && !/\b(?:extra|left|more|allowed|get|limit|bonus|site|website|search|call)/.test(g)) {
+      const us = (ctxO.phone && ctxO.phone.usage) || {}, days = Object.keys(us).sort();
+      const day = /yesterday/.test(g) ? days[days.length - 2] : days[days.length - 1], u = day && us[day], a = appIn(g) || (/\b(?:it|that)\b/.test(g) && ctxO.last && ctxO.last.target && ctxO.last.target.kind === "app" ? { p: ctxO.last.target.pkg, l: ctxO.last.target.label } : null), word = /yesterday/.test(g) ? "yesterday" : "today";
+      const mm = (n) => (n >= 60 ? Math.floor(n / 60) + " h " + (n % 60 ? (n % 60) + " min" : "") : n + " min").trim();
+      if (!u) return say("The phone hasn’t sent its screen time yet. It comes with each check-in.", [], { links: [place("Open Screen time", "time", "main")] });
+      if (a) { const x = (u.apps || []).find((y) => y.p === a.p); return say(x && x.m ? a.l + ": " + mm(x.m) + " " + word + ", of " + mm(u.total) + " in all." : a.l + " wasn’t used " + word + ".", [], { last: { target: { kind: "app", pkg: a.p, label: a.l } } }); }
+      return say(mm(u.total) + " on the phone " + word + (st.dailyLimit ? " (the limit is " + mm(st.dailyLimit) + " a day)" : "") + "." + ((u.apps || []).length ? "\n" + u.apps.slice(0, 6).map((x) => "• " + (x.l || x.p) + ": " + mm(x.m)).join("\n") : ""), [], { links: [place("Open Screen time", "time", "main")] });
+    }
+    // Modes: School, Bedtime, Travel or the parent's own; "only calls"; "only music for an hour".
+    {
+      const modes = Array.isArray(cfg.modes) && cfg.modes.length ? cfg.modes : [{ name: "School", allowApps: [] }, { name: "Bedtime", allowApps: [], noInternet: true }, { name: "Travel", allowApps: appsWith(/\bmaps\b|waze|spotify|music|24 ?six/i) }];
+      const start = (x, n) => say(x.name + " is on until " + clk(minNow + n) + (n >= 1440 ? " (" + lenText(n) + ")" : "") + ". Only calls" + ((x.allowApps || []).length ? " and " + (x.allowApps || []).map((p) => (apps21.find((a) => a.p === p) || {}).l || p).join(", ") : "") + " open" + (x.noInternet ? ", with no internet" : "") + ". Say “end " + x.name.toLowerCase() + "” to stop it sooner.", [{ type: "config", patch: { modeNow: { name: x.name, until: until(n), allowApps: x.allowApps || [], noInternet: !!x.noInternet } } }]);
+      const askLen = (x) => ({ say: "", actions: [], ask: { question: "For how long?", options: [[60, "1 hour"], [120, "2 hours"], [240, "4 hours"], [43200, "Until I end it"]].map(([n, l]) => ({ label: l, reply: n === 43200 ? { ...start(x, n), say: x.name + " is on until you end it." } : start(x, n) })) } });
+      if (cfg.modeNow && cfg.modeNow.until > nowO && /^(?:end|stop|turn off|finish|cancel|exit|leave)\b/.test(g) && (/\bmode\b/.test(g) || g.includes(String(cfg.modeNow.name).toLowerCase()))) return say(cfg.modeNow.name + " is over. Everything works as usual again.", [{ type: "config", patch: { modeNow: null } }]);
+      const named = modes.find((x) => new RegExp("\\b" + String(x.name).toLowerCase().replace(/[^a-z0-9 ]/g, "") + "\\s+mode\\b").test(g));
+      if (named && /\b(?:put|start|turn on|switch|set|go|use|enable|activate|do)\b/.test(g) && !/\bevery\b|\bset up\b/.test(g)) { const n = lengthOf(g); return n ? start(named, n) : askLen(named); }
+      if (/^(?:only|just|nothing but|allow only|let (?:him|her|them) only)\s+(?:(?:make |take )?(?:phone )?calls?|call)\b/.test(g) && !appIn(g) && !/\b(?:from|to|with|mom|dad|contacts?|numbers?|family)\b/.test(g)) { const x = { name: "Calls only", allowApps: [] }, n = lengthOf(g); return n ? start(x, n) : askLen(x); }
+      if (/\bmusic\b/.test(g) && /\b(?:nothing else|only|just)\b/.test(g) && !/\byoutube music\b/.test(g)) { const m = appsWith(/spotify|24 ?six|music|zing|naki|pandora|deezer|tidal/i).filter((p) => !/youtube(?!.*music)/.test(p)); if (m.length) { const x = { name: "Music only", allowApps: m.slice(0, 8) }, n = lengthOf(g); return n ? start(x, n) : askLen(x); } }
+    }
+    // "Make Facebook unusable but leave the icon."
+    if (/\b(?:leave|keep|with)\b.{0,14}\bicon\b/.test(g) && /\b(?:unusable|not (?:work|open|usable)|locked?|cant|stop(?:s|ped)? working|block)\b/.test(g)) { const a = appIn(g); if (a) return again("make " + a.l + " look broken"); }
+    // Pictures and videos.
+    if (!many && /\b(?:pictures?|pics?|images?|photos?)\b/.test(g) && /\b(?:women|woman|girls|ladies|females?|men|immodest|not (?:dressed|modest)|inappropriate|skin)\b/.test(g) && /\b(?:dont|do not|no|hide|block|stop|cover|filter|without)\b/.test(g)) {
+      if (cfg.blockImages) return say("Pictures are already hidden on every web page, so there’s nothing to see. That’s stricter than covering them.", [], { links: [place("Pictures", "browser", "pictures")] });
+      if (cfg.pictureGuard === "skin" && (cfg.skinWho || "all") === "all") return say("Skin is already covered in every picture on web pages, for everyone, and pictures that may show nudity are hidden.", [], { links: [place("Pictures", "browser", "pictures")] });
+      const who = /\b(?:women|woman|girls|ladies|females?)\b/.test(g) ? "women" : /\bmen\b/.test(g) ? "men" : "all";
+      return say("From the next check-in: pictures that may show nudity are hidden, and skin is covered" + (who === "women" ? " on women" : who === "men" ? " on men" : "") + " in every other picture. The phone checks each one itself, so a few can slip by or be covered for nothing. It works on web pages, not inside apps.", [{ type: "config", patch: { pictureGuard: "skin", skinWho: who } }], { links: [place("Pictures", "browser", "pictures")] }); }
+    if (!many && /\bvideos?\b/.test(g) && /\b(?:websites?|web ?pages?|web|sites?|online|internet)\b/.test(g) && /\b(?:stop|block|no|dont|disable|turn off|prevent)\b/.test(g) && !/\byoutube\b|\bstreaming\b/.test(g)) return say("Videos don’t play on web pages any more. YouTube has its own setting, and one site can still be allowed under Websites → Sites.", [{ type: "config", patch: { blockVideos: true } }]);
+    // YouTube channels and songs: found on the dashboard, where the parent sees them before allowing.
+    { const m = /^(?:allow|approve|unblock|add|let (?:him|her|them) (?:watch|see|have))\s+(?:the\s+)?(.{2,50}?)\s+(?:youtube )?channel\b/.exec(g);
+      if (m && !/\b(?:this|all|every|any)\b/.test(m[1])) return say("I’ll look for “" + m[1] + "” on YouTube. Tap below, check it’s the right one, and press Allow.", [], { links: [{ label: "Find “" + m[1] + "”", g: "youtube", s: "yt", find: { kind: "channel", q: m[1] } }] }); }
+    { const m = /^(?:let (?:him|her|them) (?:play|listen to|hear|have)|allow|approve|add)\s+(.{2,50}?)(?:s)?\s+(?:songs?|music|album|albums)\b/.exec(g);
+      if (m && !/\b(?:youtube|all|any|every|spotify|only)\b/.test(m[1]) && !appIn(m[1])) return say("I’ll look for “" + m[1] + "” in YouTube Music. Tap below and allow one song, or everything by them.", [], { links: [{ label: "Find “" + m[1] + "”", g: "youtube", s: "music", find: { kind: "music", q: m[1] } }] }); }
+    if (/\b(?:turn off|block|no|stop|close)\s+(?:the\s+)?(?:regular\s+)?youtube\b(?! music)/.test(g) && /\b(?:keep|leave|but not|except|allow|still)\b.{0,16}\b(?:youtube )?music\b/.test(g)) return again("block youtube");
+    // Find it, ring it, talk to whoever has it.
+    if (/\b(?:ring|make .{0,20}\b(?:ring|beep|sound|noise))\b/.test(g) && /\b(?:phone|it|tablet|device)\b/.test(g) && !/\bringer|ringtone|silent|volume|when\b/.test(g)) return say("Ringing it now, loud, even if it’s on silent. It stops when someone presses Stop, or after a minute.", [{ type: "command", cmd: "ring", args: {} }], { links: [place("See where it is", "device", "location")] });
+    {
+      const raw = textO.replace(/\s+/g, " ").trim();
+      const m = /^(?:please\s+|can you\s+|could you\s+)?(?:send|text|message|write|show)\s+(?:(?:him|her|them|my \w+|the phone|his phone|her phone)\s+)?(?:a\s+)?(?:message|note|text)?\s*(?:to (?:him|her|them|his phone|her phone|the phone|my \w+)\s*)?(?:saying|that says|to say|:|that)\s+(.{2,280})$/i.exec(raw)
+        || /^(?:please\s+|can you\s+)?(?:say|write|show|put|display)\s+(.{2,280}?)\s+on (?:his|her|the|their) (?:phone|screen)[.!]?$/i.exec(raw)
+        || /^(?:please\s+|can you\s+)?(?:tell|remind)\s+(?:him|her|them|my (?:son|daughter|kid|boy|girl|child))\s+(?:that\s+)?((?:to\s+(?:come|call|go|eat|get|do|pick|bring|be|charge|clean|wake)|dinner|supper|lunch|breakfast|its?|we|im|i['’ ]?m|mom|dad|the)\b.{1,280})$/i.exec(raw);
+      if (m) { const msg = m[1].replace(/^["“']|["”']$/g, "").replace(/^to\s+/i, "").trim(), text = msg.charAt(0).toUpperCase() + msg.slice(1); return say("Sent. “" + text + "” comes up on the phone at once, with a box to answer. The answer shows under Messages.", [{ type: "command", cmd: "message", args: { text: text.slice(0, 300) } }]); }
+    }
+    if (/^(?:let me know|tell me|alert me|notify me|warn me)\b.*\b(?:when|if)\b.*\b(?:gets?|arrives?|leaves?|reach(?:es)?|goes|comes?)\b/.test(g) && !/\bbattery|app|site\b/.test(g)) { const p = (cfg.places || []).find((x) => g.includes(String(x.name || "").toLowerCase())); return p ? say("You already get that: an alert when the phone arrives at or leaves " + p.name + "." + (cfg.locationEvery ? "" : " Switch on “Note where the phone is” for it to work."), [], { links: [place("Location", "device", "location")] }) : say("Save the place once (School, for example) and you get an alert each time the phone arrives or leaves.", [], { links: [place("Add a place", "device", "location")] }); }
+    // Who can call.
+    if (!many && /\b(?:strangers?|people (?:he|she|they) (?:doesnt|dont) know|unknown (?:numbers?|callers?|people)|spam|random (?:people|numbers))\b/.test(g) && /\bcall/.test(g) && /\b(?:dont|do not|no|block|stop|only)\b/.test(g)) return cfg.callsIn === "list" ? say("Strangers already can’t call: only the numbers on your list can.", [], { links: [place("Who can call", "calls", "rules")] }) : say("Only the phone’s contacts and the numbers you allow can call " + his + " now.", [{ type: "config", patch: { callsIn: "contacts" } }], { links: [place("Who can call", "calls", "rules")] });
+    if (/^(?:only|just)\s+(?!let (?:him|her|them)\b)(?:let\s+)?.{2,60}\bcall\b/.test(g) && /\b(?:mom|dad|mother|father|me|us|family|parents|grandma|grandpa)\b/.test(g)) { const nums = (cfg.callNumbers || []).map((x) => x.name).filter(Boolean); return nums.length ? say("", [], { ask: { question: "Only the numbers on your list (" + nums.join(", ") + ") will be able to call. Do it?", options: [{ label: "Yes", reply: { say: "Only the numbers on your list can call " + his + " now.", actions: [{ type: "config", patch: { callsIn: "list" } }] } }, { label: "Add numbers first", reply: { say: "Add them here, then choose “Only the numbers below”.", actions: [], links: [place("Who can call", "calls", "rules")] } }] } }) : say("Add their numbers here first, then choose “Only the numbers below”. I don’t want to lock you out of calling " + his + ".", [], { links: [place("Who can call", "calls", "rules")] }); }
+    // Volume.
+    { const m = /\b(?:volume|loud(?:ness|er)?|sound)\b/.test(g) && /\b(?:max|maximum|limit|cap|lower|at most|no (?:more|louder) than|half)\b/.test(g) && !/\d|\b(?:when|every|video call)\b/.test(g); if (m && !many) { const n = /\bhalf\b/.test(g) ? 50 : /\bquiet|low\b/.test(g) ? 30 : 0; if (n) { const v = [30, 50, 70, 85].reduce((a, b) => (Math.abs(b - n) < Math.abs(a - n) ? b : a)); return say("The volume can’t go above " + (v === 50 ? "half" : v + "%") + " now.", [{ type: "config", patch: { maxVolume: v } }]); } } }
+    // Protection questions.
+    if (/^(?:can|could|will) (?:he|she|they|my \w+|someone|anyone)\b.*\b(?:factory )?(?:reset|erase|wipe)\b/.test(g)) { const on = !!((cfg.restrictions || {}).factoryResetDisabled); return say(on ? "Not from Settings: factory reset is blocked." + ((cfg.frpAccounts || []).length ? " A reset from recovery mode asks for the Google account you chose." : " A reset from recovery mode (holding buttons while it starts) is still possible. Factory Reset Protection makes the phone useless after one.") : "Yes, right now it’s possible from Settings.", [], { links: [place(on ? "Extra protection" : "Block it", "security", on ? "extra" : "restrictions")] }); }
+    // Things that live on a page of the dashboard.
+    if (/\b(?:put|set|change|bring|go)\b.*\bback\b.*\b(?:yesterday|before|earlier|was|were|used to)\b|\b(?:restore|undo) (?:all |the )?(?:settings|everything)\b/.test(g) && !appIn(g)) return say("Settings history keeps your last 20 changes, each with a button to go back to it.", [], { links: [place("Settings history", "overview", "log")] });
+    if (/\b(?:copy|clone|same|transfer)\b.*\b(?:settings|setup|rules)\b.*\b(?:phone|tablet|device)\b|\b(?:copy|clone)\b.*\bto (?:his|her|the|my) (?:brother|sister|other)/.test(g)) return say("Open the other phone and use “Clone settings” there: it copies from this one, and you pick which parts.", [], { links: [place("Clone settings", "overview", "setup")] });
+    if (/\b(?:connect|join|add|put)\b.*\bwi ?-?fi\b/.test(g) && !/\bturn|off\b/.test(g)) return say("Type the network’s name and password here once, and the phone connects by itself.", [], { links: [place("Wi-Fi", "internet", "network")] });
+    if (/^(?:whats?|what is|show me what) (?:he|she|they)(?:s| is| are)? ?(?:is |are )?(?:looking at|doing|watching|playing|on)\b.*\b(?:now|right now|currently)?$/.test(g) && !/\btoday|yesterday\b/.test(g) || /\bsee (?:his|her|the) screen\b/.test(g)) return say("I can take a picture of the screen, or you can watch it live.", [], { ask: { question: "", optional: true, options: [{ label: "Take a screenshot", reply: { say: "Asked for one. It shows on the dashboard in a minute.", actions: [{ type: "command", cmd: "screenshot", args: {} }] } }] }, links: [place("Watch live", "safety", "screenshots")] });
+    // Updates: LockGuard's own and the apps'.
+    if (/^(?:is|are) there (?:any |an |a )?(?:new )?updates?\b|\b(?:does|do) .{0,20}need (?:an )?updat/.test(g) && !appIn(g)) { const b = (ctxO.agent || {}).build, l = (ctxO.agent || {}).latest; return say(b && l && b < l ? "Yes: LockGuard build " + l + " is out, this phone has " + b + "." : b && l ? "LockGuard is up to date (build " + b + ")." : "I can’t see this phone’s version yet.", [], { ask: b && l && b < l ? { question: "", optional: true, options: [{ label: "Update it now", reply: { say: "Updating LockGuard on the phone.", actions: [{ type: "command", cmd: "updateAgent", args: {} }] } }] } : undefined, links: [place("App updates", "apps", "updates")] }); }
+    // "Get him a good math app": well-known ones, installed only when the parent picks.
+    { const m = /\b(?:good|nice|safe|fun|best|kosher)\s+(\w+)?\s*(?:app|game|apps|games)\b/.exec(g);
+      const SHELF = { math: ["Khan Academy", "Photomath", "Prodigy Math"], reading: ["Khan Academy Kids", "Libby", "Epic"], spelling: ["Khan Academy Kids", "Duolingo ABC"], learning: ["Khan Academy", "Duolingo", "Khan Academy Kids"], language: ["Duolingo"], chess: ["Chess.com", "Lichess"], drawing: ["Sketchbook", "ibisPaint X"], kids: ["Khan Academy Kids", "PBS KIDS Games"], music: ["Simply Piano", "Metronome Beats"], puzzle: ["Sudoku", "Woodoku"], maps: ["Google Maps", "Waze"], weather: ["Weather Underground"], jewish: ["Sefaria", "Chabad.org"], torah: ["Sefaria"] };
+      if (m && /\b(?:get|find|install|recommend|suggest|need|want|whats|know)\b/.test(g)) { const k = Object.keys(SHELF).find((x) => g.includes(x)); if (k) return { say: "Well-known ones for " + k + ":", actions: [], ask: { question: "Which one?", options: SHELF[k].map((n) => ({ label: n, text: "install " + n })) } }; } }
+    if (/^(?:uninstall|delete)\b/.test(g) && !many) { const a = appIn(g); if (a && !/\b(?:limit|block|schedule|plan|time|rule)\b/.test(g)) return { say: "I don’t delete apps myself, because their data goes too. Blocking makes " + a.l + " disappear from the phone, and you can bring it back any time.", actions: [], last: { target: { kind: "app", pkg: a.p, label: a.l } }, ask: { question: "", optional: true, options: [{ label: "Block " + a.l, text: "block " + a.l }] }, links: [{ label: "Uninstall button", g: "apps", s: "main", p: a.p }] }; }
+    // Web safety said in plain words.
+    if (!many && /\b(?:ads|advertisements?|commercials|pop ?ups)\b/.test(g) && /\b(?:keeps?|too many|lots|so many|getting|block|stop|no|remove|get rid|hate|annoying)\b/.test(g) && !/^(?:is|are|do|does|what|why)\b|\b(?:unblock|allow|show)\b/.test(g)) return cfg.blockAds ? say("Ads are already blocked on web pages and in our YouTube. Ads inside other apps can only be closed by blocking that app’s internet.") : say("Ads are blocked now, on web pages and in our YouTube. Ads inside some apps can still show.", [{ type: "config", patch: { blockAds: true } }]);
+    if (!many && /\b(?:google|search|searches|searching)\b/.test(g) && /\b(?:safe|safer|clean|kosher)\b/.test(g) && !/\b(?:off|is|what|unsafe|not)\b/.test(g)) return cfg.safeSearch && !cfg.safeSearchOff ? say("SafeSearch is already on for Google, Bing and DuckDuckGo, in every browser.") : say("SafeSearch is on for Google, Bing and DuckDuckGo, in every browser.", [{ type: "config", patch: { safeSearch: true, safeSearchOff: false } }]);
+    if (!many && /\b(?:incognito|private (?:tabs?|browsing|mode|window))\b/.test(g) && /\b(?:dont|do not|no|block|stop|disable|turn off|without|cant)\b/.test(g)) return say("Chrome can’t open incognito tabs any more, so everything stays in its history.", [{ type: "config", patch: { "chromePolicy/noIncognito": true } }]);
+    // Kinds of site.
+    {
+      const KIND = [["gambling", /gambl|casino|betting/], ["drugs", /\bdrugs?\b|vap(?:e|ing)/], ["scams", /scam|phishing/], ["piracy", /pirat|torrent/], ["social", /social media|social network/], ["news", /\bnews\b/], ["shopping", /shopping/], ["dating", /dating/], ["adult", /adult|porn|inappropriate/]];
+      if (!many && /^(?:no|block|close|stop|dont allow|dont let \w+ (?:on|go to|see))\b/.test(g) && /\b(?:sites?|websites?|pages?)\b/.test(g) && !/\.[a-z]{2,}\b/.test(g)) {
+        const k = KIND.find((x) => x[1].test(g));
+        if (k) {
+          const f = cfg.browserFilter || "off", base = ["adult", "gambling", "drugs", "scams", "piracy"], name = { adult: "Adult", gambling: "Gambling", drugs: "Drug", scams: "Scam", piracy: "Piracy", social: "Social media", news: "News", shopping: "Shopping", dating: "Dating" }[k[0]] + " sites";
+          const have = f === "off" || (f === "custom" ? (cfg.filterKinds || ["adult"]).includes(k[0]) : base.includes(k[0]) || (f === "strict" && k[0] === "social") || (cfg.filterExtras || []).includes(k[0]));
+          if (have) return say(name + " are already closed, in every browser" + (f === "off" ? " (only the sites you approved open)" : "") + ".", [], { links: [place("What opens", "browser", "main")] });
+          const key = f === "custom" ? "filterKinds" : "filterExtras";
+          return say(name + " are closed in every browser from the next check-in.", [{ type: "config", patch: { [key]: [...new Set([...(cfg[key] || (f === "custom" ? ["adult"] : [])), k[0]])] } }]);
+        }
+      }
+    }
+    // Well-known sites by name: is it blocked, or open it just for today.
+    {
+      const SITE = { reddit: "reddit.com", espn: "espn.com", pinterest: "pinterest.com", twitch: "twitch.tv", wikipedia: "wikipedia.org", quora: "quora.com", tumblr: "tumblr.com", amazon: "amazon.com", ebay: "ebay.com", cnn: "cnn.com", twitter: "x.com", craigslist: "craigslist.org", temu: "temu.com", walmart: "walmart.com", linkedin: "linkedin.com", discord: "discord.com" };
+      const w = Object.keys(SITE).find((x) => new RegExp("\\b" + x + "\\b").test(g)), dom = (/\b([a-z0-9-]+\.(?:com|org|net|edu|gov|co|tv|io|info))\b/.exec(g) || [])[1] || (w && !appIn(g) ? SITE[w] : null);
+      const has = (l) => (l || []).some((x) => { const h = String((x && x.host) || x); return dom === h || dom.endsWith("." + h); });
+      if (dom && w && !/\.[a-z]{2,}\b/.test(g) && /^(?:is|are)\b/.test(g) && /\b(?:blocked|allowed|open|closed|on|off)\b/.test(g)) return say(has(cfg.dnsBlocklist) ? "Yes, " + dom + " is blocked: you put it on the list." : has(cfg.dnsAllowlist) ? dom + " is allowed: you put it on the list." : (cfg.browserFilter || "off") === "off" ? "Only approved sites open on this phone, so " + dom + " is closed unless it’s on your list." : "You haven’t set anything for " + dom + ". It opens unless it’s one of the kinds of site the filter closes.", [], { links: [place("Sites", "browser", "sites")] });
+      const today = /\b(?:just |only )?(?:for )?today(?: only)?\b/.test(g);
+      if (dom && today && /^(?:let|allow|open|unblock|give)\b/.test(g)) return say(dom + " is open until midnight. It closes again by itself.", [{ type: "site", host: dom, mode: "allow", until: until(1440 - minNow) }]);
+    }
+    // "He has a test tomorrow, no games tonight."
+    if (/\bno (?:games?|gaming)\b/.test(g) && /\b(?:tonight|today|until|till|this (?:evening|afternoon))\b/.test(g)) return again("block all games for " + (1440 - minNow + (/tonight|evening/.test(g) ? 420 : 0)) + " minutes");
+    if (/^(?:yes|yeah|yep|sure|ok do it|do it|go ahead|no|nope)$/.test(g) && !(ctxO.last && ctxO.last.pending)) return say(/^n/.test(g) ? "OK, nothing changed." : "I’m not waiting for a yes right now. Tell me what to do and I’ll do it.");
+  }
   // ---- Round 20: plain speech. Everyday, messy, typed-or-spoken requests → the plain forms below already understand ----
   const plainSpeech = (() => {
     // Abe's "plain speech" layer: turns everyday, messy, typed-or-spoken requests into the plain forms Abe's rules already

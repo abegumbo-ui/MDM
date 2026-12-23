@@ -41,7 +41,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld"]);
+const COMMANDS = new Set(["addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld", "message", "ring"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1718,6 +1718,11 @@ async function adminApiInner(request, env, url, session) {
         args.packageName = given.packageName;
         if (body.type === "installApp" && typeof given.label === "string") args.label = given.label.replace(/\s+/g, " ").trim().slice(0, 80);
         if (body.type === "installApp") args.approve = given.approve === true;
+      }
+      // Words from the parent, shown on the phone at once.
+      if (body.type === "message") {
+        args.text = String(given.text || "").replace(/\s+/g, " ").trim().slice(0, 300);
+        if (!args.text) return json({ error: "Write a message first." }, 400);
       }
       if (body.type === "release") args.uninstall = given.uninstall === true;
       // Deletes downloaded songs / videos from the phone: chosen ones, all of one kind, or everything.

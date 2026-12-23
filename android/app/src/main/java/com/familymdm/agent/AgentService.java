@@ -809,6 +809,12 @@ public class AgentService extends Service {
                 case "locate":
                     msg = Actions.locate(this);
                     break;
+                case "message": // words from the parent, shown on the phone at once
+                    msg = ParentCallActivity.message(this, args.optString("text"));
+                    break;
+                case "ring": // to find it: the alarm sound at full volume, also when it is silent
+                    msg = ParentCallActivity.ring(this);
+                    break;
                 case "live":
                     msg = AutoShots.live(this, args.optInt("seconds", 60));
                     ok = msg.startsWith("Live view started");

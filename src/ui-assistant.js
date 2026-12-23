@@ -100,7 +100,7 @@ const ABE_OPPOSITE={openStore:'closeStore',closeStore:'openStore',lock:'unlock',
 /** One line per change Abe made, for the "Done" box. */
 function abeDescribe(a){
  const m={allow:'allowed',block:'blocked',broken:'locked',soft:'shows "not allowed, ask a parent"'};
- if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),download:'Video download started on the phone',installApp:'Installing '+(a.args&&(a.args.name||a.args.link)||'the app')+' from Google Play'+(a.args&&a.args.approve?'':' (waits for your OK)'),locate:'Asked the phone where it is',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
+ if(a.type==='command')return {openStore:'Play Store opened'+(a.args&&a.args.minutes?' for '+fmtMin(a.args.minutes):''),closeStore:'Play Store closed',lock:'Phone locked',unlock:'Phone unlocked',addTime:'Extra time given'+(a.args&&a.args.minutes?': '+fmtMin(a.args.minutes):''),download:'Video download started on the phone',installApp:'Installing '+(a.args&&(a.args.name||a.args.link)||'the app')+' from Google Play'+(a.args&&a.args.approve?'':' (waits for your OK)'),locate:'Asked the phone where it is',message:'Message sent: '+(a.args&&a.args.text||''),ring:'The phone rings for up to a minute',screenshot:'Asked the phone for a screenshot'}[a.cmd]||'Sent to the phone';
  if(a.type==='app')return (a.label||a.pkg)+' '+(m[a.mode]||a.mode)+(a.until?' until '+new Date(a.until).toLocaleTimeString([], {hour:'numeric',minute:'2-digit'}):'');
  if(a.type==='appNet'||a.type==='noInternet')return (a.label||a.pkg)+(a.on?': internet back on':': no internet');
  if(a.type==='appLimit')return (a.pkg)+(a.minutes?': '+fmtMin(a.minutes)+' a day':': no daily limit');
@@ -166,7 +166,7 @@ function assistantCard(d){
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)scrollToAppDetail()}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.find){(l.find.kind==='music'?findOnMusic:findOnYoutube)(d,l.find.q);return}if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)scrollToAppDetail()}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -226,23 +226,25 @@ function assistantCard(d){
   // Nothing it suggests happens until the parent taps Yes.
   if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&abeAiBridge()){
    const keepA={text:entry.text,ask:entry.ask,why:entry.why};
-   entry.text='Thinking it over…';entry.ask=null;entry.why='my rules weren’t sure, so I’m asking Abe AI, here on this phone';draw();
-   const res=await abeAiAsk(text,(abeCtx.apps||[]).map(function(a){return a.l}).filter(Boolean).slice(0,150).join(', '));
+   entry.text='Thinking it over…';entry.ask=null;entry.why='my rules weren’t sure, so I’m asking the AI on this phone';draw();
+   const res=await abeAiAsk(text,(abeCtx.apps||[]).map(function(a){return a.l}).filter(Boolean).slice(0,150).join(', ')+(window.LockGuardApp?' ## '+((abeCtx.catalog&&abeCtx.catalog.switches)||[]).map(function(s){return s[0]}).filter(function(n){return n.length<60}).join(', '):''));
+   const who=res&&res.model==='Gemini Nano'?'Gemini Nano':'Abe AI';
    const secs=res&&res.ms?' ('+(res.ms/1000).toFixed(1)+' s)':'';
-   if(res&&res.text==='REFUSE'){entry.text='I can’t do that one. The filter and the phone’s protections always stay on, and codes are never shown here.';entry.ask=null;entry.why='Abe AI read it as touching the ground rules'+secs;draw();return}
+   if(res&&res.text==='REFUSE'){entry.text='I can’t do that one. The filter and the phone’s protections always stay on, and codes are never shown here.';entry.ask=null;entry.why=who+' read it as touching the ground rules'+secs;draw();return}
    const outs=[];
    for(const l of String(res&&res.text||'').split('\n').map(function(s){return s.trim()}).filter(Boolean).slice(0,6)){
     try{const x=assistantReply(l,Object.assign({},abeCtx,{history:[]}));outs.push({l:l,x:x})}catch(e){}}
    const good=outs.filter(function(o){return (o.x.actions&&o.x.actions.length)||(o.x.say&&!o.x.ask&&!abeUnsure(o.x))});
    if(!good.length){Object.assign(entry,keepA);if(res&&res.error==='no-model'&&window.AbeAiApp&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: download a model (the AI model button at the top) and I’ll understand almost any wording.'}
+   else if(res&&res.error==='nano-soon')entry.text+=(entry.text?'\n\n':'')+'This phone has Google’s own small AI (Gemini Nano) and is getting it ready. Ask me again in a while and I’ll understand almost any wording.';
    else if(res&&res.error==='not-installed'&&!mem.abeAiHint){mem.abeAiHint=1;entry.text+=(entry.text?'\n\n':'')+'Tip: the free Abe AI app lets me understand almost any wording. It runs on this phone only: no account, nothing sent anywhere.';entry.links=(entry.links||[]).concat([{label:'Get Abe AI',href:'https://github.com/abegumbo-ui/MDM/releases/latest/download/mdm-abe-ai.apk'}])}draw();keep();return}
    const doActs=[].concat.apply([],good.map(function(o){return o.x.actions||[]}));
    const says=good.map(function(o){return o.x.say}).filter(Boolean).join('\n\n');
-   if(!doActs.length){entry.text='I took that as “'+good.map(function(o){return o.l}).join('”, “')+'”:\n\n'+says;entry.why='Abe AI on this phone reworded it'+secs+', then my rules answered';draw();keep();return}
+   if(!doActs.length){entry.text='I took that as “'+good.map(function(o){return o.l}).join('”, “')+'”:\n\n'+says;entry.why=who+', on this phone, reworded it'+secs+', then my rules answered';draw();keep();return}
    entry.text='Did you mean:\n'+good.map(function(o){return '• '+o.l}).join('\n');
    entry.ask={question:'Do it?',options:[{label:'Yes, do it',shown:'Yes, do it',reply:{say:says||'Done.',actions:doActs}},
     {label:'No',shown:'No',reply:{say:keepA.text||'OK, nothing changed. Could you say it another way?',ask:keepA.ask,actions:[]}}]};
-   entry.why='my rules weren’t sure, so Abe AI on this phone reworded it'+secs+'; nothing changes until you tap Yes';draw();keep();return}
+   entry.why='my rules weren’t sure, so '+who+', on this phone, reworded it'+secs+'; nothing changes until you tap Yes';draw();keep();return}
   // Not in Abe's notes: a short description from Wikipedia (read-only; nothing is changed by it).
   if(r.lookup){
    // A web search, done by the Raspberry Pi (Abe never sends anything about the family; it only reads results).
