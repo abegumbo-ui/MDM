@@ -19,7 +19,7 @@ function healthProblems(d){
  else if(!isOnline(d))add(d.lastSeen&&Date.now()-d.lastSeen<6*3600000?'warn':'bad','The phone has not checked in for '+ago(d.lastSeen).replace(' ago','')+'.','Make sure the phone is on and has Wi-Fi or mobile data. Everything you set keeps working on the phone meanwhile.');
  if(i.deviceOwner===false)add('bad','LockGuard is not in full control of the phone, so most settings cannot work.','Set the phone up again with the QR code (Add device → step by step).');
  const needFilter=(c.browserFilter&&c.browserFilter!=='off')||c.safeSearch||(c.youtubeDns&&c.youtubeDns!=='off')||c.internetOnlyApps;
- if(needFilter&&!c.networkFilterOff&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Device → Updates).');
+ if(needFilter&&!c.networkFilterOff&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Apps → Updates).');
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);
  // Accessibility is what blocks apps, counts screen time and switches usage access on: always worth a red line when it is off.
  if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself when the phone-setup program gave it the right to (it does on every new setup). Otherwise the phone shows a full screen asking for it and cannot be used until it is on. Quickest fix: plug the phone into the computer and run the phone-setup program again.','fix');
@@ -30,19 +30,13 @@ function healthProblems(d){
  if(i.usageAccess===false&&i.accessibility===false)add('warn','Usage access is off on the phone, and LockGuard cannot switch it on while its accessibility is off (it uses accessibility to press that switch).','Fix accessibility first (the red line above); usage access then switches on by itself.');
  else if(i.usageAccess===false)add('warn','Usage access is off on the phone.','LockGuard switches it on by itself (its accessibility presses the switch while the phone is unlocked). Tap Fix now to make it try right away.','fix');
  if(i.batteryUnrestricted===false)add('warn','The phone\'s battery saver may put LockGuard to sleep, so it checks in late.','LockGuard sets its own battery to Unrestricted by itself. Tap Fix now to make it try right away.','fix');
- if(needsUpdate(d))add('warn','A newer LockGuard is available.',(c.autoUpdate===true?'It will also update by itself. Tap Update now to do it right away.':'Tap Update now. It installs by itself. (Automatic updates are off for this phone: Device → Updates.)'),'update');
+ if(needsUpdate(d))add('warn','A newer LockGuard is available.',(c.autoUpdate===true?'It will also update by itself. Tap Update now to do it right away.':'Tap Update now. It installs by itself. (Automatic updates are off for this phone: Apps → Updates.)'),'update');
  if(i.battery&&i.battery.pct<=15&&!i.battery.charging)add('warn','The battery is at '+i.battery.pct+'%.','Charge the phone.');
- if(i.screenLock===false)add('warn','The phone has no screen lock, so anyone who picks it up can use it.','Security → Screen lock → Set PIN.');
- if(i.pinControl===false&&i.screenLock!==false&&i.deviceOwner)add('warn','PIN control is not on, so Set PIN and Remove screen lock from here will not work yet.','Open this phone\'s Security → Lock page and press "Turn on PIN control": a prompt appears on the phone and its current lock is entered once.');
+ if(i.screenLock===false)add('warn','The phone has no screen lock, so anyone who picks it up can use it.','Locks and codes → Locks → Set PIN.');
+ if(i.pinControl===false&&i.screenLock!==false&&i.deviceOwner)add('warn','PIN control is not on, so Set PIN and Remove screen lock from here will not work yet.','Open this phone\'s Locks and codes → Locks and press "Turn on PIN control": a prompt appears on the phone and its current lock is entered once.');
  if(i.filterRunning===undefined&&i.deviceOwner)add('warn','This phone has an older LockGuard that does not report everything the health check looks at.','Tap Update now.','update');
  return out}
 /** "What's on for this phone": every rule in force, one plain line each, each opening its own tab. */
-function renderWhatsOn(box,d){
- const rows=whatsOnRows(d);
- const card=h('div',{class:'card'},h('h2',null,"What's on for this phone"));
- for(const r of rows){const line=h('div',{class:'act',style:'cursor:pointer'},r[0]+'  '+r[1]);line.onclick=function(){goTo(r[2],r[3])};card.append(line)}
- card.append(h('div',{class:'mute small',style:'margin-top:6px'},'Tap a line to change it.'));
- box.append(card)}
 function whatsOnRows(d){
  const c=d.config||{},st=c.screenTime||{},now=Date.now(),rows=[];
  const add=function(icon,text,g,s){rows.push([icon,text,g,s])};
@@ -52,14 +46,14 @@ function whatsOnRows(d){
  if((c.internetOffUntil||0)>now)add('📵','Internet off until '+hl(c.internetOffUntil),'overview','status');
  if(c.internetOnlyApps)add('🔌','Internet only for '+(c.internetApps||[]).length+' chosen apps','internet','appnet');
  if(st.dailyLimit)add('⏱','Daily screen time: '+fmtMin(st.dailyLimit)+(st.weekendLimit?' ('+fmtMin(st.weekendLimit)+' on chosen days)':''),'time','limits');
- if(st.bedtime)add('🌙','Bedtime '+st.bedtime.from+' to '+st.bedtime.to,'time','limits');
- if(st.schoolTime)add('🏫','School time '+st.schoolTime.from+' to '+st.schoolTime.to,'time','limits');
+ if(st.bedtime)add('🌙','Bedtime '+st.bedtime.from+' to '+st.bedtime.to,'time','hours');
+ if(st.schoolTime)add('🏫','School time '+st.schoolTime.from+' to '+st.schoolTime.to,'time','hours');
  const al=Object.keys(st.appLimits||{}).length;if(al)add('⏳',al+' app'+(al===1?' has':'s have')+' its own time limit','time','limits');
- const groups=(c.blockAppGroups||[]).map(function(g){return ((state.appGroups||{})[g]||{}).label||g});if(groups.length)add('🚫','Blocked groups: '+groups.join(', '),'apps','regular');
+ const groups=(c.blockAppGroups||[]).map(function(g){return ((state.appGroups||{})[g]||{}).label||g});if(groups.length)add('🚫','Blocked groups: '+groups.join(', '),'apps','rules');
  const blockedApps=Object.values(c.apps||{}).filter(function(a){return a.mode==='block'}).length;if(blockedApps)add('🚫',blockedApps+' app'+(blockedApps===1?'':'s')+' blocked one by one','apps','regular');
- if(c.approveNew)add('✋','New apps wait for you to allow them','apps','regular');
+ if(c.approveNew)add('✋','New apps wait for you to allow them','apps','rules');
  const parts=(c.blockedParts||[]).length;if(parts)add('🧩',parts+' part'+(parts===1?'':'s')+' of apps blocked (Tap to block)','apps','blocking');
- if(c.blockWaStatus||c.blockWaChannels)add('💬','WhatsApp: '+[c.blockWaStatus?'Status closed':'',c.blockWaChannels?'Channels closed':''].filter(Boolean).join(', '),'apps','regular');
+ if(c.blockWaStatus||c.blockWaChannels)add('💬','WhatsApp: '+[c.blockWaStatus?'Status closed':'',c.blockWaChannels?'Channels closed':''].filter(Boolean).join(', '),'apps','rules');
  if(c.inAppBrowsers&&c.inAppBrowsers!=='off')add('🔗','Web pages inside apps: '+(c.inAppBrowsers==='all'?'all closed':'browser pages closed'),'browser','apps');
  if(c.callsIn&&c.callsIn!=='all'||c.callsOut&&c.callsOut!=='all')add('📞','Calls limited to '+(c.callsIn==='list'||c.callsOut==='list'?'allowed numbers':'contacts and allowed numbers'),'calls','rules');
  if(c.messageAlerts)add('🔔','Message alerts on (the child is told)','safety','msgalerts');
@@ -73,12 +67,12 @@ const AREA_OF={browser:'web',internet:'web',overview:'web',apps:'apps',time:'tim
 function essStatus(box,d){
  const rows=whatsOnRows(d),sum=homeSummary(d);
  const line={web:sum.browser+(sum.internet&&sum.internet!=='On'?' · Internet: '+sum.internet:''),apps:sum.apps,time:sum.time,calls:sum.calls,safety:sum.safety};
- const card=h('div',{class:'card'},h('h2',null,'What is on for this phone'),h('div',{class:'mute small'},'Tap a heading to see what is set. Tap a line inside to change it.'));
+ const card=h('div',{class:'card foldcard'},h('h2',null,'What is on for this phone'));
  for(const a of STATUS_AREAS){
   const mine=rows.filter(function(r){return AREA_OF[r[2]]===a[0]});
   const det=h('details',{class:'more',open:open['st-'+a[0]]?'':null});
   det.ontoggle=function(){open['st-'+a[0]]=det.open};
-  det.append(h('summary',null,a[1]+' · '+(line[a[0]]||'')));
+  det.append(h('summary',null,h('span',{class:'grow'},h('span',{style:'font-weight:600'},a[1]),h('span',{class:'mute small'},line[a[0]]||''))));
   if(!mine.length)det.append(h('div',{class:'mute small',style:'padding:4px 4px 10px'},'Nothing special is set here.'));
   for(const r of mine){const ln=h('div',{class:'act',style:'cursor:pointer'},r[0]+'  '+r[1]);ln.onclick=function(){goTo(r[2],r[3]);window.scrollTo(0,0)};det.append(ln)}
   card.append(det)}

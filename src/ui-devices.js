@@ -16,7 +16,7 @@ function pickup(){
  const s=p.idle||300;
  return 'within about '+(s<120?s+' seconds':Math.round(s/60)+' minutes')}
 function pickupNext(){return (state&&state.polling&&state.polling.instant)?'within a few seconds':'at its next check-in ('+pickup()+')'}
-/** Asks the phone to update LockGuard now (the same as Device → Updates → Update agent), for the Update button beside the health check's warning. */
+/** Asks the phone to update LockGuard now (the same as Apps → Updates → Update agent), for the Update button beside the health check's warning. */
 /** Health check → Fix now: the phone gives itself everything it needs again (accessibility, location, usage access, battery) at once. */
 async function fixSelf(d){try{await call('POST','/api/devices/'+d.id+'/command',{type:'grantAll',args:{packageName:SELF_PACKAGE}});snack('Sent. LockGuard gives itself everything it needs '+pickupNext()+'.')}catch(e){snack(e.message,1)}}
 async function updateNow(d){
@@ -149,7 +149,7 @@ function resetCard(d){
   :[2,'Bootloader state unknown','The phone did not report it.']);
  rows.push(i.frpSupported===false?[0,'Android is too old for reset protection','Android 11 or newer is needed.']
   :i.frpAccounts>0?[1,'Reset protection is set','After a reset from recovery mode, setup demands '+i.frpAccounts+' Google account(s) you chose.']
-  :[0,'Reset protection is not set','Add your Google account ID under Device → Controls → Factory Reset Protection.']);
+  :[0,'Reset protection is not set','Add your Google account ID below.']);
  rows.push(rs.indexOf('no_factory_reset')>=0?[1,'Reset from Settings is blocked','']:[0,'Reset from Settings is not blocked','Turn on "Block factory reset from Settings".']);
  rows.push(rs.indexOf('no_safe_boot')>=0?[1,'Safe Mode is blocked','']:[0,'Safe Mode is not blocked','Turn on "Block Safe Mode".']);
  rows.push(rs.indexOf('no_debugging_features')>=0?[1,'Developer options and USB debugging are blocked','']:[0,'Developer options / USB debugging are not blocked','Turn on "Block Developer options and USB debugging" when you are done setting up.']);
@@ -164,7 +164,6 @@ function resetCard(d){
 function phoneLocalNote(m,text){
  m.append(h('div',{class:'card'},h('div',{class:'mute'},text)))}
 
-/* ---------- Apps hub: Regular Apps / Home Screen Mode / Blocking / System Apps ---------- */
 /** Paste a Google Play link: the dashboard only passes it on; the phone finds the app in it, installs it, and holds it for approval unless ticked. */
 function renderPlayInstall(m,dv){
  if(dv.isBrowser||dv.isWindows)return;
@@ -208,124 +207,6 @@ function installRow(dv,r){
   btn('Approve','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label};await saveConfigFor(dv,'Approved '+r.label+'. It appears on the phone '+pickup()+'.');render()}),
   btn('Block','danger',async function(){dv.config.apps[r.pkg]={mode:'block',label:r.label};await saveConfigFor(dv,'Blocked '+r.label+'.');render()})));
  return h('div',{class:'app',style:'align-items:flex-start'},img,body)}
-function buildAppsHub(m,dv){
- const appsSub=getSub('apps');
- if(appsSub==='regular'){renderWhatsApp(m,dv);
-  renderAppRequests(m,dv);renderPlayInstall(m,dv);
-  renderAppGroups(m,dv);
-  // Same gating as the phone's own Regular Apps section (AdminActivity.buildAppsSection): while
-  // Home screen mode is on, app allow/block decisions only come from the Allowed Apps editor in
-  // the Home Screen Mode tab -- showing the same editor here too would just be two controls
-  // fighting over the same config.apps, with no way to tell here that Home screen mode is why an
-  // app looks different than expected.
-  if(dv.config.homeScreen){
-   const note=h('div',{class:'card'},h('div',{class:'mute'},'Home screen mode is on. Apps can only be allowed or blocked from the Allowed Apps list in the Home screen tab while it\'s on.'));
-   note.append(h('div',{style:'margin-top:10px'},btn('Turn off Home screen mode','outline',async function(){
-    if(!confirm('Turn off Home screen mode on this phone?'))return;
-    dv.config.homeScreen=false;
-    for(const pkg in dv.config.apps)if(dv.config.apps[pkg].mode==='soft')delete dv.config.apps[pkg];
-    try{await saveConfigFor(dv,'Home screen mode off.')}catch(e){snack(e.message,1)}render()})));
-   m.append(note);
-  } else {
-   renderAppEditor(m,dv);
-  }
-
-  const appBox=h('div',{class:'card'},h('h2',null,'Install an APK'));const ar=h('div',{class:'row',style:'margin-top:8px'});
-  const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
-  file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
-   try{const room=await call('GET','/api/apk/room');if(f.size>2*1024*1024*1024){snack('That app is '+Math.round(f.size/1048576)+' MB; the most the Pi takes is 2 GB.',1);return}if(typeof room.free==='number'&&f.size>room.free){snack('Not enough room on the Pi: the app is '+Math.round(f.size/1048576)+' MB and '+Math.max(0,Math.round(room.free/1048576))+' MB is free. Uploads older than a week are removed by themselves.',1);return}}catch(e){}
-   snack('Uploading '+f.name+'…');
-   try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
-     x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
-     x.onload=function(){let r={};try{r=JSON.parse(x.responseText)}catch(e){}if(x.status>=200&&x.status<300)ok(r);else bad(new Error(r.error||('Upload failed (HTTP '+x.status+')')))};
-     x.onerror=function(){bad(new Error('Upload failed: the connection to the Pi dropped.'))};x.send(f)});
-    await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
-  const grantChk=h('input',{type:'checkbox'});grantChk.checked=true;
-  const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
-  if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
-  else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
-  ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
-  ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
-  appBox.append(ar,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
-   h('div',{class:'mute small',style:'margin-top:8px'},'Uploads go to the Raspberry Pi (up to 2 GB, as long as the Pi and the phone have the room). The phone installs it by itself, without a tap. Uploads are kept for a week. Or use a link, or let the person install from the Play Store with approval mode (Device → Controls).'));
-  m.append(appBox);
-
-  // Every permission for an app that is already on the phone.
-  const permBox=h('div',{class:'card'},h('h2',null,'Give an app every permission'),
-   h('div',{class:'mute'},'Camera, microphone, location, contacts, call log, notifications and the rest are given and locked (they cannot be taken back on the phone). Its accessibility service and notification access are switched on. Special access that Android lets no manager give directly (draw over other apps, usage access, all files, change settings, alarms, battery) is switched on by the phone itself: it opens that switch and flips it, so the screen needs to be on and unlocked; a locked phone does it the next time it is unlocked. The result shows in the activity log.'));
-  const permSel=h('select',{style:'flex:1;min-width:200px'});permSel.append(new Option('Choose an app…',''));
-  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).slice().sort(function(x,y){return String(x.l||x.p).localeCompare(String(y.l||y.p))}))permSel.append(new Option((a.l||a.p)+' ('+a.p+')',a.p));
-  permBox.append(h('div',{class:'row',style:'margin-top:10px;gap:8px;flex-wrap:wrap'},permSel,btn('Give every permission','',async function(){
-   const p=permSel.value;if(!p){snack('Choose an app first.',1);return}
-   try{await call('POST','/api/devices/'+dv.id+'/command',{type:'grantAll',args:{packageName:p}});snack('Sent. The phone does it '+pickupNext()+'; the result shows in the activity log.')}catch(e){snack(e.message,1)}})));
-  const lastGrant=(dv.results||[]).slice().reverse().find(function(r){return r.type==='grantAll'});
-  if(lastGrant)permBox.append(h('div',{class:'mute small',style:'margin-top:8px'+(lastGrant.ok?'':';color:var(--error)')},'Last time: '+lastGrant.msg));
-  m.append(permBox);
-
-  const codeBox=h('div',{class:'card'},h('h2',null,'Codes for this phone'),
-   h('div',{class:'mute'},'Locked to this phone — giving the code to a different phone does nothing. Valid 1 hour, one use.'));
-  const out=h('div',{style:'margin-top:10px'});
-  const paintCode=function(c){out.textContent='';if(!c||c.at+3600e3<Date.now())return;
-   out.append(h('div',{class:'code'},c.code),
-    h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens one blocked website for '+c.minutes+' minutes: typed in "I have a code" on the blocked page.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove agent.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
-  const genCode=async function(type,minutes){
-   const r=await call('POST','/api/codes',{type:type,deviceId:dv.id,minutes:minutes});
-   const c={type:type,code:r.code,minutes:r.minutes,at:Date.now()};rememberCode(dv.id,c);paintCode(c)};
-  paintCode(codeMemo[dv.id]);
-  codeBox.append(h('div',{class:'row',style:'margin-top:8px'},
-   btn('Install code','',function(){genCode('install')}),
-   btn('Removal code','outline',function(){genCode('uninstall')}),
-   btn('Website code','outline',async function(){
-    const v=await ask('Open one website for how long?',[{key:'minutes',label:'Duration',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours']],value:'60'}],'Generate');
-    if(!v)return;genCode('freebrowse',parseInt(v.minutes,10))})),out);
-  m.append(codeBox);
- } else if(appsSub==='addons'){renderAddons(m,dv);
-} else if(appsSub==='kiosk'){
-  const hsCard=h('div',{class:'card'},h('h2',null,'Home screen mode'));
-  hsCard.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only allowed apps can be opened'),
-   h('div',{class:'mute'},'The agent becomes this phone\'s home screen and shows only the apps you set to Allow, with your logo and your custom icons, plus a "Settings" tile that always shows regardless of the Allow list (see Settings Menu below -- it\'s the only way to reach any part of Settings while this is on). An app set to Block is fully switched off, same as always; one left at Default or set to Soft block just has no icon here and stays installed and running in the background. Calls and texts still work. On or off, nothing in between: the master code on the phone (Administrator) can turn it off there too, and that reaches this switch on the next sync, same as every other setting here.')),
-   sw(dv.config.homeScreen,async function(on){
-    if(on&&!confirm('Turn on Home screen mode on this phone? First make sure the apps the person needs (phone, messages, maps…) are set to Allow on the Apps tab, because only those will appear.')){render();return}
-    dv.config.homeScreen=on;
-    // Soft block only means anything while this switch is on; off a leftover "soft" app would be
-    // stuck invisible in App rules (no button shows it as selected) instead of back at Default.
-    if(!on)for(const pkg in dv.config.apps)if(dv.config.apps[pkg].mode==='soft')delete dv.config.apps[pkg];
-    try{await saveConfigFor(dv,on?'Home screen mode on. The phone switches '+pickup()+'.':'Home screen mode off.')}catch(e){snack(e.message,1)}render()})));
-  hsCard.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hide the Administrator button'),
-   h('div',{class:'mute'},'Home screen mode always shows an "Administrator" button below the allowed apps, to get back in. Hiding it removes that button for everyone who picks up the phone -- dialing *#*#636#*#* on the phone itself, or turning this back off from here, both still work.')),
-   sw(dv.config.hideKioskAdmin,async function(on){dv.config.hideKioskAdmin=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})));
-  m.append(hsCard);
-  const smCard=h('div',{class:'card'},h('h2',null,'Settings Menu'),
-   h('div',{class:'mute'},'The disguised "Settings" tile home screen mode always shows, whatever the Allow list says -- the only way to reach any part of Settings while it\'s on. Which categories it shows and where each one links to is set up on the phone itself (most need no setup at all; a few manufacturer-only screens need a one-time "Learn" there). Same place as Device → Settings menu, shown here too since it\'s part of how home screen mode actually works.'));
-  smCard.append(h('div',{style:'margin-top:8px'},btn('Open Device → Settings menu','outline',function(){goTo('device','menu')})));
-  m.append(smCard);
-  m.append(h('div',{class:'card'},h('h2',null,'Allowed Apps'),h('div',{class:'mute'},'Same Default / Allow / Block / Schedule controls as the Apps tab -- set to Allow whatever should appear while Home screen mode is on, before turning it on above.')));
-  renderAppEditor(m,dv);
- } else if(appsSub==='blocking'){
-  const bCard=h('div',{class:'card'},h('h2',null,'Whole screens of apps'),
-   h('div',{class:'mute'},'A single screen of an app, closed the moment it opens. Pick it on the phone: Administrator → Apps → Blocked → Tap to block → Start, open the app and the screen, press ✓. They are listed and removed on the phone.'));
-  m.append(bCard);
-  renderBlockedScreens(m,dv);
-  renderBlockedParts(m,dv);
-  renderWholeAppBlocklist(m,dv);
-  if(uiMode==='new'){
-   const sys=h('details',{class:'more',open:open['sysapps']?'':null});
-   sys.ontoggle=function(){open['sysapps']=sys.open};
-   sys.append(h('summary',null,'Hidden system apps (advanced)'));
-   renderSystemApps(sys,dv);
-   m.append(sys)}
- } else if(appsSub==='store'){
-  renderAppRequests(m,dv);renderPlayInstall(m,dv);
-  renderStore(m,dv);
- } else if(appsSub==='appstore'){
-  renderAppRequests(m,dv);renderPlayInstall(m,dv);
-  renderAppStore(m,dv);
- } else if(appsSub==='updates'){
-  renderUpdatesSection(m,dv);
- } else if(appsSub==='system'){
-  renderSystemApps(m,dv);
- }
-}
 function renderSystemApps(m,dv){
   const sal=h('div',{class:'card'},h('h2',null,'System apps'),
    h('div',{class:'mute'},'Apps built into the phone with no icon of their own -- not what shows in "Apps on this phone". Scanning asks the phone directly; it is not kept in sync automatically. Blocking one of these needs extra confirmation: it can break a part of the phone.'));
@@ -348,25 +229,8 @@ function renderSystemApps(m,dv){
   m.append(sal);
 }
 
-/* ---------- Settings hub: Settings Menu / Permissions / Network / Updates / Device ---------- */
-function buildInternetGroup(m,dv){
- const sub=getSub('internet');
- if(sub==='network')renderNetworkSection(m,dv);
- else if(sub==='dns'){renderDnsBlocklist(m,dv);renderDnsAllowlist(m,dv)}
- else if(sub==='traffic')renderTrafficLog(m,dv);
- else if(sub==='appnet'){renderAppFilterModes(m,dv);renderDataLimits(m,dv);renderInternetApps(m,dv)}
-}
-function buildDeviceGroup(m,dv){
- const sub=getSub('device');
- if(sub==='menu')phoneLocalNote(m,'Most of the 16 categories here already work with no setup at all -- they point at a standard Android settings screen (Wi-Fi, Bluetooth, sound, display…) that works the same on every phone, or (Android Auto) jump straight into that app itself. A handful are this phone brand\'s own screens with no standard Android way to open them by name (notably some Motorola-only ones), so for just those few, Settings → Settings Menu → Learn on the phone itself captures the exact screen once, by physically going there -- genuinely needs to happen on the phone, there is no remote equivalent for an unlisted manufacturer screen. Everything else needs nothing here.');
- else if(sub==='usermenu')renderUserMenu(m,dv);
- else if(sub==='location')renderLocation(m,dv);
- else if(sub==='screen')renderScreenSound(m,dv);
- else if(sub==='updates')renderUpdatesSection(m,dv);
- else if(sub==='device'){renderTemplateCard(m,dv);renderDeviceCard(m,dv)}
-}
-
 function renderDeviceDetail(m,d){
+ if(deviceSection==='music'||deviceSection==='pictures'){const w=whereIs(deviceSection);deviceSection=w[0];subs[w[0]]=w[1]} // kept from before these were tabs
  if(d.id!==lastOpenId){lastOpenId=d.id;try{sessionStorage.setItem('lastOpenId',d.id)}catch(e){}setDeviceSection(null);subs={};saveSubs()}
  const headBox=h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,d.name),chipsFor(d,true)),
    btn('Rename','tonal',async function(){const nm=prompt('Name for this phone, so you can tell whose it is (for example "Dovid\'s phone")',d.name);if(!nm||!nm.trim())return;try{await call('PUT','/api/devices/'+d.id+'/name',{name:nm.trim()});snack('Renamed.');load()}catch(e){snack(e.message,1)}}),btn('Refresh','tonal',load));
@@ -383,12 +247,12 @@ function renderDeviceDetail(m,d){
  if(window.LockGuardApp&&state.session&&state.session.phone)ov.append(h('div',{class:'card'},h('h2',null,'Only on this phone'),h('div',{class:'mute'},'The master code, emergency unlock, handing the phone to another manager app, and teaching the Settings menu a screen are done on the phone itself.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open the phone\'s own screen','tonal',function(){window.LockGuardApp.phoneScreen()}))));
  if(d.syncPaused)ov.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not connected'),h('div',{class:'mute'},'This device is not connected to the dashboard because it was turned off (from this phone\'s own Admin screen, to save battery). It keeps enforcing whatever it had last. It reconnects only when someone turns it back on there — nothing here can reach it in the meantime.')));
  renderSos(ov,d);
+ if(uiMode==='new')waitLine(ov,d);else{renderAppRequests(ov,d);siteRequestsCard(ov,d)} // the New look has them on its own home
  renderHealthSummary(ov,d);
- if(uiMode!=='new')renderWhatsOn(ov,d);
- renderAppRequests(ov,d);
- ytRequestsCard(ov,d,false);ytRequestsCard(ov,d,true);
- if(uiMode!=='new'){renderModes(ov,d);renderAllOff(ov,d);renderPause(ov,d);renderInternetOff(ov,d)}
- renderLevels(ov,d);
+ renderRightNow(ov,d);renderModes(ov,d);
+ essStatus(ov,d);
+ // What the phone is, and whose it is: its own tab.
+ const about=h('section');
  const info=h('div',{class:'card'},h('h2',null,'Phone'));
  info.append(kv('Recovery code',fmtRecovery(d.fallbackCode)||'not seen yet (needs a check-in on a current build)'),
   kv('Android',d.info.android||'?'),kv('Agent build',(d.info.versionCode||'?')+(latest?' (latest '+latest.versionCode+')':'')),
@@ -403,23 +267,7 @@ function renderDeviceDetail(m,d){
   info.append(h('div',{class:'kv'},h('span',{class:'mute'},'PIN you set'),h('span',null,pinV,showPin)))}
  const nOv=Object.keys(d.overrides||{}).length;
  if(nOv)info.append(kv('Changed on the phone',nOv+' app(s)'));
- ov.append(info);
- ov.append(resetCard(d));
- const locCard=h('div',{class:'card'},h('h2',null,'Location'),
-  h('div',{class:'mute'},'Finds the phone once, right now. For a history of where it has been, and alerts for places like home or school, see Device → Location.'));
- locCard.append(h('div',{style:'margin-top:8px'},btn('Find now','tonal',async function(){
-  await call('POST','/api/devices/'+d.id+'/command',{type:'locate',args:{}});
-  snack('Asked the phone to find itself. It reports back '+pickupNext()+' -- tap Refresh after a moment.');load()})));
- const lastFix=d.results.slice().reverse().find(function(r){return r.type==='locate'});
- if(!lastFix)locCard.append(h('div',{class:'mute small',style:'margin-top:8px'},'Not found yet.'));
- else if(!lastFix.ok)locCard.append(h('div',{class:'mute small',style:'margin-top:8px'},'Last attempt failed: '+lastFix.msg));
- else{
-  let fix=null;try{fix=JSON.parse(lastFix.msg)}catch(e){}
-  if(fix)locCard.append(h('div',{style:'margin-top:8px'},
-   h('div',null,fix.lat.toFixed(6)+', '+fix.lon.toFixed(6)+' (accurate to about '+Math.round(fix.accuracy)+'m)'),
-   h('div',{class:'mute small'},'As of '+ago(lastFix.at)+'.'),
-   h('a',{href:'https://maps.google.com/?q='+fix.lat+','+fix.lon,target:'_blank',rel:'noopener',style:'display:inline-block;margin-top:4px'},'Open in Google Maps ↗')));
-  else locCard.append(h('div',{class:'mute small',style:'margin-top:8px'},'Could not read the last result.'))}
+ about.append(info);
  if(state.session.role==='admin'){
   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),
    h('div',{class:'mute'},'Which client account (if any) this phone belongs to -- they see only their own devices and can manage this one from their own login. Admin always sees every device regardless.'));
@@ -440,15 +288,13 @@ function renderDeviceDetail(m,d){
      await call('PUT','/api/devices/'+d.id+'/owner',{ownerId:id});
      snack('Done. They log in as "'+login+'" with the password you chose.');clients=await call('GET','/api/clients');load()
     }catch(e){snack(e.message,1)}})))}
-  ov.append(ownerCard);
+  about.append(ownerCard);
  }
- ov.append(locCard);
  const acts=h('div',{class:'card'},h('h2',null,'Activity'));
  if(d.pending)acts.append(h('div',{class:'act'},'⏳ '+d.pending+' command(s) waiting for the phone\'s next check-in'));
  for(const c of d.inflight)acts.append(h('div',{class:'act'},'⏳ '+(NAMES[c.type]||c.type)+' — sent '+ago(c.at)+', waiting for the phone to confirm'));
  for(const r of d.results.slice().reverse().slice(0,6).filter(function(r){return r.type!=='listSystemApps'&&r.type!=='locate'&&r.type!=='checkUpdates'&&r.type!=='findScreen'}))acts.append(h('div',{class:'act'},(r.ok?'✅ ':'❌ ')+(NAMES[r.type]||r.type)+(r.msg?' — '+r.msg:'')+' · '+ago(r.at)));
  if(acts.children.length===1)acts.append(h('div',{class:'mute'},'No activity yet.'));
- ov.append(acts);
 
  // ----- Lock (hub: Lock / App lock / Administrator code -- every kind of lock in one place) -----
  const lockSub=getSub('security');
@@ -468,9 +314,8 @@ function renderDeviceDetail(m,d){
   lockBox.append(lr);
   lockBox.append(h('div',{class:'mute small',style:'margin-top:8px'},'End timed lock only ends a lock you started with Lock… (the countdown with your message). It does NOT remove the phone\'s PIN or pattern: use Remove screen lock for that (PIN control must be ON).'));
   lockBox.append(h('div',{class:'mute small',style:'margin-top:10px'},(d.info.screenLock===false?'This phone has no screen lock. ':'The lock on it now: '+(d.info.lockStrength||'set')+'. ')+(d.info.pinControl?'PIN control is ready: Set PIN and Remove screen lock work.':'PIN control is not on yet. A phone with no lock gets it by itself. A phone that already has a lock needs its current lock entered ONCE (Android lets nobody else approve this): press "Turn on PIN control" above and the prompt appears on the phone, or on the phone go to LockGuard → Administrator → Security → Lock → Activate PIN Control.')));
-  lockBox.append(h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN or pattern the person chose themselves, not even the phone\'s maker. What you can do: take it off (Remove screen lock) or replace it (Set PIN), which needs PIN control to be ready (Overview). A PIN you set here is shown on the Overview page. To make sure every lock is one you set, switch on \'Only the administrator can set the screen lock\' in Device → Controls.'));
+  lockBox.append(h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN or pattern the person chose themselves, not even the phone\'s maker. What you can do: take it off (Remove screen lock) or replace it (Set PIN), which needs PIN control to be ready (Overview). A PIN you set here is shown under Home → This phone. To make sure every lock is one you set, switch on \'Only the administrator can set the screen lock\' in Locks and codes → Restrictions.'));
   lk.append(lockBox);
- } else if(lockSub==='applock'){
   const appLockOn=!!d.info.appLock;
   const alBox=h('div',{class:'card'},h('h2',null,'App lock'),
    h('div',{class:'mute'},appLockOn?'On: opening LockGuard on the phone needs its own PIN.':'Off: anyone who opens LockGuard on the phone sees it with no extra check.'));
@@ -480,10 +325,8 @@ function renderDeviceDetail(m,d){
     if(!pin)return;await queue('App lock','setAppLockPin',{pin:pin})}));
   if(appLockOn)alRow.append(btn('Turn off App lock','outline',async function(){
     if(!confirm('Turn off App lock on this phone?'))return;await queue('App lock','clearAppLockPin',{})}));
-  alBox.append(alRow,h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN the person chose themselves, not even the phone\'s maker -- same as the screen lock PIN above. Setting one here replaces whatever was set on the phone itself. Needs an agent build that knows setAppLockPin/clearAppLockPin -- if the phone replies "unknown command", update the agent first (Device → Controls → Update agent) and try again once it has checked in. Applies '+pickup()+'.'));
+  alBox.append(alRow,h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN the person chose themselves, not even the phone\'s maker -- same as the screen lock PIN above. Setting one here replaces whatever was set on the phone itself. Needs an agent build that knows setAppLockPin/clearAppLockPin -- if the phone replies "unknown command", update the agent first (Phone settings → Controls → Update agent) and try again once it has checked in. Applies '+pickup()+'.'));
   lk.append(alBox);
- } else if(lockSub==='restrictions'){
-  renderPermissions(lk,d);
  } else if(lockSub==='admincode'){
   const mc=h('div',{class:'card'},h('h2',null,'Administrator code (master code)'),
    h('div',{class:'mute'},'Works on this phone with no internet (Agent → Administrator): lock, set PIN, install APKs, show/hide apps, release, erase. The phone only stores a scrambled version. Status: '+(d.masterSet?'set':'not set')+'.'));
@@ -534,18 +377,9 @@ function renderDeviceDetail(m,d){
   lk.append(h('div',{class:'card'},h('h2',null,'Recovery code'),
    h('div',{class:'mute'},'This phone\'s own code, generated by the phone itself the first time it ran. Always works here, with no internet, even with no administrator code set — different from every other phone\'s.'),
    d.fallbackCode?h('div',{class:'code',style:'margin-top:8px;font-size:22px;letter-spacing:2px'},fmtRecovery(d.fallbackCode)):h('div',{class:'mute small',style:'margin-top:8px'},'Not seen yet — shows up after this phone\'s first check-in.')));
+  renderPhoneCodes(lk,d);
  }
 
- // ----- Apps (hub: Regular Apps / Home Screen Mode / Blocking / System Apps) -----
- const ap=h('section');buildAppsHub(ap,d);
-
- // ----- Add-ons (the allowed-sites list, the Browser add-on's own on/off switch, and "make
- // Browser the only browser" -- the phone's standalone-Browser install/open buttons are the only
- // part of its own Add-ons screen that stays phone-local, since "install" is a one-shot action
- // with nothing to mirror as a toggle) -----
- 
- // ----- Settings (hub: Settings Menu / Permissions / Network / Updates / Device) -----
- 
  // ----- Messages -----
  const msgs=h('section');
  if((d.messages||[]).length){
@@ -565,42 +399,35 @@ function renderDeviceDetail(m,d){
   for(const c of p.changes)row.append(h('div',{class:'mute small',style:'margin-left:20px'},c));
   pl.append(row)}
  renderConfigHistory(lg,d);
- lg.append(pl);
+ lg.append(acts,pl);
  const ll=h('div',{class:'card'},h('h2',null,'Phone log'),h('div',{class:'mute'},'What the phone itself did and noticed.'));
  if(!d.events.length)ll.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing logged yet.'));
  for(const e of d.events.slice().reverse())ll.append(h('div',{class:'act'},(ICON[e.k]||'•')+' '+e.m+' · '+ago(e.at)));
  lg.append(ll);
 
 
- const internet=h('section');buildInternetGroup(internet,d);
- const callsg=h('section');buildCallsGroup(callsg,d);
- const brg=h('section');buildBrowserGroup(brg,d);
- const ytg={yt:h('section'),music:h('section')};renderYoutube(ytg.yt,d);renderYoutubeMusic(ytg.music,d);
- const tmg=h('section');buildTimeGroup(tmg,d);
- const devg=h('section');buildDeviceGroup(devg,d);
- const safety={health:h('section'),msgalerts:h('section'),screenshots:h('section'),remote:h('section')};
- renderProtection(safety.health,d);renderHealth(safety.health,d);renderMsgAlerts(safety.msgalerts,d);renderNudityAlerts(safety.msgalerts,d);renderScreenshots(safety.screenshots,d);renderRemote(safety.remote,d);
- const body={overview:{status:ov,messages:msgs,log:lg},safety:safety,apps:ap,youtube:ytg,time:tmg,browser:brg,calls:callsg,internet:internet,security:lk,device:devg};
+ // Drawn here because they share the code above; every other page is in ui-layout.js and is drawn only when it is opened.
+ const made={'overview/status':ov,'overview/messages':msgs,'overview/log':lg,'overview/phone':about,'security/screen':lk,'security/admincode':lk};
 
  // ----- search: every group and tab -----
  const searchIndex=[
-   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','access'],['Main page of Apps: every app with Allow, Block, Locked, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','main'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','limits'],['Force stop an app every time it opens (close it for real): Locked','apps','regular'],['Make an app crash: Locked (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','regular'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','access'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','access'],['Approval mode: hold newly installed apps until I approve them','device','device'],['App groups: block social media, games, video, dating, shopping all at once','apps','regular'],
-   ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','device','updates'],
-   ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','access'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','access'],
-   ['Do not look inside Google (stops "are you a robot?")','browser','inspect'],['Turn the internet off, or let only email through','overview','status'],
+   ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours, Shabbos mode)','time','main'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','pictures'],['Main page of Apps: every app with Allow, Block, Locked, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','yt'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','hours'],['Force stop an app every time it opens (close it for real): Locked','apps','main'],['Make an app crash: Locked (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','main'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Shabbos mode: only calls from Friday before sunset to Saturday night (automatic sunset times), apps that stay open, no internet','time','shabbos'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','main'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','main'],['Approval mode: hold newly installed apps until I approve them','apps','rules'],['App groups: block social media, games, video, dating, shopping all at once','apps','rules'],
+   ['Break (lunch): a time when the phone works normally, whatever the limits','time','hours'],['Update the LockGuard app (the agent) automatically','apps','updates'],
+   ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','main'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','main'],
+   ['Do not look inside Google (stops "are you a robot?")','browser','advanced'],['Turn the internet off, or let only email through','overview','status'],
    ['Alerts to my phone or email: a phone battery is low, new apps, worrying words (Settings page)','@page','settings'],
-  ['YouTube Music: allow songs, find a song, the YouTube Music icon','youtube','music'],['Allow YouTube channels and videos (YouTube tab)','youtube','yt'],['Let them download songs','youtube','music'],['Status, location and activity','overview','status'],['Health check: is everything working on the phone?','safety','health'],['Message alerts: worrying words in chats (WhatsApp, Instagram, texts...)','safety','msgalerts'],['Screenshot: see what is on the phone\'s screen','safety','screenshots'],['Ready-made setups: young child, teen, kosher phone','overview','status'],['Messages from the phone','overview','messages'],['Activity log','overview','log'],
-  ['Screen lock: lock, unlock, set PIN','security','screen'],['App lock','security','applock'],['Administrator code (master code)','security','admincode'],
+  ['YouTube Music: allow songs, find a song, the YouTube Music icon','youtube','music'],['Allow YouTube channels and videos (YouTube tab)','youtube','yt'],['Let them download songs','youtube','yt'],['Status, location and activity','overview','status'],['Health check: is everything working on the phone?','safety','health'],['Message alerts: worrying words in chats (WhatsApp, Instagram, texts...)','safety','msgalerts'],['Screenshot: see what is on the phone\'s screen','safety','screenshots'],['Ready-made setups: young child, teen, kosher phone','overview','setup'],['Messages from the phone','overview','messages'],['Activity log','overview','log'],
+  ['Screen lock: lock, unlock, set PIN','security','screen'],['App lock','security','screen'],['Administrator code (master code)','security','admincode'],
   ['Restrictions (permissions)','security','restrictions'],
-  ['Apps: allow, block, schedule','apps','regular'],['Home screen mode','apps','kiosk'],['Hide the Administrator button','apps','kiosk'],
-  ['Blocked apps and screens','apps','blocking'],['Tap to block: block a button, tab or feed inside an app (Shorts, Reels...)','apps','blocking'],['Block YouTube Shorts','apps','blocking'],['Block Instagram Reels','apps','blocking'],['System apps','apps','system'],['Browser at a glance: what this phone can open','browser','summary'],['Browser filter level: Moderate, Strict, YouTube','browser','access'],['Safe search: force SafeSearch on Google, Bing, DuckDuckGo','browser','access'],['Blocked words in searches and site names','browser','access'],['Block image search (Google Images and others)','browser','access'],['Protection level: Strictest, Recommended, Light','overview','status'],['Pause web filtering for a while','overview','status'],['Turn off all restrictions for a while','overview','status'],['Turn the internet off for a while','overview','status'],['Different screen time limit on weekends','time','limits'],['SOS: the phone asked for help','overview','status'],['Internet only for chosen apps','internet','appnet'],['Per app: filtered, not filtered, or no internet','internet','appnet'],['Sites visited (browsing history)','browser','history'],['Searches typed on the phone (search history)','browser','history'],['Web pages inside apps (links in Instagram, Gmail...)','browser','apps'],['Filter schedule: a different level at set times','browser','access'],['Weekly report: sent Sunday evening (Settings page)','@page','settings'],['Who can call the phone, and who it can call','calls','rules'],['Allowed phone numbers','calls','rules'],['Call log','calls','calllog'],['Contacts on the phone','calls','contacts'],['WhatsApp Status and Channels','apps','regular'],['Other parents: more logins (Settings page)','@page','settings'],['Texts (SMS) log','calls','texts'],['Location history and places (arrive and leave alerts)','device','location'],['Templates: copy settings to other phones','device','device'],['Alerts: SIM card changed, phone restarted','device','device'],['Block pictures (images) on web pages','browser','access'],['YouTube Restricted Mode in the YouTube app','browser','access'],['Browser: allowed sites and site requests','browser','sites'],['Browser apps: built-in browser, only browser','browser','apps'],['Chrome: no incognito, adult-site filter, no sign-in','browser','apps'],['Block all games','apps','regular'],['Block video and streaming apps','apps','regular'],['Block dating apps','apps','regular'],['Block shopping apps','apps','regular'],['Play Store: block, open for a while, codes','apps','store'],['Screen time today and this week (usage report)','time','report'],['Daily screen time limit','time','limits'],['Bedtime','time','limits'],['School time: only the basics during school hours','time','limits'],['Time limit for one app','time','limits'],['Give extra time','time','report'],['Block all social media apps','apps','regular'],['Phone menu: which buttons he sees','device','usermenu'],
-  ['Wi-Fi networks','internet','network'],['Website filter (DNS block and allow lists)','internet','dns'],['Traffic log','internet','traffic'],['Browser inspection (certificate): filter inside Chrome and other browsers','browser','inspect'],
-  ['Settings menu','device','menu'],['App and system updates','device','updates'],['Device controls: sync, reboot, reset','device','device'],
-  ['Turn the phone\'s own Administrator panel on or off','device','device'],['Disable fingerprint, face or biometric unlock','device','device'],
-  ['SafeSearch on or off','browser','access'],['Filter level: Approved sites only, Moderate, Strict (every browser)','browser','access'],['Block ads','browser','access'],['Sites that refuse ad blocking (ads covered in black)','browser','access'],
-  ['Pictures: hide nudity, cover skin (men, women), no pictures on some sites','browser','access'],['Blocked words','browser','access'],['Block image search','browser','access'],['Filter schedule','browser','access'],['YouTube Restricted Mode everywhere','browser','access'],
-  ['YouTube: Only what I allow, Restricted, Open, Off','browser','youtube'],['Find a YouTube channel or video and allow it','browser','youtube'],['Let them search YouTube and ask for videos','browser','youtube'],['Allow signing in to YouTube','browser','youtube'],['Let them download videos (yt-dlp)','browser','youtube'],['Blocked screens: remove a screen that was blocked on the phone','apps','blocking'],['LockGuard protects itself: its accessibility switch, App info and its other rights can not be turned off or taken away (always on). Protect the certificate pages','apps','blocking'],['YouTube app on the phone (YouTube icon), message when YouTube is off','browser','youtube'],['Allowed YouTube channels and videos','browser','youtube'],
-  ['Allowed sites, site requests, allow for a while (1 hour, 2 hours, custom)','browser','sites'],['Add-ons: put in or take out YouTube, the Browser add-on, the Browser app','apps','addons'],['YouTube icon on the phone','apps','addons'],['Uninstall an app','apps','regular'],['Browser add-on, make this the only browser, Chrome settings (no incognito)','browser','apps'],['Sites visited, searches list','browser','history'],['Release device, remove management','device','device'],['Check in every 15 seconds while the dashboard is open','device','device'],['App updates: who may update, never update, overnight updates, updates waiting','apps','updates'],['App store: kinds of app, age rating, always and never allowed apps','apps','appstore'],['Blocked app screen: appeal, ask, message, code','apps','blocking']];
+  ['Apps: allow, block, schedule','apps','main'],['Home screen mode','apps','kiosk'],['Hide the Administrator button','apps','kiosk'],
+  ['Blocked apps and screens','apps','blocking'],['Tap to block: block a button, tab or feed inside an app (Shorts, Reels...)','apps','blocking'],['Block YouTube Shorts','apps','blocking'],['Block Instagram Reels','apps','blocking'],['System apps','apps','blocking'],['Browser at a glance: what this phone can open','browser','main'],['Browser filter level: Moderate, Strict, YouTube','browser','main'],['Safe search: force SafeSearch on Google, Bing, DuckDuckGo','browser','main'],['Blocked words in searches and site names','browser','words'],['Block image search (Google Images and others)','browser','main'],['Protection level: Strictest, Recommended, Light','overview','setup'],['Pause web filtering for a while','overview','status'],['Turn off all restrictions for a while','overview','status'],['Turn the internet off for a while','overview','status'],['Different screen time limit on weekends','time','limits'],['SOS: the phone asked for help','overview','status'],['Internet only for chosen apps','internet','appnet'],['Per app: filtered, not filtered, or no internet','internet','appnet'],['Sites visited (browsing history)','browser','history'],['Searches typed on the phone (search history)','browser','history'],['Web pages inside apps (links in Instagram, Gmail...)','browser','advanced'],['Filter schedule: a different level at set times','browser','words'],['Weekly report: sent Sunday evening (Settings page)','@page','settings'],['Who can call the phone, and who it can call','calls','rules'],['Allowed phone numbers','calls','rules'],['Call log','calls','calllog'],['Contacts on the phone','calls','contacts'],['WhatsApp Status and Channels','apps','rules'],['Other parents: more logins (Settings page)','@page','settings'],['Texts (SMS) log','calls','texts'],['Location history and places (arrive and leave alerts)','device','location'],['Templates: copy settings to other phones','overview','setup'],['Alerts: SIM card changed, phone restarted','device','device'],['Block pictures (images) on web pages','browser','pictures'],['YouTube Restricted Mode in the YouTube app','youtube','yt'],['Browser: allowed sites and site requests','browser','sites'],['Browser apps: built-in browser, only browser','browser','advanced'],['Chrome: no incognito, adult-site filter, no sign-in','browser','advanced'],['Block all games','apps','rules'],['Block video and streaming apps','apps','rules'],['Block dating apps','apps','rules'],['Block shopping apps','apps','rules'],['Play Store: block, open for a while, codes','apps','get'],['Screen time today and this week (usage report)','time','main'],['Daily screen time limit','time','limits'],['Bedtime','time','hours'],['School time: only the basics during school hours','time','hours'],['Time limit for one app','time','limits'],['Give extra time','time','main'],['Block all social media apps','apps','rules'],['Phone menu: which buttons he sees','device','usermenu'],
+  ['Wi-Fi networks','internet','network'],['Website filter (DNS block and allow lists)','internet','dns'],['Traffic log','internet','traffic'],['Browser inspection (certificate): filter inside Chrome and other browsers','browser','advanced'],
+  ['Settings menu','device','menu'],['App and system updates','apps','updates'],['Device controls: sync, reboot, reset','device','device'],
+  ['Turn the phone\'s own Administrator panel on or off','security','extra'],['Disable fingerprint, face or biometric unlock','security','extra'],
+  ['SafeSearch on or off','browser','main'],['Filter level: Approved sites only, Moderate, Strict (every browser)','browser','main'],['Block ads','browser','main'],['Sites that refuse ad blocking (ads covered in black)','browser','main'],
+  ['Pictures: hide nudity, cover skin (men, women), no pictures on some sites','browser','pictures'],['Blocked words','browser','words'],['Block image search','browser','main'],['Filter schedule','browser','words'],['YouTube Restricted Mode everywhere','youtube','yt'],
+  ['YouTube: Only what I allow, Restricted, Open, Off','youtube','yt'],['Find a YouTube channel or video and allow it','youtube','yt'],['Let them search YouTube and ask for videos','youtube','yt'],['Allow signing in to YouTube','youtube','yt'],['Let them download videos (yt-dlp)','youtube','yt'],['Blocked screens: remove a screen that was blocked on the phone','apps','blocking'],['LockGuard protects itself: its accessibility switch, App info and its other rights can not be turned off or taken away (always on). Protect the certificate pages','security','extra'],['YouTube app on the phone (YouTube icon), message when YouTube is off','youtube','yt'],['Allowed YouTube channels and videos','youtube','yt'],
+  ['Allowed sites, site requests, allow for a while (1 hour, 2 hours, custom)','browser','sites'],['Add-ons: put in or take out YouTube, the Browser add-on, the Browser app','apps','addons'],['YouTube icon on the phone','youtube','yt'],['Uninstall an app','apps','main'],['Browser add-on, make this the only browser, Chrome settings (no incognito)','browser','advanced'],['Sites visited, searches list','browser','history'],['Release device, remove management','device','device'],['Check in every 15 seconds while the dashboard is open','device','device'],['App updates: who may update, never update, overnight updates, updates waiting','apps','updates'],['App store: kinds of app, age rating, always and never allowed apps','apps','appstore'],['Blocked app screen: appeal, ask, message, code','apps','blocking'],['One-tap modes: School, Bedtime, Travel, or your own','time','modes'],['This phone: recovery code, Android, battery, Wi-Fi, who it belongs to','overview','phone'],['Extra protection: factory reset protection, hide the app icon, block accessibility services','security','extra'],['Install an app from Google Play, from a file (APK) or a link; give an app every permission','apps','get'],['One-time codes: install an app, remove LockGuard, open a website','security','admincode']];
  // The pages that are not part of one phone (they open their own page). Only what this login may open is offered.
   const pageIndex=function(){
    const ss=state&&state.session;if(!ss||ss.helper)return [];
@@ -619,7 +446,7 @@ function renderDeviceDetail(m,d){
   sResults.style.display='block';
   if(!hits.length){sResults.append(h('div',{class:'mute'},'Nothing like that. Try another word.'));return}
   for(const e of hits){const row=h('div',null,h('div',null,e.t),h('div',{class:'mute small'},searchWhere(e)));
-   row.onclick=function(){deviceSearch='';if(e.g==='@page'){location.hash=e.s;return}if(uiMode==='new'&&/^(Pause web filtering|Turn the internet off|Turn off all restrictions)/.test(e.t)){backHome();return}goTo(e.g,e.s);setTimeout(function(){flashSetting(e.t)},80)};
+   row.onclick=function(){deviceSearch='';if(e.g==='@page'){location.hash=e.s;return}goTo(e.g,e.s);setTimeout(function(){flashSetting(e.t)},80)};
    sResults.append(row)}};
  sInput.oninput=function(){deviceSearch=sInput.value;renderSResults()};
  renderSResults();
@@ -627,30 +454,19 @@ function renderDeviceDetail(m,d){
  const toolsSlot=document.getElementById('tools');
  if(toolsSlot){sWrap.style.cssText='';toolsSlot.append(pauseButton(d),sWrap)}else headBox.insertBefore(sWrap,headBox.lastChild);
 
- if(uiMode==='new'){renderDeviceNew(m,d,body);return}
- // ----- side menu (5 groups) + tabs along the top of the chosen group -----
+ if(uiMode==='new'){renderDeviceNew(m,d,made);return}
+ // ----- side menu (the groups) + tabs along the top of the chosen group -----
  const sec=GROUPS.some(function(g){return g.key===deviceSection})?deviceSection:'overview';
- const G=GROUPS.find(function(g){return g.key===sec});
- const nMsg=(d.messages||[]).length,nApp=(d.appRequests||[]).length,nSite=(d.siteRequests||[]).length;
+ const nWait=(d.messages||[]).length+(d.appRequests||[]).length+(d.siteRequests||[]).length;
  const side=h('nav',{class:'side'});
  for(const g of GROUPS){
   if(g.key!=='overview'&&!can(g.key))continue;
   const b=h('button',{class:'nav'+(g.key===sec?' on':'')},svgIcon(g.icon,'currentColor'),g.label);
-  const nBadge=g.key==='overview'?nMsg+nApp+ytRequestList(d,false).length+ytRequestList(d,true).length:g.key==='youtube'?ytRequestList(d,false).length+ytRequestList(d,true).length:g.key==='browser'?nSite:g.key==='safety'?healthProblems(d).filter(function(x){return x.level==='bad'}).length+(d.msgAlerts||[]).length:0;
+  const nBadge=g.key==='overview'?nWait:g.key==='safety'?healthProblems(d).filter(function(x){return x.level==='bad'}).length+(d.msgAlerts||[]).length:0;
   if(nBadge)b.append(h('span',{class:'badge'},String(nBadge)));
   b.onclick=function(){goTo(g.key)};side.append(b)}
- const content=h('div',{class:'content'});
- const cur=getSub(sec);
- const pills=h('div',{class:'pills'});
- for(const sub of G.subs){
-  const nYt=sec==='youtube'&&(sub[0]==='yt'||sub[0]==='music')?ytRequestList(d,sub[0]==='music').length:0;
-  const b=h('button',{class:sub[0]===cur?'on':''},sub[1]+(sec==='overview'&&sub[0]==='messages'&&nMsg?' ('+nMsg+')':'')+(nYt?' ('+nYt+')':''));
-  b.onclick=function(){subs[sec]=sub[0];saveSubs();render()};pills.append(b)}
  // Abe lives in the floating button (bottom right) on every page of this phone.
- content.append(pills);
- if(GROUP_HELP[sec])content.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},GROUP_HELP[sec]));
- if(cur==='main'){const mainBox=h('section');({apps:essApps,time:essTime,browser:function(b,x){essBrowser(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'Pictures and videos'));essPictures(b,x)},youtube:function(b,x){essYoutube(b,x);b.append(h('h2',{style:'margin:22px 0 4px;font-size:17px'},'YouTube Music'));essMusic(b,x)}})[sec](mainBox,d);content.append(mainBox)}
- else content.append(typeof body[sec].nodeType==='number'?body[sec]:body[sec][cur]);
+ const content=groupPage(d,sec,made);
  m.append(h('div',{class:'shell'},side,content));
 }
 `;

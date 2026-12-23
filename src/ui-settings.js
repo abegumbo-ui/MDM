@@ -108,20 +108,22 @@ function renderPermissions(m,dv){
    const names=function(a){return a.map(function(k){return '• '+all[k].label.split(' (')[0]}).join('\n')};
    if(!confirm(l[0]+': '+l[1]+'\n'+(on.length?'\nSwitches on:\n'+names(on)+'\n':'')+(off.length?'\nSwitches off:\n'+names(off):'')))return;
    for(const k of union)r[k]=want.has(k);await saveConfigFor(dv,l[0]+' is set.');render()}))}
- top.append(lv,h('div',{class:'mute small',style:'margin-top:8px'},'Ready-made levels. You see what changes before it is saved, and can undo it in Overview, Activity log, Settings history.'));
+ top.append(lv,h('div',{class:'mute small',style:'margin-top:8px'},'Ready-made levels. You see what changes before it is saved, and can undo it in Home, Activity log.'));
  const q=h('input',{type:'text',placeholder:'Search restrictions',value:restrictionSearch,style:'width:100%;margin-top:12px'});top.append(q);m.append(top);
  const box=h('div');m.append(box);
  const draw=function(){box.textContent='';const s=restrictionSearch.trim().toLowerCase(),used=new Set();let shown=0;
-  const group=function(title,about,keys,shut){keys=keys.filter(function(k){return all[k]});for(const k of keys)used.add(k);
+  const group=function(title,about,keys){keys=keys.filter(function(k){return all[k]});for(const k of keys)used.add(k);
    const hit=keys.filter(function(k){return !s||(all[k].label+' '+(RESTRICTION_WHY[k]||'')).toLowerCase().indexOf(s)>=0});if(!hit.length)return;
    const on=keys.filter(function(k){return r[k]}).length;
-   const card=h('div',{class:'card'},h('h2',null,title),h('div',{class:'mute'},(about?about+' ':'')+on+' of '+keys.length+' on.'));
-   const into=shut&&!s?h('details',{class:'more'},h('summary',null,'Show')):card;if(into!==card)card.append(into);
+   // Folded, with how many are on; a search opens them all.
+   const key='rs-'+title,into=h('details',{class:'more',open:s||open[key]?'':null});into.ontoggle=function(){if(!restrictionSearch.trim())open[key]=into.open};
+   into.append(h('summary',null,h('span',{class:'grow'},h('span',{style:'font-weight:600'},title),about?h('span',{class:'mute small'},about):null),h('span',{class:'chip '+(on?'ok':'')},on+' of '+keys.length)));
+   const card=h('div',{class:'card foldcard'},into);
    for(const k of hit)into.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',null,all[k].label),RESTRICTION_WHY[k]?h('div',{class:'mute small'},RESTRICTION_WHY[k]):null),
     sw(r[k],async function(v){r[k]=v;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}})));
    box.append(card);shown++};
-  for(const g of RESTRICTION_GROUPS)group(g[0],g[1],g[2],false);
-  group('Rarely needed','For phones with a second user or a work profile, and other odd cases.',Object.keys(all).filter(function(k){return !used.has(k)}),true);
+  for(const g of RESTRICTION_GROUPS)group(g[0],g[1],g[2]);
+  group('Rarely needed','For phones with a second user or a work profile, and other odd cases.',Object.keys(all).filter(function(k){return !used.has(k)}));
   if(!shown)box.append(h('div',{class:'card'},h('div',{class:'mute'},'Nothing matches.')))};
  q.oninput=function(){restrictionSearch=q.value;draw()};draw();
 }
@@ -278,13 +280,15 @@ function renderUpdatesSection(m,dv){
      snack('Updating '+(u.l||u.p)+'. It starts '+pickupNext()+'.');load()})))}}
  m.append(card);
  m.append(h('div',{class:'card'},h('h2',null,'Agent updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update the agent automatically'),
-  h('div',{class:'mute'},'The phone checks GitHub for a newer build every 6 hours and installs it itself. You can always update it yourself from Device → Controls, or from the phone\'s admin panel.')),
+  h('div',{class:'mute'},'The phone checks GitHub for a newer build every 6 hours and installs it itself. You can always update it yourself from Phone settings → Controls, or from the phone\'s admin panel.')),
   sw(dv.config.autoUpdate===true,async function(on){dv.config.autoUpdate=on;try{await saveConfigFor(dv,on?'Automatic updates are on for this phone.':'Automatic updates are off for this phone.')}catch(e){snack(e.message,1)}}))));
  m.append(h('div',{class:'card'},h('h2',null,'System updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Freeze Android system updates'),
   h('div',{class:'mute'},'Android will not let any app block OTA updates completely -- a freeze can only last up to 90 days at a time, with a mandatory 60-day gap before the next one. This sets the most freeze Android allows, back to back, which covers most of the year but leaves about two months of it open to an update landing. There is no setting that closes that gap; this is a limit of Android itself, not this app.')),
   sw(dv.config.freezeUpdates,async function(on){dv.config.freezeUpdates=on;try{await saveConfigFor(dv,on?'Freeze scheduled. The phone applies it '+pickup()+'.':'Freeze removed; the phone can update normally again.')}catch(e){snack(e.message,1)}}))));
 }
-function renderDeviceCard(m,dv){
+/** part 'phone': restart, update, how it reports. part 'extra': what keeps LockGuard on the phone. */
+function renderDeviceCard(m,dv,part){
+ if(part==='extra'){renderExtraLocks(m,dv);return}
  const nOv=Object.keys(dv.overrides||{}).length;
  const dr=h('div',{class:'row'});
  const cmdHere=function(label,type,args,confirmMsg,cls){dr.append(btn(label,cls||'tonal',async function(){
@@ -309,11 +313,25 @@ function renderDeviceCard(m,dv){
  dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? Its settings go with it. The phone stays managed; use Release first if you want to actually free the phone. You can undo this for 30 days under Devices → Recently deleted.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
  devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'These cannot be undone from here, except Delete device (30 days).'),dd));m.append(devBox);
 
- const appr=h('div',{class:'card'},h('h2',null,'New apps'));
- appr.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hold newly installed apps until I approve them'),
-  h('div',{class:'mute'},'Lets the person keep the Play Store: anything they install afterwards stays hidden (it cannot be opened) until you approve it on the App rules box above. Apps already on the phone when you switch this on are treated as approved.')),
-  sw(dv.config.approveNew,async function(on){dv.config.approveNew=on;try{await saveConfigFor(dv,on?'New apps will wait for your approval.':'New apps are no longer held.')}catch(e){snack(e.message,1)}})));
- m.append(appr);
+ m.append(h('div',{class:'card'},h('h2',null,'Phone info'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show which Wi-Fi the phone is on'),
+  h('div',{class:'mute'},'Android only reveals the network name when its Location setting is on, so this switch turns that on for the phone. The dashboard shows the network name and signal, never where the phone is. Battery level is always shown.')),
+  sw(dv.config.reportWifi,async function(on){dv.config.reportWifi=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}}))));
+ const notif=h('div',{class:'card'},h('h2',null,'Notification text'),
+  h('div',{class:'mute'},'The DNS filter\'s notification (required by Android for any running foreground service -- it can\'t be hidden entirely). Can also be changed right on the phone (Settings → Device); whichever was changed more recently wins.'));
+ const notifTitle=h('input',{type:'text',placeholder:'Title',value:dv.config.dnsFilterNotifTitle||'',style:'width:100%;margin-top:8px'});
+ const notifText=h('input',{type:'text',placeholder:'Text',value:dv.config.dnsFilterNotifText||'',style:'width:100%;margin-top:8px'});
+ notif.append(notifTitle,notifText,h('div',{class:'row',style:'margin-top:8px'},
+  btn('Save','',async function(){
+   const t=notifTitle.value.trim(),x=notifText.value.trim();
+   if(!t||!x){snack('Fill in both fields.',1);return}
+   dv.config.dnsFilterNotifTitle=t;dv.config.dnsFilterNotifText=x;
+   try{await saveConfigFor(dv,'Saved. The phone applies it within about a minute.')}catch(e){snack(e.message,1)}render()})));
+ m.append(notif);
+ // The administrator (master) code and the phone's own recovery code moved to the Lock tile's
+ // "Administrator code" row -- every kind of lock lives together there now, not scattered.
+}
+/** Reset protection, accessibility, fingerprint, the phone's own admin panel, the icon. */
+function renderExtraLocks(m,dv){
  const frp=h('div',{class:'card'},h('h2',null,'Factory Reset Protection'),
   h('div',{class:'mute'},'If someone resets this phone from recovery mode, setup will demand the Google account(s) you enter here, so the phone is useless to them. No account has to be signed in on the phone. Needs Android 11 or newer. For this to hold, the phone\'s bootloader must be locked (the Overview box shows a Reset protection check).'));
  const ids=h('input',{type:'text',placeholder:'Google account ID (about 21 digits)',value:(dv.config.frpAccounts||[]).join(', '),style:'width:100%;margin-top:8px'});
@@ -342,9 +360,6 @@ function renderDeviceCard(m,dv){
   h('div',{class:'mute'},'The "Block enrolling fingerprint or face unlock" restriction (App rules) only stops a new one from being set up -- it does nothing to a fingerprint or face already enrolled, which keeps right on working. This is the actual off switch: forces PIN/pattern/password at the lock screen, whatever is already enrolled.')),
   sw(dv.config.disableBiometricUnlock,async function(on){
    dv.config.disableBiometricUnlock=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
- m.append(h('div',{class:'card'},h('h2',null,'Phone info'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show which Wi-Fi the phone is on'),
-  h('div',{class:'mute'},'Android only reveals the network name when its Location setting is on, so this switch turns that on for the phone. The dashboard shows the network name and signal, never where the phone is. Battery level is always shown.')),
-  sw(dv.config.reportWifi,async function(on){dv.config.reportWifi=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}}))));
  m.append(h('div',{class:'card'},h('h2',null,'Only control from the dashboard'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Turn off the phone\'s own Administrator panel'),
   h('div',{class:'mute'},'While this is on, entering the master code on the phone itself does nothing -- every change has to come from here instead. Turning it back off also has to happen from here, so only use this if you expect the phone to stay able to reach this dashboard.')),
   sw(dv.config.phoneAdminLocked,async function(on){
@@ -355,18 +370,5 @@ function renderDeviceCard(m,dv){
   sw(dv.config.hideAppIcon,async function(on){
    if(on&&!confirm('Hide the app icon on this phone? Turn it back on here, or dial *#*#636#*#* on the phone itself.'))return;
    dv.config.hideAppIcon=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
- const notif=h('div',{class:'card'},h('h2',null,'Notification text'),
-  h('div',{class:'mute'},'The DNS filter\'s notification (required by Android for any running foreground service -- it can\'t be hidden entirely). Can also be changed right on the phone (Settings → Device); whichever was changed more recently wins.'));
- const notifTitle=h('input',{type:'text',placeholder:'Title',value:dv.config.dnsFilterNotifTitle||'',style:'width:100%;margin-top:8px'});
- const notifText=h('input',{type:'text',placeholder:'Text',value:dv.config.dnsFilterNotifText||'',style:'width:100%;margin-top:8px'});
- notif.append(notifTitle,notifText,h('div',{class:'row',style:'margin-top:8px'},
-  btn('Save','',async function(){
-   const t=notifTitle.value.trim(),x=notifText.value.trim();
-   if(!t||!x){snack('Fill in both fields.',1);return}
-   dv.config.dnsFilterNotifTitle=t;dv.config.dnsFilterNotifText=x;
-   try{await saveConfigFor(dv,'Saved. The phone applies it within about a minute.')}catch(e){snack(e.message,1)}render()})));
- m.append(notif);
- // The administrator (master) code and the phone's own recovery code moved to the Lock tile's
- // "Administrator code" row -- every kind of lock lives together there now, not scattered.
 }
 `;

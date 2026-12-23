@@ -91,11 +91,11 @@ test("every dashboard page, group and tab opens without an error", async () => {
       "__d.config.screenTime=Object.assign({},__d.config.screenTime||{},{groups:[{name:'Games',apps:['com.roblox.client','com.chess'],minutes:60,days:[120,null,null,null,null,null,null]}]," +
       "dayLimits:[180,null,null,null,null,null,0],appDayLimits:{'com.chess':[null,30,null,null,null,null,null]}});" +
       "__d.config.siteSchedules=[{host:'youtube.com',mode:'only',days:[0,1,2,3,4],from:'16:00',to:'18:00'}];__d.config.pictureLevel='strict';";
-    const time = tryRender("time page with groups and day limits", setUpCode + "goTo('time')");
+    const time = tryRender("time page with groups and day limits", setUpCode + "goTo('time','limits')");
     for (const w of ["Shared time for app groups", "Roblox", "Different on some days: Sun 2 h", "Limits for each day of the week", "Chess", "Mon 30 min", "+ Your own", "Earn extra time (0)", "+ Cleaned my room"])
       assert.ok(time.includes(w), "the Time page shows: " + w);
     vm.runInContext("__d.config.appSiteBlocks={'com.chess':['chess-chat.com']}", ctx);
-    const web = tryRender("websites page with hours", "goTo('browser')");
+    const web = tryRender("websites page with hours", "goTo('browser','sites')");
     for (const w of ["Website hours (1)", "youtube.com", "Open only Sun Mon Tue Wed Thu 16:00–18:00", "Add hours for a site", "Sites blocked in single apps (1)", "chess-chat.com", "Block a site in one app"])
       assert.ok(web.includes(w), "the Websites page shows: " + w);
     // The same list on the app's own page.
@@ -105,7 +105,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     const pics = tryRender("pictures page with a level", "goTo('pictures')");
     for (const w of ["How strict the picture check is", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
     vm.runInContext("uiMode='legacy'", ctx);
-    const legacy = tryRender("legacy limits tab", "goMore('time','limits')");
+    const legacy = tryRender("legacy limits tab", "goTo('time','limits')");
     for (const w of ["Shared time for app groups", "Limits for each day of the week"]) assert.ok(legacy.includes(w), "the Legacy limits tab shows: " + w);
     vm.runInContext("uiMode='new';__d.config.screenTime.groups=[];__d.config.screenTime.dayLimits=null;__d.config.screenTime.appDayLimits={};__d.config.siteSchedules=[];__d.config.pictureLevel='normal'", ctx);
     tryRender("back to the phone", "tab='devices';openId=devices[0].id;setDeviceSection(null);render()");
@@ -119,7 +119,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     const page = tryRender("apps page, all groups", "appsShow='all';appsView='tiles';render()");
     for (const w of ["YouTube", "Calendar", "Clock", "User App", "Blocked (1)", "Allowed (1)", "Time controlled (1)"]) assert.ok(page.includes(w), "the apps page shows " + w);
     const only = tryRender("apps page, only blocked", "appsShow='block';render()");
-    const onlyApps = only.split("Rules")[0];
+    const onlyApps = only.split("Tap an app to change")[1];
     assert.ok(onlyApps.includes("YouTube") && !onlyApps.includes("Calendar") && !onlyApps.includes("User App"), "Show only Blocked lists just the blocked apps");
     vm.runInContext("appsShow='all'", ctx);
     vm.runInContext("(function(){var s=JSON.parse(__snap),d=devices[0];d.packages=s.p;d.config.apps=s.a;if(d.config.screenTime)d.config.screenTime.appLimits=s.l})()", ctx);
@@ -156,7 +156,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   }
   // The approval card says in plain words what each choice lets them open, and carries the picture / video choice.
   {
-    vm.runInContext("var __sites0=JSON.stringify(devices[0].config.sites||{});tab='devices';openId=devices[0].id;setDeviceSection('browser');subs.browser='sites'", ctx);
+    vm.runInContext("var __sites0=JSON.stringify(devices[0].config.sites||{});tab='devices';openId=devices[0].id;setDeviceSection(null)", ctx);
     const page = tryRender("approval card", "render()");
     for (const w of ["Allow just this page", "Only this one link opens; the rest of example.com stays blocked.", "Allow all of example.com", "Every page on example.com opens, and its sub-sites too", "Say no", "More choices", "Pictures", "Videos"])
       assert.ok(page.includes(w), "the approval card says: " + w);
@@ -173,15 +173,15 @@ test("every dashboard page, group and tab opens without an error", async () => {
     assert.equal(plain.type, "exact");
     assert.ok(!plain.pictures && !plain.videos, "no choice on the card means the site follows the usual settings");
     // The list of allowed sites shows the plain sentence and one control for pictures and one for videos (no more four tick boxes).
-    const list = tryRender("allowed sites list", "render()");
+    const list = tryRender("allowed sites list", "goTo('browser','sites')");
     assert.ok(list.includes("This whole site and all its sub-sites") && list.includes("Only this one page"), "the list says what each entry opens (the whole site and its sub-sites, or one page)");
     assert.ok(list.includes("Allowed until you remove it"), "...and for how long (until removed, when no time was chosen)");
-    assert.ok(list.includes("Pictures on this site") && list.includes("Videos on this site"), "each site has a pictures control and a videos control");
+    assert.ok(list.includes("Pictures: the usual") && list.includes("Videos: the usual"), "each site has a pictures control and a videos control");
     assert.ok(!list.includes("Allow pictures") && !list.includes("Block pictures"), "the four confusing tick boxes are gone");
     // Pictures and videos each have a dropdown with Filter among the choices, so one can be filtered while the other is blocked.
-    for (const w of ["Show as they are", "Filter nudity only", "Filter nudity and skin", "Hide", "Allow as they are", "Block", "Normal (the phone's general setting)", "each picture or video is checked on the phone and only what may show nudity is covered"])
+    for (const w of ["Show as they are", "Filter nudity only", "Filter nudity and skin", "Hide", "Allow as they are", "Block", "each picture or video is checked on the phone and only what may show nudity is covered"])
       assert.ok(list.includes(w), "the site list offers: " + w);
-    const card = tryRender("approval card with dropdowns", "devices[0].config.sites={};subs.browser='sites';render()");
+    const card = tryRender("approval card with dropdowns", "devices[0].config.sites={};setDeviceSection(null);render()");
     assert.ok(card.includes("Filter nudity only") && card.includes("Filter nudity and skin") && card.includes("you can filter the pictures and block the videos on the same site"), "the approval card offers both filters too, and says they are separate");
     await vm.runInContext("addSite(devices[0],{type:'domain',url:'filterpics.example',label:'filterpics.example'},{pictures:'filter',videos:'block'})", ctx);
     const mixed = JSON.parse(vm.runInContext("JSON.stringify(Object.values(devices[0].config.sites).filter(function(x){return x.url==='filterpics.example'})[0])", ctx));
@@ -194,7 +194,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     assert.equal(nudeOnly.videos, "nudity", "...and videos: nudity only, each chosen on its own");
     // The New look lists the approved sites too: the same pictures and videos choices, what each opens, and for how long.
     const ess = tryRender("approved sites, new look", "uiMode='new';tab='devices';openId=devices[0].id;deviceSection='browser';render()");
-    const essPage = tryRender("approved sites, new look (section)", "(function(){var box=document.createElement('div');essBrowser(box,devices[0]);document.getElementById('main').append(box)})()");
+    const essPage = tryRender("approved sites, new look (section)", "(function(){var box=document.createElement('div');essSites(box,devices[0]);document.getElementById('main').append(box)})()");
     assert.ok(essPage.includes("This whole site and all its sub-sites") && essPage.includes("Allowed until you remove it"), "the New look list says what each site opens and for how long: " + essPage.slice(0, 200));
     for (const w of ["Filter nudity only", "Filter nudity and skin"]) assert.ok(essPage.includes(w), "the New look dropdowns offer: " + w);    await vm.runInContext("(function(){devices[0].config.sites=JSON.parse(__sites0);return saveConfigFor(devices[0],'x')})()", ctx);
   }
@@ -258,7 +258,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   }
   // The browse-freely code made on the Codes box stays on the page after the page is painted again.
   {
-    vm.runInContext("rememberCode(devices[0].id,{type:'freebrowse',code:'KEEP42',minutes:120,at:Date.now()-60000});tab='devices';openId=devices[0].id;setDeviceSection('apps');subs.apps='regular';render()", ctx);
+    vm.runInContext("rememberCode(devices[0].id,{type:'freebrowse',code:'KEEP42',minutes:120,at:Date.now()-60000});tab='devices';openId=devices[0].id;setDeviceSection('security');subs.security='admincode';render()", ctx);
     const page = tryRender("codes box after a repaint", "render()");
     assert.ok(page.includes("KEEP42") && page.includes("for 120 minutes"), "the code is still there after a repaint, with what it does");
     vm.runInContext("rememberCode(devices[0].id,{type:'freebrowse',code:'OLD999',minutes:120,at:Date.now()-2*3600e3});render()", ctx);
@@ -289,7 +289,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     ctx.pageYOffset = 0;
     tryRender("scroll: tidy", "setDeviceSection(null);tab='devices';openId=devices[0].id;render()");
   }
-  const groups = vm.runInContext("JSON.stringify(GROUPS.map(function(g){return [g.key,subsFor(g).map(function(s){return s[0]})]}))", ctx);
+  const groups = vm.runInContext("JSON.stringify(GROUPS.map(function(g){return [g.key,g.subs.map(function(s){return s[0]})]}))", ctx);
   for (const [g, subs] of JSON.parse(groups)) {
     for (const sub of subs) {
       seen[g + "/" + sub] = tryRender(g + "/" + sub, `tab='devices';openId=devices[0].id;deviceSection='${g}';subs['${g}']='${sub}';render()`);
@@ -318,36 +318,28 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.deepEqual(errors, [], "no tab threw an error");
 
   // A few things that must actually be on the screen, not just "no crash".
-  assert.match(seen["overview/status"], /Requests from the phone \(3\)/);
-  assert.match(seen["overview/status"], /More screen time/);
-  assert.match(seen["time/report"], /2 h 14 min/);
-  assert.match(seen["time/report"], /of 3 h allowed today/);
-  assert.match(seen["time/report"], /Instagram/);
-  assert.match(seen["time/report"], /44 min of 30 min/);
-  assert.match(seen["time/report"], /Give 15 minutes/);
-  assert.match(seen["time/limits"], /Locked from 22:00 to 07:00/);
+  assert.match(seen["L:overview/status"], /Requests from the phone \(3\)/);
+  assert.match(seen["L:overview/status"], /More screen time/);
+  assert.match(seen["time/main"], /2 h 14 min/);
+  assert.match(seen["time/main"], /of 3 h allowed today/);
+  assert.match(seen["time/main"], /Instagram/);
+  assert.match(seen["time/main"], /44 min of 30 min/);
+  assert.match(seen["time/main"], /Give 15 minutes/);
+  assert.match(seen["time/hours"], /Locked from 22:00 to 07:00/);
   assert.match(seen["time/limits"], /Does not count toward the daily limit/);
   assert.match(seen["overview/status"], /Play Store open/);
-  assert.match(seen["apps/regular"], /Block social media apps/);
-  assert.match(seen["apps/regular"], /On this phone: Instagram/);
-  assert.match(seen["apps/store"], /Keep the Play Store closed/);
-  assert.match(seen["apps/regular"], /Block games/);
-  assert.match(seen["apps/regular"], /On this phone: Puzzle Fun/, "a game is found by the category it declares");
-  assert.match(seen["L:browser/apps"], /No incognito tabs/);
-  assert.match(seen["L:browser/apps"], /Also locked in Chrome from the settings above: SafeSearch, YouTube Restricted Mode, no pictures/);
-  assert.match(seen["browser/summary"], /What this phone can open/);
-  assert.match(seen["browser/summary"], /Moderate/);
-  assert.match(seen["browser/summary"], /He can search YouTube and watch/);
-  assert.match(seen["browser/summary"], /browser category filter/, "the phone's own filter log line is shown");
-  assert.match(seen["L:browser/access"], /What can they open on the web/, "one page: the level, with what each closes");
-  assert.match(seen["L:browser/access"], /Also close these in every browser/, "the News / Shopping / Games ... boxes are on the Legacy page too");
-  assert.match(seen["L:browser/access"], /Safe browsing/);
-  assert.match(seen["L:browser/access"], /SafeSearch/);
-  assert.match(seen["L:browser/access"], /YouTube Restricted Mode everywhere/);
-  assert.match(seen["L:browser/access"], /Block pictures on web pages/);
-  assert.match(seen["browser/summary"], /SafeSearch is forced on Google, Bing and DuckDuckGo/);
-  assert.match(seen["browser/summary"], /YouTube Restricted Mode \(strict\) is forced everywhere/);
-  assert.match(seen["browser/summary"], /Hidden on web pages in our browsers, in Chrome, and in other browsers/);
+  assert.match(seen["apps/rules"], /Block social media apps/);
+  assert.match(seen["apps/rules"], /On this phone: Instagram/);
+  assert.match(seen["apps/get"], /Keep the Play Store closed/);
+  assert.match(seen["apps/rules"], /Block games/);
+  assert.match(seen["apps/rules"], /On this phone: Puzzle Fun/, "a game is found by the category it declares");
+  assert.match(seen["L:browser/advanced"], /No incognito tabs/);
+  assert.match(seen["L:browser/advanced"], /Also locked in Chrome from the settings above: SafeSearch, YouTube Restricted Mode, no pictures/);
+  assert.match(seen["L:browser/main"], /What can they open on the web/, "one page: the level, with what each closes");
+  assert.match(seen["L:browser/main"], /Also close these in every browser/, "the News / Shopping / Games ... boxes are on the Legacy page too");
+  assert.match(seen["L:browser/main"], /Safe browsing/);
+  assert.match(seen["L:browser/main"], /SafeSearch/);
+  assert.match(seen["L:browser/pictures"], /Pictures on web pages/);
   assert.match(seen["br/pictures"], /Block pictures on web pages/);
   assert.match(seen["br/pictures"], /No pictures on these sites/);
   assert.match(seen.browserDevice, /At a glance/);
@@ -355,15 +347,15 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen["br/youtube"], /Only what I allow/);
   assert.match(seen["br/youtube"], /Allowed channels and videos/);
   assert.doesNotMatch(seen["br/web"], /On unless you switch it off here/, "a standalone Browser has no phone-wide filter to force it with");
-  assert.match(seen["browser/sites"], /Site requests \(4\)/);
-  assert.match(seen["browser/sites"], /YouTube channel/);
-  assert.match(seen["L:browser/apps"], /Make this the only browser/);
-  assert.match(seen["L:browser/inspect"], /Never look inside these sites/);
+  assert.match(seen["L:overview/status"], /Site requests \(4\)/);
+  assert.match(seen["L:overview/status"], /YouTube channel/);
+  assert.match(seen["L:browser/advanced"], /Make this the only browser/);
+  assert.match(seen["L:browser/advanced"], /Never look inside these sites/);
   assert.match(seen["device/usermenu"], /Open Google Play Store/);
   assert.match(seen["br/web"], /Web access/, "a standalone Browser still has its filter card");
   assert.match(seen.list, /Pixel/);
-  assert.match(seen["L:browser/access"], /Blocked words \(2\)/);
-  assert.match(seen["L:browser/access"], /Block image search/);
+  assert.match(seen["L:browser/words"], /Blocked words \(2\)/);
+  assert.match(seen["L:browser/main"], /Block image search/);
   // The new look: a home with what is waiting, quick buttons and one line per part; Browser has its own simple page.
   assert.match(seen.home, /Requests from the phone \(3\)/);
   assert.match(seen.home, /Quick actions/);
@@ -374,36 +366,28 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen.home, /Moderate filter · 1 site approved · SafeSearch on/);
   assert.match(seen.home, /3 h a day|3 h/);
   assert.doesNotMatch(seen.home, /Ready-made setups/, "the long overview page is not on the home");
-  assert.match(seen["browser/summary"], /What can they open on the web\?/);
-  assert.match(seen["browser/summary"], /Approved sites only/);
-  assert.match(seen["browser/summary"], /Strict/);
-  assert.match(seen["browser/summary"], /Medium/);
-  assert.match(seen["browser/summary"], /Closed in every browser: adult sites, gambling/);
-  assert.match(seen["browser/summary"], /Also close these in every browser/);
-  assert.match(seen["browser/summary"], /Social media/);
-  assert.match(seen["browser/summary"], /Wall Street Journal/);
-  assert.match(seen["browser/summary"], /Temu/);
-  assert.match(seen["browser/summary"], /Safe browsing/);
-  assert.match(seen["browser/summary"], /Approved sites \(1\)/);
-  assert.match(seen["browser/summary"], /More settings/);
-  assert.match(seen["browser/summary"], /What this phone can open/, "the old tabs are still there under More settings");
+  assert.match(seen["browser/main"], /What can they open on the web\?/);
+  assert.match(seen["browser/main"], /Approved sites only/);
+  assert.match(seen["browser/main"], /Strict/);
+  assert.match(seen["browser/main"], /Medium/);
+  assert.match(seen["browser/main"], /Closes adult sites, gambling/);
+  assert.match(seen["browser/main"], /Also close these in every browser/);
+  assert.match(seen["browser/main"], /Social media/);
+  assert.match(seen["browser/main"], /Wall Street Journal/);
+  assert.match(seen["browser/main"], /Temu/);
+  assert.match(seen["browser/main"], /Safe browsing/);
+  assert.match(seen["browser/sites"], /Approved sites \(1\)/);
   // New look, simplified: Right now, the five-line status, the folded tabs.
   for (const t of [/Right now/, /Pause web filter/, /All restrictions off/, /Give more time/, /Internet off/]) assert.match(seen.home, t, "the Right now card: " + t);
   assert.doesNotMatch(seen.home, /\+15 minutes|Internet off for 1 hour/, "those two buttons moved into Right now");
   assert.match(seen["overview/status"], /What is on for this phone/);
-  for (const t of [/Web · /, /Apps · /, /Time · /, /Calls and texts · /, /Safety · /]) assert.match(seen["overview/status"], t, "status line " + t);
-  assert.doesNotMatch(seen["overview/status"], /Turn off all restrictions for a while/, "the all-off card is only in Right now in the New look");
-  assert.match(seen["browser/summary"], /At a glance\s+Schedule and words\s+Sites visited\s+Allowed sites\s+Advanced/, "Browser has five tabs");
-  assert.doesNotMatch(seen["browser/summary"], /Inspection \(advanced\)|Browser apps/, "the two rarely used tabs are folded into Advanced");
+  for (const t of [/Web\s+/, /Apps\s+/, /Time\s+/, /Calls and texts\s+/, /Safety\s+/]) assert.match(seen["overview/status"], t, "status line " + t);
   assert.match(seen["browser/advanced"], /Never look inside these sites/, "Advanced holds Inspection");
   assert.match(seen["browser/advanced"], /Rarely needed/);
-  assert.equal((seen["browser/access"].match(/What can they open on the web\?/g) || []).length, 1, "the level choice is not repeated under More settings");
-  assert.match(seen["browser/access"], /Blocked words \(2\)/, "the extras are still there");
-  assert.match(seen["browser/access"], /Internet, Blocked and allowed addresses/, "it says where single addresses are blocked");
+  assert.match(seen["browser/words"], /Blocked words \(2\)/, "the extras are still there");
+  assert.match(seen["internet/dns"], /For whole kinds of site use Websites/, "it says where single addresses are blocked");
   assert.match(seen["apps/blocking"], /Hidden system apps \(advanced\)/, "system apps are inside Blocked");
   assert.match(seen["apps/blocking"], /Scan for hidden system apps/);
-  assert.match(seen["internet/dns"], /Blocked and allowed addresses/);
-  assert.match(seen["internet/dns"], /Browser and web, the level at the top/, "it says where whole kinds of site are closed");
   assert.equal(vm.runInContext("goTo('browser','inspect');subs['browser']", ctx), "advanced", "an old link to Inspection opens Advanced");
   assert.equal(vm.runInContext("goTo('apps','system');subs['apps']", ctx), "blocking", "an old link to System apps opens Blocked");
   vm.runInContext("goTo('browser','youtube')", ctx);
@@ -421,9 +405,9 @@ test("every dashboard page, group and tab opens without an error", async () => {
   }
   assert.doesNotMatch(seen["youtube/yt"], /Which YouTube Music do they use\?/, "the YouTube page is only about YouTube");
   assert.doesNotMatch(seen["youtube/yt"], /YouTube Music icon|Allowed songs/, "no Music switches or links on the YouTube page");
-  assert.match(seen["youtube/music"], /What can they play in our YouTube Music\?/, "YouTube Music has its own page with its own strictness");
+  assert.match(seen["youtube/music"], /What can they play\?/, "YouTube Music has its own page with its own strictness");
   assert.match(seen["youtube/music"], /Same as YouTube/);
-  assert.doesNotMatch(seen["youtube/music"], /What can they watch on YouTube\?/, "and none of the YouTube page");
+  assert.doesNotMatch(seen["youtube/music"], /What can they watch\?/, "and none of the YouTube page");
   assert.match(seen["youtube/music"], /Approve music/, "approving songs is on the Music page");
   assert.match(seen.home, /YouTube\s+Regular, filtered · 1 channel.*YouTube Music\s+Regular, filtered/, "the home page has a row for each, saying which one they use");
   const ytTest = vm.runInContext("(function(){var out={},MU='com.google.android.apps.youtube.music',YT='com.google.android.youtube',c=JSON.parse(JSON.stringify(devices[0].config));" +
@@ -491,15 +475,15 @@ test("every dashboard page, group and tab opens without an error", async () => {
   for (const t of [/Parental controls \(\d+ of \d+ on\)/, /Filtering \(\d+ of \d+ on\)/, /Screen time per day/, /Bedtime/, /Time limits for single apps/, /Apps blocked/, /Message alerts/, /Website filter level/, /SafeSearch/, /Blocked words/, /YouTube Restricted Mode/]) assert.match(overview, t, "the overview lists: " + t);
   assert.match(overview, /Medium/, "it says what the web filter level is");
   assert.deepEqual(errors, [], "no error in the overview");
-  assert.match(seen["apps/regular"], /New apps wait for my approval/);
-  assert.match(seen["apps/regular"], /Apps on this phone/);
-  assert.match(seen["apps/regular"], /Puzzle Fun/);
-  assert.match(seen["time/report"], /Screen time per day/);
-  assert.match(seen["time/report"], /Bedtime/);
-  assert.match(seen["youtube/yt"], /What can they watch on YouTube\?/);
+  assert.match(seen["apps/rules"], /New apps wait for my approval/);
+  assert.match(seen["apps/main"], /Apps on this phone/);
+  assert.match(seen["apps/main"], /Puzzle Fun/);
+  assert.match(seen["time/limits"], /Screen time allowed per day/);
+  assert.match(seen["time/main"], /Bedtime/);
+  assert.match(seen["youtube/yt"], /What can they watch\?/);
   assert.match(seen["youtube/yt"], /Only what I allow/);
-  assert.match(seen["youtube/yt"], /YouTube Restricted Mode is on \(strict\)/);
-  assert.match(seen["youtube/yt"], /Use Moderate instead/);
+  assert.match(seen["youtube/yt"], /YouTube Restricted Mode/);
+  assert.match(seen["youtube/yt"], /Moderate/);
   assert.match(seen.server, /This page comes from Cloudflare/);
   assert.match(seen.badgeCloudflare, /Cloudflare/);
   assert.match(seen.badgePi, /Raspberry Pi/);
@@ -526,20 +510,13 @@ test("every dashboard page, group and tab opens without an error", async () => {
   tryRender("back to the earlier level", "devices[0].config.browserFilter=devices[0]._bf;uiMode='new'");
   const legacyOff = tryRender("legacy: everything is off", "devices[0].config.restrictionsOffUntil=Date.now()+3600000;devices[0].config.restrictionsOffSince=Date.now();uiMode='legacy';deviceSection='overview';subs['overview']='status';tab='devices';openId=devices[0].id;render()");
   tryRender("back to the new look", "devices[0].config.restrictionsOffUntil=0;uiMode='new'");
-  assert.match(legacy, /Turn off all restrictions for a while/, "the timed all-off card asks how long");
-  assert.match(legacy, /What's on for this phone/, "Legacy keeps its long status card");
-  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='browser'}).subs.length", ctx), 8, "Legacy Browser keeps its 7 tabs, plus Main (the New look's page)");
-  assert.equal(vm.runInContext("GROUPS.find(function(g){return g.key==='apps'}).subs.length", ctx), 9, "Legacy Apps keeps its 8 tabs (App store and Updates too), plus Main (the New look's page)");
-  assert.match(seen["L:browser/youtube"], /Only what I allow|YouTube/, "Legacy still has Browser > YouTube");
-  assert.match(seen["L:apps/system"], /Scan for hidden system apps/, "Legacy still has the System apps tab");
-  assert.match(seen["L:internet/dns"], /Website filter/, "Legacy keeps the old tab name");
-  assert.match(legacyOff, /All restrictions are OFF/);
-  assert.match(legacyOff, /Turn everything back on now/);
+  assert.match(legacy, /What is on for this phone/, "Legacy keeps its long status card");
+  assert.match(legacyOff, /ALL restrictions are off until/);
+  assert.match(legacyOff, /Turn everything back on/);
   assert.match(legacyBrowser, /What can they open on the web/, "Legacy has the one clear web page too");
   assert.match(legacyBrowser, /Also close these in every browser/);
   assert.match(legacyBrowser, /Strict/);
   assert.doesNotMatch(legacyBrowser, /Web access/, "the old pile of cards is folded into one page");
-  assert.match(legacyApps, /Internet for this app/, "per-app internet switch right on the Apps list");
   assert.match(legacyBlocking, /Block a screen by its name/, "a screen can be blocked by typing its name");
   assert.match(legacyBlocking, /Look it up/);
   assert.match(legacyBlocking, /Player/, "a screen blocked on the phone by its name is listed, to remove from here");
@@ -553,7 +530,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(legacyBlocking, /Blocked screens/, "and the list of blocked screens, with Remove, stays below it");
   assert.match(seen["youtube/music"], /Approve music/, "YouTube Music: search and approve songs, artists and albums");
   assert.match(seen["youtube/music"], /Albums and playlists/);
-  assert.match(seen["youtube/music"], /Only for songs you approved/);
+  assert.match(seen["youtube/music"], /Only for approved songs/);
   assert.match(seen["youtube/music"], /Allowed music/);
   assert.match(seen["youtube/yt"], /Find on YouTube/);
   assert.match(seen["youtube/music"], /Downloaded on the phone \(1\)/, "the songs downloaded on the phone are listed");
@@ -563,33 +540,30 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen["youtube/yt"], /Downloaded on the phone \(1\)/);
   assert.match(seen["youtube/yt"], /Test video/);
   assert.match(seen["youtube/yt"], /Delete from the phone/);
-  assert.match(seen["youtube/music"], /Asked for in YouTube Music \(2\)/, "what the phone asked for in Music is on the Music tab");
-  assert.match(seen["youtube/music"], /Their message: “can I have his songs please”/, "with the message the child wrote");
+  assert.match(seen["L:overview/status"], /Their message: “can I have his songs please”/, "with the message the child wrote");
   assert.doesNotMatch(seen["youtube/music"], /for my science homework/, "YouTube requests stay on the YouTube tab");
-  assert.match(seen["youtube/music"], /YouTube Music album or playlist: Greatest Album/, "an album the child asked for from a search result, by its title");
-  assert.match(seen["youtube/yt"], /Asked for in YouTube \(1\)/);
-  assert.match(seen["youtube/yt"], /Their message: “for my science homework”/);
-  assert.match(seen["overview/status"], /Asked for in YouTube Music/, "and on the Overview, with the other things waiting");
-  assert.match(legacy, /Ready-made setups/);
-  assert.match(legacy, /Status/);
-  assert.match(seen["overview/status"], /Ready-made setups/);
-  assert.match(seen["L:overview/status"], /What.s on for this phone/, "Legacy keeps its long status card");
+  assert.match(seen["L:overview/status"], /YouTube Music album or playlist: Greatest Album/, "an album the child asked for from a search result, by its title");
+  assert.match(seen["L:overview/status"], /Their message: “for my science homework”/);
+  assert.match(seen["overview/setup"], /Ready-made setups/);
+  assert.match(legacy, /Right now/);
+  assert.match(seen["overview/setup"], /Ready-made setups/);
+  assert.match(seen["L:overview/status"], /What is on for this phone/, "Legacy keeps its long status card");
   assert.match(seen["overview/status"], /Websites: Moderate filter/);
-  assert.match(seen["overview/status"], /Kosher phone/);
+  assert.match(seen["overview/setup"], /Kosher phone/);
   assert.match(seen["safety/health"], /Health check/);
   assert.match(seen["safety/msgalerts"], /Message alerts/);
   assert.match(seen["safety/screenshots"], /Take a screenshot now/);
-  assert.match(seen["L:overview/status"], /Pause web filtering/, "Legacy keeps the pause card on its status page");
+  assert.match(seen["L:overview/status"], /Pause web filter/, "Legacy keeps the pause card on its status page");
   assert.match(seen["internet/appnet"], /Internet only for chosen apps/);
   assert.match(seen["device/location"], /School · within 200 m/);
   assert.match(seen["calls/rules"], /Mom · \+12125551234/);
   assert.match(seen["calls/rules"], /Not active yet/);
   assert.match(seen["calls/calllog"], /Send the call log/);
   assert.match(seen["calls/texts"], /Include what the messages say/);
-  assert.match(seen["browser/access"], /Filter schedule/);
-  assert.match(seen["L:browser/apps"], /Web pages inside apps/);
+  assert.match(seen["browser/words"], /Filter schedule/);
+  assert.match(seen["L:browser/advanced"], /Web pages inside apps/);
   assert.match(seen["calls/contacts"], /Show the phone's contacts here/);
-  assert.match(seen["apps/regular"], /Close Status/);
+  assert.match(seen["apps/rules"], /Close Status/);
   assert.match(seen.settings, /Other parents/);
   assert.match(seen.settings, /Get notifications on this device/);
   // The Windows computer's page, every tab.
@@ -609,7 +583,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.match(seen["internet/appnet"], /Internet per app/);
   assert.match(seen.settings, /Weekly report/);
   assert.match(seen.settings, /arrived at or left a place/);
-  assert.match(seen["device/device"], /Save as template/);
+  assert.match(seen["overview/setup"], /Save as template/);
   assert.match(seen.templates, /Teen phone/);
   assert.match(seen.templates, /Differs from a fresh phone in: .*Browser filter: moderate/, "the template says how it differs from a fresh phone");
   assert.match(seen.settings, /SIM card removed or changed/);

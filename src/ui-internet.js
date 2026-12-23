@@ -71,7 +71,7 @@ function renderModes(col,d){
  for(const x of list)if(!on||on.name!==x.name)row.append(btn(x.name,'tonal',async function(){
   const v=await ask(x.name,[{key:'minutes',label:'For how long',options:[['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['43200','Until I end it']],value:'120',maxMinutes:43200}],'Start','Only calls'+count((x.allowApps||[]).length)+' open'+(x.noInternet?', and there is no internet':'')+'. It ends by itself.');
   if(!v)return;c.modeNow={name:x.name,until:Date.now()+Number(v.minutes)*60000,allowApps:x.allowApps||[],noInternet:!!x.noInternet};await save(x.name+' is on until '+hl(c.modeNow.until)+'.')}));
- row.append(btn('Set up','outline',function(){goMore('time','limits')}));
+ row.append(btn('Set up','outline',function(){goTo('time','modes')}));
  card.append(row);col.append(card)}
 /** Screen time → what each mode does. */
 function renderModesSetup(m,dv){
@@ -79,7 +79,7 @@ function renderModesSetup(m,dv){
  const c=dv.config,list=(c.modes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.modes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const nameOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
- const card=h('div',{class:'card'},h('h2',null,'One-tap modes'),h('div',{class:'mute'},'Start one from Home: only calls and the apps you pick here open until it ends. For the same hours every week, use Focus times below.'));
+ const card=h('div',{class:'card'},h('h2',null,'One-tap modes'),h('div',{class:'mute'},'Start one from Home: only calls and the apps you pick here open until it ends. For the same hours every week, use Set times.'));
  list.forEach(function(x,i){
   const put=function(patch,msg){const n=list.slice();n[i]=Object.assign({},x,patch);return save(n,msg)};
   const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'}),name=h('input',{type:'text',value:x.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
@@ -97,7 +97,6 @@ function renderModesSetup(m,dv){
 /** Screen time → Focus times (like Family Link's School time): named weekly hours when only calls and the chosen apps open, optionally offline. */
 function renderFocusTimes(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
- renderModesSetup(m,dv);
  const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
@@ -111,7 +110,7 @@ function renderFocusTimes(m,dv){
   box.append(h('div',{style:'margin-top:8px'},days),h('div',{class:'row',style:'margin-top:6px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to,
    btn('Save','tonal',function(){const d=days.get();if(!d.length){snack('Pick at least one day.',1);return}if(!from.value||!to.value||from.value===to.value){snack('Pick a start and an end time.',1);return}
     const n=list.slice();n[i]=Object.assign({},ft,{name:name.value.trim()||'Focus time',days:d,from:from.value,to:to.value});save(n,(name.value.trim()||'Focus time')+' saved: '+hoursText({days:d,from:from.value,to:to.value})+'.')})));
-  // Where: anywhere, or only while the phone is at one of the saved places (Device → Location).
+  // Where: anywhere, or only while the phone is at one of the saved places (Phone settings → Location).
   const places=c.places||[],where=h('select',{style:'flex:1;min-width:160px'});
   where.append(new Option('Anywhere',''));for(const p of places)where.append(new Option('Only at '+p.name,p.name));
   if(ft.place&&!places.some(function(p){return p.name===ft.place}))where.append(new Option('Only at '+ft.place+' (place not saved any more)',ft.place));
@@ -119,7 +118,7 @@ function renderFocusTimes(m,dv){
   where.onchange=function(){const n=list.slice();const v=Object.assign({},ft);if(where.value)v.place=where.value;else delete v.place;n[i]=v;
    save(n,where.value?ft.name+' counts only while the phone is at '+where.value+'. The phone checks where it is every 5 minutes.':ft.name+' counts anywhere.')};
   box.append(h('div',{class:'row',style:'margin-top:8px;align-items:center;flex-wrap:wrap'},h('span',{class:'mute'},'Where'),where,
-   places.length?null:btn('Save a place…','outline',function(){goMore('device','location')})));
+   places.length?null:btn('Save a place…','outline',function(){goTo('device','location')})));
   const allowed=ft.allowApps||[];
   const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
   for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it during this time',onclick:function(){const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.filter(function(x){return x!==p})});save(n,labelOf(p)+' closes during '+ft.name+' again.')}},'×')));
@@ -359,7 +358,7 @@ function renderBlockPageLook(m,dv){
   msg,sw2,pv,h('div',{class:'row',style:'margin-top:10px'},btn('Save','',function(){c.blockPageMessage=msg.value.trim();c.blockPageColor=color;save('Saved. The phone shows it from the next check-in.')}),
    (c.blockPageMessage||c.blockPageColor)?btn('Back to the usual','outline',function(){c.blockPageMessage='';c.blockPageColor='';save('The usual page again.')}):null)))}
 
-/** Device → Screen and sound: black and white screen, volume limit, never silent, lock screen message. */
+/** Phone settings → Screen and sound: black and white screen, volume limit, never silent, lock screen message. */
 function renderScreenSound(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
@@ -469,7 +468,7 @@ function renderInAppBrowsers(m,dv){
  for(const [v,l,d] of opts){const r=h('input',{type:'radio',name:'inapp'});r.checked=mode===v;r.onchange=function(){c.inAppBrowsers=v;save(v==='off'?'Links in apps open again.':'Saved. Applies at the next check-in.')};
   card.append(h('label',{class:'setting',style:'cursor:pointer'},r,h('div',{class:'grow',style:'margin-left:10px'},h('div',{style:'font-weight:500'},l),h('div',{class:'mute small'},d))))}
  if(mode!=='off'){
-  if(on===false)card.append(h('div',{class:'card',style:'border-color:var(--warn);margin-top:10px'},h('div',{style:'font-weight:500'},'Not working yet'),h('div',{class:'mute small'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone: Safety → Health check → Fix now. To stop it being switched off again, keep "Block changing apps in Settings" on (Security → Restrictions).')));
+  if(on===false)card.append(h('div',{class:'card',style:'border-color:var(--warn);margin-top:10px'},h('div',{style:'font-weight:500'},'Not working yet'),h('div',{class:'mute small'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone: Safety → Health check → Fix now. To stop it being switched off again, keep "Block changing apps in Settings" on (Locks and codes → Restrictions).')));
   else if(on===undefined)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The phone has not said yet whether this is switched on (it needs the latest Agent build).'));
   else card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Active on the phone.'));
  }
@@ -628,7 +627,7 @@ function renderTemplates(m){
  const box=h('div',null,h('div',{class:'card'},h('div',{class:'mute'},'Loading…')));m.append(box);
  call('GET','/api/templates').then(function(list){
   box.textContent='';
-  if(!list.length){box.append(h('div',{class:'card empty'},h('h2',null,'No templates yet'),h('p',{class:'mute'},'Set up one phone the way you want, then on that phone\'s page open Device → Controls → Templates → "Save as template".')));return}
+  if(!list.length){box.append(h('div',{class:'card empty'},h('h2',null,'No templates yet'),h('p',{class:'mute'},'Set up one phone the way you want, then on that phone\'s page open Phone settings → Controls → Templates → "Save as template".')));return}
   for(const t of list){
    const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},t.name),h('span',{class:'mute small'},'from '+(t.from||'a phone')+' · '+ago(t.createdAt))));
    card.append(h('div',{class:'mute'},t.summary&&t.summary.length?'Differs from a fresh phone in: '+t.summary.slice(0,12).join('; ')+(t.summary.length>12?'; and '+(t.summary.length-12)+' more':''):'Same as a fresh phone.'));
@@ -675,11 +674,6 @@ function renderAddons(m,dv){const c=dv.config;
   h('div',{class:'mute small'},'The full Browser (tabs, favorites, history, the Allow list), built into the LockGuard app with its own icon: not a second app, nothing to connect, nothing separate to uninstall. It follows every rule on this dashboard.')),
   sw(c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'Browser add-on goes on at the next check-in.':'Browser add-on comes off at the next check-in.')}))));
 }
-/** SafeSearch on or off, on its own (on unless switched off). */
-function renderSafeSearch(m,dv){const c=dv.config;if(dv.isBrowser||dv.isWindows)return;
- m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:600;font-size:17px'},'SafeSearch'),
-  h('div',{class:'mute'},'Google, Bing and DuckDuckGo show filtered results only, in Chrome, every other browser and every app, on every filter level. On unless you switch it off here.')),
-  sw(!c.safeSearchOff,async function(on){c.safeSearchOff=!on;c.safeSearch=on;try{await saveConfigFor(dv,on?'SafeSearch on.':'SafeSearch off.')}catch(e){snack(e.message,1)}render()}))))}
 function renderSearchPictures(m,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg||'Saved. Applies at the next check-in.')}catch(e){snack(e.message,1)}render()};

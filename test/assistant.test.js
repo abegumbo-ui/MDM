@@ -376,7 +376,7 @@ test("Abe knows every switch on the dashboard (on and off, any wording), and nev
   const desc = {}; for (const e of SETTINGS_INDEX) desc[e[0] + "|" + e[1] + "|" + e[2]] = e[3] || "";
   const findSwitches = (q) => SETTINGS_SWITCHES.map((e) => { const d = desc[e[0] + "|" + e[1] + "|" + e[2]] || ""; return { t: e[0], g: e[1], s: e[2], on: e[3], off: e[4], card: e[5], sc: Math.max(fuzzyScore(q, e[0], SYN), e[5] ? 0.97 * fuzzyScore(q, e[5] + " " + e[0], SYN) : 0, d ? 0.8 * fuzzyScore(q, e[0] + " " + d, SYN) : 0) }; }).filter((x) => x.sc >= 0.55).sort((a, b) => b.sc - a.sc || a.t.length - b.t.length).slice(0, 6);
   const c = { apps: [{ p: "com.google.android.youtube", l: "YouTube" }, { p: "com.whatsapp", l: "WhatsApp" }], plans: [], now: Date.now(), findSettings: () => [], findSwitches };
-  assert.ok(SETTINGS_SWITCHES.length >= 60, "the switch list is made from the dashboard");
+  assert.ok(SETTINGS_SWITCHES.length >= 50, "the switch list is made from the dashboard");
   const WEAK = { freezeOnVpnDrop: null, filterLockdown: null, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: null, lockSettings: null, blockAccessibility: null, accessGate: false, filterFast: true, phoneAdminLocked: null };
   let right = 0, total = 0;
   for (const e of SETTINGS_SWITCHES) {

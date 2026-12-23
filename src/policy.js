@@ -1253,7 +1253,7 @@ export function normalizeConfig(input) {
     filterOnlyApps: pkgList(c.filterOnlyApps, 300),
     // Apps that may update themselves (their own Update button): the new version they hand to LockGuard installs at once.
     selfUpdateApps: pkgList(c.selfUpdateApps, 100),
-    // Keeps a list of the sites the phone opens (Browser → Sites visited); runs the site filter for it.
+    // Keeps a list of the sites the phone opens (Websites → History); runs the site filter for it.
     recordSites: c.recordSites === true,
     // Keeps what is typed into search boxes (Google, YouTube, browsers...) for the dashboard. The child is told.
     recordSearches: c.recordSearches === true,

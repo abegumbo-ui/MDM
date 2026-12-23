@@ -6,6 +6,7 @@ import android.app.admin.DevicePolicyManager;
 import android.content.Context;
 import android.content.Intent;
 import android.content.pm.PackageManager;
+import android.content.pm.PermissionInfo;
 import android.content.res.Resources;
 import android.net.ConnectivityManager;
 import android.net.Network;
@@ -32,6 +33,9 @@ import java.util.regex.Pattern;
  *  2. it reads the pairing code Android shows, and LockGuard pairs with its own phone (AdbSelf, 127.0.0.1 only),
  *  3. it gives itself the right, then wireless debugging and Developer options go back to how they were and the key is deleted.
  *
+ * Not only that one: whatever a later version asks for in its manifest that Android hands out this way only is found by itself
+ * (missing()) and fetched the same way after the update. No computer, and no list to keep up.
+ *
  * Needs Android 11+, Wi-Fi, and the screen on and unlocked. When the phone asks for its own screen lock on the way, the
  * person has a minute to type it; LockGuard never does. The debugging block is lifted only while this runs.
  */
@@ -53,13 +57,44 @@ final class SelfRights {
     }
 
     static boolean has(Context c) {
-        return c.checkSelfPermission(PERM) == PackageManager.PERMISSION_GRANTED;
+        return missing(c).isEmpty();
+    }
+
+    private static boolean holds(Context c, String perm) {
+        return c.checkSelfPermission(perm) == PackageManager.PERMISSION_GRANTED;
+    }
+
+    /**
+     * The permissions in LockGuard's own manifest that only debugging can give ("development" ones) and that it does not hold.
+     * Those that are a switch in Settings as well (usage access) are left out: PermissionGrant works those.
+     */
+    static List<String> missing(Context c) {
+        List<String> out = new ArrayList<>();
+        try {
+            PackageManager pm = c.getPackageManager();
+            String[] asked = pm.getPackageInfo(c.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            for (String p : asked == null ? new String[0] : asked) {
+                if (holds(c, p)) continue;
+                try {
+                    int level = pm.getPermissionInfo(p, 0).protectionLevel;
+                    if ((level & PermissionInfo.PROTECTION_FLAG_DEVELOPMENT) != 0 && (level & PermissionInfo.PROTECTION_FLAG_APPOP) == 0) out.add(p);
+                } catch (PackageManager.NameNotFoundException unknownHere) {
+                    // this Android has no such permission
+                }
+            }
+        } catch (Exception e) {
+            if (!holds(c, PERM)) out.add(PERM);
+        }
+        return out;
     }
 
     /** From the 30-second timer: starts by itself when the phone is ready, a few times at most. */
     static void maybe(Context c) {
         if (running || has(c) || Build.VERSION.SDK_INT < 30 || !Agent.isOwner(c)) return;
         if (Agent.prefs(c).getString("token", null) == null && !Agent.standalone(c)) return; // not set up yet
+        // An update that needs something new starts counting afresh.
+        String need = String.join(",", missing(c));
+        if (!need.equals(Agent.prefs(c).getString("selfRightsFor", PERM))) Agent.prefs(c).edit().putString("selfRightsFor", need).remove("selfRightsTries").remove("selfRightsAt").apply();
         if (Agent.prefs(c).getInt("selfRightsTries", 0) >= MAX_TRIES) return;
         if (System.currentTimeMillis() - Agent.prefs(c).getLong("selfRightsAt", 0) < 30 * 60_000L) return;
         if (notReady(c) == null) start(c, false);
@@ -119,13 +154,13 @@ final class SelfRights {
             seeAll(true);
             if (!flag(c, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED)) showDeveloperOptions(c);
             pairAndGrant(c);
-            problem = has(c) ? null : "Android did not take it";
+            problem = has(c) ? null : "Android did not take " + String.join(", ", missing(c)).replace("android.permission.", "");
         } catch (Exception e) {
             problem = e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage();
             Log.w(TAG, "stopped: " + e);
         }
         // Everything back to how it was, whatever happened.
-        if (has(c)) {
+        if (holds(c, PERM)) {
             put(c, "adb_wifi_enabled", wifiWas);
             put(c, Settings.Global.DEVELOPMENT_SETTINGS_ENABLED, devWas);
         } else if (!wifiWas) {

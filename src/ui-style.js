@@ -395,4 +395,28 @@ button.btn.tonal{box-shadow:none;background:var(--surface-3);border-color:transp
   .appsheet-in{max-height:92vh;max-height:92dvh}
   #snack{bottom:calc(84px + env(safe-area-inset-bottom,0px))}
 }
+/* ---- one calm list instead of a box around every choice; the waiting line stands out ---- */
+.choices{gap:0;margin-top:6px}
+button.choice{border:0;border-top:1px solid var(--outline-variant);border-radius:0;background:none;padding:13px 2px}
+button.choice:first-child{border-top:0}
+button.choice.on{background:none;border-color:var(--outline-variant)}
+button.choice.on .ct{color:var(--primary);font-weight:600}
+button.choice:hover .ct{color:var(--primary)}
+button.choice .rb{width:20px;height:20px;margin-top:1px}
+button.ctl.wait{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:12px;padding:12px 16px;margin-bottom:12px}
+button.ctl.wait .mute{color:inherit}
+.pagehelp{margin:-6px 0 14px;max-width:720px}
+.content>section>.card,.content>section>details{max-width:860px}
+.card>details.more{margin-top:0}
+.foldcard>details.more>summary{display:flex;align-items:center;gap:10px;color:var(--on-surface);padding:2px 0}
+.foldcard>details.more>summary::before{content:none}
+.foldcard>details.more>summary .grow{display:flex;flex-direction:column;gap:2px}
+.foldcard>details.more>summary::after{content:'›';color:var(--on-surface-variant);font-size:20px;transition:transform .15s}
+.foldcard>details.more[open]>summary::after{transform:rotate(90deg)}
+.foldcard>details.more[open]>summary{margin-bottom:8px}
+.foldcard>details.more+details.more{border-top:1px solid var(--outline-variant);margin-top:12px;padding-top:12px}
+.foldcard>h2+details.more{margin-top:10px}
+.content>section>.ctl.wait{max-width:860px}
+.seg:not(.chipline){border:0;border-radius:0;overflow:visible}
+@media (min-width:1000px){section.cols{display:block;columns:2;column-gap:16px}section.cols>.card,section.cols>div{break-inside:avoid;margin:0 0 16px}}
 `;
