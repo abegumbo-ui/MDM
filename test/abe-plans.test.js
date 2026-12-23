@@ -49,7 +49,7 @@ test("round 9: free day, camera, Shorts/Reels, search history, age question", ()
   assert.deepEqual(r("unblock shorts", { blockedParts: a.actions[0].patch.blockedParts }).actions[0].patch.blockedParts, []);
   assert.equal(r("he keeps watching youtube shorts what can i do").actions.length, 0);
   assert.equal(r("block reels").actions[0].patch.blockedParts[0].pkg, "com.instagram.android");
-  assert.match(r("i want to see what he searched on google").say, /not the words he typed/);
+  assert.match(r("i want to see what he searched on google").say, /aren’t kept on this phone/);
   assert.match(r("my kid is 9 what should i block").say, /9-year-old/);
 });
 

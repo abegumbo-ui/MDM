@@ -144,3 +144,17 @@ test("a typo in the time never makes it for good, and days end on their last day
   assert.deepEqual([shutOn("block snapchat for 6 days", 2026, 11, 23, 15, 1), shutOn("block snapchat for 6 days", 2026, 11, 29, 20), shutOn("block snapchat for 6 days", 2026, 11, 30, 9)], [true, true, false]);
   assert.deepEqual([shutOn("no snapchat until december 25", 2026, 11, 24, 20), shutOn("no snapchat until december 25", 2026, 11, 25, 9)], [true, false]);
 });
+
+test("plain questions are answered as asked, and an answer to a new app never changes a setting", async () => {
+  const { assistantReply } = await import("../src/assistant.js");
+  const say = (text, config, more) => assistantReply(text, { apps: [{ p: "com.new.game", l: "New Game" }], plans: [], config: config || {}, now: Date.now(), ...(more || {}) });
+  assert.match(say("is porn blocked").say, /^Yes/);
+  assert.match(say("is porn blocked", { networkFilterOff: true }).say, /^No/);
+  assert.match(say("is porn blocked", { adultListOff: true }).say, /off/);
+  assert.deepEqual(say("approve the new app").actions, []);
+  assert.deepEqual(say("approve the new app", {}, { waiting: [{ p: "com.new.game", l: "New Game" }] }).actions, [{ type: "app", pkg: "com.new.game", label: "New Game", mode: "allow" }]);
+  assert.deepEqual(say("block unknown numbers").actions[0].patch, { callsIn: "contacts" });
+  assert.deepEqual(say("block unknown numbers", { callsIn: "list" }).actions, [], "never looser than it is");
+  assert.deepEqual(say("only let him go on 5 websites").actions, []);
+  assert.deepEqual(say("change the lock screen pin to 4321").actions, []);
+});
