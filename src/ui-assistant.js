@@ -51,6 +51,14 @@ function assistantRequests(d){
  for(const r of d.appRequests||[])out.push({kind:r.kind,pkg:r.pkg,label:r.label,key:'a:'+r.key,rkey:r.key,at:r.at,minutes:r.minutes,note:r.note});
  for(const r of d.siteRequests||[]){let host='';try{host=new URL(r.url).hostname.replace(/^www\./,'')}catch(e){}out.push({kind:'site',host:host,url:r.url,key:'s:'+r.url,at:r.at,minutes:r.minutes,note:r.note,abe:r.abe||null})}
  return out.sort(function(a,b){return (a.at||0)-(b.at||0)})}
+/** Undo: puts back only what this change touched, so anything changed by hand since then stays. */
+function abeRevert(cfg,before,after){
+ const obj=function(x){return !!x&&typeof x==='object'&&!Array.isArray(x)};
+ for(const k of new Set([...Object.keys(before),...Object.keys(after)])){
+  if(JSON.stringify(before[k])===JSON.stringify(after[k]))continue;
+  if(obj(before[k])&&obj(after[k])&&obj(cfg[k]))abeRevert(cfg[k],before[k],after[k]);
+  else if(before[k]===undefined)delete cfg[k];
+  else cfg[k]=JSON.parse(JSON.stringify(before[k]))}}
 async function runAssistant(d,actions){
  const c=d.config;let save=false;const done=[];
  for(const a of actions||[]){
@@ -221,7 +229,7 @@ function assistantCard(d){
   else if(acts.some(function(a){return a.type==='app'||a.type==='noInternet'}))links.push({label:'See it in Apps',g:'apps'})}
   if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
-  const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now()};mem.log.push(entry);draw();
+  const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now(),asked:r.asked||text,acts:acts.slice(0,6).map(function(a){return a.type}),list:r.list||null};mem.log.push(entry);draw();
   // Abe's rules weren't sure: ask Abe AI (if it's on this phone) to reword it, then Abe's own rules check the result.
   // Nothing it suggests happens until the parent taps Yes.
   if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&abeAiBridge()){
@@ -279,8 +287,8 @@ function assistantCard(d){
    if(pc.approve&&j.verdict==='safe'){
     const acts=[{type:'allowPage',url:pc.url,host:host,whole:whole,req:pc.req}];
     const before=JSON.parse(JSON.stringify(d.config||{}));
-    try{await runAssistant(d,acts);entry.text+='\n\nIt’s fine, so I approved '+(whole?'all of '+host:'this page')+'.';entry.did=acts.map(abeDescribe);
-     entry.undo=async function(){for(const k of Object.keys(d.config))delete d.config[k];Object.assign(d.config,before);await saveConfigFor(d,'Undone. The phone gets it '+pickup()+'.')}}
+    try{await runAssistant(d,acts);const after=JSON.parse(JSON.stringify(d.config||{}));entry.text+='\n\nIt’s fine, so I approved '+(whole?'all of '+host:'this page')+'.';entry.did=acts.map(abeDescribe);
+     entry.undo=async function(){const cur=devices.find(function(x){return x.id===d.id})||d;abeRevert(cur.config,before,after);await saveConfigFor(cur,'Undone. The phone gets it '+pickup()+'.')}}
     catch(e){entry.text+='\nCouldn’t approve it: '+e.message}}
    else{if(pc.approve)entry.text+='\n\nSo I didn’t approve it.';if(j.verdict!=='unsafe'||!pc.approve)entry.ask=j.verdict==='unsafe'?{question:'Your call:',options:[...(pc.req?[{label:'Keep it blocked',text:'say no'}]:[]),{label:'Allow it anyway',text:'allow page: '+pc.url}]}:allowAsk;
     else entry.ask={question:'Your call:',options:[...(pc.req?[{label:'Keep it blocked',text:'say no'}]:[]),{label:'Allow it anyway',text:'allow page: '+pc.url}]}}
@@ -295,19 +303,19 @@ function assistantCard(d){
     entry.text='Here’s what Google Play has for “'+r.storeSearch+'”. Pick one:';entry.apps=list;draw()};
    window.LockGuardApp.searchStore(r.storeSearch,cb)}
   // "That isn't what I meant": undo the last change first (then do what was meant, if it was said).
-  if(r.undoLast){const prev=mem.log.slice(0,-1).reverse().find(function(x){return x.undo&&!x.undone});
-   if(prev){try{await prev.undo();prev.undone=true;draw()}catch(e){entry.text='Sorry, I couldn’t undo the last change: '+e.message;draw()}}
-   else entry.text=entry.text.replace('Sorry about that. I’ve undone it.','Sorry about that. There was nothing left to undo.');draw()}
+  if(r.undoLast){const prev=mem.log.slice(0,-1).reverse().find(function(x){return x.did&&x.did.length&&!x.undone});
+   if(prev&&prev.undo){try{await prev.undo();prev.undone=true;draw()}catch(e){entry.text='Sorry, I couldn’t undo the last change: '+e.message;draw()}}
+   else entry.text=entry.text.replace('Sorry about that. I’ve undone it.',prev?'Sorry about that. That one is already on the phone, so I can’t take it back.':'Sorry about that. There was nothing left to undo.').replace('Done: I’ve undone that.',prev?'That one is already on the phone, so I can’t take it back.':'There’s nothing to undo.');draw()}
   // Undo: put this phone's settings back exactly as they were, and send the opposite of anything sent to the phone.
   const before=JSON.parse(JSON.stringify(d.config||{}));
-  try{if(acts.length){await runAssistant(d,acts);drawPlans();
+  try{if(acts.length){await runAssistant(d,acts);const after=JSON.parse(JSON.stringify(d.config||{}));drawPlans();
     entry.did=acts.map(abeDescribe);
     const cannot=acts.filter(function(a){return a.type==='answerRequest'||(a.type==='command'&&!ABE_OPPOSITE[a.cmd])});
     if(acts.some(function(a){return a.type==='command'&&a.cmd==='download'}))entry.did.push('Downloaded videos are removed under YouTube, Downloads');
     const cfgChanged=acts.some(function(a){return a.type!=='command'&&a.type!=='answerRequest'});
     if(cannot.length===acts.length)entry.noUndo='Can’t be undone (already on the phone).';
     else{entry.undo=async function(){
-      if(cfgChanged){for(const k of Object.keys(d.config))delete d.config[k];Object.assign(d.config,before);await saveConfigFor(d,'Undone. The phone gets it '+pickup()+'.')}
+      if(cfgChanged){const cur=devices.find(function(x){return x.id===d.id})||d;abeRevert(cur.config,before,after);await saveConfigFor(cur,'Undone. The phone gets it '+pickup()+'.')}
       for(const a of acts)if(a.type==='command'&&ABE_OPPOSITE[a.cmd])await call('POST','/api/devices/'+d.id+'/command',{type:ABE_OPPOSITE[a.cmd],args:{}})};
      if(cannot.length)entry.noUndo='Some of it can’t be undone.'}
     draw()}}
