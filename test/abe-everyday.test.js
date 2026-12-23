@@ -158,3 +158,19 @@ test("plain questions are answered as asked, and an answer to a new app never ch
   assert.deepEqual(say("only let him go on 5 websites").actions, []);
   assert.deepEqual(say("change the lock screen pin to 4321").actions, []);
 });
+
+test("screen time by the calendar: yesterday is yesterday, and a week is compared with the one before", async () => {
+  const { assistantReply } = await import("../src/assistant.js");
+  const now = new Date(2026, 11, 23, 15, 0).getTime(), usage = {};
+  const key = (n) => { const d = new Date(2026, 11, 23 - n); return d.getFullYear() + "-" + String(d.getMonth() + 1).padStart(2, "0") + "-" + String(d.getDate()).padStart(2, "0"); };
+  usage[key(0)] = { total: 30, apps: [{ p: "com.a", l: "Alpha", m: 30 }] };
+  for (let n = 2; n <= 13; n++) usage[key(n)] = { total: n <= 8 ? 120 : 60, apps: [{ p: "com.a", l: "Alpha", m: 50 }] }; // nothing for yesterday
+  const say = (text, u = usage) => assistantReply(text, { apps: [{ p: "com.a", l: "Alpha" }], plans: [], config: {}, now, phone: { usage: u } }).say;
+  assert.match(say("how much was he on it today"), /30 min/);
+  assert.match(say("how much was he on it yesterday"), /hasn’t sent.*yesterday.*December 21/s);
+  assert.match(say("how many hours a week is he on"), /2 h a day on average.*1 h more a day than the week before/s);
+  assert.match(say("how much alpha this week"), /Alpha: 50 min a day/);
+  assert.match(say("how much was he on this week", {}), /don’t have a full day/);
+  const w = assistantReply("give him 2 hours a week", { apps: [], plans: [], config: {}, now });
+  assert.deepEqual(w.actions, []); assert.match(w.say, /counted by the day/);
+});
