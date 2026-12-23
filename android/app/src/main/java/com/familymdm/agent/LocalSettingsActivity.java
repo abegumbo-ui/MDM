@@ -37,7 +37,7 @@ public class LocalSettingsActivity extends Screen {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
+        if (Agent.phoneAdminLocked(this) || System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
             finish();
             return;
         }
@@ -52,6 +52,10 @@ public class LocalSettingsActivity extends Screen {
     }
 
     private boolean unlocked() {
+        if (Agent.phoneAdminLocked(this)) { // switched off on the dashboard, maybe while it was open here
+            finish();
+            return false;
+        }
         if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
             toast("Admin session expired. Enter the master code again.");
             finish();

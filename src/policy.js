@@ -1368,7 +1368,9 @@ export function normalizeConfig(input) {
     // The phone's own master-code Administrator panel refuses to open at all while this is on --
     // every change has to come from here instead. Ignored on a standalone (no-dashboard) phone,
     // which has no other way to be managed at all.
-    phoneAdminLocked: c.phoneAdminLocked === true,
+    // The dashboard inside the phone's own LockGuard (its Parent tab, behind the parent code): off unless switched on. It took the place of
+    // phoneAdminLocked, which was the other way round and off, so every phone had that tab.
+    phoneDashboard: c.phoneDashboard === true,
     // Hides the agent's own icon from the launcher/app drawer -- device-owner status and every
     // other restriction keep working exactly the same either way. Dialing *#*#636#*#* on the
     // phone's own dialer brings it back too, so this isn't a one-way door even offline.
@@ -1573,7 +1575,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: cfg.youtubeOnlyApps && cfg.youtubeOnlyApps.on ? cfg.youtubeOnlyApps.allow || [] : null, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: cfg.youtubeOnlyApps && cfg.youtubeOnlyApps.on ? cfg.youtubeOnlyApps.allow || [] : null, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: !cfg.phoneDashboard, phoneDashboard: cfg.phoneDashboard, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The held apps these rules know of: the phone lets one go only when it is in "allowed", or named here and shown all the same.
   if (heldNew.size) out.heldSeen = [...heldNew].sort();
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
@@ -1704,7 +1706,7 @@ const SIMPLE_CONFIG_FIELDS = [
   ["restrictBrowsing", "Restrict browsing to the agent's browser"],
   ["freezeUpdates", "Freeze system updates"],
   ["blockAccessibility", "Block accessibility services"],
-  ["phoneAdminLocked", "Only control from the dashboard"],
+  ["phoneDashboard", "The dashboard inside the phone (Parent tab)"],
   ["hideAppIcon", "Hide the app icon"],
   ["disableBiometricUnlock", "Disable fingerprint/face at the lock screen"],
   ["hideKioskAdmin", "Hide the Administrator button in home screen mode"],

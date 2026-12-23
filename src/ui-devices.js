@@ -317,7 +317,7 @@ function renderDeviceDetail(m,d){
   fold(lockBox,'locknote','About PINs',function(b){b.append(
    h('div',{class:'mute',style:'margin-top:8px'},'A PIN or pattern chosen on the phone can’t be read by anyone. You can take it off or put your own in its place; yours is shown under Home → This phone.'),
    h('div',{class:'mute',style:'margin-top:8px'},'So nobody can change yours: Restrictions → “Only the administrator can set the screen lock”.'),
-   canPin?null:h('div',{class:'mute',style:'margin-top:8px'},'On the phone itself it is under LockGuard → Administrator → Security → Lock → Activate PIN Control.'))});
+   canPin?null:h('div',{class:'mute',style:'margin-top:8px'},'On the phone itself it is under LockGuard → Parent → Security → Lock → Activate PIN Control (when the Parent tab is on: Locks and codes, Extra protection).'))});
   lk.append(lockBox);
   const appLockOn=!!d.info.appLock;
   const alBox=h('div',{class:'card'},h('h2',null,'PIN for the LockGuard app'),

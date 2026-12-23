@@ -109,7 +109,6 @@ test("a client can only change what the administrator gave them (settings, comma
   assert.equal(await code(pat, "enroll"), 200, "a client may always add their own phones");
   assert.equal(await code(pat, "install", { deviceId: one.id }), 200, "an install code is Apps");
   assert.equal(await code(pat, "freebrowse", { deviceId: one.id }), 403, "a browse-freely code is Browser and web");
-  assert.equal(await code(pat, "uninstall", { deviceId: one.id }), 403, "a removal code is Lock and security");
 
   // Cloning one phone's settings onto another counts as changing them.
   assert.equal((await put(pat, two.id, { blockedWords: ["x"] })).status, 403);

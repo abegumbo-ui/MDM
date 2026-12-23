@@ -249,6 +249,10 @@ public class PanelActivity extends Activity {
     }
 
     private boolean unlocked() {
+        if (Agent.phoneAdminLocked(this)) { // switched off on the dashboard, maybe while it was open here
+            finish();
+            return false;
+        }
         if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
             Say.it(this, "Enter the master code again.", true);
             finish();

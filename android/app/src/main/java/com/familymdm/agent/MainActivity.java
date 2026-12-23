@@ -23,11 +23,8 @@ import org.json.JSONObject;
  */
 public class MainActivity extends Screen {
     private static final int PICK_MESSAGE_PHOTO = 1;
-    private static final int REQUEST_CODE_ENTRY = 2;
     private static final int REQUEST_APP_PIN = 3;
     private static final int REQUEST_MASTER_BYPASS = 4;
-    // Which CodeRedeem type REQUEST_CODE_ENTRY's result is for -- set right before launching it.
-    private String pendingCodeType;
 
     // Cleared the instant this screen loses focus (onPause), so leaving this app for any reason at
     // all -- the home button, switching apps, even a system picker launched from here -- demands
@@ -185,10 +182,6 @@ public class MainActivity extends Screen {
         refreshHandler.removeCallbacks(refreshUpdating);
         refresh();
         explainNotification();
-        if (getIntent() != null && getIntent().getBooleanExtra("removeWithCode", false)) { // from the parent's own page
-            getIntent().removeExtra("removeWithCode");
-            promptCode("uninstall");
-        }
         refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
@@ -266,7 +259,7 @@ public class MainActivity extends Screen {
         });
         LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         pl.topMargin = Ui.dp(this, 14);
-        box.addView(photo, pl);
+        if (!Agent.phoneAdminLocked(this)) box.addView(photo, pl); // the photo is only seen under Parent, on this phone
         Ui.add(box, photoNote, 8);
 
         // The last few messages, so they can see theirs went.
@@ -322,15 +315,6 @@ public class MainActivity extends Screen {
     @Override
     protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (requestCode == REQUEST_CODE_ENTRY) {
-            if (resultCode == RESULT_OK && data != null) {
-                String code = data.getStringExtra(CodeEntryActivity.EXTRA_CODE);
-                CodeRedeem.redeem(this, pendingCodeType, code == null ? "" : code.trim(), err -> {
-                    if (err != null) toast(err); else removeAgent();
-                });
-            }
-            return;
-        }
         if (requestCode == REQUEST_APP_PIN) {
             if (resultCode == RESULT_OK && data != null) {
                 String err = AppPin.check(this, data.getStringExtra(CodeEntryActivity.EXTRA_CODE));
@@ -771,25 +755,4 @@ public class MainActivity extends Screen {
         }).start();
     }
 
-    // ---------- code-protected actions ----------
-    private void promptCode(final String type) {
-        pendingCodeType = type;
-        startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Remove LockGuard")
-                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Your parent can make a code for this on their dashboard")
-                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Remove"), REQUEST_CODE_ENTRY);
-    }
-
-
-    private void removeAgent() {
-        PolicyApplier.release(this);
-        stopService(new Intent(this, AgentService.class));
-        refresh();
-        toast("Management removed. Confirm the uninstall on the next screen.");
-        try {
-            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName())));
-        } catch (Exception e) {
-            toast("You can now uninstall LockGuard from Settings.");
-        }
-    }
 }

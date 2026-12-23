@@ -270,7 +270,7 @@ final class Actions {
         if (!Agent.prefs(c).getBoolean("rpTokenSet", false)) {
             throw new Exception("this phone has not accepted PIN control yet (it tries again by itself every half hour); the dashboard's Lock page shows when it is ON");
         }
-        throw new Exception("PIN control needs the phone's current lock entered once: press Turn on PIN control on the dashboard's Lock page, or on the phone go to LockGuard, Administrator, Security, Lock, Activate PIN Control");
+        throw new Exception("PIN control needs the phone's current lock entered once: press Turn on PIN control on the dashboard's Lock page, or on the phone go to LockGuard, Parent, Security, Lock, Activate PIN Control");
     }
 
     static String setPin(Context c, String pin) throws Exception {

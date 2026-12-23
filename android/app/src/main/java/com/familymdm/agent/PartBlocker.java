@@ -633,7 +633,7 @@ final class PartBlocker {
                 setBlockedScreens(s, sigs, "blocked the screen " + label);
             } else AppBlocklist.add(s, comp);
             Agent.addEvent(s, "local", "Blocked a screen with ✓ on the phone: " + label + " (" + comp + ")");
-            showPanel(s, "Blocked: " + label + ".\nIt closes whenever it opens. Undo: Administrator → Apps → Blocked.", false);
+            showPanel(s, "Blocked: " + label + ".\nIt closes whenever it opens. Undo: Parent → Apps → Blocked.", false);
             s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         });
         addBtn(s, row, "Cancel", v -> backToPickButton(s));

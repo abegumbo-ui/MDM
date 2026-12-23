@@ -246,19 +246,20 @@ test("Windows LockGuard device: self-registers, takes dashboard-set policy, and 
   assert.equal((await post("/windows/sync", {}, auth)).status, 401, "once removed, its old token is dead");
 });
 
-test("one-time install/uninstall codes: typed, single use, need a device token", async () => {
+test("one-time codes: typed, single use, need a device token; none removes LockGuard", async () => {
   const cookie = await login();
   const { auth } = await enrolledDevice(cookie);
   assert.equal((await post("/api/codes", { type: "bogus" }, { cookie })).status, 400);
 
   const install = (await (await post("/api/codes", { type: "install" }, { cookie })).json()).code;
-  const uninstall = (await (await post("/api/codes", { type: "uninstall" }, { cookie })).json()).code;
+  assert.equal((await post("/api/codes", { type: "uninstall" }, { cookie })).status, 400, "there is no code that removes LockGuard from a phone");
 
   assert.equal((await post("/agent/redeem", { type: "install", code: install })).status, 401, "needs a device token");
-  assert.equal((await post("/agent/redeem", { type: "uninstall", code: install }, auth)).status, 403, "codes are typed");
+  assert.equal((await post("/agent/redeem", { type: "playstore", code: install }, auth)).status, 403, "codes are typed");
   assert.equal((await post("/agent/redeem", { type: "install", code: install }, auth)).status, 200);
   assert.equal((await post("/agent/redeem", { type: "install", code: install }, auth)).status, 403, "single use");
-  assert.equal((await post("/agent/redeem", { type: "uninstall", code: uninstall }, auth)).status, 200);
+  kv.set("code:uninstall:AAAA1111", JSON.stringify({ at: Date.now() }));
+  assert.equal((await post("/agent/redeem", { type: "uninstall", code: "AAAA1111" }, auth)).status, 403, "one made before is worth nothing");
 });
 
 test("freebrowse code: carries a chosen duration through to the redeem reply", async () => {

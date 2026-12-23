@@ -26,9 +26,13 @@ test("blockAccessibility defaults off and passes through when set", () => {
   assert.equal(buildAgentPolicy({ blockAccessibility: true }, []).blockAccessibility, true);
 });
 
-test("phoneAdminLocked defaults off and passes through when set", () => {
-  assert.equal(buildAgentPolicy({}, []).phoneAdminLocked, false);
-  assert.equal(buildAgentPolicy({ phoneAdminLocked: true }, []).phoneAdminLocked, true);
+test("the dashboard inside the phone is off unless switched on, also for older phones and older settings", () => {
+  const off = buildAgentPolicy({ phoneAdminLocked: false }, []); // what every phone's settings said before
+  assert.equal(off.phoneDashboard, false);
+  assert.equal(off.phoneAdminLocked, true, "a phone that is not updated yet: the code is not accepted there");
+  const on = buildAgentPolicy({ phoneDashboard: true }, []);
+  assert.equal(on.phoneDashboard, true);
+  assert.equal(on.phoneAdminLocked, false);
 });
 
 test("hideAppIcon defaults off and passes through when set", () => {
