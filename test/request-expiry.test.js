@@ -118,3 +118,39 @@ test("a request can be taken back on the phone", async () => {
   await sync({ cancelRequests: "nonsense" });
   assert.equal(waiting(await device()).length, 4);
 });
+test("a request carries its reason; asking again takes its place; the phone is told that this dashboard takes reasons", async () => {
+  const kv = new Map();
+  const env = { ADMIN_PASSWORD: "correct horse", STATE: { get: async (k, ty) => (kv.has(k) ? (ty === "json" ? JSON.parse(kv.get(k)) : kv.get(k)) : null), put: async (k, v) => void kv.set(k, v), delete: async (k) => void kv.delete(k), list: async ({ prefix }) => ({ keys: [...kv.keys()].filter((k) => k.startsWith(prefix)).map((name) => ({ name })), list_complete: true }) } };
+  const req = (path, init) => worker.fetch(new Request("https://x.test" + path, init), env), J = { "content-type": "application/json" };
+  const cookie = (await req("/login", { method: "POST", body: new URLSearchParams({ password: env.ADMIN_PASSWORD }) })).headers.get("set-cookie").split(";")[0];
+  const { code } = await (await req("/api/codes", { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "enroll" }) })).json();
+  const { token } = await (await req("/agent/enroll", { method: "POST", headers: J, body: JSON.stringify({ code, info: { model: "Kid" } }) })).json();
+  const sync = async (body) => (await req("/agent/sync", { method: "POST", headers: { ...J, authorization: "Bearer " + token }, body: JSON.stringify(body) })).json();
+  const dev = async () => (await (await req("/api/devices", { headers: { cookie } })).json())[0];
+  const reply = await sync({});
+  assert.equal(reply.askNotes, true);
+  assert.equal((await dev()).config.store.on, false, "LockGuard's app store starts off on a new phone");
+
+  const app = { kind: "app", pkg: "com.chess", label: "Chess", minutes: 60, note: "  for the \n club " };
+  await sync({ appRequests: [app] });
+  assert.deepEqual((({ key, minutes, note }) => ({ key, minutes, note }))((await dev()).appRequests[0]), { key: "app:com.chess", minutes: 60, note: "for the club" });
+  const first = (await dev()).appRequests[0].at;
+  await sync({ appRequests: [app] });
+  assert.equal((await dev()).appRequests[0].at, first, "the same one sent twice is one request");
+  await sync({ appRequests: [{ ...app, minutes: 30, note: "x".repeat(900) }] });
+  const again = (await dev()).appRequests;
+  assert.equal(again.length, 1);
+  assert.equal(again[0].minutes, 30);
+  assert.equal(again[0].note.length, 300);
+  await sync({ appRequests: [{ kind: "time", minutes: 15 }, { kind: "storeapp", pkg: "com.duolingo", label: "Duolingo", note: "Spanish" }] });
+  const all = (await dev()).appRequests;
+  assert.equal(all.find((r) => r.kind === "time").note, undefined, "no reason, nothing kept");
+  assert.equal(all.find((r) => r.kind === "storeapp").note, "Spanish");
+});
+
+test("a phone that had the app store on keeps it", async () => {
+  const { normalizeConfig } = await import("../src/policy.js");
+  assert.equal(normalizeConfig({}).store.on, true, "settings from before that never named it");
+  assert.equal(normalizeConfig({ store: { on: true } }).store.on, true);
+  assert.equal(normalizeConfig({ store: { on: false } }).store.on, false);
+});

@@ -95,6 +95,7 @@ final class Protection {
                 }
                 want.add(p);
             }
+            if (StoreAccess.frozen(c)) want.add(StoreAccess.PKG); // most phones refuse (it checks installs for Android): then its page covers it, see crashes()
             if (EmergencyUnlock.isActive(c)) want.clear();
             Set<String> had = Agent.getSet(c, "heldSuspend");
             Set<String> off = new HashSet<>(had);
@@ -253,6 +254,7 @@ final class Protection {
     static boolean crashes(Context c, String pkg) {
         if (pkg == null) return false;
         if (scheduleLocked(c, pkg)) return true;
+        if (StoreAccess.PKG.equals(pkg) && StoreAccess.frozen(c)) return true;
         String s = Agent.prefs(c).getString("crashApps", "");
         if (s.isEmpty()) return false;
         if (!s.equals(cachedCrashFrom) || cachedCrash == null) {

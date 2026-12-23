@@ -67,12 +67,11 @@ public class GuardTest {
         assertTrue(Guard.check(c, "https://www.khanacademy.org/math", null).allow);
         Guard.Decision d = Guard.check(c, "https://example.com/", null);
         assertFalse(d.allow);
-        assertTrue(d.html.contains("Ask for this site"));
-        assertTrue(d.html.contains("mdmguard://ask?u="));
-        assertFalse("an unknown site shows no Miscellaneous label", d.html.contains("Miscellaneous"));
+        assertTrue(d.html.contains("example.com is blocked") && d.html.contains("Ask to open it"));
+        assertTrue("asked for from the panel, answered by the Browser itself", d.html.contains("mdmguard://request") && d.html.contains("mdmguard://back"));
         Guard.Decision news = Guard.check(c, "https://www.foxnews.com/politics/some-story", null);
         assertFalse(news.allow);
-        assertTrue("a known news site says News", news.html.contains(">News<"));
+        assertTrue("a page inside a site: that page, or the whole site", news.html.contains("foxnews.com is blocked") && news.html.contains("Just this page"));
         assertTrue("the ask page has a message box and sends to the dashboard", Guard.askPage("https://example.com/").contains("mdmguard://request?u=") && Guard.askPage(null).contains("Message to your parent"));
         String ask = Guard.askPage("https://www.foxnews.com/politics/some-story");
         assertTrue("the ask page offers just this page or the whole site", ask.contains("Just this page") && ask.contains("The whole site (foxnews.com)") && ask.contains("name=h value='foxnews.com'"));
@@ -160,6 +159,10 @@ public class GuardTest {
         JSONArray queued = BrowserState.peekSiteRequests(c);
         assertEquals(1, queued.length());
         assertEquals("https://example.com/page", queued.getJSONObject(0).getString("url"));
+        assertTrue(Guard.handleAction(c, v, "mdmguard://request?u=" + android.net.Uri.encode("https://shop.example/a?b=1") + "&n=for+school&s=site&m=60"));
+        queued = BrowserState.peekSiteRequests(c);
+        assertEquals("the whole site", "https://shop.example/", queued.getJSONObject(1).getString("url"));
+        assertEquals("Wants the whole site. for school", queued.getJSONObject(1).getString("note"));
         assertFalse("ordinary addresses are not our buttons", Guard.handleAction(c, v, "https://example.com/"));
     }
 
@@ -187,7 +190,7 @@ public class GuardTest {
         assertTrue("the approved page opens", Guard.check(c, "https://www.foxnews.com/politics/the-one-story", null).allow);
         assertFalse("another page on the same site stays closed", Guard.check(c, "https://www.foxnews.com/politics/another-story", null).allow);
         assertFalse("so does the front page", Guard.check(c, "https://www.foxnews.com/", null).allow);
-        assertTrue("a closed page still names its kind", Guard.check(c, "https://www.foxnews.com/", null).html.contains(">News<"));
+        assertTrue("a closed page says which site it is", Guard.check(c, "https://www.foxnews.com/", null).html.contains("foxnews.com is blocked"));
         // Its own site's files load with it (the page needs its scripts and styles), another site's do not.
         assertTrue(SitePolicy.sameSiteAs("www.foxnews.com", "static.foxnews.com"));
         assertFalse(SitePolicy.sameSiteAs("www.foxnews.com", "www.cnn.com"));
@@ -498,7 +501,7 @@ public class GuardTest {
         FilterStore.setYoutubeSignIn(c, false);
         Guard.Decision d = Guard.check(c, "https://accounts.google.com/ServiceLogin?service=youtube", null);
         assertFalse("signing in is off by default", d.allow);
-        assertTrue(d.html.contains("This part of YouTube is not allowed"));
+        assertTrue(d.html.contains("This part of YouTube is blocked"));
         assertFalse(Guard.check(c, "https://m.youtube.com/signin?action_handle_signin=true", null).allow);
         FilterStore.setYoutubeSignIn(c, true);
         assertTrue("allowed on the dashboard: it opens", Guard.check(c, "https://accounts.google.com/ServiceLogin?service=youtube", null).allow);

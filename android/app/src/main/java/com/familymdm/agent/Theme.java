@@ -271,6 +271,6 @@ final class Theme {
         String s = a.getClass().getSimpleName();
         return !(s.equals("AdminCodeActivity") || s.equals("CallSetupActivity") || s.equals("HomeActivity") || s.equals("BrowserAddonActivity")
                 || s.equals("YoutubeAddonActivity") || s.equals("DownloadPlayerActivity") || s.equals("YoutubeMusicActivity")
-                || s.equals("BetterThanThatActivity") || s.equals("PanelActivity") || s.equals("DownloadsActivity"));
+                || s.equals("BetterThanThatActivity") || s.equals("PanelActivity") || s.equals("DownloadsActivity") || s.equals("ShareActivity"));
     }
 }

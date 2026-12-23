@@ -399,17 +399,7 @@ public class UserActivity extends Screen {
             final int which = i;
             Ui.addTile(grid, Ui.appTile(this, labels.get(i) + (MyAppsActivity.asked(this, pkgs.get(i)) ? "\nasked" : ""), icons.get(i), 64, v -> {
                 dialog[0].dismiss();
-                if (MyAppsActivity.asked(this, pkgs.get(which))) {
-                    toast("You already asked for " + labels.get(which) + ". Waiting for your parent's answer.");
-                    return;
-                }
-                Requests.pickTime(this, labels.get(which), minutes -> {
-                    Agent.addAppRequest(this, "app", pkgs.get(which), labels.get(which), minutes);
-                    AgentService.requestSync();
-                    MyAppsActivity.noteAsked(this, pkgs.get(which));
-                    toast("Asked for " + labels.get(which) + (minutes > 0 ? " for " + Requests.words(minutes) : "") + ". You get a notification with the answer.");
-                    build();
-                });
+                AskBox.popup(this, close -> AskBox.app(this, pkgs.get(which), labels.get(which), true, null, close), this::build);
             }));
         }
         dialog[0] = Ui.alertDialog(this)

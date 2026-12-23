@@ -1349,6 +1349,8 @@ export function normalizeConfig(input) {
     store: normalizeStore(c.store),
     // Opening a blocked app shows LockGuard's blocked screen with an appeal (ask, say why, a code); off = the short "keeps stopping" box.
     blockAppeal: c.blockAppeal !== false,
+    // The closed Play Store keeps working in the background, for apps that ask it something when they open.
+    storeBackground: c.storeBackground === true,
     // YouTube's addresses work only in these apps (and LockGuard's own YouTube): modded YouTube apps, other players and browsers can't reach it.
     youtubeOnlyApps: (() => { const o = c.youtubeOnlyApps && typeof c.youtubeOnlyApps === "object" ? c.youtubeOnlyApps : {}; return { on: o.on === true, allow: [...new Set((Array.isArray(o.allow) ? o.allow : []).filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)))].slice(0, 50) }; })(),
     // The parent's own words on an app's blocked screen (by app; "*" = every app).
@@ -1635,6 +1637,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.focusTimes = cfg.focusTimes || [];
   out.modeNow = cfg.modeNow || null;
   out.blockLooks = cfg.blockLooks || {};
+  if (cfg.storeBackground) out.storeBackground = true;
   if (cfg.appLook) out.appLook = cfg.appLook; // LockGuard's own look, when the parent chose one
   out.plans = (cfg.plans || []).filter((p) => p.on && p.type !== "setting"); // scheduled settings are applied here, in the rules themselves
   // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
@@ -1757,6 +1760,7 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);
   if (JSON.stringify(before.modes || []) !== JSON.stringify(after.modes || [])) lines.push("Modes changed: " + (after.modes || []).map((m) => m.name).join(", "));
   if (JSON.stringify(before.blockLooks || {}) !== JSON.stringify(after.blockLooks || {})) lines.push("The look of the block page changed");
+  if (!!before.storeBackground !== !!after.storeBackground) lines.push("Closed Play Store: " + (after.storeBackground ? "keeps working in the background" : "completely off"));
   if (JSON.stringify(normalizeAppLook(before.appLook)) !== JSON.stringify(normalizeAppLook(after.appLook))) {
     const l = normalizeAppLook(after.appLook), r = l && LOOK.ready.find((x) => x[0] === l.id);
     lines.push("LockGuard's look on the phone: " + (!l ? "chosen on the phone" : (r ? r[1] : "your own, " + l.color) + (l.lock ? ", cannot be changed there" : "")));

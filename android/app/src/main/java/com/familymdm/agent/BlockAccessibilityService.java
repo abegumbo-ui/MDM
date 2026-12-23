@@ -438,6 +438,23 @@ public class BlockAccessibilityService extends AccessibilityService {
         return best;
     }
 
+    /** Is Android's box about one of the apps LockGuard froze, and would LockGuard's own page show for every one of them? */
+    private boolean lockedByUs(AccessibilityEvent event) {
+        java.util.Set<String> held = Agent.getSet(this, "heldSuspend");
+        if (held.isEmpty() || EmergencyUnlock.isActive(this) || SelfSetup.released || !AppBlockedActivity.appealOn(this)) return false;
+        for (String p : held) if (Protection.plainFrozen(this, p)) return false;
+        if (event.getClassName() != null && event.getClassName().toString().contains("SuspendedAppActivity")) return true;
+        // The other box also comes up for something else the parent locked: a switch in Settings, "Uninstall" on the home screen. So only when it
+        // came from a notification, or from an ordinary app (a link in it).
+        if (now0() - lastClickAt < 3000 && "com.android.systemui".equals(lastClickPkg)) return true;
+        if (frontBefore == null || frontBefore.contains("settings") || frontBefore.contains("permissioncontroller") || frontBefore.contains("packageinstaller") || frontBefore.equals(getPackageName())) return false;
+        android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
+        return home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName);
+    }
+
+    /** The app that was in front before Android's box, and the one the last press was in. */
+    private String frontBefore, lastClickPkg;
+
     private static void collectText(AccessibilityNodeInfo n, StringBuilder sb, int depth) {
         if (n == null || depth > 8) return;
         if (n.getText() != null) sb.append(n.getText()).append(' ');
@@ -483,12 +500,14 @@ public class BlockAccessibilityService extends AccessibilityService {
             for (CharSequence cs : event.getText()) cl.append(cs).append(' ');
             if (event.getContentDescription() != null) cl.append(event.getContentDescription());
             lastClickText = cl.toString();
+            lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
             return; // clicks are only noted, nothing else listens to them
         }
         if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
             guardOwnAccessibilityPage();
+            if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && SettingsPages.closes(this, event)) return;
         }
         // A frozen app was tapped. Android never started it and shows its own box instead: the stock one
         // ("App isn't available", android/SuspendedAppActivity) or Samsung's ("Action not allowed ... contact your IT
@@ -514,7 +533,15 @@ public class BlockAccessibilityService extends AccessibilityService {
                 blockNow(frozen, frozen, System.currentTimeMillis(), true);
                 return;
             }
+            // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is. LockGuard's page for "this app"
+            // takes its place, unless Android's box is what the parent chose for one of them: it may be that one.
+            if (!lockedByUs(event)) return;
+            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)");
+            lastFrozenEvent = now0();
+            AppBlockedActivity.show(this, null);
+            return;
         }
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !Protection.isOverlayPackage(pkg)) frontBefore = pkg;
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
             FgLog.front(this, pkg); // screen time keeps counting even without usage access

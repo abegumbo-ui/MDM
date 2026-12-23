@@ -20,7 +20,7 @@ public class SiteRequestReceiver extends BroadcastReceiver {
         }
         String url = intent.getStringExtra("url");
         if (url == null || url.isEmpty()) return;
-        Agent.addSiteRequest(context, url, intent.getStringExtra("note"));
+        Agent.addSiteRequest(context, url, intent.getStringExtra("note"), Requests.minutesOf(intent.getIntExtra("minutes", 0)));
         if (Agent.enrolled(context)) AgentService.requestSync();
     }
 }

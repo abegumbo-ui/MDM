@@ -15,6 +15,7 @@ public class StartGuard extends ContentProvider {
     public boolean onCreate() {
         try {
             FilterGuard.start(getContext());
+            SitePages.look(getContext());
         } catch (Throwable ignored) {
         }
         return true;

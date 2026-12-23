@@ -355,6 +355,7 @@ public class AgentService extends Service {
         o.put("secureSettings", checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED);
         o.put("setupHold", PolicyApplier.setupHold(this));
         o.put("usageAccess", Agent.usageAccessOn(this));
+        if (SettingsPages.advancedProtection(this)) o.put("advancedProtection", true);
         o.put("locationPerm", checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED);
         try {
             o.put("batteryUnrestricted", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()));
@@ -614,6 +615,7 @@ public class AgentService extends Service {
         Agent.adoptOverrides(this, reply.optJSONObject("overrides"), reply.optLong("overridesRev", 0), sentOverridesRev);
         Agent.adoptRestrictionOverrides(this, reply.optJSONObject("restrictionOverrides"), reply.optLong("restrictionOverridesRev", 0), sentRestrictionRev);
         Master.store(this, reply.optJSONObject("master"));
+        Agent.prefs(this).edit().putBoolean("askNotes", reply.optBoolean("askNotes", false)).apply(); // a request may carry its reason
         // The backup's copy can be older than what this phone already has (a change made on the Pi in the last minutes): then only the settings
         // in this answer are left out. The Pi's own answer always counts.
         long cfgAt = reply.optLong("cfgAt", 0), haveAt = Agent.prefs(this).getLong("cfgAt", 0);

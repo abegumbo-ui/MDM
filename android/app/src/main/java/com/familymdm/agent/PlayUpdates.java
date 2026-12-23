@@ -197,6 +197,7 @@ public final class PlayUpdates {
                                 n -> progress.downloaded(base + n, all)));
                         before += f.size;
                     }
+                    if (isNew && asksPlay(c, files)) Agent.addEvent(c, "app", app.name + " checks itself with the Play Store each time it opens. If it says \"Something went wrong\" or asks for the Play Store: open the Play Store for a while and let them install it from there.");
                     progress.installing();
                     Installer.installMultiple(c, files);
                     if (isNew) return "Installing " + app.name + ".";
@@ -214,6 +215,19 @@ public final class PlayUpdates {
         } finally {
             deleteAll(dir);
         }
+    }
+
+    /** Does this app ask the Play Store for a licence whenever it opens (Google's own protection)? Then it may only work when the Play Store itself installed it. */
+    private static boolean asksPlay(Context c, List<File> files) {
+        for (File f : files) {
+            try {
+                PackageInfo pi = c.getPackageManager().getPackageArchiveInfo(f.getPath(), PackageManager.GET_ACTIVITIES);
+                if (pi == null || pi.activities == null) continue;
+                for (android.content.pm.ActivityInfo a : pi.activities) if ("com.pairip.licensecheck.LicenseActivity".equals(a.name)) return true;
+            } catch (Exception ignored) {
+            }
+        }
+        return false;
     }
 
     /** Store details (name, icon, category, age rating, ...) for the store screen. */
@@ -368,10 +382,46 @@ public final class PlayUpdates {
         void soFar(long n) throws IOException;
     }
 
+    /** The server said no (HTTP 4xx or 5xx), or the person pressed Cancel: nothing to try again. */
+    private static final class Final extends IOException {
+        Final(String m) {
+            super(m);
+        }
+    }
+
+    /**
+     * Downloads a file. When the connection breaks off (Wi-Fi to mobile data, a lift, a tunnel) it waits a moment and carries on where it stopped, as
+     * long as there is some progress; five times in a row without any and it gives up.
+     */
     private static File download(String url, Map<String, String> cookies, File out, long expected, Bytes onBytes) throws IOException {
+        long have = 0;
+        for (int stuck = 0; ; ) {
+            final long from = have;
+            try {
+                have = piece(url, cookies, out, have, expected, onBytes);
+                if (expected <= 0 || have == expected) return out;
+                throw new IOException("the download of " + out.getName() + " was cut off");
+            } catch (Final e) {
+                throw new IOException(e.getMessage());
+            } catch (IOException e) {
+                have = out.exists() ? out.length() : 0;
+                stuck = have > from ? 0 : stuck + 1;
+                if (stuck >= 5 || (expected > 0 && have > expected)) throw e; // more than there should be: another file than the one asked for
+                try {
+                    Thread.sleep(1500L * (stuck + 1));
+                } catch (InterruptedException ie) {
+                    throw e;
+                }
+            }
+        }
+    }
+
+    /** The rest of the file from here on; returns how much of it there is now. */
+    private static long piece(String url, Map<String, String> cookies, File out, long have, long expected, Bytes onBytes) throws IOException {
         HttpURLConnection conn = (HttpURLConnection) new URL(url).openConnection(Proxy.NO_PROXY);
         conn.setConnectTimeout(20000);
         conn.setReadTimeout(60000);
+        if (have > 0) conn.setRequestProperty("Range", "bytes=" + have + "-");
         if (!cookies.isEmpty()) {
             StringBuilder sb = new StringBuilder();
             for (Map.Entry<String, String> e : cookies.entrySet()) {
@@ -382,22 +432,27 @@ public final class PlayUpdates {
         }
         try {
             int code = conn.getResponseCode();
-            if (code >= 400) throw new IOException("download failed for " + out.getName() + " (HTTP " + code + ")");
-            long n = 0;
-            try (InputStream in = conn.getInputStream(); OutputStream o = new FileOutputStream(out)) {
+            if (code >= 400) throw new Final("download failed for " + out.getName() + " (HTTP " + code + ")");
+            boolean rest = code == 206;
+            long n = rest ? have : 0; // 200: the whole file again
+            try (InputStream in = conn.getInputStream(); OutputStream o = new FileOutputStream(out, rest)) {
                 byte[] buf = new byte[65536];
                 int r;
                 while ((r = in.read(buf)) != -1) {
                     o.write(buf, 0, r);
                     n += r;
-                    if (onBytes != null) onBytes.soFar(n);
+                    if (onBytes == null) continue;
+                    try {
+                        onBytes.soFar(n);
+                    } catch (IOException stop) {
+                        throw new Final(stop.getMessage());
+                    }
                 }
             }
-            if (expected > 0 && n != expected) throw new IOException("the download of " + out.getName() + " was cut off");
+            return n;
         } finally {
             conn.disconnect();
         }
-        return out;
     }
 
     /** Refuses to start when the phone is too full, instead of filling it up halfway through. */

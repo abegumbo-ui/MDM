@@ -560,6 +560,10 @@ public class MainActivity extends Screen {
             labels.add("Fix my internet");
             icons.add(R.drawable.ic_wifi_tile);
             acts.add(() -> {
+                if (wifiAsksSignIn()) {
+                    toast("This Wi-Fi has its own sign-in page. Pull down the notifications and press \"Sign in\".");
+                    return;
+                }
                 FilterGuard.restart(this);
                 toast("One moment. Try again in a few seconds.");
             });
@@ -568,6 +572,19 @@ public class MainActivity extends Screen {
         icons.add(R.drawable.ic_info);
         acts.add(this::aboutPhone);
         Ui.alertDialog(this).setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run()).setItemIcons(icons).show();
+    }
+
+    /** Connected to a Wi-Fi that first wants a sign-in on its own page (a hotel, an airport)? */
+    private boolean wifiAsksSignIn() {
+        try {
+            android.net.ConnectivityManager cm = getSystemService(android.net.ConnectivityManager.class);
+            for (android.net.Network n : cm.getAllNetworks()) {
+                android.net.NetworkCapabilities k = cm.getNetworkCapabilities(n);
+                if (k != null && k.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) && k.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_CAPTIVE_PORTAL)) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
     }
 
     private void aboutPhone() {

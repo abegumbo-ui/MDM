@@ -493,7 +493,9 @@ public final class Guard {
             FilterStore.refreshAsync(c, true);
             note = "<p class=n>The filter lists are still downloading. Until they are ready, only approved sites open. Try again in a minute.</p>";
         }
-        return Decision.no(notAllowed(url, null, note + askButton(url, "Ask for this site") + homeButton()));
+        return Decision.no(note.isEmpty() && host != null
+                ? com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, null, com.familymdm.agent.sitepolicy.BlockedPage.ask(SCHEME + "://request", null, null, url, asked.contains(url) || asked.contains("https://" + host + "/"), SCHEME + "://back"))
+                : notAllowed(url, null, note + askButton(url, "Ask for this site") + homeButton()));
     }
 
     private static boolean isYoutubeAddress(String url) {
@@ -842,12 +844,25 @@ public final class Guard {
 
     // ---------- our own pages and their buttons ----------
 
-    /** Asks the parent for an address (with an optional note): through the MDM app, or straight to the dashboard. */
+    /** What was asked for from here since the Browser started: its page then says "Asked". */
+    private static final java.util.Set<String> asked = java.util.Collections.synchronizedSet(new java.util.HashSet<>());
+
+    /** For how long, from the panel: minutes, "today" (-1), or 0 for always. */
+    private static int minutes(String m) {
+        if ("today".equals(m)) return -1;
+        return m != null && m.matches("\\d{1,5}") ? Integer.parseInt(m) : 0;
+    }
+
     public static void sendRequest(Context ctx, String target, String note) {
+        sendRequest(ctx, target, note, 0);
+    }
+
+    /** Asks the parent for an address (with an optional note, and for how long): through the MDM app, or straight to the dashboard. */
+    public static void sendRequest(Context ctx, String target, String note, int minutes) {
         Context c = ctx.getApplicationContext();
         if (mode(c) == Mode.AGENT) {
             try {
-                sendToAgent(c, new Intent().putExtra("url", target).putExtra("note", note == null ? "" : note));
+                sendToAgent(c, new Intent().putExtra("url", target).putExtra("note", note == null ? "" : note).putExtra("minutes", minutes));
             } catch (Exception ignored) {
             }
         } else {
@@ -897,10 +912,18 @@ public final class Guard {
                 showPage(v, null, page("Sent", "Your parent was asked for more time.", homeButton()));
                 return true;
             case "request": {
-                String target = u.getQueryParameter("u");
-                String note = u.getQueryParameter("note");
-                if (!TextUtils.isEmpty(target)) sendRequest(c, target, note);
-                showPage(v, null, page("Sent", "Your parent sees the request on the dashboard. Once it is allowed, the page opens.", homeButton()));
+                String target = u.getQueryParameter("u"), page = target;
+                String note = u.getQueryParameter("note") != null ? u.getQueryParameter("note") : u.getQueryParameter("n");
+                String host = TextUtils.isEmpty(target) ? null : SitePolicy.hostOf(target);
+                if (host != null && "site".equals(u.getQueryParameter("s"))) {
+                    target = "https://" + host + "/";
+                    if (!page.replaceFirst("^https?://[^/?#]+/?", "").isEmpty()) note = ("Wants the whole site. " + (note == null ? "" : note)).trim();
+                }
+                if (!TextUtils.isEmpty(target)) {
+                    sendRequest(c, target, note, minutes(u.getQueryParameter("m")));
+                    asked.add(target);
+                }
+                showPage(v, null, host != null ? com.familymdm.agent.sitepolicy.BlockedPage.asked(page) : page("Asked", "You get a notification with the answer.", homeButton()));
                 return true;
             }
             case "connect": {
@@ -966,8 +989,8 @@ public final class Guard {
         return page("Connect this Browser", (error != null ? "<p class=n>" + esc(error) + "</p>" : "")
                         + "On the family dashboard: Add device → Browser. Type the code it shows.",
                 "<form onsubmit=\"location.href='" + SCHEME + "://connect?code='+encodeURIComponent(this.c.value);return false\">"
-                        + "<input name=c autocapitalize=characters autocomplete=off placeholder='Code' style='font-size:20px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px'>"
-                        + "<button class=b style='border:0;width:100%'>Connect</button></form>");
+                        + "<input name=c autocapitalize=characters autocomplete=off placeholder='Code'>"
+                        + "<button class=b>Connect</button></form>");
     }
 
     private static String askButton(String url, String label) {
@@ -982,12 +1005,12 @@ public final class Guard {
         boolean known = url != null && !url.isEmpty();
         String field = known
                 ? "<p>" + esc(url) + "</p><input type=hidden name=w value='x'>"
-                : "<input name=w autocomplete=off placeholder='A link, or the name of a channel or video' style='font-size:17px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px'>";
+                : "<input name=w autocomplete=off placeholder='A link, or the name of a channel or video'>";
         // Which do they want: this one page, or the whole site? (Not offered on YouTube: its pages are asked for one channel or video at a time.)
         String host = known ? SitePolicy.hostOf(url) : null;
         boolean ytHost = host != null && (SitePolicy.isYoutubeHost(host) || "youtu.be".equals(host));
         String scope = known && host != null && url.startsWith("http") && !ytHost
-                ? "<p style='margin-bottom:2px'>Which do you want to open?</p><select name=s style='font-size:16px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px;background:transparent;color:inherit'>"
+                ? "<p style='margin-bottom:2px'>Which do you want to open?</p><select name=s>"
                 + "<option value=page>Just this page</option><option value=site>The whole site (" + esc(host) + ")</option></select><input type=hidden name=h value='" + esc(host) + "'>"
                 : "<input type=hidden name=s value=page><input type=hidden name=h value=''>";
         return page(known ? "Ask your parent" : "Ask for a channel or video", known ? "Your parent gets this on the dashboard." : "Paste a link, or write what you are looking for.",
@@ -995,8 +1018,8 @@ public final class Guard {
                         + "var nn=this.n.value.trim();if(this.s.value=='site'&&this.h.value){u='https://'+this.h.value+'/';nn='Wants the whole site. '+nn}"
                         + "location.href='" + SCHEME + "://request?u='+encodeURIComponent(u)+'&note='+encodeURIComponent(nn);return false\">"
                         + "<input type=hidden name=u value='" + (known ? esc(url) : "") + "'>" + field + scope
-                        + "<textarea name=n rows=3 placeholder='Message to your parent (optional)' style='margin-top:12px;font-size:16px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px'></textarea>"
-                        + "<button class=b style='border:0;width:100%'>Send</button></form>" + homeButton());
+                        + "<textarea name=n rows=3 placeholder='Message to your parent (optional)'></textarea>"
+                        + "<button class=b>Send</button></form>" + homeButton());
     }
 
     private static String homeButton() {
@@ -1007,14 +1030,10 @@ public final class Guard {
         return "<a class=b href='" + SCHEME + "://back'>Go back</a>";
     }
 
-    /** The family's "This site is not allowed" page (logo behind it), with the reason and the address. */
+    /** The page for something that does not open here, with a line only when it says something. */
     static String notAllowed(String url, String reason, String extraHtml) {
         extraHtml = backButton() + (extraHtml == null ? "" : extraHtml.replace("class=b href='" + SCHEME + "://ask", "class='b o' href='" + SCHEME + "://ask"));
-        String body = (url != null && url.startsWith("http") ? com.familymdm.agent.sitepolicy.BlockedPage.categoryHtml(com.familymdm.agent.sitepolicy.SiteCategory.labelFor(url)) : "")
-                + "<p>" + esc(com.familymdm.agent.sitepolicy.BlockedPage.CONTACT) + "</p>"
-                + (reason != null ? "<p>" + esc(reason) + "</p>" : "")
-                + (url != null && url.startsWith("http") ? "<p style='font-size:13px'>" + esc(url) + "</p>" : "");
-        return com.familymdm.agent.sitepolicy.BlockedPage.raw(com.familymdm.agent.sitepolicy.BlockedPage.titleFor(url), body, extraHtml);
+        return com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, reason, extraHtml);
     }
 
     static String page(String title, String body, String buttons) {

@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.text.InputType;
+import android.view.View;
 import android.widget.EditText;
 import android.widget.TextView;
 
@@ -63,43 +64,49 @@ public class LockActivity extends Screen {
             promptMaster();
             return true;
         });
-        s.text(night ? "The phone opens again at " + Ui.time(this, until) + "." : ours ? "The phone opens again tomorrow." : msg.isEmpty() ? "Your parent locked it for a while." : msg);
+        if (!ours && !msg.isEmpty()) s.text(msg); // the parent's own words
         countdown = Ui.text(this, "", 44, true, s.ink);
         countdown.setFontFeatureSettings("tnum");
         s.middle(countdown, 26);
-        s.middle(Ui.text(this, "until it opens", 15, false, s.soft(0.8f)), 4);
+        s.middle(Ui.text(this, night ? "Opens at " + Ui.time(this, until) : ours ? "Opens again tomorrow" : "until it opens", 16, false, s.soft(0.8f)), 6);
 
-        if (ours && online) s.main("Ask for more time", v -> {
-            if (Chores.any(this)) { // "I did a chore" or a plain ask
-                Chores.ask(this, true);
-                return;
-            }
-            Agent.addAppRequest(this, "time", null, null);
-            AgentService.requestSync();
-            Say.it(this, "Sent. The phone opens if your parent gives more time.", true);
-        });
-        // A locked phone can still call the allowed numbers (the parents), up to three.
-        int shownCalls = 0;
-        for (String num : Calls.allowedNumbers(this)) {
-            if (shownCalls++ >= 3) break;
-            String name = Calls.contactName(this, num);
-            s.other("Call " + (name != null && !name.isEmpty() ? name : num), v -> {
-                try {
-                    startActivity(new Intent(Intent.ACTION_DIAL, android.net.Uri.parse("tel:" + num)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-                } catch (Exception e) {
-                    Say.it(this, "No phone app available.", true);
-                }
-            });
+        if (ours && online) {
+            s.panel(AskBox.time(this, () -> {
+                page.pushUp();
+                paintAsk();
+            }));
+            ask = s.main("Ask for more time", v -> page.pull());
         }
-        s.other("Emergency call", v -> {
-            try {
-                startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
-            } catch (Exception e) {
-                Say.it(this, "No phone app available.", true);
-            }
-        });
-        s.quiet("Parent code", v -> promptMaster());
+        // A locked phone can still call the allowed numbers (the parents), up to three, and for help; the parent's code opens it.
+        java.util.List<View> round = new java.util.ArrayList<>();
+        for (String num : Calls.allowedNumbers(this)) {
+            if (round.size() >= 3) break;
+            String name = Calls.contactName(this, num);
+            round.add(s.round(R.drawable.ic_call, name != null && !name.isEmpty() ? name : num, "Call " + (name != null && !name.isEmpty() ? name : num), v -> dial("tel:" + num)));
+        }
+        round.add(s.round(R.drawable.ic_warn, "Emergency", "Emergency call", v -> dial(null)));
+        round.add(s.round(R.drawable.ic_key, "Code", "Parent code", v -> promptMaster()));
+        s.rounds(round);
+        page = s;
+        if (ask != null) paintAsk();
         s.show();
+    }
+
+    private Stage page;
+    private android.widget.Button ask;
+
+    private void paintAsk() {
+        if (AskLog.waitingFor(this, "time") != null) page.rest(ask, "Asked", R.drawable.ic_check);
+        else page.wake(ask, "Ask for more time");
+    }
+
+    private void dial(String number) {
+        try {
+            Intent i = new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+            startActivity(number == null ? i : i.setData(android.net.Uri.parse(number)));
+        } catch (Exception e) {
+            Say.it(this, "No phone app available.", true);
+        }
     }
 
     @Override
@@ -119,7 +126,7 @@ public class LockActivity extends Screen {
 
     @Override
     public void onBackPressed() {
-        // Intentionally blocked while locked.
+        if (page != null) page.pushUp(); // nothing else: the phone is locked
     }
 
     private void finishLock() {

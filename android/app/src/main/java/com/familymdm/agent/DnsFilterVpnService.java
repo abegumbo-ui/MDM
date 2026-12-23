@@ -155,6 +155,9 @@ public class DnsFilterVpnService extends VpnService {
         super.onDestroy();
     }
 
+    /** Android's window for a Wi-Fi's own sign-in page. */
+    static final String[] SIGN_IN = {"com.google.android.captiveportallogin", "com.android.captiveportallogin"};
+
     private void establish() throws IOException {
         String want = shapeNow();
         Builder builder = new Builder()
@@ -168,6 +171,14 @@ public class DnsFilterVpnService extends VpnService {
         // "Not filtered" apps skip this filter completely (full speed). A cut-off app is never let out this way.
         for (String pkg : Agent.prefs(this).getString("filterSkipApps", "").split(",")) {
             if (pkg.isEmpty() || pkg.equals(getPackageName()) || NetworkBlocklist.isBlocked(this, pkg)) continue;
+            try {
+                builder.addDisallowedApplication(pkg);
+            } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        // Android's own window for the sign-in page of a hotel's or an airport's Wi-Fi: before the sign-in nothing else works there, the filter's
+        // name lookups too. It only opens for such a page, has no address bar, and closes by itself after the sign-in.
+        for (String pkg : SIGN_IN) {
             try {
                 builder.addDisallowedApplication(pkg);
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {

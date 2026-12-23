@@ -128,6 +128,13 @@ final class AskLog {
         return day;
     }
 
+    /** The request with this name (Agent.requestKey) that has no answer yet, or null. */
+    static JSONObject waitingFor(Context c, String key) {
+        JSONArray all = list(c);
+        for (int i = 0; i < all.length(); i++) if (key.equals(all.optJSONObject(i).optString("k")) && waiting(all.optJSONObject(i))) return all.optJSONObject(i);
+        return null;
+    }
+
     static boolean waiting(JSONObject o) {
         return o.optInt("s") == WAITING && System.currentTimeMillis() < ends(o);
     }

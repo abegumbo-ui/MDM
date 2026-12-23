@@ -63,7 +63,8 @@ final class Requests {
         return chips(a, labels, minutes, chosen);
     }
 
-    private static android.view.View chips(Activity a, String[] labels, int[] values, int[] chosen) {
+    /** One of these, as chips; chosen[0] holds its value. */
+    static android.view.View chips(Activity a, String[] labels, int[] values, int[] chosen) {
         java.util.List<android.widget.TextView> all = new java.util.ArrayList<>();
         for (int i = 0; i < labels.length; i++) {
             final int m = values[i];
@@ -162,8 +163,13 @@ final class Requests {
     /** After a check-in: a notification for each answer not shown yet. */
     static void showAnswers(Context c, JSONObject reply) {
         JSONArray arr = reply == null ? null : reply.optJSONArray("requestAnswers");
-        if (arr == null || arr.length() == 0) return;
+        if (arr == null) return;
         android.content.SharedPreferences p = Agent.prefs(c);
+        if (arr.length() == 0) {
+            // No answers yet: whichever comes from now on is news. (The very first answer on a new phone was taken for an old one and never shown.)
+            if (p.getLong("requestAnswersSeen", 0) == 0) p.edit().putLong("requestAnswersSeen", 1).apply();
+            return;
+        }
         long seen = p.getLong("requestAnswersSeen", 0);
         if (seen == 0) {
             // First time with this version: answers from before are old news, not shown.

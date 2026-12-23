@@ -5,14 +5,14 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.widget.EditText;
+import android.widget.Button;
 
 import org.json.JSONObject;
 
 /**
- * Shown full screen, in LockGuard's look, when a closed app is opened: "X is blocked", with an appeal: ask to open it,
- * send a message saying why, or use a code. The parent can switch the appeal off on the dashboard (policy blockAppeal);
- * then the old short "keeps stopping" box is shown instead.
+ * Shown full screen, in LockGuard's look, when a closed app is opened: its icon with a lock, "X is blocked", and one button. Everything else
+ * (why, for how long, a code) is in the panel that is pulled down over it (AskBox). When the parent says yes while it is open, it turns into
+ * "X is open". The parent can switch asking off on the dashboard (policy blockAppeal); then the short "keeps stopping" box is shown instead.
  */
 public class AppBlockedActivity extends Screen {
     static boolean appealOn(Context c) {
@@ -71,7 +71,7 @@ public class AppBlockedActivity extends Screen {
 
     static boolean show(Context c, String pkg) {
         try {
-            c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg)
+            c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg) // null: it is not known which one
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION));
             return true;
         } catch (Exception e) {
@@ -93,7 +93,7 @@ public class AppBlockedActivity extends Screen {
 
     @Override
     public void onBackPressed() {
-        leave();
+        if (page == null || !page.pushUp()) leave();
     }
 
     @Override
@@ -115,6 +115,41 @@ public class AppBlockedActivity extends Screen {
         build();
     }
 
+    private Stage page;
+    private Button ask;
+    private final android.os.Handler look = new android.os.Handler(android.os.Looper.getMainLooper());
+    /** While this page is open: the parent said yes, or its time began. Then it says so by itself. */
+    private final Runnable watch = new Runnable() {
+        @Override
+        public void run() {
+            String pkg = getIntent().getStringExtra("pkg");
+            if (pkg != null && !closedNow(pkg)) {
+                nowOpen(pkg);
+                return;
+            }
+            look.postDelayed(this, 1500);
+        }
+    };
+
+    /** Is it still LockGuard that keeps this app closed? */
+    private boolean closedNow(String pkg) {
+        return Protection.crashes(this, pkg) || Agent.getSet(this, "hidden").contains(pkg) || Agent.getSet(this, "heldSuspend").contains(pkg) || Agent.getSet(this, "overLimit").contains(pkg);
+    }
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        String pkg = getIntent().getStringExtra("pkg");
+        look.removeCallbacks(watch);
+        if (pkg != null && closedNow(pkg)) look.postDelayed(watch, 1500); // closed for another reason: nothing to wait for here
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        look.removeCallbacks(watch);
+    }
+
     private void build() {
         final String pkg = getIntent().getStringExtra("pkg");
         String l = pkg == null ? null : MyAppsActivity.labelOf(getPackageManager(), pkg);
@@ -127,43 +162,61 @@ public class AppBlockedActivity extends Screen {
             if (!look.optString("color").isEmpty()) s = Stage.in(this, android.graphics.Color.parseColor(look.optString("color"))); // the parent's own color fills the page
         } catch (Exception ignored) {
         }
+        page = s;
         String picture = look.optString("icon");
         Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
         if (!picture.isEmpty() && !"none".equals(picture)) s.emoji(picture);
         else if (d != null) s.app(d);
         boolean timed = pkg != null && Protection.scheduleLocked(this, pkg);
         s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (timed ? " is locked" : " is blocked"));
+        // One line only when it says something: the parent's own words, or when it opens again.
         String own = parentMessage(this, pkg), hours = pkg == null ? null : hoursText(this, pkg);
-        s.text(own != null ? own
-                : hours != null ? "It is only open " + hours + "."
-                : timed ? "Today's time for this app is used up. It opens again tomorrow, or you can ask for more."
-                : "Your parent closed this app. If you need it, ask them.");
+        String line = own != null ? own : hours != null ? "It opens " + hours + "." : timed ? "Today's time is used up." : null;
+        if (line != null) s.text(line);
 
         boolean canAsk = online && pkg != null && !look.optBoolean("noAsk", false);
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
-        if (canAsk) {
-            // One box and one button: with a few words written they go along with the request, without any it asks for how long.
-            EditText why = s.field("Why do you need it?");
-            s.main(MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", v -> {
-                String text = why.getText().toString().trim();
-                if (text.isEmpty()) {
-                    Agent.prefs(this).edit().remove("askedApp." + pkg).apply(); // "Ask again" really asks again
-                    MyAppsActivity.ask(this, pkg, label, this::leave);
-                    return;
-                }
-                String msg = "About " + label + ": " + text;
-                AdminMessages.add(this, msg, null);
-                Agent.addMessage(this, msg);
-                Agent.addAppRequest(this, "app", pkg, label, 0);
-                MyAppsActivity.noteAsked(this, pkg);
-                AgentService.requestSync();
-                Say.it(this, "Sent to your parent. You get a notification with the answer.", true);
-                leave();
-            });
+        ask = null;
+        if (canAsk || canCode) {
+            s.panel(AskBox.app(this, pkg, label, canAsk, canCode ? this::finish : null, () -> {
+                page.pushUp();
+                paintAsk(pkg);
+            }));
+            ask = s.mainOrClose(canAsk ? "Ask to open it" : "I have a code", v -> page.pull(), v -> leave());
+            if (canAsk) paintAsk(pkg);
+        } else if (pkg == null && !MyAppsActivity.Lists.of(this).locked.isEmpty()) {
+            s.mainOrClose("See the locked apps", v -> {
+                startActivity(AppListActivity.open(this, AppListActivity.LOCKED));
+                finish();
+            }, v -> leave());
+        } else s.main("OK", v -> leave());
+        s.show();
+    }
+
+    private void paintAsk(String pkg) {
+        if (ask == null) return;
+        if (MyAppsActivity.asked(this, pkg)) page.rest(ask, "Asked", R.drawable.ic_check);
+        else page.wake(ask, "Ask to open it");
+    }
+
+    /** It opened while this page was up. */
+    private void nowOpen(String pkg) {
+        final Intent go = getPackageManager().getLaunchIntentForPackage(pkg);
+        if (go == null) {
+            leave();
+            return;
         }
-        if (canCode) s.other("I have a code", v -> MyAppsActivity.code(this, pkg, label, this::finish));
-        if (canAsk || canCode) s.quiet("Close", v -> leave());
-        else s.main("OK", v -> leave());
+        Stage s = new Stage(this, page.color, page.ink);
+        Drawable d = MyAppsActivity.iconOf(getPackageManager(), pkg);
+        if (d != null) s.openApp(d);
+        String l = MyAppsActivity.labelOf(getPackageManager(), pkg);
+        s.title((l == null ? "It" : l) + " is open");
+        s.mainOrClose("Open", v -> {
+            startActivity(go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+        }, v -> leave());
+        page = s;
+        ask = null;
         s.show();
     }
 }

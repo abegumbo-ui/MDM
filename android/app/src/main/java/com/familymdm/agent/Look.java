@@ -160,5 +160,6 @@ final class Look {
     static void keep(Context c, Look l) {
         JSONObject p = parents(c);
         Agent.prefs(c).edit().putString("uiLook", l.json().toString()).putString("uiLookOver", p == null ? "" : p.toString()).apply();
+        SitePages.look(c);
     }
 }
