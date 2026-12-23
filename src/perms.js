@@ -30,7 +30,7 @@ export const KEY_GROUPS = {
   ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
   ...G("internet", "appsFilterDefault filterOnlyApps appInternet lockedInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps filterLockdown freezeOnVpnDrop internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
-  ...G("security", "unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneAdminLocked protectScreens restrictions"),
+  ...G("security", "unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneDashboard protectScreens restrictions"),
   ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu appLook dnsFilterNotifText dnsFilterNotifTitle"),
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
@@ -49,7 +49,7 @@ export const COMMAND_GROUPS = {
   wipe: "dangerous", release: "dangerous",
 };
 /** Codes made for one phone. (Enrollment codes for a client's own new phones are always allowed.) */
-export const CODE_GROUPS = { install: "apps", playstore: "apps", freebrowse: "browser", uninstall: "security" };
+export const CODE_GROUPS = { install: "apps", playstore: "apps", freebrowse: "browser" };
 
 export function normalizePerms(list) {
   return [...new Set((Array.isArray(list) ? list : []).filter((p) => ALL_PERMS.includes(p)))];

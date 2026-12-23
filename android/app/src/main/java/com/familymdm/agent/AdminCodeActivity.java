@@ -11,7 +11,8 @@ public class AdminCodeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (savedInstanceState == null) ask(null);
+        if (Agent.phoneAdminLocked(this)) finish(); // not on this phone, and not a word about it
+        else if (savedInstanceState == null) ask(null);
     }
 
     /** wrong: why the last code was not accepted, or null. */
@@ -37,7 +38,6 @@ public class AdminCodeActivity extends Activity {
 
     private void submit(String code) {
         if (Agent.phoneAdminLocked(this)) {
-            Say.it(this, "This phone is only managed from the dashboard. The code isn't accepted here.", true);
             finish();
             return;
         }

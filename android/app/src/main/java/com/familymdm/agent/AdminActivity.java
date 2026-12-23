@@ -83,7 +83,7 @@ public class AdminActivity extends Screen {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
+        if (Agent.phoneAdminLocked(this) || System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
             finish();
             return;
         }
@@ -174,6 +174,10 @@ public class AdminActivity extends Screen {
     }
 
     private boolean unlocked() {
+        if (Agent.phoneAdminLocked(this)) { // switched off on the dashboard, maybe while it was open here
+            finish();
+            return false;
+        }
         if (System.currentTimeMillis() > Agent.prefs(this).getLong("adminUntil", 0)) {
             toast("Admin session expired. Enter the master code again.");
             finish();
@@ -300,7 +304,7 @@ public class AdminActivity extends Screen {
                 {"PIN control: activate it (lets the dashboard set or remove the screen lock)", "security", "lock"},
                 {"Set a PIN, remove the screen lock, pattern, password", "security", "lock"},
                 {"Restrictions: factory reset, USB debugging, adding accounts", "security", "restrictions"},
-                {"Release the phone, sync with the dashboard", "device", "controls"},
+                {"Restart the phone, sync with the dashboard", "device", "controls"},
                 {"Recovery code", "overview", "status"}};
         java.util.Collections.addAll(out, extra);
         return out;
@@ -372,10 +376,20 @@ public class AdminActivity extends Screen {
 
     /** Everything the dashboard's own device card shows, in one place -- entirely from data this
      * phone already has locally, so it works offline too. */
+    /** Are the main ways around LockGuard closed? (The dashboard's Protection card lists every one.) */
+    private boolean coreLocksOn() {
+        java.util.Set<String> on = Agent.getSet(this, "restrictions");
+        for (String r : new String[] {"no_factory_reset", "no_safe_boot", "no_config_vpn", "disallow_config_private_dns", "no_config_date_time"}) if (!on.contains(r)) return false;
+        return DnsFilterVpnService.filterRunning && Agent.accessibilityServiceOn(this);
+    }
+
     private void buildOverviewCard(LinearLayout root) {
         Ui.add(root, Ui.sectionLabel(this, "This phone"), 20);
         fact(root, "Managed by LockGuard", Agent.isOwner(this) ? "Yes" : "No");
         fact(root, "Controlled from", Agent.standalone(this) ? "This phone only" : "The dashboard");
+        long nowAt = System.currentTimeMillis(), allOff = Agent.prefs(this).getLong("restrictionsOffUntil", 0), filterOff = Math.max(allOff, Agent.prefs(this).getLong("pauseUntil", 0));
+        fact(root, "Web filter", filterOff > nowAt ? "Off until " + Ui.time(this, filterOff) : FilterGuard.wanted(this) ? "On" : "Not used");
+        fact(root, "Ways around LockGuard", allOff > nowAt ? "Open until " + Ui.time(this, allOff) : coreLocksOn() ? "Closed" : "Some are open");
         if (!Agent.standalone(this)) {
             long last = Agent.prefs(this).getLong("lastSync", 0);
             fact(root, "Last check-in", last == 0 ? "Not yet" : java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(last)));
@@ -405,6 +419,8 @@ public class AdminActivity extends Screen {
         a.setTextSize(15);
         a.setTextIsSelectable(true);
         a.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        a.setMaxWidth(Ui.dp(this, 200));
+        a.setGravity(android.view.Gravity.END);
         r.addView(a);
         Ui.add(root, r, 10);
     }
@@ -1566,12 +1582,16 @@ public class AdminActivity extends Screen {
             Agent.dpm(this).reboot(Agent.admin(this));
             return "rebooting";
         })));
-        action(device, "Stop managing (release)", Ui.OUTLINED, v -> confirm(
-                "Release this phone? All restrictions are removed.", () -> release(false)));
-        action(device, "Stop managing and remove this app", Ui.OUTLINED, v -> confirm(
-                "Release this phone and uninstall the agent?", () -> release(true)));
-        action(device, "Transfer device owner...", Ui.OUTLINED, v -> promptTransferOwner());
-        action(device, "Erase everything (factory reset)", Ui.DANGER, v -> promptWipe());
+        // RULE: a phone with a dashboard is let go, or erased, from there only. No code typed on the phone does it: whoever finds out a short code would
+        // be rid of LockGuard. A phone without a dashboard has no other place for it.
+        if (Agent.standalone(this)) {
+            action(device, "Stop managing (release)", Ui.OUTLINED, v -> confirm(
+                    "Release this phone? All restrictions are removed.", () -> release(false)));
+            action(device, "Stop managing and remove this app", Ui.OUTLINED, v -> confirm(
+                    "Release this phone and uninstall the agent?", () -> release(true)));
+            action(device, "Transfer device owner...", Ui.OUTLINED, v -> promptTransferOwner());
+            action(device, "Erase everything (factory reset)", Ui.DANGER, v -> promptWipe());
+        }
 
         LinearLayout emergency = Ui.card(this, root);
         emergency.addView(Ui.titleText(this, "Emergency unlock"));

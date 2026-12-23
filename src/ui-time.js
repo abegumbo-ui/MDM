@@ -71,7 +71,7 @@ function renderUsage(m,dv){
    h('div',{class:'mute'},limit?'of '+fmtMin(limit)+' allowed today':'on screen so far. No daily limit is set.'));
   if(limit)card.append(h('div',{class:'meter',title:fmtMin(today.total)+' of '+fmtMin(limit)},h('i',{style:'width:'+Math.min(100,Math.round(100*today.total/limit))+'%'})));
   if(today.ok===false)card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'The Agent cannot see app usage on this phone'),
-   h('div',{class:'mute small',style:'margin-top:6px'},'On the phone open LockGuard → Administrator → Security → App access and turn on usage access. Until then limits cannot count anything.'));
+   h('div',{class:'mute small',style:'margin-top:6px'},'LockGuard switches usage access on by itself while the phone is unlocked (Safety, Health check, Fix now). Until then the time is counted less exactly.'));
   if(today.extraUntil&&today.extraUntil>Date.now())card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'Extra time until '+new Date(today.extraUntil).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})));
   const apps=today.apps||[];
   if(apps.length){

@@ -111,17 +111,18 @@ final class Agent {
     }
 
     /**
-     * "Only control from the dashboard" (Settings on the dashboard): the phone's own master-code
-     * Administrator panel refuses to open at all, so every change has to come from the dashboard
-     * instead. Meaningless (and ignored) on a standalone phone, since that phone has no dashboard
-     * to fall back on -- the on-phone panel is the only way to manage it at all.
+     * No Parent tab on this phone: its settings can only be changed from the dashboard. That is how it is unless the parent switched "The dashboard
+     * inside the phone" on. Never on a phone without a dashboard (this is the only place it has), and not while the phone cannot be reached from
+     * there: the connection was switched off here, or nothing was heard from the dashboard for a week. It stays behind the parent code then too.
      */
     static boolean phoneAdminLocked(Context c) {
-        if (standalone(c)) return false;
+        if (standalone(c) || !enrolled(c) || syncPaused(c)) return false;
+        long last = prefs(c).getLong("lastSync", 0);
+        if (last > 0 && System.currentTimeMillis() - last > 7 * 24 * 3600_000L) return false;
         try {
-            return new JSONObject(prefs(c).getString("policy", "{}")).optBoolean("phoneAdminLocked", false);
+            return !new JSONObject(prefs(c).getString("policy", "{}")).optBoolean("phoneDashboard", false);
         } catch (JSONException e) {
-            return false;
+            return true;
         }
     }
 

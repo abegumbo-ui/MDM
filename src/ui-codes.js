@@ -260,7 +260,7 @@ function renderBlockedScreens(m,dv){
 function renderBlockedParts(m,dv){
  const c=dv.config,list=c.blockedParts||[];
  const card=h('div',{class:'card'},h('h2',null,'Parts of apps ('+list.length+')'),
-  h('div',{class:'mute'},'Close one part of an app: a button, a tab, a feed like YouTube Shorts. Pick it on the phone: Administrator → Apps → Tap to block, then open the app and tap the part.'));
+  h('div',{class:'mute'},'Close one part of an app: a button, a tab, a feed like YouTube Shorts. Pick it on the phone: Parent → Apps → Tap to block, then open the app and tap the part.'+(c.phoneDashboard?'':' The Parent tab is off on this phone: switch it on under Locks and codes, Extra protection.')));
  // Quick blocks: known parts of popular apps, found by the name of their button (English).
  const quick=[
   {key:'yt-shorts',label:'YouTube: Shorts',pkg:'com.google.android.youtube',desc:'Shorts',mode:'cover'},

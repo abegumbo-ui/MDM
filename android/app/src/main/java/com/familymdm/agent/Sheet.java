@@ -452,19 +452,34 @@ final class Sheet extends Dialog {
         if (pos == null && secondary.isEmpty()) return null;
         LinearLayout col = new LinearLayout(c);
         col.setOrientation(LinearLayout.VERTICAL);
-        if (pos != null && secondary.size() == 1) {
+        if (pos != null && secondary.size() == 1 && fit(c, pos, secondary.get(0))) {
             col.addView(pair(c, secondary.get(0), pos));
         } else {
             if (pos != null) col.addView(pos, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            if (secondary.size() == 2) {
+            if (secondary.size() == 2 && !fit(c, secondary.get(0), secondary.get(1))) {
+                for (int i = 1; i >= 0; i--) {
+                    LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                    lp.topMargin = col.getChildCount() > 0 ? Ui.dp(c, 10) : 0;
+                    col.addView(secondary.get(i), lp);
+                }
+            } else if (secondary.size() == 2) {
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.topMargin = pos != null ? Ui.dp(c, 10) : 0;
                 col.addView(pair(c, secondary.get(1), secondary.get(0)), lp);
             } else if (secondary.size() == 1) {
-                col.addView(secondary.get(0), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.topMargin = pos != null ? Ui.dp(c, 10) : 0;
+                col.addView(secondary.get(0), lp);
             }
         }
         return col;
+    }
+
+    /** Do both names fit on half the width of the pop-up? (Large letters: then one goes under the other instead of being cut off.) */
+    private static boolean fit(Context c, Button a, Button b) {
+        float room = (c.getResources().getDisplayMetrics().widthPixels - 2 * Ui.dp(c, 24) - Ui.dp(c, 10)) / 2f;
+        for (Button x : new Button[]{a, b}) if (x.getPaint().measureText(x.getText().toString()) + x.getPaddingLeft() + x.getPaddingRight() > room) return false;
+        return true;
     }
 
     private static LinearLayout pair(Context c, View left, View right) {

@@ -214,12 +214,12 @@ public class AgentService extends Service {
 
     private volatile String noteText = "Connected to your dashboard";
 
-    /** While a timer runs (internet off, web filtering paused, all restrictions off) the notification says how long is left. */
+    /** While the internet is off for a time the notification says how long is left. Filtering paused or everything off: nothing, the child reads this too. */
     private void refreshNotification() {
         try {
             JSONObject p = new JSONObject(Agent.prefs(this).getString("policy", "{}"));
             String t = com.familymdm.agent.sitepolicy.TimerText.describe(System.currentTimeMillis(),
-                    p.optLong("internetOffUntil", 0), p.optLong("pauseUntil", 0), p.optLong("restrictionsOffUntil", 0));
+                    p.optLong("internetOffUntil", 0), 0, 0);
             if (t == null) t = "Connected to your dashboard";
             if (t.equals(noteText)) return;
             noteText = t;

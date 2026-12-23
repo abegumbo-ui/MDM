@@ -181,7 +181,8 @@ function siteHistoryView(hist) {
   return out;
 }
 const MAX_TEXTS = 300;
-const CODE_TYPES = new Set(["enroll", "install", "uninstall", "browser", "freebrowse", "playstore"]);
+// No code removes LockGuard from a phone: only the dashboard's own Release does.
+const CODE_TYPES = new Set(["enroll", "install", "browser", "freebrowse", "playstore"]);
 const MAX_STORE_MINUTES = 24 * 60;
 const MAX_FREEBROWSE_MINUTES = 1440;
 /** Live view: the newest picture of each phone's screen (Raspberry Pi only, never saved). */
@@ -855,7 +856,7 @@ async function adminApi(request, env, url, session) {
       (["/api/state", "/api/devices", "/api/browsers", "/api/windevices", "/api/latest-agent", "/api/youtube-info", "/api/abe/lookup", "/api/abe/fetch"].includes(p) && method === "GET") ||
       p.startsWith("/api/youtube/") ||
       (p.startsWith("/api/icon/") && method === "GET") ||
-      (p === "/api/codes" && method === "POST" && body && ["install", "uninstall", "freebrowse", "playstore"].includes(body.type) && body.deviceId === own) ||
+      (p === "/api/codes" && method === "POST" && body && ["install", "freebrowse", "playstore"].includes(body.type) && body.deviceId === own) ||
       (devM && devM[1] === own && !(method === "DELETE" && !devM[2]));
     if (!ok) return json({ error: "Not from the phone's own screen. Use the dashboard for that." }, 403);
   }
@@ -1473,7 +1474,7 @@ async function adminApiInner(request, env, url, session) {
     // Generated from inside one device's own page: only that device can redeem it, so handing the
     // code to a different device (or a sibling's phone) does nothing. Enroll codes can't work this
     // way -- a device has no identity yet before it enrolls -- so those stay usable by whoever is first.
-    if ((["install", "uninstall", "freebrowse", "playstore"].includes(body.type) || (body.type === "enroll" && body.reconnect === true)) && /^[0-9a-f]{1,32}$/.test(body.deviceId || "")) {
+    if ((["install", "freebrowse", "playstore"].includes(body.type) || (body.type === "enroll" && body.reconnect === true)) && /^[0-9a-f]{1,32}$/.test(body.deviceId || "")) {
       const owner = await getJSON(env, `device:${body.deviceId}`, null);
       if (!owner || !canSee(session, owner.ownerId, owner.id)) return json({ error: "Unknown device" }, 404);
       value.deviceId = body.deviceId;
@@ -2075,11 +2076,10 @@ async function agentApi(request, env, url, ctx) {
     }
 
     if (url.pathname === "/agent/redeem") {
-      // One-time codes unlock features inside the phone app (install an APK, remove the agent,
-      // browse freely for a while).
+      // One-time codes unlock features inside the phone app (install an APK, browse freely for a while).
       const type = body.type;
       const code = String(body.code || "").toUpperCase();
-      const stored = ["install", "uninstall", "freebrowse", "playstore"].includes(type) && /^[0-9A-F]{8}$/.test(code)
+      const stored = ["install", "freebrowse", "playstore"].includes(type) && /^[0-9A-F]{8}$/.test(code)
         ? await getJSON(env, `code:${type}:${code}`, null)
         : null;
       if (!stored || (stored.deviceId && stored.deviceId !== d.id)) return json({ error: "Invalid or expired code" }, 403);
@@ -2159,16 +2159,16 @@ async function agentApi(request, env, url, ctx) {
     }
     // Settings changed on the phone's own Administrator screen (same settings as the dashboard).
     // Each change has a number; a change is taken once, and only while the dashboard allows the
-    // phone to be managed from itself ("Only control from the dashboard" off).
+    // phone to be managed from itself ("The dashboard inside the phone" on).
     const cp = body.configPatch;
     if (cp && typeof cp === "object" && cp.values && typeof cp.values === "object" && Number(cp.rev) > (d.configPatchRev || 0)) {
       d.configPatchRev = Number(cp.rev);
       dirty = true;
-      if (!config.phoneAdminLocked) {
+      if (config.phoneDashboard || env.RUNTIME === "phone") { // "phone": the server inside a phone, whose own screen is the dashboard
         const patch = {};
         // "full": changes made on the phone's Administrator screen (the dashboard page itself, behind the master code)
         // while it was offline -- any setting. Otherwise only the settings the old Rules screen has.
-        const keys = cp.full === true ? Object.keys(cp.values).filter((k) => k !== "phoneAdminLocked") : PHONE_EDITABLE;
+        const keys = cp.full === true ? Object.keys(cp.values).filter((k) => k !== "phoneDashboard") : PHONE_EDITABLE;
         for (const k of keys) if (Object.prototype.hasOwnProperty.call(cp.values, k)) patch[k] = cp.values[k] === null ? undefined : cp.values[k];
     // SafeSearch is on unless switched off: the phone's switch maps onto that.
     if (Object.prototype.hasOwnProperty.call(patch, "safeSearch")) patch.safeSearchOff = patch.safeSearch !== true;

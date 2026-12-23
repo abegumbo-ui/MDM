@@ -27,21 +27,27 @@ test("settings changed on the phone's Administrator screen reach the dashboard, 
   assert.equal(first.config.safeSearch, false, "the phone gets the dashboard's settings");
   assert.equal(first.configPatchRev, 0);
 
-  const after = await sync({ configPatch: { rev: 3, values: { safeSearch: true, browserFilter: "strict", messageAlerts: true, apps: { "com.evil": { mode: "allow" } }, phoneAdminLocked: true } } });
+  // The dashboard inside the phone is off to begin with: nothing changed there counts.
+  await sync({ configPatch: { rev: 1, values: { browserFilter: "moderate" } } });
+  assert.notEqual((await dev()).config.browserFilter, "moderate");
+  const put = async (over) => { const x = await dev(); await req(`/api/devices/${x.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ ...x.config, ...over }) }); };
+  await put({ phoneDashboard: true });
+
+  const after = await sync({ configPatch: { rev: 3, values: { safeSearch: true, browserFilter: "strict", messageAlerts: true, apps: { "com.evil": { mode: "allow" } }, phoneDashboard: false } } });
   assert.equal(after.configPatchRev, 3);
   assert.equal(after.config.safeSearch, true);
   assert.equal(after.config.browserFilter, "strict");
   assert.equal(after.policy.messageAlerts, true, "the phone's own policy follows at once");
   const d = await dev();
   assert.equal(d.config.apps["com.evil"], undefined, "app modes are not changed this way");
-  assert.equal(d.config.phoneAdminLocked, false, "nor the switch that locks the phone's own Administrator screen");
+  assert.equal(d.config.phoneDashboard, true, "nor the switch for the dashboard inside the phone");
   assert.ok(d.pushLog.some((p) => p.changes.some((c) => c.startsWith("On the phone: "))), "shown in the dashboard log");
 
   await sync({ configPatch: { rev: 3, values: { safeSearch: false } } });
   assert.equal((await dev()).config.safeSearch, true, "the same change number is taken only once");
 
-  // "Only control from the dashboard": the phone's changes are ignored.
-  await req(`/api/devices/${d.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ ...d.config, phoneAdminLocked: true }) });
+  // Switched off again: the phone's changes are ignored.
+  await put({ phoneDashboard: false });
   const locked = await sync({ configPatch: { rev: 4, values: { safeSearch: false } } });
   assert.equal(locked.config.safeSearch, true);
   assert.equal(locked.configPatchRev, 4, "acknowledged, so the phone stops resending it");
@@ -121,7 +127,8 @@ test("YouTube videos watched are kept only while the switch is on", async () => 
   const dev = async () => (await (await req("/api/devices", { headers: { cookie } })).json()).find((d) => d.model === "Videos" || d.id === id || (d.info && d.info.model === "Videos"));
   await sync({ videos: [{ title: "Not kept", at: Date.now() }] });
   assert.equal(((await dev()).videos || []).length, 0, "off by default");
-  let s = await sync({ configPatch: { rev: 1, values: { recordVideos: true } } });
+  { const x = await dev(); await req(`/api/devices/${x.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ ...x.config, recordVideos: true }) }); }
+  let s = await sync({});
   assert.equal(s.policy.recordVideos, true);
   await sync({ videos: [{ title: "How volcanoes work", at: Date.now() }] });
   assert.deepEqual(((await dev()).videos || []).map((v) => v.title), ["How volcanoes work"]);
@@ -136,7 +143,8 @@ test("photo alerts: only a line of text is kept, never a picture, and only while
   const dev = async () => (await (await req("/api/devices", { headers: { cookie } })).json()).find((d) => d.info && d.info.model === "Photos");
   await sync({ nudity: [{ folder: "Camera", score: 95, at: Date.now() }] });
   assert.equal(((await dev()).nudityAlerts || []).length, 0, "off by default");
-  const s = await sync({ configPatch: { rev: 1, values: { nudityAlerts: true } } });
+  { const x = await dev(); await req(`/api/devices/${x.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ ...x.config, nudityAlerts: true }) }); }
+  const s = await sync({});
   assert.equal(s.policy.nudityAlerts, true);
   await sync({ nudity: [{ folder: "WhatsApp Images", score: 91, at: Date.now(), jpeg: "A".repeat(500), image: "x" }] });
   const list = (await dev()).nudityAlerts;

@@ -195,7 +195,7 @@ final class PhoneRules {
             card.addView(Ui.body(a, "This phone has not received its settings from the dashboard yet. Connect to the internet and tap \"Sync with dashboard now\" on Overview.", true));
             return;
         }
-        if (!off && cfg.optBoolean("phoneAdminLocked", false)) {
+        if (!off && Agent.phoneAdminLocked(a)) {
             LinearLayout card = Ui.card(a, root);
             card.addView(Ui.body(a, "\"Only control from the dashboard\" is on, so changes here are not taken. Change them on the dashboard instead.", false));
         }

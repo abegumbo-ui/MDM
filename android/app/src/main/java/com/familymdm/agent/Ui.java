@@ -1136,7 +1136,7 @@ final class Ui {
     static final int NAV_HOME = 0, NAV_ASK = 1, NAV_APPS = 2, NAV_PARENT = 3;
 
     /**
-     * Home, Ask, Apps, Parent. The one that is open is filled in. Home is the app's start screen; the others open over it and replace each
+     * Home, Ask, Apps, and Parent when that is switched on for this phone. The one that is open is filled in. Home is the app's start screen; the others open over it and replace each
      * other, so Back always goes Home.
      */
     static View bottomNav(android.app.Activity a, int selected) {
@@ -1154,6 +1154,7 @@ final class Ui {
         int[] plain = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_apps_tile, R.drawable.ic_shield_line};
         int[] filled = {R.drawable.ic_home_fill, R.drawable.ic_chat_fill, R.drawable.ic_grid_fill, R.drawable.ic_shield_fill};
         for (int i = 0; i < labels.length; i++) {
+            if (i == NAV_PARENT && Agent.phoneAdminLocked(a)) continue;
             final int index = i;
             boolean on = i == selected;
             LinearLayout cell = new LinearLayout(a);

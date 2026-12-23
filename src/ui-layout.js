@@ -172,7 +172,6 @@ function renderPhoneCodes(m,dv){
   paintCode(codeMemo[dv.id]);
   codeBox.append(h('div',{class:'row',style:'margin-top:8px'},
    btn('Install code','',function(){genCode('install')}),
-   btn('Removal code','outline',function(){genCode('uninstall')}),
    btn('Website code','outline',async function(){
     const v=await ask('Open one website for how long?',[{key:'minutes',label:'Duration',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours']],value:'60'}],'Generate');
     if(!v)return;genCode('freebrowse',parseInt(v.minutes,10))})),out);

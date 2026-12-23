@@ -360,11 +360,10 @@ function renderExtraLocks(m,dv){
   h('div',{class:'mute'},'Only the PIN, pattern or password opens the phone, also when a fingerprint or face was saved before.')),
   sw(dv.config.disableBiometricUnlock,async function(on){
    dv.config.disableBiometricUnlock=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
- m.append(h('div',{class:'card'},h('h2',null,'Only control from the dashboard'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Turn off the phone\'s own Administrator panel'),
-  h('div',{class:'mute'},'Your administrator code stops working on the phone: everything is done from here. Only for a phone that can always reach this dashboard.')),
-  sw(dv.config.phoneAdminLocked,async function(on){
-   if(on&&!confirm('Turn off the Administrator screens on this phone? Only this dashboard can turn them on again, so the phone has to be able to reach it.'))return;
-   dv.config.phoneAdminLocked=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
+ m.append(h('div',{class:'card'},h('h2',null,'The dashboard inside the phone'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show the Parent tab on this phone'),
+  h('div',{class:'mute'},'A fourth tab in LockGuard on the phone with this dashboard in it, behind your administrator code. Off: nobody can change anything on the phone itself, with any code, and there is no tab to try. A few things can only be picked on the phone (Tap to block, the Settings menu); switch it on for those and off again after. If the phone cannot reach the dashboard for a week, the tab comes back by itself, still behind your code.')),
+  sw(dv.config.phoneDashboard,async function(on){
+   dv.config.phoneDashboard=on;try{await saveConfigFor(dv,on?'The Parent tab appears on the phone '+pickup()+'.':'The Parent tab goes off the phone '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'App icon'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hide the app icon'),
   h('div',{class:'mute'},'Takes LockGuard’s icon off the phone; everything keeps working. To open it, dial *#*#636#*#* on the phone (a few phone makers’ dialers don’t support that), or turn this off here.')),
   sw(dv.config.hideAppIcon,async function(on){

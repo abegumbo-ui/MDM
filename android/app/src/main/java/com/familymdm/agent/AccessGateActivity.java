@@ -44,8 +44,8 @@ public class AccessGateActivity extends Screen {
         setShowWhenLocked(false);
 
         Stage s = Stage.plain(this).icon(R.drawable.ic_shield_line);
-        s.title("Turn LockGuard back on");
-        s.text("LockGuard keeps this phone safe with its Accessibility switch, and that is off. The phone can be used again as soon as it is on.");
+        s.title("One switch is needed");
+        s.text("This phone can be used again as soon as LockGuard's switch is on.");
         TextView how = s.text("Press the button, open LockGuard in the list (under Installed apps on a Samsung) and switch it on. If Android says \"Restricted setting\": App info, the three dots at the top, \"Allow restricted settings\", and try again.");
         how.setTextSize(14);
         how.setTextColor(s.soft(0.76f));

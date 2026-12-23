@@ -224,7 +224,7 @@ public class HomeActivity extends Activity {
                 try {
                     startActivity(new Intent(this, MainActivity.class));
                 } catch (Exception e) {
-                    Say.it(this, "The app icon is hidden right now -- dial *#*#636#*#* to bring it back.", true);
+                    Say.it(this, "That app can't be opened right now.", false);
                 }
             }), lp);
         }
