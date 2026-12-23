@@ -21,7 +21,7 @@ function renderCodes(m){
    h('li',null,'Turn it on. On the first "Welcome" screen, tap the same empty spot 6 times quickly. A camera opens to scan a QR code.'),
    h('li',null,'Below, under "Set up with a QR code", type your Wi-Fi name and password, then press "Generate enrollment QR".'),
    h('li',null,'Scan the QR code with the phone. It downloads LockGuard and sets itself up. Just tap Next / Accept on the phone.'),
-   h('li',null,'When it is done, the phone shows up on the Devices list (Refresh). Open it, go to Home → Quick setup → Ready-made setups, and pick one.'),
+   h('li',null,'When it is done, the phone shows up on the Devices list (Refresh). Open it, tap Choose a plan, and pick one.'),
    h('li',null,'Open Safety → Health check on the dashboard and do anything it shows in red (usually one switch on the phone).')),
   h('div',{class:'mute small',style:'margin-top:8px'},'The tapping step works on almost every Android phone from Android 7 on. If no camera opens, the phone may need its own Wi-Fi first: some phones ask for Wi-Fi before the scanner appears.')));
  for(const type of ['enroll','browser']){

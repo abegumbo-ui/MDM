@@ -50,7 +50,7 @@ function whatsOnRows(d){
  if(st.bedtime)add('🌙','Bedtime '+st.bedtime.from+' to '+st.bedtime.to,'time','hours');
  if(st.schoolTime)add('🏫','School time '+st.schoolTime.from+' to '+st.schoolTime.to,'time','hours');
  const al=Object.keys(st.appLimits||{}).length;if(al)add('⏳',al+' app'+(al===1?' has':'s have')+' its own time limit','time','limits');
- const groups=(c.blockAppGroups||[]).map(function(g){return ((state.appGroups||{})[g]||{}).label||g});if(groups.length)add('🚫','Blocked groups: '+groups.join(', '),'apps','rules');
+ const groups=(c.blockAppGroups||[]).map(function(g){return kindName(g)});if(groups.length)add('🚫','Closed kinds of apps: '+groups.join(', '),'apps','rules');
  const blockedApps=Object.values(c.apps||{}).filter(function(a){return a.mode==='block'}).length;if(blockedApps)add('🚫',blockedApps+' app'+(blockedApps===1?'':'s')+' blocked one by one','apps','regular');
  if(c.approveNew)add('✋','New apps wait for you to allow them','apps','rules');
  const parts=(c.blockedParts||[]).length;if(parts)add('🧩',parts+' part'+(parts===1?'':'s')+' of apps blocked (Tap to block)','apps','blocking');

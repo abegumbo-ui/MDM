@@ -7,6 +7,7 @@ import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totp
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
 import { freshRequests, askedUntil } from "./requests.js";
+import { KINDS, PLANS, appKinds, applyPlan, kindOf, kindsKnown, planInfo, planPreview, planUndo } from "./plans.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
 import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
@@ -1235,6 +1236,8 @@ async function adminApiInner(request, env, url, session) {
     return json({
       restrictions: RESTRICTIONS,
       appGroups: APP_GROUPS,
+        appKinds: KINDS,
+        plans: PLANS.map((p) => ({ id: p.id, name: p.name, text: p.text })),
       messageWordGroups: Object.fromEntries(Object.entries(MESSAGE_WORD_GROUPS).map(([k, v]) => [k, { label: v.label, words: v.words }])),
       userMenu: USER_MENU,
       origin: url.origin,
@@ -1258,7 +1261,7 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|plan|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
@@ -1322,6 +1325,32 @@ async function adminApiInner(request, env, url, session) {
       d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: ["Went back to earlier settings", ...changes] }].slice(-30);
       await putJSON(env, key, d);
       return json({ ok: true, changes });
+    }
+    // A plan (plans.js). {id, kinds, apps, sites, look, reset, dry: true}: what it would do, nothing changes. Without dry it is put on the phone.
+    // {undo: "app:com.game"}: one change of the parent goes back to the plan. {stop: true}: no plan any more, every setting stays as it is.
+    if (devConfig[2] === "plan" && method === "POST") {
+      const { cfg: before } = await configOf(env, d);
+      if (body.dry === true) {
+        const seen = planPreview(before, d.packages || [], body, rulesOpts(d));
+        return seen ? json(seen) : json({ error: "Unknown plan" }, 400);
+      }
+      await markAdminActive(env);
+      const next = body.stop === true ? normalizeConfig({ ...before, phonePlan: null }) : body.undo ? planUndo(before, d.packages || [], body.undo) : applyPlan(before, d.packages || [], body);
+      if (!next) return json({ error: "Unknown plan" }, 400);
+      const lim = limitsOf(session);
+      if (lim) {
+        const denied = deniedConfigKeys(before, next, lim);
+        if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
+      }
+      if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p);
+      const changes = summarizeConfigChange(before, next);
+      const title = body.stop === true ? "Stopped using a plan" : body.undo === "all" ? "Back to the plan as it was" : body.undo ? "Back to the plan: one change" : "Plan: " + PLANS.find((p) => p.id === next.phonePlan.id).name;
+      await keepConfigHistory(env, devConfig[1], session, before, [title, ...changes]);
+      d.config = next;
+      stampConfig(env, d, true);
+      d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: [title, ...changes] }].slice(-30);
+      await putJSON(env, key, d);
+      return json({ ok: true, plan: planInfo(next, d.packages || []) });
     }
     if (devConfig[2] === "config" && method === "PUT") {
       await markAdminActive(env); // phones check in every 30 s for a while
@@ -1514,6 +1543,7 @@ async function adminApiInner(request, env, url, session) {
     return json(
       await Promise.all(devices.map(async (d) => {
         const { cfg } = await configOf(env, d);
+        const applied = buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), rulesOpts(d));
         return {
           ...publicDevice(d),
           config: cfg,
@@ -1521,8 +1551,8 @@ async function adminApiInner(request, env, url, session) {
           masterCode: showCodes && d.master ? d.masterCode || null : null,
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
-          packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p) })),
-          applied: buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) }),
+          packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p), kind: kindOf(p) })),
+          applied, plan: planInfo(cfg, d.packages || [], applied),
         };
       })),
     );
@@ -1899,6 +1929,11 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 // ---- agent API (per-device bearer token) ----
 // Where the Browser downloads its category blocklists from (the fixed "blocklists" release the weekly job publishes).
 const filterFor = (env, config) => ({ tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
+/** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
+const rulesOpts = (d) => ({
+  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(d.packages), kindsKnown: kindsKnown(d.packages),
+  heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
+});
 
 async function agentApi(request, env, url, ctx) {
   const apk = /^\/agent\/apk\/([0-9a-f]{12})$/.exec(url.pathname);
@@ -2107,7 +2142,7 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.packages)) {
       const pk = body.packages
         .filter((p) => p && typeof p.p === "string")
-        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }) }))
+        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }), ...(p.u === 1 && { u: 1 }) }))
         .sort((a, b) => a.p.localeCompare(b.p));
       if (JSON.stringify(pk) !== JSON.stringify(d.packages)) {
         // A new app on a phone that already reported its apps: tell the parent.
@@ -2642,7 +2677,7 @@ async function agentApi(request, env, url, ctx) {
     const planned = applySettingPlans(config, now, d.info && d.info.tz);
     const level = effectiveFilter(planned.config, now, d.info && d.info.tz);
     const effective = level === planned.config.browserFilter ? planned.config : { ...planned.config, browserFilter: level };
-    const policy = buildAgentPolicy(effective, reported, { known: d.known, overrides: d.overrides, categories: categoriesOf(d), heldNew: (d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : []), storeApps: (d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : []) });
+    const policy = buildAgentPolicy(effective, reported, rulesOpts(d));
     policy.browserFilterBase = filterFor(env, effective).base;
     if (planned.next) policy.resyncAt = planned.next;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};

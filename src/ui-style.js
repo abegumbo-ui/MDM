@@ -426,4 +426,49 @@ button.ctl.wait .mute{color:inherit}
 .content>section>.ctl.wait{max-width:860px}
 .seg:not(.chipline){border:0;border-radius:0;overflow:visible}
 @media (min-width:1000px){section.cols{display:block;columns:2;column-gap:16px}section.cols>.card,section.cols>div{break-inside:avoid;margin:0 0 16px}}
+/* ----- plans: the picker, what a plan would do, the short page of a phone that has one ----- */
+.planq{font-size:24px;font-weight:700;letter-spacing:-.01em;line-height:1.2;margin:4px 0 16px}
+.planpick{display:flex;flex-direction:column;gap:10px;max-width:560px}
+.planpick button{display:flex;align-items:center;gap:14px;width:100%;text-align:left;padding:18px 16px;border:0;border-radius:16px;background:var(--surface-1);box-shadow:var(--shadow);color:inherit;font:inherit;cursor:pointer}
+.planpick button:hover{box-shadow:0 0 0 2px var(--primary)}
+.planpick button.on{box-shadow:0 0 0 2px var(--primary)}
+.planpick .avatar{width:44px;height:44px;border-radius:13px;background:var(--primary-container);color:var(--on-primary-container)}
+.planpick .grow{display:flex;flex-direction:column;gap:2px}
+.planpick .ct{font-size:17px;font-weight:600}
+.planhint{margin:14px 0;max-width:560px}
+.planpage{max-width:620px}
+.planpage .ptitle{font-size:26px;font-weight:700}
+.planh{font-size:17px;font-weight:600;margin:26px 0 8px}
+.nums{display:flex;gap:34px;margin:18px 0 4px}
+.nums div{display:flex;flex-direction:column}
+.nums b{font-size:32px;font-weight:700;line-height:1.1;letter-spacing:-.02em}
+.nums span{color:var(--on-surface-variant);font-size:13px}
+.kchips{display:flex;flex-wrap:wrap;gap:8px}
+.kchips button{display:inline-flex;align-items:center;gap:6px;min-height:40px;padding:8px 15px;border:0;border-radius:999px;background:var(--surface-1);box-shadow:inset 0 0 0 1px var(--outline-variant);color:var(--on-surface);font:500 14px Inter,system-ui,sans-serif;cursor:pointer}
+.kchips button .n{opacity:.6;font-weight:400}
+.kchips button svg{width:15px;height:15px;margin-left:-3px}
+.kchips button.shut{background:var(--on-surface);color:var(--surface-1);box-shadow:none}
+.kchips button.more{background:none;box-shadow:none;color:var(--primary);padding:8px 6px}
+.card .kchips button{background:var(--surface-2)}.card .kchips button.shut{background:var(--on-surface)}.card .kchips button.more{background:none}
+.papps{background:var(--surface-1);border-radius:16px;box-shadow:var(--shadow);padding:0 16px;margin:8px 0;max-width:620px}
+.papp{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--outline-variant)}
+.papp:first-child{border-top:0}
+.papp .grow{min-width:0}
+.papp .ct{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.planfind{width:100%;margin-top:14px;border-radius:999px;padding:12px 18px}
+.also{padding:7px 0}
+.planpage details.more>summary{font-size:15px}
+.planbar{position:sticky;bottom:0;z-index:4;display:flex;gap:10px;margin-top:24px;padding:12px 0;background:linear-gradient(to top,var(--surface) 78%,transparent)}
+.planbar .btn{padding:15px 22px;border-radius:14px;font-size:15px;font-weight:600}
+.planbar .btn:first-child{flex:1 1 auto}
+.plan{background:#1B62C4;color:#fff;border-radius:20px;padding:20px 22px;margin:0 0 12px;max-width:720px}
+.plan .pk{font-size:13px;opacity:.85}
+.plan .pn{font-size:26px;font-weight:700;letter-spacing:-.015em;line-height:1.2;margin-top:2px}
+.plan .row{margin-top:16px;justify-content:flex-start}
+.plan button{border:0;border-radius:999px;padding:10px 16px;background:rgba(255,255,255,.17);color:#fff;font:600 14px Inter,system-ui,sans-serif;cursor:pointer}
+.plan button:hover{background:rgba(255,255,255,.27)}
+.planrows{margin-bottom:16px}
+.planrows .setting.inlist{padding:12px 16px;border-top:1px solid var(--outline-variant);flex-wrap:nowrap}
+.planrows .setting.inlist .grow{flex:1 1 0}
+@media (max-width:700px){.planbar{bottom:calc(62px + env(safe-area-inset-bottom,0px))}.planpage{padding-bottom:12px}}
 `;

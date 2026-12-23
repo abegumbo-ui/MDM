@@ -174,7 +174,7 @@ function assistantCard(d){
     if(x.undo&&!x.undone)ft.append(btn('Undo','outline',async function(){try{await x.undo();x.undone=true;x.text=(x.text?x.text+'\n':'')+'Undone.'}catch(e){snack('Couldn’t undo: '+e.message,1)}draw();drawPlans();keep()}));
     else if(x.noUndo&&!x.undone)ft.append(h('span',{class:'mute small'},x.noUndo));
     box.append(ft);b.append(box)}
-   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.find){(l.find.kind==='music'?findOnMusic:findOnYoutube)(d,l.find.q);return}if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)scrollToAppDetail()}));b.append(lr)}
+   if(x.links&&x.links.length){const lr=h('div',{class:'row',style:'margin-top:6px;gap:6px;flex-wrap:wrap'});for(const l of x.links)lr.append(l.href?h('a',{href:l.href,target:'_blank',rel:'noopener noreferrer',class:'btn outline',style:'text-decoration:none'},l.label):btn(l.label,'outline',function(){abeOpen=false;if(l.plan){planOpen(d,l.plan==='pick'?'pick':'see',l.plan==='pick'?'':l.plan);return}if(l.find){(l.find.kind==='music'?findOnMusic:findOnYoutube)(d,l.find.q);return}if(l.p)appSel=l.p;goTo(l.g,l.s);if(l.p)scrollToAppDetail()}));b.append(lr)}
    if(x.apps&&x.apps.length){const box=h('div',{class:'abeApps'});
     for(const a of x.apps){const row=h('div',{class:'abeApp'});
      const ic=h('img',{src:a.icon||'',alt:'',loading:'lazy'});ic.onerror=function(){ic.style.visibility='hidden'};row.append(ic);
@@ -215,7 +215,7 @@ function assistantCard(d){
   const history=mem.log.slice();
   mem.log.push({me:1,text:shown||text,at:Date.now()});
   let r,abeCtx=null;
-  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,abeCtx={apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),waiting:((d.applied&&d.applied.pending)||[]).map(function(p){const a=(d.packages||[]).find(function(x){return x.p===p});return {p:p,l:(a&&a.l)||p}}),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
+  try{r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,abeCtx={plan:d.plan||null,planList:state.plans||[],kindNames:state.appKinds||[],apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i,kind:a.kind}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),waiting:((d.applied&&d.applied.pending)||[]).map(function(p){const a=(d.packages||[]).find(function(x){return x.p===p});return {p:p,l:(a&&a.l)||p}}),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
@@ -333,7 +333,7 @@ function assistantCard(d){
  return card}
 
 /** The cards of a phone's Home page (New look), in the order chosen on this device. What waits for an answer always stays on top. */
-const HOME_PARTS=[['tiles','Apps, websites, pictures, time'],['modes','Modes'],['now','Right now'],['quick','Quick actions'],['today','Screen time today']];
+const HOME_PARTS=[['tiles','Plan, apps, websites, time'],['modes','Modes'],['now','Right now'],['quick','Quick actions'],['today','Screen time today']];
 function homeArrange(){let v={};try{v=JSON.parse(localStorage.getItem('homeParts')||'{}')||{}}catch(e){}
  const all=HOME_PARTS.map(function(x){return x[0]}),order=(Array.isArray(v.order)?v.order:[]).filter(function(x){return all.indexOf(x)>=0});
  for(const x of all)if(order.indexOf(x)<0)order.push(x);
@@ -358,7 +358,7 @@ function renderHomeNew(m,d){
  // The assistant: say what you want in your own words.
  // Abe: the floating button (bottom right).
  // The main controls first: apps, websites, pictures, time.
- const parts={};parts.tiles=coreTiles(d);
+ const parts={};parts.tiles=h('div');planHome(parts.tiles,d);if(!d.plan)parts.tiles.append(coreTiles(d));
  // 2. Modes, Right now, then the other quick buttons: in the order chosen under "Arrange this page".
  parts.modes=h('div');renderModes(parts.modes,d);parts.now=h('div');renderRightNow(parts.now,d);
  const q=h('div',{class:'card quick'});
@@ -394,7 +394,7 @@ function renderHomeNew(m,d){
  const list=h('div',{class:'ctls'});
  let waiting=0;
  for(const r of HOME_ROWS){
-  if(CORE_ROWS.indexOf(r[0])>=0)continue; // they are the big tiles at the top
+  if(CORE_ROWS.indexOf(r[0])>=0&&!d.plan)continue; // they are the big tiles at the top
   if(ROW_PERM[r[0]]&&!can(ROW_PERM[r[0]]))continue;
   let badge=0;
   if(r[0]==='status')badge=(d.messages||[]).length;
@@ -406,7 +406,7 @@ function renderHomeNew(m,d){
   list.append(row)}
  const more=h('details',{class:'more homemore',open:open['home-more']?'':null});
  more.ontoggle=function(){open['home-more']=more.open};
- more.append(h('summary',null,'Everything else'+(waiting?' ('+waiting+' waiting)':'')),list);
+ more.append(h('summary',null,'All settings'+(waiting?' ('+waiting+' waiting)':'')),list);
  m.append(more);
  m.append(h('div',{class:'row',style:'margin-top:14px'},btn('Arrange this page','outline',arrangeHome)));
  m.append(h('div',{class:'mute small',style:'margin-top:14px'},'Want the old screen? Use the New / Legacy switch at the top.'))}
@@ -414,6 +414,7 @@ function renderHomeNew(m,d){
 /** One part of a phone, in the New look: a way back to Home, then the same tabs and pages as the Legacy look. */
 function renderGroupNew(m,d,sec,made){
  const G=GROUPS.find(function(g){return g.key===sec});
+ if(inPlan(d)){m.append(groupPage(d,sec,made));return}
  const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
  m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},sec==='overview'?'Status and activity':G.label)),groupPage(d,sec,made))}
 `;

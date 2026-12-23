@@ -13,6 +13,7 @@ import { UI_SETTINGS } from "./ui-settings.js";
 import { UI_NEW } from "./ui-new.js";
 import { UI_ASSISTANT } from "./ui-assistant.js";
 import { UI_NEW_PAGES } from "./ui-new-pages.js";
+import { UI_PLANS } from "./ui-plans.js";
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
@@ -168,6 +169,8 @@ function searchWhere(e){
 function flashSetting(title){
  try{
   const want=String(title).trim();
+  const own=[...document.querySelectorAll('#main [data-index]')].find(function(n){return n.getAttribute('data-index')===want});
+  if(own){own.scrollIntoView({behavior:'smooth',block:'center'});own.classList.add('flash');setTimeout(function(){own.classList.remove('flash')},2200);return}
   const nodes=document.querySelectorAll('#main h2, #main .setting .grow > div:first-child, #main .setting > div:first-child');
   for(const n of nodes){if(String(n.textContent||'').replace(/\s+/g,' ').trim().replace(/\s*\(\d+\)$/,'')!==want)continue;
    const box=n.closest('.setting')||n.closest('.card')||n;
@@ -452,5 +455,5 @@ function renderPage(){
  setCrumbs([['Devices']]);
  renderDevices(m)}
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
-${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_NEW_PAGES}
+${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}
 </script></body></html>`;

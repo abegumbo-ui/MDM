@@ -1,5 +1,6 @@
 // Pure functions: turn the dashboard's config + a device's reported apps into
 // the instructions the on-device agent applies (which apps to hide, which restrictions to set).
+import { GOOGLE_APP, KINDS, KIND_IDS, normalizePhonePlan, planOf, planStore } from "./plans.js"; // the two know each other: used inside functions only
 
 // Packages that are never auto-hidden, so a lockdown can't brick the phone.
 // You can still block any of them explicitly from the dashboard.
@@ -1326,7 +1327,9 @@ export function normalizeConfig(input) {
     imagesAllow: normalizeDnsAllowlist(c.imagesAllow),
     // Sites whose pictures are off (the page itself works): our Browser, and Chrome with Inspection.
     noPictureSites: [...new Set(normalizeDnsAllowlist(c.noPictureSites).map((h) => h.replace(/^www\./, "")))],
-    blockAppGroups: [...new Set((Array.isArray(c.blockAppGroups) ? c.blockAppGroups : []).filter((g) => Object.prototype.hasOwnProperty.call(APP_GROUPS, g)))],
+    blockAppGroups: [...new Set((Array.isArray(c.blockAppGroups) ? c.blockAppGroups : []).filter((g) => Object.prototype.hasOwnProperty.call(APP_GROUPS, g) || KIND_IDS.includes(g)))],
+    // The plan this phone was set up with (see plans.js). The kinds of apps that are closed are the ones above, whoever changed them.
+    phonePlan: normalizePhonePlan(c.phonePlan),
     userMenu: normalizeUserMenu(c.userMenu),
     // Optional: the Agent installs a certificate of its own and runs a local proxy, so browsers' secure
     // pages can be filtered by what is on them (see TlsInspection.java). On unless switched off, per phone:
@@ -1550,19 +1553,37 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const heldNew = new Set(Array.isArray(opts.heldNew) ? opts.heldNew : []);
   // Installed from our store under the parent's rules, or allowed in the store: never held as "new".
   const storeOk = new Set([...(Array.isArray(opts.storeApps) ? opts.storeApps : []), ...((cfg.store && cfg.store.allowApps) || [])]);
-  const groupBlocked = { has: (pkg) => cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg])) };
+  // What kind of app each one is (plans.js). With a plan, the kinds decide; the basic parts of a phone, and parts of it nobody knows, are left alone,
+  // and so are the apps of a kind the parent opened in a plan of chosen apps.
+  const kinds = opts.kinds || {}, plan = cfg.phonePlan ? planOf(cfg.phonePlan.id) : null;
+  const leftAlone = (pkg) => !!plan && !!kinds[pkg] && !cfg.blockAppGroups.includes(kinds[pkg]);
+  const groupBlocked = {
+    has: (pkg) => (plan && pkg in kinds ? cfg.blockAppGroups.includes(kinds[pkg])
+      : cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg]) || (!Object.prototype.hasOwnProperty.call(APP_GROUPS, g) && kinds[pkg] === g))),
+  };
   for (const pkg of reportedPackages) {
     const mode = apps[pkg]?.mode;
     if (mode === "block" || mode === "allow" || mode === "force" || mode === "soft" || mode === "broken") continue; // handled above
     if (groupBlocked.has(pkg)) {
-      hide.add(pkg); // its whole group is blocked and nothing was said about this app in particular
+      // Its whole group is blocked and nothing was said about this app in particular. Google's own app is only locked: Android Auto needs it running.
+      if (pkg === GOOGLE_APP || (plan && cfg.phonePlan.look === "page" && pkg !== "com.android.vending")) {
+        show.add(pkg);
+        allowed.add(pkg);
+        crash.add(pkg);
+      } else hide.add(pkg);
+      continue;
+    }
+    // An app nobody knows, on a phone whose plan leaves those to the parent: it waits, like a new one.
+    if (plan && plan.unknown === "ask" && kinds[pkg] === "" && opts.kindsKnown && !storeOk.has(pkg) && !isProtected(pkg)) {
+      hide.add(pkg);
+      pending.push(pkg);
       continue;
     }
     // heldNew: installed while the Play Store was open with a code; it waits for the parent whatever approveNew says.
     if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg) && !storeOk.has(pkg)) {
       hide.add(pkg);
       pending.push(pkg);
-    } else if (cfg.blockUnlisted && !isProtected(pkg)) hide.add(pkg);
+    } else if (cfg.blockUnlisted && !isProtected(pkg) && !leftAlone(pkg)) hide.add(pkg);
     else show.add(pkg);
   }
   const restrictions = Object.entries(RESTRICTIONS)
@@ -1577,7 +1598,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: cfg.youtubeOnlyApps && cfg.youtubeOnlyApps.on ? cfg.youtubeOnlyApps.allow || [] : null, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: !cfg.phoneDashboard, phoneDashboard: cfg.phoneDashboard, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: cfg.youtubeOnlyApps && cfg.youtubeOnlyApps.on ? cfg.youtubeOnlyApps.allow || [] : null, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: planStore(cfg), blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: !cfg.phoneDashboard, phoneDashboard: cfg.phoneDashboard, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The held apps these rules know of: the phone lets one go only when it is in "allowed", or named here and shown all the same.
   if (heldNew.size) out.heldSeen = [...heldNew].sort();
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
@@ -1739,9 +1760,18 @@ export function summarizeConfigChange(before, after) {
     if (b !== a) lines.push((afterApps[pkg]?.label || beforeApps[pkg]?.label || pkg) + ": " + (a || "default"));
   }
   if ((before.browserFilter || "off") !== (after.browserFilter || "off")) lines.push("Browser filter: " + (after.browserFilter || "off"));
+  // A plan closes many kinds at once: then only the ones the parent changed in it are named.
+  const newPlan = ((before.phonePlan || {}).id || "") !== ((after.phonePlan || {}).id || ""), byPlan = newPlan && after.phonePlan ? planOf(after.phonePlan.id).closed : null;
+  if (newPlan) lines.push("Plan: " + (after.phonePlan ? planOf(after.phonePlan.id).name : "none"));
+  else if ((before.phonePlan || {}).look !== (after.phonePlan || {}).look) lines.push("Closed apps: " + (after.phonePlan.look === "page" ? "the icon stays and shows the block page" : "the icon is taken away"));
+  for (const [k, name] of KINDS) {
+    if (Object.prototype.hasOwnProperty.call(APP_GROUPS, k)) continue; // below, with its own words
+    const b = (before.blockAppGroups || []).includes(k), a = (after.blockAppGroups || []).includes(k);
+    if (byPlan ? a !== byPlan.includes(k) : a !== b) lines.push(name + ": " + (a ? "closed" : byPlan ? "open" : "no longer closed as a kind"));
+  }
   for (const [g, info] of Object.entries(APP_GROUPS)) {
     const b = (before.blockAppGroups || []).includes(g), a = (after.blockAppGroups || []).includes(g);
-    if (a !== b) lines.push(info.label + ": " + (a ? "blocked" : "no longer blocked as a group"));
+    if (byPlan ? a !== byPlan.includes(g) : a !== b) lines.push(info.label + ": " + (a ? "blocked" : byPlan ? "open" : "no longer blocked as a group"));
   }
   for (const [k, label] of Object.entries(USER_MENU)) {
     const b = normalizeUserMenu(before.userMenu)[k], a = normalizeUserMenu(after.userMenu)[k];

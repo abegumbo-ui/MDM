@@ -41,7 +41,7 @@ test("searching the real settings finds what was meant", () => {
     "blokc ads": /Block ads/i,
     "remot": /Remote control/i,
     "screen tme": /Screen time|daily|limit/i,
-    "kid": /child/i,
+    "kid": /^Plan: Chosen apps/, // the plan for a young child's phone
     "permision": /permission/i,
     "download app": /Download|APK|Install/i,
     "lock screen pin": /lock|PIN/i,

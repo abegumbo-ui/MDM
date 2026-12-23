@@ -264,21 +264,6 @@ function renderAppRequests(m,dv){
 /** ' · goes away at 12:00 AM', for a request that ends before its day is over. */
 function goesAway(r){return r.until&&r.until-r.at<86340000?' · goes away at '+new Date(r.until).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''}
 
-/* ---------- whole groups of apps, one switch each ---------- */
-function renderAppGroups(m,dv){
- const groups=state.appGroups||{};if(!Object.keys(groups).length)return;
- const card=h('div',{class:'card'},h('h2',null,'App groups'),h('div',{class:'mute'},'Block a whole kind of app with one switch. An app you set to Allow below stays allowed, so you can block the group and still leave one in.'));
- for(const g in groups){
-  const on=(dv.config.blockAppGroups||[]).includes(g);
-  const here=dv.packages.filter(function(p){return groups[g].packages.includes(p.p)||(groups[g].categories||[]).includes(p.c)}).map(function(p){return p.l||p.p});
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block '+groups[g].label.toLowerCase()),
-   h('div',{class:'mute'},(here.length?'On this phone: '+here.join(', ')+'.':'None on this phone yet. One installed later is blocked too.')+((groups[g].categories||[]).length?' Also catches any app that tells Android it is one of these.':''))),
-   sw(on,async function(v){
-    const set=new Set(dv.config.blockAppGroups||[]);v?set.add(g):set.delete(g);dv.config.blockAppGroups=[...set];
-    try{await saveConfigFor(dv,v?'Blocked. Applies '+pickup()+'.':'No longer blocked as a group.')}catch(e){snack(e.message,1)}render()})))}
- card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Messaging apps such as WhatsApp are in none of these groups. Games and video apps are recognised by the kind of app they tell Android they are, plus a list of well-known names; other groups go by the list only.'));
- m.append(card)}
-
 /* ---------- the Play Store: blocked or not, open for a while, codes ---------- */
 function renderStore(m,dv){
  const PKG='com.android.vending',blocked=(dv.config.apps[PKG]||{}).mode==='block',open=storeOpen(dv);
@@ -424,7 +409,8 @@ const YT_APPS={yt:{pkg:'com.google.android.youtube',label:'YouTube',addon:'youtu
 /** 'free' (real app, no filter), 'filtered' (real app, Restricted Mode), 'ours' (real app off, our icon on) or 'off' (both off). */
 function ytWhich(c,k){
  const a=YT_APPS[k],ap=(c.apps||{})[a.pkg];
- if(ap&&ap.mode==='block')return c[a.addon]===true?'ours':'off';
+ // Closed by a choice of its own, or with its whole kind (a plan, or the Apps page).
+ if(ap?ap.mode==='block'||ap.mode==='broken':(c.blockAppGroups||[]).indexOf(k==='music'?'music':'video')>=0||!!c.blockUnlisted)return c[a.addon]===true&&(k==='music'&&c.musicMode&&c.musicMode!=='auto'?c.musicMode:c.youtubeMode)!=='blocked'?'ours':'off';
  const skipped=(c.filterSkipApps||[]).indexOf(a.pkg)>=0;
  return !skipped&&(c.youtubeDns||'off')!=='off'?'filtered':'free'}
 /** Changes the settings in c (the caller saves). Restricted Mode is never turned down from here, because it is one setting for the whole phone. */
