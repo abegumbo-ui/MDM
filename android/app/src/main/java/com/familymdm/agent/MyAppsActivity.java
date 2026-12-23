@@ -87,10 +87,9 @@ public class MyAppsActivity extends Activity {
         updatingBox.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, updatingBox, 4);
         UpdateWatch.fill(this, updatingBox);
-        List<Button> top = new ArrayList<>();
-        if (StoreRules.on(this)) top.add(Ui.button(this, "App store", Ui.TONAL, v -> startActivity(new Intent(this, StoreActivity.class))));
-        top.add(Ui.button(this, SelfUpdate.ready() ? "Updates (1)" : "Updates", Ui.TONAL, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "updates"))));
-        Ui.add(root, Ui.buttonPairs(this, top), 8);
+        if (StoreRules.on(this)) Ui.add(root, Ui.rowTile(this, "App store", "Find an app and ask for it", R.drawable.ic_bag_tile, v -> startActivity(new Intent(this, StoreActivity.class))), 8);
+        Ui.add(root, Ui.rowTile(this, "Updates", SelfUpdate.ready() ? "A new LockGuard is ready" : null, R.drawable.ic_update_tile, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "updates"))), 8);
+        Ui.add(root, Ui.rowTile(this, "Limits and bedtime", null, R.drawable.ic_schedule_tile, v -> startActivity(SchedulesActivity.open(this))), 8);
 
         JSONObject policy;
         try {
@@ -114,8 +113,8 @@ public class MyAppsActivity extends Activity {
         // Time left first: it is what changes during the day.
         List<String[]> timed = timeLimited(policy, pm);
         if (!timed.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Time left"), 32);
-            for (String[] t : timed) Ui.add(root, line(pm, t[0], t[1], t.length > 2 ? Integer.parseInt(t[2]) : -1, t.length > 3 ? Integer.parseInt(t[3]) : 0, false), 4);
+            Ui.add(root, Ui.sectionLabel(this, "Time left"), 28);
+            for (String[] t : timed) Ui.add(root, line(pm, t[0], t[1], t.length > 2 ? Integer.parseInt(t[2]) : -1, t.length > 3 ? Integer.parseInt(t[3]) : 0, false), 10);
         }
         // Open only at set hours.
         JSONObject sched = policy.optJSONObject("schedules");
@@ -126,16 +125,16 @@ public class MyAppsActivity extends Activity {
             if (label != null && sched.optJSONObject(pkg) != null) hours.put(label + "\u0000" + pkg, pkg);
         }
         if (!hours.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Open at set hours"), 32);
+            Ui.add(root, Ui.sectionLabel(this, "Open at set hours"), 28);
             for (String pkg : hours.values()) {
                 JSONObject w = sched.optJSONObject(pkg);
                 boolean open = PolicyApplier.withinSchedule(w);
-                Ui.add(root, line(pm, pkg, (open ? "Open now, until " + AppBlockedActivity.clock12(w.optString("to")) : "Opens at " + AppBlockedActivity.clock12(w.optString("from"))), -1, 0, false), 4);
+                Ui.add(root, line(pm, pkg, (open ? "Open now, until " + AppBlockedActivity.clock12(w.optString("to")) : "Opens at " + AppBlockedActivity.clock12(w.optString("from"))), -1, 0, false), 10);
             }
         }
         if (!waiting.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Waiting for your parent's OK"), 32);
-            for (String pkg : waiting.values()) Ui.add(root, line(pm, pkg, "Installed", -1, 0, true), 4);
+            Ui.add(root, Ui.sectionLabel(this, "Waiting for your parent's OK"), 28);
+            for (String pkg : waiting.values()) Ui.add(root, line(pm, pkg, "Installed", -1, 0, true), 10);
         }
         // Locked: taken off the phone, or still there but not opening.
         for (String pkg : Agent.getSet(this, "heldSuspend")) {
@@ -143,8 +142,8 @@ public class MyAppsActivity extends Activity {
             if (label != null && !pkg.equals(StoreAccess.PKG) && !hours.containsValue(pkg) && Protection.crashes(this, pkg) && !Protection.scheduleLocked(this, pkg)) blocked.put(label + "\u0000" + pkg, pkg);
         }
         if (!blocked.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "Locked"), 32);
-            for (String pkg : blocked.values()) Ui.add(root, line(pm, pkg, null, -1, 0, true), 4);
+            Ui.add(root, Ui.sectionLabel(this, "Locked"), 28);
+            for (String pkg : blocked.values()) Ui.add(root, line(pm, pkg, null, -1, 0, true), 10);
         }
         if (timed.isEmpty() && hours.isEmpty() && waiting.isEmpty() && blocked.isEmpty())
             Ui.add(root, Ui.body(this, "All your apps are open, with no limits.", true), 28);
@@ -155,13 +154,6 @@ public class MyAppsActivity extends Activity {
             if (held > 0) codes.add(Ui.button(this, held == 1 ? "1 app needs a code" : held + " apps need a code", Ui.TONAL, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "held"))));
             if (!codes.isEmpty()) Ui.add(root, Ui.buttonPairs(this, codes), 32);
         }
-        TextView all = Ui.body(this, "Bedtime and all times", false);
-        all.setTextColor(Ui.th(this).accent);
-        all.setTextSize(15);
-        all.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
-        all.setOnClickListener(v -> startActivity(SchedulesActivity.open(this)));
-        Ui.add(root, all, 24);
-
         Ui.setScreen(this, root, Ui.NAV_APPS);
     }
 
@@ -210,12 +202,10 @@ public class MyAppsActivity extends Activity {
 
     /** One app: its icon, name and state; a bar when it has a limit; "Ask" (or a tap, for a code) when it is closed. */
     private View line(PackageManager pm, String pkg, String state, int used, int limit, boolean closed) {
-        Theme th = Ui.th(this);
         String l0 = labelOf(pm, pkg);
         final String l = l0 == null ? pkg : l0;
-        LinearLayout r = new LinearLayout(this);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        Ui.Row r = Ui.row(this, null);
+        r.inset = Ui.dp(this, 72);
         ImageView icon = new ImageView(this);
         Drawable d = iconOf(pm, pkg);
         if (d != null) icon.setImageDrawable(d);
@@ -225,7 +215,7 @@ public class MyAppsActivity extends Activity {
             icon.setColorFilter(new android.graphics.ColorMatrixColorFilter(grey));
             icon.setAlpha(0.6f);
         }
-        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
+        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 40)));
         LinearLayout text = new LinearLayout(this);
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 10), 0);
@@ -239,28 +229,19 @@ public class MyAppsActivity extends Activity {
             sub.setTextSize(13);
             text.addView(sub);
         }
-        if (limit > 0) Ui.add(text, DayView.bar(this, used, limit, 4), 6);
+        if (limit > 0) Ui.add(text, DayView.bar(this, used, limit, 5), 8);
         r.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         if (closed) {
             boolean codes = UserActivity.menuOn(this, "codes");
             if (online()) {
                 boolean asked = asked(this, pkg);
-                TextView ask = Ui.body(this, asked ? "Asked" : "Ask", false);
-                ask.setTextSize(15);
-                ask.setTypeface(Ui.MEDIUM);
-                ask.setTextColor(asked ? th.muted : th.accent);
-                ask.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
-                ask.setOnClickListener(v -> ask(this, pkg, l, this::build));
-                r.addView(ask);
+                r.addView(Ui.pill(this, asked ? "Asked" : "Ask", !asked, v -> ask(this, pkg, l, this::build)));
             }
             if (codes) {
-                TextView code = Ui.body(this, "Code", false);
-                code.setTextSize(15);
-                code.setTypeface(Ui.MEDIUM);
-                code.setTextColor(th.muted);
-                code.setPadding(Ui.dp(this, 14), Ui.dp(this, 12), Ui.dp(this, 4), Ui.dp(this, 12));
-                code.setOnClickListener(v -> code(this, pkg, l, this::build));
-                r.addView(code);
+                TextView code = Ui.pill(this, "Code", false, v -> code(this, pkg, l, this::build));
+                LinearLayout.LayoutParams cl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                cl.leftMargin = Ui.dp(this, 8);
+                r.addView(code, cl);
             }
         }
         return r;

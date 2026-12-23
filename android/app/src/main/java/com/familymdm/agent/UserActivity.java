@@ -63,7 +63,8 @@ public class UserActivity extends Activity {
         build();
         // Started from a card on the Home screen: go straight to that action.
         String act = getIntent().getStringExtra(EXTRA_DO);
-        if ("site".equals(act)) promptSiteRequest();
+        if ("time".equals(act)) askTime();
+        else if ("site".equals(act)) promptSiteRequest();
         else if ("app".equals(act)) promptAppRequest();
         else if ("code".equals(act)) codeMenu();
         else if ("file".equals(act)) promptInstallCode();
@@ -150,16 +151,27 @@ public class UserActivity extends Activity {
                     .show()), 12);
         }
         if (menuOn("message") || online) {
-            final android.widget.EditText box = Ui.field(this, online ? "What do you need?" : "Write a note for the administrator");
+            final LinearLayout sheet = Ui.card(this, root);
+            sheet.setPadding(Ui.dp(this, 20), Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 12));
+            final android.widget.EditText box = Ui.field(this, online ? "Write to your parent. An app, a website, more time…" : "Write a note for the administrator");
+            box.setBackground(null);
+            box.setPadding(0, 0, Ui.dp(this, 8), 0);
             box.setSingleLine(false);
-            box.setMinLines(3);
+            box.setMinLines(2);
             box.setGravity(android.view.Gravity.TOP);
             box.setTextSize(17);
             box.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
             if (draft != null) box.setText(draft);
-            Ui.add(root, box, 12);
+            Ui.add(sheet, box, 0);
             asking = box;
-            Ui.add(root, Ui.button(this, "Send", Ui.FILLED, v -> {
+            android.widget.ImageView go = Ui.icon(this, R.drawable.ic_send, Ui.th(this).onAccent);
+            go.setPadding(Ui.dp(this, 11), Ui.dp(this, 11), Ui.dp(this, 11), Ui.dp(this, 11));
+            go.setContentDescription("Send");
+            go.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.ripple(this)), Ui.shape(Ui.th(this).accent, Ui.dp(this, 23), 0, 0), null));
+            LinearLayout.LayoutParams gl = new LinearLayout.LayoutParams(Ui.dp(this, 46), Ui.dp(this, 46));
+            gl.gravity = android.view.Gravity.END;
+            sheet.addView(go, gl);
+            go.setOnClickListener(v -> {
                 String text = box.getText().toString().trim();
                 if (text.isEmpty()) {
                     toast("Write what you need first.");
@@ -169,29 +181,24 @@ public class UserActivity extends Activity {
                 box.setText("");
                 send(text, online);
                 build();
-            }), 10);
+            });
         }
 
         // The usual ones, one tap each.
         java.util.List<android.view.View> quick = new java.util.ArrayList<>();
-        if (online && menuOn("app")) quick.add(chip("An app", v -> promptAppRequest()));
-        if (online && menuOn("site")) quick.add(chip("A website or video", v -> promptSiteRequest()));
-        if (online) quick.add(chip("More time", v -> {
-            Agent.addAppRequest(this, "time", null, null);
-            AgentService.requestSync();
-            toast("Asked for more time. You get a notification with the answer.");
-            build();
-        }));
+        if (online && menuOn("app")) quick.add(Ui.rowTile(this, "Open an app", R.drawable.ic_apps_tile, v -> promptAppRequest()));
+        if (online && menuOn("site")) quick.add(Ui.rowTile(this, "Open a website or video", R.drawable.ic_browser_tile, v -> promptSiteRequest()));
+        if (online) quick.add(Ui.rowTile(this, "More screen time", R.drawable.ic_schedule_tile, v -> askTime()));
         if (menuOn("store")) {
             int left = StoreAccess.open(this) ? StoreAccess.minutesLeft(this) : 0;
-            quick.add(chip(!StoreAccess.open(this) ? "Play Store" : left < 0 ? "Play Store, open now" : "Play Store, " + left + " min left", v -> openStore(online)));
+            quick.add(Ui.rowTile(this, "Play Store", !StoreAccess.open(this) ? null : left < 0 ? "Open now" : "Open, " + left + " min left", R.drawable.ic_bag_tile, v -> openStore(online)));
         }
-        if (online && Chores.any(this)) quick.add(chip("I did a chore", v -> Chores.ask(this, false)));
-        if (online && menuOn("checkin")) quick.add(chip("Tell them where I am", v -> {
+        if (online && Chores.any(this)) quick.add(Ui.rowTile(this, "I did a chore", R.drawable.ic_star_line, v -> Chores.ask(this, false)));
+        if (online && menuOn("checkin")) quick.add(Ui.rowTile(this, "Send where I am", R.drawable.ic_pin_tile, v -> {
             Whereabouts.checkIn(this);
             toast("Checking in. Your location is on its way.");
         }));
-        if (!quick.isEmpty()) Ui.add(root, Ui.wrapRow(this, quick), 14);
+        for (android.view.View q : quick) Ui.add(root, q, 12);
 
         // Every kind of code in one place, when the parent switched codes on (dashboard: Phone settings, Phone menu). The parent's own screens are the Parent tab.
         if (menuOn("codes")) {
@@ -212,9 +219,16 @@ public class UserActivity extends Activity {
 
         org.json.JSONArray log = AskLog.list(this);
         if (log.length() > 0) {
-            Ui.add(root, Ui.sectionLabel(this, "Your requests"), 36);
-            for (int i = 0; i < log.length() && i < 12; i++) if (log.optJSONObject(i) != null) Ui.add(root, DayView.askLine(this, log.optJSONObject(i)), i == 0 ? 8 : 6);
+            Ui.add(root, Ui.sectionLabel(this, "Your requests"), 28);
+            for (int i = 0; i < log.length() && i < 12; i++) if (log.optJSONObject(i) != null) Ui.add(root, DayView.askLine(this, log.optJSONObject(i)), 10);
         }
+    }
+
+    private void askTime() {
+        Agent.addAppRequest(this, "time", null, null);
+        AgentService.requestSync();
+        toast("Asked for more time. You get a notification with the answer.");
+        build();
     }
 
     private android.widget.EditText asking;

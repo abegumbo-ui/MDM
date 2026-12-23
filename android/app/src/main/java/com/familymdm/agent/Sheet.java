@@ -301,11 +301,7 @@ final class Sheet extends Dialog {
             tv.setTextColor(t.text);
             row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             if (b.choiceMode == 0) {
-                TextView arrow = new TextView(c);
-                arrow.setText("›");
-                arrow.setTextSize(22);
-                arrow.setTextColor(t.muted);
-                row.addView(arrow);
+                row.addView(Ui.chevron(c));
             }
             row.setOnClickListener(v -> {
                 if (b.choiceMode == 2) {

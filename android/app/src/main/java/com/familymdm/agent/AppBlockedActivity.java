@@ -145,9 +145,9 @@ public class AppBlockedActivity extends Activity {
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER_HORIZONTAL);
+        root.setGravity(Gravity.CENTER); // in the middle of the screen
         int pad = Ui.dp(this, 28);
-        root.setPadding(pad, Ui.dp(this, 48), pad, pad);
+        root.setPadding(pad, pad, pad, Ui.dp(this, 56));
 
         JSONObject look = look(this, pkg);
         int tint = 0;
@@ -166,12 +166,18 @@ public class AppBlockedActivity extends Activity {
         if (d != null) {
             ImageView icon = new ImageView(this);
             icon.setImageDrawable(d);
-            icon.setAlpha(0.6f);
-            root.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 72), Ui.dp(this, 72)));
+            // The app's icon with a small lock on its corner.
+            android.widget.FrameLayout box = new android.widget.FrameLayout(this);
+            box.addView(icon, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 84)));
+            ImageView lock = Ui.icon(this, R.drawable.ic_lock_tile, Ui.th(this).text);
+            lock.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
+            lock.setBackground(Ui.shape(Ui.th(this).surfaceHigh, Ui.dp(this, 17), Ui.th(this).bg, Ui.dp(this, 3)));
+            box.addView(lock, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.BOTTOM | Gravity.END));
+            root.addView(box, new LinearLayout.LayoutParams(Ui.dp(this, 94), Ui.dp(this, 90)));
         }
         TextView title = Ui.headline(this, !look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (pkg != null && Protection.scheduleLocked(this, pkg) ? " is locked" : " is blocked"));
         title.setGravity(Gravity.CENTER);
-        Ui.add(root, title, 16);
+        Ui.add(root, title, 22);
         String own = parentMessage(this, pkg);
         String hours = pkg == null ? null : hoursText(this, pkg);
         boolean usedUp = hours == null && pkg != null && Protection.scheduleLocked(this, pkg);
@@ -179,6 +185,7 @@ public class AppBlockedActivity extends Activity {
                 : hours != null ? "This app is locked right now. You can only use it " + hours + "."
                 : usedUp ? "You used all of today's time for this app. It opens again tomorrow, or you can ask for more time."
                 : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
+        sub.setTextSize(15);
         sub.setGravity(Gravity.CENTER);
         Ui.add(root, sub, 8);
 

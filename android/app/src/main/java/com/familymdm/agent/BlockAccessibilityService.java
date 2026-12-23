@@ -701,6 +701,9 @@ public class BlockAccessibilityService extends AccessibilityService {
     private boolean feedDragged(String pkg) {
         if (!"com.sec.android.app.launcher".equals(pkg)) return false;
         if (!Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
+        // Its switch on the home screen is off: there is no panel to swipe to, so no swipe may ever be taken for one. (Swiping up for the
+        // apps with a slanting thumb blacked out the screen.) Switched on again some other way, Google's own report still sends them home.
+        if (Agent.prefs(this).getBoolean("mediaPageOff", false)) return false;
         dragLookUntil = System.currentTimeMillis() + 600;
         if (dragWatch == null) {
             android.os.HandlerThread th = new android.os.HandlerThread("feed-watch", android.os.Process.THREAD_PRIORITY_DISPLAY);
@@ -729,7 +732,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 home.getBoundsInScreen(r);
                 android.graphics.Point all = new android.graphics.Point();
                 ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).getDefaultDisplay().getRealSize(all);
-                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.x, all.y, Ui.dp(this, 4));
+                dragged = pushedAside(r.left, r.top, r.right, r.bottom, all.x, all.y, Ui.dp(this, 16));
             }
         } catch (Exception ignored) {
             homePart = null;
@@ -784,7 +787,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             public void run() {
                 long n = System.currentTimeMillis();
                 closed = panelOpen() ? 0 : closed + 1;
-                if (closed >= 2 || ++tries > 30) { // twice in a row: not just between two frames
+                if (closed >= 2 || ++tries > 10) { // twice in a row: not just between two frames
                     bouncing = false;
                     main.removeCallbacks(uncover);
                     main.postDelayed(uncover, 120);
@@ -892,7 +895,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (Protection.GOOGLE.contentEquals(root.getPackageName())) return true;
             if (!"com.sec.android.app.launcher".contentEquals(root.getPackageName())) return false;
             java.util.List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
-            if (found == null || found.isEmpty()) return true;
+            if (found == null || found.isEmpty()) return byId(root, "apps_screen") == null; // the list of all apps hides the home screen too
             AccessibilityNodeInfo home = found.get(0);
             if (!home.refresh() || !home.isVisibleToUser()) return true;
             android.graphics.Rect r = new android.graphics.Rect();

@@ -7,6 +7,7 @@ import android.net.Uri;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.View;
+import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -216,7 +217,7 @@ public class AdminActivity extends Activity {
 
     private void build() {
         root.removeAllViews();
-        Ui.add(root, Ui.banner(this, "Administrator"), 0);
+        Ui.add(root, Ui.banner(this, "Parent"), 0);
         buildSearch(root);
         final int g = groupIndex();
         Ui.add(root, Ui.tabs(this, GROUP_LABELS, g, false, i -> {
@@ -355,9 +356,9 @@ public class AdminActivity extends Activity {
     private void buildStatusSection(LinearLayout root) {
         PhoneRules.whatsOn(this, root);
         buildOverviewCard(root);
-        LinearLayout statusCard = Ui.card(this, root);
-        statusCard.addView(Ui.body(this, "This phone's own recovery code: " + Agent.fallbackCode(this)
-                + ". Works here and anywhere else a code is asked for, with no internet, even with no master code set.", true));
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        Ui.add(root, statusCard, 12);
         if (Agent.standalone(this)) {
             action(statusCard, "Phone settings (apps, restrictions, schedules, reset protection)", Ui.FILLED,
                     v -> startActivity(new Intent(this, LocalSettingsActivity.class)));
@@ -372,33 +373,40 @@ public class AdminActivity extends Activity {
     /** Everything the dashboard's own device card shows, in one place -- entirely from data this
      * phone already has locally, so it works offline too. */
     private void buildOverviewCard(LinearLayout root) {
-        LinearLayout overview = Ui.card(this, root);
-        overview.addView(Ui.titleText(this, "Overview"));
-        StringBuilder sb = new StringBuilder();
-        sb.append("Device owner: ").append(Agent.isOwner(this) ? "yes" : "no").append('\n');
-        sb.append("Mode: ").append(Agent.standalone(this) ? "offline (this phone only)" : "online (dashboard)").append('\n');
+        Ui.add(root, Ui.sectionLabel(this, "This phone"), 20);
+        fact(root, "Managed by LockGuard", Agent.isOwner(this) ? "Yes" : "No");
+        fact(root, "Controlled from", Agent.standalone(this) ? "This phone only" : "The dashboard");
         if (!Agent.standalone(this)) {
             long last = Agent.prefs(this).getLong("lastSync", 0);
-            sb.append("Last check-in: ").append(last == 0 ? "not yet"
-                    : java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(last))).append('\n');
+            fact(root, "Last check-in", last == 0 ? "Not yet" : java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(last)));
         }
-        sb.append("Agent build: ").append(Updater.currentBuild(this)).append('\n');
-        sb.append("Android: ").append(android.os.Build.VERSION.RELEASE)
-                .append(" (SDK ").append(android.os.Build.VERSION.SDK_INT).append(")\n");
-        sb.append("Device: ").append(android.os.Build.MANUFACTURER).append(' ').append(android.os.Build.MODEL).append('\n');
         try {
             JSONObject battery = Telemetry.battery(this);
-            if (battery != null) {
-                sb.append("Battery: ").append(battery.optInt("pct", -1)).append('%');
-                if (battery.optBoolean("charging")) sb.append(" (charging)");
-                sb.append('\n');
-            }
+            if (battery != null) fact(root, "Battery", battery.optInt("pct", -1) + "%" + (battery.optBoolean("charging") ? ", charging" : ""));
         } catch (Exception ignored) {
         }
-        sb.append("Home screen mode: ").append(Kiosk.active(this) ? "on" : "off").append('\n');
-        sb.append("App lock: ").append(Agent.prefs(this).getBoolean("appLock", false) ? "on" : "off").append('\n');
-        sb.append("Recovery code: ").append(Agent.fallbackCode(this));
-        overview.addView(Ui.body(this, sb.toString(), true));
+        fact(root, "Home screen mode", Kiosk.active(this) ? "On" : "Off");
+        fact(root, "App lock", Agent.prefs(this).getBoolean("appLock", false) ? "On" : "Off");
+        fact(root, "LockGuard version", String.valueOf(Updater.currentBuild(this)));
+        fact(root, "Android", android.os.Build.VERSION.RELEASE);
+        fact(root, "Phone", android.os.Build.MANUFACTURER.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + android.os.Build.MANUFACTURER.substring(1) + " " + android.os.Build.MODEL);
+        Ui.add(root, Ui.sectionLabel(this, "Recovery code"), 28);
+        fact(root, "Works wherever a code is asked for, also with no internet", Agent.fallbackCode(this));
+    }
+
+    /** One line of facts: what on the left, the answer on the right. */
+    private void fact(LinearLayout root, String what, String answer) {
+        Ui.Row r = Ui.row(this, null);
+        r.setMinimumHeight(Ui.dp(this, 52));
+        TextView w = Ui.body(this, what, false);
+        w.setTextSize(15);
+        r.addView(w, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView a = Ui.body(this, answer, true);
+        a.setTextSize(15);
+        a.setTextIsSelectable(true);
+        a.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        r.addView(a);
+        Ui.add(root, r, 10);
     }
 
     private void buildMessagesSection(LinearLayout root) {

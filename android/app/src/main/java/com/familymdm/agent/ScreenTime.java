@@ -448,6 +448,64 @@ final class ScreenTime {
         return ScreenTimeRules.tally(ta, pkgs.toArray(new String[0]), ya, to, pm == null || pm.isInteractive());
     }
 
+    /**
+     * Today's screen time for each hour (24 numbers, minutes), or null when this phone does not let LockGuard count. Counted the same way as the
+     * day's total: the time up to each full hour, less the time up to the hour before. Takes a moment: not on the main thread.
+     */
+    static int[] hours(Context c) {
+        try {
+            UsageStatsManager usm = (UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
+            if (usm == null || !Agent.usageAccessOn(c)) return null;
+            Calendar cal = Calendar.getInstance();
+            int nowHour = cal.get(Calendar.HOUR_OF_DAY);
+            cal.set(Calendar.HOUR_OF_DAY, 0);
+            cal.set(Calendar.MINUTE, 0);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            long start = cal.getTimeInMillis(), now = System.currentTimeMillis();
+            UsageEvents events = usm.queryEvents(start, now);
+            List<Long> times = new ArrayList<>();
+            List<String> pkgs = new ArrayList<>();
+            List<Integer> types = new ArrayList<>();
+            UsageEvents.Event e = new UsageEvents.Event();
+            while (events != null && events.hasNextEvent()) {
+                events.getNextEvent(e);
+                int t = e.getEventType();
+                if (t != ScreenTimeRules.FOREGROUND && t != ScreenTimeRules.BACKGROUND && t != ScreenTimeRules.SCREEN_OFF
+                        && t != ScreenTimeRules.KEYGUARD_SHOWN && t != ScreenTimeRules.SHUTDOWN) continue;
+                times.add(e.getTimeStamp());
+                pkgs.add(e.getPackageName());
+                types.add(t);
+            }
+            Set<String> excluded = new HashSet<>(PolicyApplier.neverHide(c));
+            JSONObject cfg = config(c);
+            JSONArray ex = cfg == null ? null : cfg.optJSONArray("exempt");
+            for (int i = 0; ex != null && i < ex.length(); i++) excluded.add(ex.optString(i));
+            int[] out = new int[24];
+            long before = 0;
+            for (int h = 0, n = 0; h <= nowHour; h++) {
+                cal.set(Calendar.HOUR_OF_DAY, h);
+                cal.set(Calendar.MINUTE, 59);
+                cal.set(Calendar.SECOND, 59);
+                cal.set(Calendar.MILLISECOND, 999);
+                long end = Math.min(cal.getTimeInMillis(), now);
+                while (n < times.size() && times.get(n) <= end) n++;
+                long[] ta = new long[n];
+                int[] ya = new int[n];
+                for (int i = 0; i < n; i++) {
+                    ta[i] = times.get(i);
+                    ya[i] = types.get(i);
+                }
+                long sum = ScreenTimeRules.total(ScreenTimeRules.tally(ta, pkgs.subList(0, n).toArray(new String[0]), ya, end, true), excluded);
+                out[h] = (int) Math.max(0, Math.min(60, Math.round((sum - before) / 60_000d)));
+                before = Math.max(before, sum);
+            }
+            return out;
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     private static String labelOf(Context c, String pkg) {
         try {
             PackageManager pm = c.getPackageManager();
