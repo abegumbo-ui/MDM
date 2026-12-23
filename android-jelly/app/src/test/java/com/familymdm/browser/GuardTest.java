@@ -190,7 +190,7 @@ public class GuardTest {
         assertTrue("the approved page opens", Guard.check(c, "https://www.foxnews.com/politics/the-one-story", null).allow);
         assertFalse("another page on the same site stays closed", Guard.check(c, "https://www.foxnews.com/politics/another-story", null).allow);
         assertFalse("so does the front page", Guard.check(c, "https://www.foxnews.com/", null).allow);
-        assertTrue("a closed page still names its kind", Guard.check(c, "https://www.foxnews.com/", null).html.contains(">News<"));
+        assertTrue("a closed page says which site it is", Guard.check(c, "https://www.foxnews.com/", null).html.contains("foxnews.com is blocked"));
         // Its own site's files load with it (the page needs its scripts and styles), another site's do not.
         assertTrue(SitePolicy.sameSiteAs("www.foxnews.com", "static.foxnews.com"));
         assertFalse(SitePolicy.sameSiteAs("www.foxnews.com", "www.cnn.com"));
