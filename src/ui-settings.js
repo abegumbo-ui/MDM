@@ -4,7 +4,7 @@ export const UI_SETTINGS = String.raw`
 /** The only things left that aren't a specific phone's own: branding shown on every phone. */
 function renderSettings(m){
  const logoCard=h('div',{class:'card'},h('h2',null,'Logo on the phones'),
-  h('div',{class:'mute'},'Shown on the timed-lock screen and at the top of the agent app, on every phone. A square or wide PNG/JPG works; it is shrunk automatically.'));
+  h('div',{class:'mute'},'Shown on every phone: on the lock screen and at the top of LockGuard. A square or wide PNG or JPG.'));
  const prev=h('img',{src:'/api/logo?v='+(iconVer.__logo||0),alt:'',style:'max-height:80px;max-width:100%;margin-top:10px;border-radius:8px;display:block'});prev.onerror=function(){prev.replaceWith(h('div',{class:'mute small',style:'margin-top:10px'},'No logo set.'))};
  logoCard.append(prev,h('div',{class:'row',style:'margin-top:10px'},
   btn('Upload logo…','',async function(){const blob=await pickImage(256,false);if(!blob)return;await putImage('/api/logo',blob);iconVer.__logo=Date.now();snack('Logo saved. Phones pick it up '+pickup()+'.');render()}),
@@ -145,7 +145,7 @@ function renderAppStore(m,dv){
  const c=dv.config,st=Object.assign({on:true,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},c.store||{});
  const save=async function(msg){c.store=st;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'App store'),
-  h('div',{class:'mute'},'LockGuard\'s own store on the phone (Ask → App store, and Apps). They search Google Play and install apps with no Google account, only within these rules. Anything outside them can be asked for, and you decide here.'));
+  h('div',{class:'mute'},'LockGuard’s own app store on the phone. They search and install with no Google account, within these rules. Anything else they can ask for.'));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone.')),
   sw(st.on,function(on){st.on=on;save(on?'The app store is on.':'The app store is off on this phone.')})));
  {// Open it for a while: the store is off, and a plan turns it on for that long (the phone closes it again by itself).
@@ -193,7 +193,7 @@ function renderAppStore(m,dv){
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Highest age rating'),h('div',{class:'mute'},'Apps rated higher (for example Mature 17+ or adult apps) never show in the store at all, and can\'t be asked for.')),sel));
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ask me before every install'),h('div',{class:'mute'},'Even apps in the open kinds wait for your OK. Off: those install straight away.')),
    sw(st.ask,function(on){st.ask=on;save(on?'Every app from the store waits for your OK.':'Apps in the open kinds install straight away.')})));
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Any app can be installed, then waits for my OK'),h('div',{class:'mute'},'They can search for any app (or paste a Play Store link in the store\'s search box) and install it straight away. It stays hidden until you approve it here. Off: apps outside the open kinds can only be asked for. The age rating limit and your Never list still apply.')),
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Any app can be installed, then waits for my OK'),h('div',{class:'mute'},'They can install any app from the store, but it stays hidden until you approve it. Your age limit and Never list still apply.')),
    sw(st.anyHeld,function(on){st.anyHeld=on;save(on?'Any app can be installed; each one waits for your OK.':'Apps outside the open kinds can only be asked for.')})));
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show app pages'),h('div',{class:'mute'},'On: tapping an app opens its page (description, rating, downloads). Off: the store only lists each app\'s icon and name with Install, Update or Open.')),
    sw(st.details,function(on){st.details=on;save(on?'Apps in the store open their own page.':'The store only lists apps with Install, Update or Open.')})));
@@ -246,7 +246,7 @@ function renderUpdatesSection(m,dv){
   h('div',{class:'mute'},'On: apps they may not update still show on their Apps screen, grayed, with Ask. Tapping it says you restricted that update and sends you a request. Off: those apps are left out of their list.')),
   sw(au.others!=='hide',function(on){au.others=on?'ask':'hide';save(on?'The other apps show with an Ask button.':'The other apps are hidden from their list.')})));
  rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Abe approves safe update requests by himself'),
-  h('div',{class:'mute'},'When they ask to update an app they may not update, Abe updates it straight away if it\'s safe: the same app they already have, getting a newer version, and not on your "Never update" list. Anything else comes to you. You see what Abe approved in the phone\'s log.')),
+  h('div',{class:'mute'},'When they ask for an update, Abe does it if it’s safe: the same app, a newer version, and not on your “Never update” list. The rest comes to you.')),
   sw(au.abeApproves===true,function(on){au.abeApproves=on;save(on?'Abe approves safe update requests by himself.':'Every update request comes to you.')})));
  m.append(rules);
 
@@ -314,10 +314,10 @@ function renderDeviceCard(m,dv,part){
  devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'These cannot be undone from here, except Delete device (30 days).'),dd));m.append(devBox);
 
  m.append(h('div',{class:'card'},h('h2',null,'Phone info'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show which Wi-Fi the phone is on'),
-  h('div',{class:'mute'},'Android only reveals the network name when its Location setting is on, so this switch turns that on for the phone. The dashboard shows the network name and signal, never where the phone is. Battery level is always shown.')),
+  h('div',{class:'mute'},'Shows the Wi-Fi name and signal here. Android gives the name only while Location is on, so this turns Location on. It never shows where the phone is.')),
   sw(dv.config.reportWifi,async function(on){dv.config.reportWifi=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}}))));
  const notif=h('div',{class:'card'},h('h2',null,'Notification text'),
-  h('div',{class:'mute'},'The DNS filter\'s notification (required by Android for any running foreground service -- it can\'t be hidden entirely). Can also be changed right on the phone (Settings → Device); whichever was changed more recently wins.'));
+  h('div',{class:'mute'},'What LockGuard’s own notification says. Android doesn’t let a running filter hide it completely.'));
  const notifTitle=h('input',{type:'text',placeholder:'Title',value:dv.config.dnsFilterNotifTitle||'',style:'width:100%;margin-top:8px'});
  const notifText=h('input',{type:'text',placeholder:'Text',value:dv.config.dnsFilterNotifText||'',style:'width:100%;margin-top:8px'});
  notif.append(notifTitle,notifText,h('div',{class:'row',style:'margin-top:8px'},
@@ -333,7 +333,7 @@ function renderDeviceCard(m,dv,part){
 /** Reset protection, accessibility, fingerprint, the phone's own admin panel, the icon. */
 function renderExtraLocks(m,dv){
  const frp=h('div',{class:'card'},h('h2',null,'Factory Reset Protection'),
-  h('div',{class:'mute'},'If someone resets this phone from recovery mode, setup will demand the Google account(s) you enter here, so the phone is useless to them. No account has to be signed in on the phone. Needs Android 11 or newer. For this to hold, the phone\'s bootloader must be locked (the Overview box shows a Reset protection check).'));
+  h('div',{class:'mute'},'After a reset, the phone can only be set up with the Google account you enter here. Needs Android 11 or newer and a locked bootloader (Reset protection above checks it).'));
  const ids=h('input',{type:'text',placeholder:'Google account ID (about 21 digits)',value:(dv.config.frpAccounts||[]).join(', '),style:'width:100%;margin-top:8px'});
  frp.append(ids,h('div',{class:'row',style:'margin-top:8px'},
   btn('Save','',async function(){
@@ -349,24 +349,24 @@ function renderExtraLocks(m,dv){
   h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
  m.append(frp);
  m.append(h('div',{class:'card'},h('h2',null,'Accessibility'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block accessibility services'),
-  h('div',{class:'mute'},'A sideloaded app can ask for an accessibility service and use it to read the screen and tap things on the person\'s behalf -- a known way around app controls. Turning this on locks the phone\'s Accessibility settings: LockGuard\'s own switch is grayed out (it cannot be turned off), and every other app\'s accessibility service is switched off, including ones used for real accessibility needs (apps you gave every permission to keep theirs).')),
+  h('div',{class:'mute'},'Stops other apps from reading the screen and tapping for him, a known way around blocks. It also switches off accessibility apps someone really needs, unless you gave that app every permission.')),
   sw(dv.config.blockAccessibility,async function(on){
    if(on&&!confirm('Lock Accessibility on this phone? LockGuard\'s switch is grayed out and other apps\' accessibility services are switched off.'))return;
    dv.config.blockAccessibility=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ask for Accessibility full screen'),
-   h('div',{class:'mute'},'When LockGuard\'s accessibility is off and it cannot switch it back on by itself, the phone shows a full screen asking for it and cannot be used (except calls) until it is on. Turn this off to stop that screen on this phone.')),
+   h('div',{class:'mute'},'If LockGuard’s accessibility is off and it can’t switch it on by itself, the phone shows a full screen asking for it. Only calls work until then.')),
    sw(dv.config.accessGate!==false,async function(on){dv.config.accessGate=on;try{await saveConfigFor(dv,on?'Saved. The phone asks for Accessibility when it is off.':'Saved. The phone no longer shows that screen.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'Fingerprint / face unlock'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Disable fingerprint/face at the lock screen'),
-  h('div',{class:'mute'},'The "Block enrolling fingerprint or face unlock" restriction (App rules) only stops a new one from being set up -- it does nothing to a fingerprint or face already enrolled, which keeps right on working. This is the actual off switch: forces PIN/pattern/password at the lock screen, whatever is already enrolled.')),
+  h('div',{class:'mute'},'Only the PIN, pattern or password opens the phone, also when a fingerprint or face was saved before.')),
   sw(dv.config.disableBiometricUnlock,async function(on){
    dv.config.disableBiometricUnlock=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'Only control from the dashboard'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Turn off the phone\'s own Administrator panel'),
-  h('div',{class:'mute'},'While this is on, entering the master code on the phone itself does nothing -- every change has to come from here instead. Turning it back off also has to happen from here, so only use this if you expect the phone to stay able to reach this dashboard.')),
+  h('div',{class:'mute'},'Your administrator code stops working on the phone: everything is done from here. Only for a phone that can always reach this dashboard.')),
   sw(dv.config.phoneAdminLocked,async function(on){
-   if(on&&!confirm('Turn off this phone\'s own Administrator panel? You\'ll only be able to turn it back on from this dashboard -- make sure the phone can still reach it.'))return;
+   if(on&&!confirm('Turn off the Administrator screens on this phone? Only this dashboard can turn them on again, so the phone has to be able to reach it.'))return;
    dv.config.phoneAdminLocked=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'App icon'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hide the app icon'),
-  h('div',{class:'mute'},'Removes the agent\'s icon from the launcher and app drawer. Nothing else changes -- it keeps running and enforcing everything exactly the same. Two ways back: turn this off here again, or dial *#*#636#*#* right on the phone (works even offline; a few phone brands\' own dialer apps don\'t support this standard Android feature).')),
+  h('div',{class:'mute'},'Takes LockGuard’s icon off the phone; everything keeps working. To open it, dial *#*#636#*#* on the phone (a few phone makers’ dialers don’t support that), or turn this off here.')),
   sw(dv.config.hideAppIcon,async function(on){
    if(on&&!confirm('Hide the app icon on this phone? Turn it back on here, or dial *#*#636#*#* on the phone itself.'))return;
    dv.config.hideAppIcon=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));

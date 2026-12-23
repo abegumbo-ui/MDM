@@ -22,7 +22,7 @@ function healthProblems(d){
  if(needFilter&&!c.networkFilterOff&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Apps → Updates).');
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);
  // Accessibility is what blocks apps, counts screen time and switches usage access on: always worth a red line when it is off.
- if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself when the phone-setup program gave it the right to (it does on every new setup). Otherwise the phone shows a full screen asking for it and cannot be used until it is on. Quickest fix: plug the phone into the computer and run the phone-setup program again.','fix');
+ if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself on phones set up with the Setup program. If not, the phone asks for it on a full screen. Quickest fix: run the Setup program again.','fix');
  if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
  // Android has no way for an app to switch usage access on: LockGuard's accessibility presses that switch. With accessibility off, Fix now cannot work, so say why instead of offering it.
@@ -103,7 +103,7 @@ function renderProtection(m,d){
  for(const p of parts)if(p[1])done.append(line(true,p[0]));
  card.append(done);
  if(i.setupHold)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Setup is still finishing: Developer options are blocked 10 minutes after LockGuard was installed.'));
- if(can('internet'))card.append(simpleSwitch('Cut the internet if the filter stops','Android itself refuses every connection that does not go through the filter, even in the seconds it restarts. Apps set to Not filtered still connect. Off: if the filter ever stops, the internet keeps working while LockGuard starts it again.'+(d.config.filterLockdown&&i.filterLockdown===false?' The phone has not switched it on yet.':''),
+ if(can('internet'))card.append(simpleSwitch('Cut the internet if the filter stops','No internet at all without the filter, not even in the seconds it restarts. Apps set to Not filtered still connect.'+(d.config.filterLockdown&&i.filterLockdown===false?' The phone has not switched it on yet.':''),
   !!d.config.filterLockdown,async function(on){d.config.filterLockdown=on;try{await saveConfigFor(d,on?'Cut the internet if the filter stops: on.':'Internet keeps working if the filter stops.')}catch(e){snack(e.message,1)}render()}));
  m.append(card)}
 /** The last changes to this phone's settings, each with a way back to how everything stood before it. */
@@ -137,7 +137,7 @@ function renderHealth(m,d){
  card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Working'));
  okRow(isOnline(d),'Connected (checked in '+ago(d.lastSeen)+')');okRow(i.deviceOwner,'LockGuard is in full control');okRow(i.filterRunning,'Website filter running');
  okRow((d.config||{}).autoUpdate===true,'Updates itself (automatic updates on)');okRow(i.accessibility,'Accessibility switch on');okRow(i.batteryUnrestricted,'Battery saver leaves it alone');okRow(i.screenLock,'Screen lock set');okRow(i.usageAccess,'Usage access on (screen time can count)');
- if(!d.isBrowser&&!d.isWindows)card.append(h('div',{style:'margin-top:14px;border-top:1px solid var(--outline-variant);padding-top:10px'},simpleSwitch('Update this phone by itself','New LockGuard versions (security fixes too) install on their own within a few hours, even if nobody presses Update. Switch this off for a phone you do not want updated: it then changes only when you press Update now.',(d.config||{}).autoUpdate===true,async function(on){d.config.autoUpdate=on;try{await saveConfigFor(d,on?'Automatic updates are on for this phone.':'Automatic updates are off for this phone. It updates only when you press Update now.')}catch(e){snack(e.message,1)}render()})));
+ if(!d.isBrowser&&!d.isWindows)card.append(h('div',{style:'margin-top:14px;border-top:1px solid var(--outline-variant);padding-top:10px'},simpleSwitch('Update this phone by itself','New versions install by themselves within a few hours. Off: the phone changes only when you press Update now.',(d.config||{}).autoUpdate===true,async function(on){d.config.autoUpdate=on;try{await saveConfigFor(d,on?'Automatic updates are on for this phone.':'Automatic updates are off for this phone. It updates only when you press Update now.')}catch(e){snack(e.message,1)}render()})));
  m.append(card)}
 
 /** Photo alerts: new photos are checked on the phone; only a line of text comes here, never the photo. */
@@ -147,7 +147,7 @@ function renderNudityAlerts(m,dv){
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo alerts (nudity)'),
   h('div',{class:'mute small'},'Every new photo saved on the phone (camera, WhatsApp and other chats, downloads, screenshots) is checked on the phone itself. If one may show nudity you get an alert saying when and in which folder. The photo is never sent to you or anyone: sending it would mean sending a nude picture of a child.')),
   sw(c.nudityAlerts,function(on){c.nudityAlerts=on;save(on?'Photo alerts on. The phone tells the child that this is on.':'Photo alerts off.')})));
- card.append(h('div',{class:'mute small',style:'margin-top:6px'},'Good to know: the child is told this is on. Only photos saved from now on are checked, not videos, and not photos that are only looked at without being saved. Like every such checker it is sometimes wrong both ways. A dashboard screenshot that may show nudity is never sent, whether this is on or not.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new photos only, not videos, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
  const list=(dv.nudityAlerts||[]).slice().reverse();
  if(list.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Alerts ('+list.length+')'));
   for(const x of list.slice(0,50))card.append(h('div',{class:'act'},'A photo that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
@@ -160,7 +160,7 @@ function renderMsgAlerts(m,dv){
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Message alerts'),
   h('div',{class:'mute small'},'You get an alert when worrying words show up in a chat on the phone, with the sentence they were in. It looks at chats in WhatsApp, Instagram, Snapchat, Messenger, Telegram, Signal, Discord, TikTok, Viber and text messages. Nothing else is sent: not the other messages, not other apps.')),
   sw(c.messageAlerts,function(on){c.messageAlerts=on;save(on?'Message alerts on. The phone tells the child that this is on.':'Message alerts off.')})));
- card.append(h('div',{class:'mute small',style:'margin-top:6px'},'Good to know: the child sees a notice on the phone that message alerts are on. It only sees messages that appear on the screen (a chat that is opened), not pictures or voice notes. Uses LockGuard\'s accessibility, which it keeps on by itself. Alerts reach you by notification if you set that up (Settings → Alerts).'));
+ card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child sees a notice that this is on. It reads only chats that are opened on the screen, not pictures or voice notes.'));
  if(c.messageAlerts){
   card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Look for'));
   for(const g of Object.keys(groups)){
@@ -181,7 +181,7 @@ const CHAT_NAMES={'com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Busines
 function renderScreenshots(m,dv){
  const i=dv.info||{};
  const card=h('div',{class:'card'},h('h2',null,'See the phone\'s screen'),
-  h('div',{class:'mute'},'Takes one picture of whatever is on the phone\'s screen right now and shows it here. The phone shows nothing. Pictures are kept for 7 days (the last 30 when the phone is on the Raspberry Pi, the last 10 on the backup).'));
+  h('div',{class:'mute'},'One picture of what is on the phone’s screen now. The phone shows nothing. Kept for 7 days.'));
  if(i.canScreenshot===false)card.append(h('div',{class:'mute small',style:'margin-top:6px;color:var(--warn)'},'This phone\'s Android is too old for this (it needs Android 11 or later).'));
  card.append(h('div',{style:'margin-top:10px'},btn('Take a screenshot now','',async function(){
   const lastId=function(x){const sh=(x&&x.shots)||[];return sh.length?sh[sh.length-1].id:''};const before=lastId(dv);
@@ -204,7 +204,7 @@ function renderScreenshots(m,dv){
 /** Automatic screenshots and the live view (both Raspberry Pi only). */
 function renderAutoShots(m,dv){
  const c=dv.config;
- const card=h('div',{class:'card'},h('h2',null,'Automatic screenshots'),h('div',{class:'mute'},'A picture of the screen at a random moment, about as often as you choose, only while the screen is on. The phone shows nothing. Works while the phone is on the Raspberry Pi (not on the Cloudflare backup). A screen that may show nudity is never sent.'));
+ const card=h('div',{class:'card'},h('h2',null,'Automatic screenshots'),h('div',{class:'mute'},'A picture of the screen at random moments, only while it’s on. The phone shows nothing. Needs the Raspberry Pi. A screen that may show nudity is never sent.'));
  const sel=h('select',{style:'margin-top:8px'});
  for(const [v,l] of [[0,'Off'],[15,'About every 15 minutes'],[30,'About every 30 minutes'],[60,'About every hour'],[120,'About every 2 hours']])sel.append(new Option(l,String(v)));
  sel.value=String(c.autoShotEvery||0);

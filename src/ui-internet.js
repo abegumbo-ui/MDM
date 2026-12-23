@@ -100,7 +100,7 @@ function renderFocusTimes(m,dv){
  const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
- const card=h('div',{class:'card'},h('h2',null,'Focus times'),h('div',{class:'mute'},'Like school time: on the days and hours you pick, only calls and the apps you choose open; everything else goes back to the home screen. Optionally no internet. They start and end by themselves, even with no internet.'));
+ const card=h('div',{class:'card'},h('h2',null,'Focus times'),h('div',{class:'mute'},'On the days and hours you pick, only calls and the apps you choose open. It starts and ends by itself, with or without internet.'));
  list.forEach(function(ft,i){
   const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
   const name=h('input',{type:'text',value:ft.name,maxlength:'40',style:'flex:1;min-width:140px;font-weight:600'});
@@ -227,7 +227,7 @@ function renderSiteSchedules(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,list=(c.siteSchedules||[]).slice();
  const save=async function(next,msg){c.siteSchedules=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Website hours ('+list.length+')'),h('div',{class:'mute'},'A site that opens only at set hours (YouTube from 16:00 to 18:00), or one that is closed at set hours (no news in the morning). It works in every browser on the phone and in our Browser and YouTube, by the phone\'s own clock, also with no internet. Past midnight is fine: 22:00 to 06:00.'));
+ const card=h('div',{class:'card'},h('h2',null,'Website hours ('+list.length+')'),h('div',{class:'mute'},'A site that opens only at set hours, or one that closes at set hours. It works in every browser and with no internet. Past midnight is fine: 22:00 to 06:00.'));
  list.forEach(function(s,i){card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},s.host),h('div',{class:'mute small'},(s.mode==='never'?'Closed ':'Open only ')+hoursText(s))),
   btn('Remove','outline',function(){save(list.filter(function(x,j){return j!==i}),s.host+': no set hours now.')})))});
  if(list.length<40){
@@ -254,7 +254,7 @@ function renderChores(m,dv){
  const mins=[[10,'10 min'],[15,'15 min'],[20,'20 min'],[30,'30 min'],[45,'45 min'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours']];
  const minSel=function(v,on){const s=h('select');for(const o of mins)s.append(new Option(o[1],String(o[0])));if(v&&!mins.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v),String(v)));s.value=String(v||30);if(on)s.onchange=function(){on(parseInt(s.value,10))};return s};
  const newId=function(){return 'c'+Date.now().toString(36).slice(-8)};
- const card=h('div',{class:'card'},h('h2',null,'Earn extra time ('+list.length+')'),h('div',{class:'mute'},'Chores worth some minutes. On the phone they tap "I did a chore" (also on the "time is up" screen); it comes here as a request, and one tap gives the time. Extra time lifts the daily limit, app limits and bedtime while it lasts.'));
+ const card=h('div',{class:'card'},h('h2',null,'Earn extra time ('+list.length+')'),h('div',{class:'mute'},'Chores worth some minutes. They tap “I did a chore” on the phone, it comes here as a request, and one tap gives the time.'));
  list.forEach(function(ch,i){
   const name=h('input',{type:'text',value:ch.name,maxlength:'40',style:'flex:1;min-width:140px'});
   name.onchange=function(){const n=list.slice();n[i]=Object.assign({},ch,{name:name.value.trim()||ch.name});save(n,'Saved.')};
@@ -414,7 +414,7 @@ function renderAppFilterModes(m,dv){
   if(mode==='normal')fo.add(p);else if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
   c.filterSkipApps=[...ns];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na};
  // No filter, no apps: off by default.
- card.append(simpleSwitch('Freeze apps if the filter stops','If the website filter stops for more than 20 seconds (turned off, crashed, or another VPN took its place), every app of their own is frozen until it\'s back: it stays on the phone but can\'t open. Calls, texts, Settings and LockGuard keep working, and so do the apps set to Not filtered below. Off: apps keep working while LockGuard starts the filter again.',
+ card.append(simpleSwitch('Freeze apps if the filter stops','If the filter is off for more than 20 seconds, every app of their own stops opening until it’s back. Calls, texts, Settings and the apps set to Not filtered keep working.',
   !!c.freezeOnVpnDrop,function(on){c.freezeOnVpnDrop=on;save(on?'Apps freeze if the filter stops.':'Apps keep working if the filter stops.')}));
  // The default for apps with no choice of their own.
  card.append(simpleSwitch('Apps are not filtered unless you choose','Every app goes online without the site filter, except web browsers and the apps you set to Filtered below. Off: every app is filtered unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
@@ -453,7 +453,7 @@ function renderWhatsApp(m,dv){
  const c=dv.config,on=(dv.info||{}).accessibility;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const row=function(key,title,desc){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},desc)),sw(c[key],function(v){c[key]=v;save(v?'Saved. Applies at the next check-in.':'Allowed again.')}))};
- const card=h('div',{class:'card'},h('h2',null,'WhatsApp'),h('div',{class:'mute'},'Chats, groups and calls keep working. These close parts of WhatsApp the moment they open. They work by the name of WhatsApp\'s screens, so a WhatsApp update can stop them working until we adjust; the phone log says "Closed WhatsApp Status" each time it works.'),
+ const card=h('div',{class:'card'},h('h2',null,'WhatsApp'),h('div',{class:'mute'},'Chats, groups and calls keep working. A WhatsApp update can stop these until we adjust them.'),
   row('blockWaStatus','Close Status','Watching other people\'s statuses.'),row('blockWaChannels','Close Channels','Following and reading channels.'),row('waTextOnly','Text and calls only','No photos, videos or voice messages: WhatsApp\'s media servers are blocked. Test it on the phone first: send yourself a text and a photo.'));
  if((c.blockWaStatus||c.blockWaChannels)&&on===false)card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone. Safety → Health check → Fix now.'));
  m.append(card)}
@@ -569,7 +569,7 @@ function renderLocation(m,dv){
  for(const f of hist.slice(0,40)){const p=placeAt(c.places,f);
   hc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},new Date(f.at).toLocaleString()+(p?' · '+p.name:'')+(f.why==='sos'?' · asked for help':'')),h('span',{class:'mute small'},f.acc?'within '+Math.round(f.acc)+' m':''),mapLink(f.lat,f.lon)))}
  m.append(hc);
- const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Save places like home or school. With location history on, you get an alert (Settings → Alerts) when the phone arrives at or leaves one. It is only as quick as the location history: with "every 30 minutes" an arrival can show up to 30 minutes late.'));
+ const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Save places like home or school and get an alert when the phone arrives or leaves. It is only as quick as the location history: “every 30 minutes” can be 30 minutes late.'));
  (c.places||[]).forEach(function(p,i){pc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},p.name+' · within '+p.r+' m'),mapLink(p.lat,p.lon),btn('Remove','danger',function(){c.places.splice(i,1);save('Place removed.')})))});
  const name=h('input',{type:'text',placeholder:'Name, e.g. Home',style:'flex:1;min-width:140px'});
  const where=h('input',{type:'text',placeholder:'Paste a Google Maps link or coordinates; empty = where the phone was last',style:'flex:2;min-width:240px'});
@@ -587,9 +587,9 @@ function renderLocation(m,dv){
 function renderBlockedWords(m,dv){
  const c=dv.config,ta=h('textarea',{rows:5,style:'width:100%;margin-top:8px',placeholder:'one word or phrase per line, e.g. casino'});ta.value=(c.blockedWords||[]).join('\n');
  const card=h('div',{class:'card'},h('h2',null,'Blocked words'+((c.blockedWords||[]).length?' ('+c.blockedWords.length+')':'')),
-  h('div',{class:'mute'},'Any site, page or search that contains one of these is blocked. Short words (1 to 3 letters) only count as a whole word, so "sex" does not block "Sussex"; longer words also count inside other words, so "casino" blocks "onlinecasinos". A phrase counts when its words appear in that order. Hebrew works too.'),ta,
+  h('div',{class:'mute'},'Any site, page or search with one of these is blocked. Short words count only as a whole word, so “sex” doesn’t block “Sussex”. Hebrew works too.'),ta,
   h('div',{style:'margin-top:8px'},btn('Save words','',async function(){c.blockedWords=ta.value.split(/\n+/).map(function(x){return x.trim()}).filter(Boolean);try{await saveConfigFor(dv,'Saved. Applies at the next check-in.')}catch(e){snack(e.message,1)}render()})));
- card.append(h('div',{class:'mute small',style:'margin-top:10px'},dv.isWindows?'On this computer: any website whose name contains one of these is blocked, in every browser and program.':dv.isBrowser?'Applies to this browser.':'In our own browsers: site names, pages and searches. In Chrome and every other app: site names (through the Agent\'s site filter). Words typed into a search in Chrome are only checked when Inspection is on.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},dv.isWindows?'On this computer: any website whose name contains one of these is blocked, in every browser and program.':dv.isBrowser?'Applies to this browser.':'In our Browser: site names, pages and searches. In Chrome and other apps: site names, and searches only when Inspection is on.'));
  m.append(card)}
 
 /* ---------- templates: one phone's settings, saved under a name, applied to others ---------- */
@@ -611,7 +611,7 @@ function renderTemplateCard(m,dv){
  m.append(card)}
 /* ---------- Settings: other parents ---------- */
 function renderHelpers(m){
- const card=h('div',{class:'card'},h('h2',null,'Other parents'),h('div',{class:'mute'},'Give another parent their own login to the same phones. "Full" can change everything you can, except two-step login and other logins. "View only" can look but not change anything. Every change is recorded in Activity with who made it.'));
+ const card=h('div',{class:'card'},h('h2',null,'Other parents'),h('div',{class:'mute'},'Give another parent their own login to the same phones. “View only” can look but not change. Every change shows who made it.'));
  const box=h('div',{style:'margin-top:10px'},h('div',{class:'mute'},'Loading…'));card.append(box);
  const draw=function(){call('GET','/api/helpers').then(function(list){box.textContent='';
   if(!list.length)box.append(h('div',{class:'mute small'},'No other logins yet.'));
@@ -671,7 +671,7 @@ function renderAddons(m,dv){const c=dv.config;
   h('div',{class:'mute small'},'A YouTube Music icon on the phone, built into the LockGuard app, under the same rules as YouTube (only what you allow, restricted, or off). Allow songs in the YouTube tab → YouTube Music.')),
   sw(c.youtubeMusicAddon===true,function(on){c.youtubeMusicAddon=on;save(on?'YouTube Music goes on the phone at its next check-in.':'YouTube Music comes off the phone at its next check-in.')}))));
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Browser'),
-  h('div',{class:'mute small'},'The full Browser (tabs, favorites, history, the Allow list), built into the LockGuard app with its own icon: not a second app, nothing to connect, nothing separate to uninstall. It follows every rule on this dashboard.')),
+  h('div',{class:'mute small'},'Our Browser, with tabs, favorites and history, as its own icon on the phone. It follows every rule here.')),
   sw(c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'Browser add-on goes on at the next check-in.':'Browser add-on comes off at the next check-in.')}))));
 }
 function renderSearchPictures(m,dv){
@@ -689,7 +689,7 @@ function renderSearchPictures(m,dv){
   h('div',{class:'mute'},dv.isBrowser?'Pages load without any pictures in this browser.':'Pages load without pictures in our own browsers and in Chrome. Other browsers (Firefox, Samsung Internet...) only with Inspection (the last tab) on'+(c.tlsInspection?', which it is.':', which it is not right now.'))),
   sw(c.blockImages,function(v){c.blockImages=v;save()})));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block videos on web pages'),
-  h('div',{class:'mute'},'Videos do not play on web pages (YouTube has its own choice above). Allow one site\'s videos with its "Allow videos" box in the Allow list. Works in our own browsers, in Chrome, and in other browsers with Inspection (the last tab) on.')),
+  h('div',{class:'mute'},'Videos don’t play on web pages. Allow one site’s videos with “Allow videos” in its row. In Chrome this needs Inspection on.')),
   sw(c.blockVideos,function(v){c.blockVideos=v;save()})));
  if(!c.blockImages){
   const pg=h('select',null);for(const [v,l] of [['off','Show all pictures'],['nudity','Hide pictures that may show nudity'],['skin','Hide those, and cover skin in every picture']])pg.append(new Option(l,v));

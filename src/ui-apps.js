@@ -32,7 +32,7 @@ function cur(dv,pkg){const c=dv.config.apps[pkg];return c?{mode:c.mode,schedule:
 function renderWholeAppBlocklist(m,dv){
  const wab=dv.config.wholeAppBlocklist||{};
  const card=h('div',{class:'card'},h('h2',null,'Block Whole Apps'),
-  h('div',{class:'mute'},'Hides an entire app at the Android level -- it can\'t open or run at all, not just one screen inside it. Can hide something the phone or other apps depend on, so pick carefully.'));
+  h('div',{class:'mute'},'The whole app disappears and can’t run. Careful with system apps: the phone may need them.'));
  const installed=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
  const sel=h('select',null,new Option('Pick an installed app…',''));
  for(const a of installed)if(!wab[a.p])sel.append(new Option((a.l||a.p)+' ('+a.p+')',a.p));
@@ -40,7 +40,7 @@ function renderWholeAppBlocklist(m,dv){
  card.append(h('div',{class:'row',style:'margin-top:8px'},sel,free,btn('Block it','tonal',async function(){
   const pkg=(sel.value||free.value.trim());
   if(!pkg)return;
-  if(!confirm('Block "'+pkg+'" entirely? This hides the whole app at the Android level -- it won\'t open or run at all until you Pause or Remove it here.'))return;
+  if(!confirm('Block "'+pkg+'"? The whole app disappears and can’t run until you put it back here.'))return;
   dv.config.wholeAppBlocklist=dv.config.wholeAppBlocklist||{};dv.config.wholeAppBlocklist[pkg]={paused:false};
   try{await saveConfigFor(dv,'Blocked. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})));
  m.append(card);
@@ -64,8 +64,8 @@ function renderWholeAppBlocklist(m,dv){
 // blocks a hostname for every app on the phone, device-wide, via the agent's own always-on local
 // DNS filter (DnsFilterVpnService on the phone).
 function renderDnsBlocklist(m,dv){
- const card=h('div',{class:'card'},h('h2',null,'DNS Hostname Block'),
-  h('div',{class:'mute'},'Blocks specific hostnames for the whole phone at the network level -- not a per-app block, and not the Browser\'s own site allowlist. One hostname per line; each one also blocks every subdomain of it. Example, to block photos/Street View/video in Google Maps while leaving the map itself working: streetviewpixels-pa.googleapis.com blocks Street View imagery specifically (Maps-only, no side effects elsewhere). lh3.googleusercontent.com, lh4.googleusercontent.com, lh5.googleusercontent.com and lh6.googleusercontent.com block business/user photos -- but those same servers also serve images in Gmail, Drive and Photos, so this affects those too. googlevideo.com blocks in-app video -- but also every YouTube video on the phone, everywhere, not just inside Maps. Turning this on starts the agent\'s own local VPN (always-on, so it can\'t just be disconnected from Settings) -- the phone shows a permanent VPN notification icon the whole time any hostname is listed here. Takes effect '+pickup()+' of saving.'));
+ const card=h('div',{class:'card'},h('h2',null,'Addresses to block'),
+  h('div',{class:'mute'},'For experts: addresses no app on the phone can reach, one per line. Everything under an address is blocked too. Example: streetviewpixels-pa.googleapis.com takes the photos out of Google Maps and leaves the map. Takes effect '+pickup()+' of saving.'));
  const ta=h('textarea',{style:'width:100%;min-height:120px;font-family:monospace'},(dv.config.dnsBlocklist||[]).join('\n'));
  card.append(h('div',{style:'margin-top:8px'},ta));
  card.append(h('div',{style:'margin-top:8px'},btn('Save','tonal',async function(){
@@ -88,8 +88,8 @@ function renderDnsBlocklist(m,dv){
 // Overrides DNS Hostname Block above for a hostname that matches both -- for when a block entry
 // is deliberately broad (a whole CDN domain) but one specific host under it is still needed.
 function renderDnsAllowlist(m,dv){
- const card=h('div',{class:'card'},h('h2',null,'DNS Hostname Allow'),
-  h('div',{class:'mute'},'Overrides DNS Hostname Block above for whatever\'s listed here -- a hostname (or any subdomain of one) that matches both lists is let through. Use this when a block entry is deliberately broad but one specific host under it is still needed. Same format as the block list: one hostname per line. Takes effect '+pickup()+' of saving.'));
+ const card=h('div',{class:'card'},h('h2',null,'Addresses to keep open'),
+  h('div',{class:'mute'},'Addresses that stay open even when the list above covers them, one per line. Takes effect '+pickup()+' of saving.'));
  const ta=h('textarea',{style:'width:100%;min-height:80px;font-family:monospace'},(dv.config.dnsAllowlist||[]).join('\n'));
  card.append(h('div',{style:'margin-top:8px'},ta));
  card.append(h('div',{style:'margin-top:8px'},btn('Save','tonal',async function(){
@@ -112,7 +112,7 @@ function renderDnsAllowlist(m,dv){
 function renderTrafficLog(m,dv){
  const log=dv.trafficLog||[];
  const card=h('div',{class:'card'},h('h2',null,'Traffic Log'),
-  h('div',{class:'mute'},'Every DNS lookup and every HTTPS connection\'s hostname the DNS filter has seen on the phone, newest first, with the app that made it and whether it was blocked. Uploaded from the phone\'s own Administrator panel (Blocking > Traffic Log) on each sync -- only fills in while the DNS Hostname Block list above is non-empty, since that\'s what keeps the filter running at all.'));
+  h('div',{class:'mute'},'Every address the phone’s apps asked for, newest first: which app, and whether it was blocked. It fills in only while the list above has something in it.'));
  if(!log.length)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing logged yet.'));
  for(const e of log.slice().reverse()){
   const row=h('div',{class:'act'},(e.blocked?'⛔ ':'• ')+'['+(e.kind==='dns'?'DNS':'TLS')+'] '+(e.host||'(no hostname)')+' · '+ago(e.time));
@@ -172,7 +172,7 @@ function appRow(a,dv,opts){
   if(d.mode==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;
   if(opts.triple&&d.mode&&d.mode!=='allow'){
    const name=a.l||a.p;
-   if(!confirm('"'+name+'" is a hidden system app with no icon of its own -- it may be something the phone itself depends on. Blocking or hiding it can break a part of the phone (a crash, a broken Settings screen, even an unusable phone). Keep going?'))return;
+   if(!confirm('"'+name+'" is part of the phone’s own system. Blocking it can break something, even the whole phone. Keep going?'))return;
    if(!confirm('Second check: if this breaks something, undoing it may need "Release device" or a factory reset. Still want to do this?'))return;
    if(!confirm('Final check: block "'+name+'" on '+dv.name+' now?'))return;}
   if(d.mode)dv.config.apps[a.p]={mode:d.mode,label:a.l,schedule:d.schedule||undefined,onTap:d.mode==='broken'?(d.onTap||tapDefault):undefined};else delete dv.config.apps[a.p];

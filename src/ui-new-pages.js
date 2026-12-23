@@ -556,7 +556,7 @@ function renderServer(m){
   use('Deletes',u.deletes,u.limits.deletes);
   use('Lists',u.lists,u.limits.lists);
   uc.append(h('div',{style:'font-weight:500;margin-top:8px'},'What makes Cloudflare stop?'),
-   h('div',{class:'mute small'},'When one of these reaches its limit, Cloudflare refuses that kind of action until its day ends. The first to go is saves, at 1,000 a day. Then the backup copy stops being updated, and a phone that had to use Cloudflare (because the Pi did not answer it) cannot get the changes you make on the dashboard. While the Raspberry Pi is working, phones using it are not affected.'),
+   h('div',{class:'mute small'},'When one reaches its limit, Cloudflare stops that kind of action until its day ends. Saves run out first, at 1,000 a day. '),
    h('div',{class:'mute small',style:'margin-top:6px'},'Cloudflare\'s own warning email can show a higher number than this page: phones that fell back to Cloudflare use it too, and only Cloudflare counts those.'));
   m.append(uc)}
  // When the Raspberry Pi was off or restarted, and when phones could not reach it.
