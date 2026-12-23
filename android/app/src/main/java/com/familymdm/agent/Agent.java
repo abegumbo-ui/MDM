@@ -308,6 +308,7 @@ final class Agent {
             // Abe reads the page first (a few seconds): the request waits for that, so the dashboard gets it with his
             // verdict. Held for 15 seconds at most; it goes without one if the page takes longer.
             r.put("hold", System.currentTimeMillis());
+            AskLog.asked(c, url.replaceFirst("^https?://(www\\.|m\\.)?", ""));
             arr.put(r);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 30); i < arr.length(); i++) keep.put(arr.get(i));
@@ -385,6 +386,7 @@ final class Agent {
             }
             JSONObject r = new JSONObject();
             r.put("kind", kind);
+            AskLog.asked(c, "time".equals(kind) ? "More screen time" : "store".equals(kind) ? (label == null ? "Play Store" : "Update for " + label) : label == null ? pkg : label);
             if (pkg != null) r.put("pkg", pkg);
             if (label != null) r.put("label", label);
             if (minutes > 0) r.put("minutes", minutes);

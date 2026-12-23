@@ -64,7 +64,6 @@ public class MainActivity extends Activity {
     private LinearLayout statusIconBox;
     private android.widget.ImageView statusIcon;
     private android.widget.GridLayout quickGrid;
-    private LinearLayout todayBox;
     private LinearLayout homeRoot;
     private LinearLayout updatingBox;
     private final Runnable refreshUpdating = new Runnable() {
@@ -115,10 +114,18 @@ public class MainActivity extends Activity {
         mark.setImageResource(R.drawable.ic_shield);
         mark.setColorFilter(Theme.get(this).muted);
         header.addView(mark, new LinearLayout.LayoutParams(Ui.dp(this, 18), Ui.dp(this, 18)));
-        TextView name = Ui.sectionLabel(this, "LockGuard");
-        name.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), 0, Ui.dp(this, 12));
-        header.addView(name);
-        header.setPadding(0, 0, 0, 0);
+        headName = Ui.sectionLabel(this, "LockGuard");
+        headName.setPadding(Ui.dp(this, 8), Ui.dp(this, 12), 0, Ui.dp(this, 12));
+        header.addView(headName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        android.widget.ImageView menu = new android.widget.ImageView(this);
+        menu.setImageResource(R.drawable.ic_more_dots);
+        menu.setColorFilter(Theme.get(this).muted);
+        menu.setPadding(Ui.dp(this, 8), Ui.dp(this, 8), 0, Ui.dp(this, 8));
+        menu.setContentDescription("More");
+        menu.setOnClickListener(v -> moreMenu());
+        header.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 44)));
+        headMark = mark;
+        header.setOnClickListener(v -> aboutPhone());
         Ui.add(root, header, 0);
         logoHolder = new LinearLayout(this);
         logoHolder.setOrientation(LinearLayout.VERTICAL);
@@ -164,6 +171,9 @@ public class MainActivity extends Activity {
         statusButtons.add(refreshButton);
         statusButtons.add(updateButton);
         Ui.add(statusCard, Ui.buttonPairs(this, statusButtons), 20);
+        dayBox = new LinearLayout(this);
+        dayBox.setOrientation(LinearLayout.VERTICAL);
+        Ui.add(root, dayBox, 28);
 
         // ---- step 1: device owner (shown until the adb command has been run) ----
         ownerBox = Ui.card(this, root);
@@ -224,20 +234,10 @@ public class MainActivity extends Activity {
         updatingBox.setOrientation(LinearLayout.VERTICAL);
         updatingBox.setVisibility(View.GONE);
         Ui.add(actionsBox, updatingBox, 20);
-        todayBox = new LinearLayout(this); // "Today": what matters right now (fillQuick)
-        todayBox.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(actionsBox, todayBox, 20);
+        askButton = Ui.button(this, "Ask for something", Ui.FILLED, v -> DayView.openAsk(this));
+        Ui.add(actionsBox, askButton, 32);
         quickGrid = Ui.cardGrid(this);
-        Ui.add(actionsBox, quickGrid, 16);
-        Ui.add(actionsBox, Ui.rowTile(this, "Message your parent", "Write to them, with a photo if you like", R.drawable.ic_message_tile, v -> promptMessage()), 0);
-        Ui.add(actionsBox, Ui.rowTile(this, "Change the look", Theme.get(this).name + " · " + Theme.get(this).hint, R.drawable.ic_palette_tile, v -> LookPicker.show(this)), 0);
-        // Removing LockGuard stays possible, with the administrator code, but quietly at the bottom.
-        TextView remove = Ui.body(this, "Remove LockGuard (administrator code)", true);
-        remove.setTextSize(13);
-        remove.setGravity(android.view.Gravity.CENTER);
-        remove.setPadding(0, Ui.dp(this, 14), 0, Ui.dp(this, 14));
-        remove.setOnClickListener(v -> promptCode("uninstall"));
-        Ui.add(actionsBox, remove, 18);
+        Ui.add(actionsBox, quickGrid, 8);
         switchBox = Ui.card(this, actionsBox);
         switchBox.addView(Ui.titleText(this, "Dashboard"));
         switchBox.addView(Ui.body(this, "Want to control this phone from a dashboard website instead?", true));
@@ -676,7 +676,16 @@ public class MainActivity extends Activity {
         ib.setColor(off ? look.dangerContainer : good ? look.goodContainer : look.warnContainer);
         ib.setCornerRadius(Ui.dp(this, 26));
         statusIconBox.setBackground(ib);
-        fillQuick(enrolled);        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
+        // All well: one quiet line at the top. Anything else: the big words, so it cannot be missed.
+        plainStatus = title + "\n" + sub;
+        statusCard.setVisibility(good ? View.GONE : View.VISIBLE);
+        headName.setText(good ? title : "LockGuard");
+        headMark.setColorFilter(good ? look.good : look.muted);
+        dayBox.setVisibility(active ? View.VISIBLE : View.GONE);
+        if (active) DayView.fill(this, dayBox);
+        askButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
+        fillQuick(enrolled);
+        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
         logoHolder.removeAllViews();
         android.widget.ImageView logo = Ui.logoView(this);
         if (logo != null) Ui.add(logoHolder, logo, 8);
@@ -698,23 +707,55 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** The Quick cards on Home: what the person holding the phone uses most, each opening the Ask screen at that action. */
+    private TextView headName;
+    private android.widget.ImageView headMark;
+    private LinearLayout dayBox;
+    private android.widget.Button askButton;
+    private String plainStatus = "";
+
+    /** Under the main button: only what is worth a line today (a new LockGuard, a code). */
     private void fillQuick(boolean online) {
         quickGrid.removeAllViews();
-        todayBox.removeAllViews();
-        java.util.List<String[]> today = SchedulesActivity.today(this);
-        todayBox.setVisibility(today.isEmpty() ? View.GONE : View.VISIBLE);
-        if (!today.isEmpty()) Ui.add(todayBox, Ui.sectionLabel(this, "Today"), 0);
-        for (String[] t : today) {
-            final boolean apps = "apps".equals(t[2]);
-            Ui.add(todayBox, Ui.rowTile(this, t[0], t[1], apps ? R.drawable.ic_message_tile : R.drawable.ic_schedule_tile, v -> startActivity(apps
-                    ? new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps") : SchedulesActivity.open(this))), 0);
+        if (SelfUpdate.ready()) Ui.addCard(quickGrid, Ui.actionCard(this, "A new LockGuard is ready", "Tap to install it", R.drawable.ic_update_tile, true, v -> openAsk("updates")));
+        if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this)))
+            Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
+        if (!online) Ui.addCard(quickGrid, Ui.actionCard(this, "Write a note for the administrator", null, R.drawable.ic_message_tile, false, v -> promptMessage()));
+    }
+
+    /** The three dots: everything that is not about today. */
+    private void moreMenu() {
+        final java.util.List<String> labels = new java.util.ArrayList<>();
+        final java.util.List<Runnable> acts = new java.util.ArrayList<>();
+        labels.add("Message your parent");
+        acts.add(this::promptMessage);
+        labels.add("Updates");
+        acts.add(() -> openAsk("updates"));
+        labels.add("Change the look");
+        acts.add(() -> LookPicker.show(this));
+        if (Agent.enrolled(this)) {
+            labels.add("Check in now");
+            acts.add(() -> {
+                AgentService.requestSync();
+                toast("Checking in with the dashboard…");
+                refreshHandler.postDelayed(this::refresh, 2500);
+            });
         }
-        if (online && UserActivity.menuOn(this, "site")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for a site", null, R.drawable.ic_browser_tile, true, v -> openAsk("site")));
-        if (online && UserActivity.menuOn(this, "app")) Ui.addCard(quickGrid, Ui.actionCard(this, "Ask for an app", null, R.drawable.ic_apps_tile, true, v -> openAsk("app")));
-        if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this))) Ui.addCard(quickGrid, Ui.actionCard(this, "I have a code", null, R.drawable.ic_lock_tile, false, v -> openAsk("code")));
-        Ui.addCard(quickGrid, Ui.actionCard(this, "Apps", null, R.drawable.ic_bag_tile, false,
-                v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps"))));
+        if (FilterGuard.wanted(this)) {
+            labels.add("Fix my internet");
+            acts.add(() -> {
+                FilterGuard.restart(this);
+                toast("Restarting the filter. Try again in a few seconds.");
+            });
+        }
+        labels.add("About this phone");
+        acts.add(this::aboutPhone);
+        labels.add("Remove LockGuard");
+        acts.add(() -> promptCode("uninstall"));
+        Ui.alertDialog(this).setTitle("More").setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run()).setNegativeButton("Close", null).show();
+    }
+
+    private void aboutPhone() {
+        Ui.alertDialog(this).setTitle(plainStatus.split("\n", 2)[0]).setMessage(plainStatus.contains("\n") ? plainStatus.split("\n", 2)[1] : "").setPositiveButton("OK", null).show();
     }
 
     private void openAsk(String what) {

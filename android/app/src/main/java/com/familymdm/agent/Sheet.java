@@ -283,8 +283,8 @@ final class Sheet extends Dialog {
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(Ui.dp(c, 54));
-            row.setPadding(Ui.dp(c, 14), Ui.dp(c, 6), Ui.dp(c, 14), Ui.dp(c, 6));
-            row.setBackground(rowBackground(c, t));
+            row.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
+            row.setBackground(rowBackground(c, t, i > 0));
             row.setClickable(true);
             row.setFocusable(true);
             ImageView mark = null;
@@ -322,7 +322,6 @@ final class Sheet extends Dialog {
                 }
             });
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.topMargin = Ui.dp(c, 6);
             list.addView(row, rlp);
         }
         paintMarks(marks, b);
@@ -371,16 +370,15 @@ final class Sheet extends Dialog {
                 ((TextView) v).setTextColor(t.text);
                 ((TextView) v).setTextSize(16);
             }
-            v.setBackground(rowBackground(c, t));
+            v.setBackground(rowBackground(c, t, i > 0));
             v.setMinimumHeight(Ui.dp(c, 54));
-            v.setPadding(Ui.dp(c, 14), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
+            v.setPadding(0, Ui.dp(c, 8), 0, Ui.dp(c, 8));
             v.setClickable(true);
             v.setOnClickListener(x -> {
                 if (b.itemsListener != null) b.itemsListener.onClick(this, index);
                 dismiss();
             });
             LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            rlp.topMargin = Ui.dp(c, 6);
             list.addView(v, rlp);
         }
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -388,11 +386,15 @@ final class Sheet extends Dialog {
         body.addView(list, llp);
     }
 
-    private static Drawable rowBackground(Context c, Theme t) {
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(t.surfaceHigh);
-        g.setCornerRadius(Ui.dp(c, 16));
-        return new RippleDrawable(ColorStateList.valueOf(Ui.ripple(c)), g, null);
+    /** A plain row with a thin line above it (not above the first one). */
+    private static Drawable rowBackground(Context c, Theme t, boolean line) {
+        android.graphics.drawable.LayerDrawable g = null;
+        if (line) {
+            g = new android.graphics.drawable.LayerDrawable(new Drawable[] {new android.graphics.drawable.ColorDrawable(t.outline)});
+            g.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
+            g.setLayerHeight(0, Math.max(1, Ui.dp(c, 1) / 2));
+        }
+        return new RippleDrawable(ColorStateList.valueOf(Ui.ripple(c)), g, new android.graphics.drawable.ColorDrawable(0xFFFFFFFF));
     }
 
     /** Words on a button that remove, delete or end something: drawn in red so they are never tapped by mistake. */

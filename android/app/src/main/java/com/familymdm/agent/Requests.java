@@ -189,6 +189,7 @@ final class Requests {
             String what = a.optString("what", "");
             notify(c, (int) (a.optLong("at") % 100000), ok ? "Request approved" : "Request not approved",
                     ok ? what + " is allowed now. It may take a minute to open." : "Your parent said no to " + what + ".");
+            AskLog.answered(c, what, ok);
             Agent.addEvent(c, "request", (ok ? "Approved: " : "Not approved: ") + what);
         }
         if (newest != seen) p.edit().putLong("requestAnswersSeen", newest).apply();
