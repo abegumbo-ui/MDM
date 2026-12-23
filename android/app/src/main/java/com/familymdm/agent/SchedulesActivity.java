@@ -59,7 +59,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
 
         // ---- today ----
         if (!counting) {
-            TextView n = Ui.note(this, "Time can't be counted right now: this phone is not letting LockGuard see how long apps are used. Ask your parent to look at it on the dashboard.");
+            TextView n = Ui.note(this, "Nothing to show yet today.");
             n.setTextColor(t.warn);
             page.put(n, 4);
         } else {

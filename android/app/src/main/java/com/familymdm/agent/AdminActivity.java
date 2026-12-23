@@ -359,6 +359,8 @@ public class AdminActivity extends Screen {
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
         Ui.add(root, statusCard, 12);
+        action(statusCard, "Remove LockGuard", Ui.OUTLINED, v -> startActivity(new Intent(this, MainActivity.class).putExtra("removeWithCode", true)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP)));
         if (Agent.standalone(this)) {
             action(statusCard, "Phone settings (apps, restrictions, schedules, reset protection)", Ui.FILLED,
                     v -> startActivity(new Intent(this, LocalSettingsActivity.class)));
@@ -372,10 +374,20 @@ public class AdminActivity extends Screen {
 
     /** Everything the dashboard's own device card shows, in one place -- entirely from data this
      * phone already has locally, so it works offline too. */
+    /** Are the main ways around LockGuard closed? (The dashboard's Protection card lists every one.) */
+    private boolean coreLocksOn() {
+        java.util.Set<String> on = Agent.getSet(this, "restrictions");
+        for (String r : new String[] {"no_factory_reset", "no_safe_boot", "no_config_vpn", "disallow_config_private_dns", "no_config_date_time"}) if (!on.contains(r)) return false;
+        return DnsFilterVpnService.filterRunning && Agent.accessibilityServiceOn(this);
+    }
+
     private void buildOverviewCard(LinearLayout root) {
         Ui.add(root, Ui.sectionLabel(this, "This phone"), 20);
         fact(root, "Managed by LockGuard", Agent.isOwner(this) ? "Yes" : "No");
         fact(root, "Controlled from", Agent.standalone(this) ? "This phone only" : "The dashboard");
+        long nowAt = System.currentTimeMillis(), allOff = Agent.prefs(this).getLong("restrictionsOffUntil", 0), filterOff = Math.max(allOff, Agent.prefs(this).getLong("pauseUntil", 0));
+        fact(root, "Web filter", filterOff > nowAt ? "Off until " + Ui.time(this, filterOff) : FilterGuard.wanted(this) ? "On" : "Not used");
+        fact(root, "Ways around LockGuard", allOff > nowAt ? "Open until " + Ui.time(this, allOff) : coreLocksOn() ? "Closed" : "Some are open");
         if (!Agent.standalone(this)) {
             long last = Agent.prefs(this).getLong("lastSync", 0);
             fact(root, "Last check-in", last == 0 ? "Not yet" : java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(new java.util.Date(last)));
@@ -405,6 +417,8 @@ public class AdminActivity extends Screen {
         a.setTextSize(15);
         a.setTextIsSelectable(true);
         a.setPadding(Ui.dp(this, 14), 0, 0, 0);
+        a.setMaxWidth(Ui.dp(this, 200));
+        a.setGravity(android.view.Gravity.END);
         r.addView(a);
         Ui.add(root, r, 10);
     }

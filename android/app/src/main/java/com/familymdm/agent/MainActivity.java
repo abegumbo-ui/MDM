@@ -58,8 +58,6 @@ public class MainActivity extends Screen {
         }
     };
     private final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    /** Redraws Home the moment restrictions turned off for a while come back on. */
-    private final Runnable offEnds = this::refresh;
 
     /** "9:30 PM" today, or "Tue 9:30 PM" on another day. */
     private String whenText(long at) {
@@ -170,20 +168,11 @@ public class MainActivity extends Screen {
         getIntent().removeExtra("explain");
         String title, msg;
         if ("filter".equals(which)) {
-            String now = Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe");
             title = Agent.prefs(this).getString("dnsFilterNotifTitle", "LockGuard filter");
-            msg = "Right now: " + now + ".\n\nThis is LockGuard's web filter. It checks the websites and apps this phone connects to and blocks the ones your parent's rules don't allow.\n\nAndroid shows the key icon at the top while it runs. It has to stay on; it can't be turned off from here.";
+            msg = Agent.prefs(this).getString("dnsFilterNotifText", "Keeping you safe") + ".\n\nThis is LockGuard's web filter. The key at the top of the screen belongs to it.";
         } else {
             title = "LockGuard";
-            String now = "Connected to your dashboard";
-            try {
-                org.json.JSONObject p = new org.json.JSONObject(Agent.prefs(this).getString("policy", "{}"));
-                String t = com.familymdm.agent.sitepolicy.TimerText.describe(System.currentTimeMillis(),
-                        p.optLong("internetOffUntil", 0), p.optLong("pauseUntil", 0), p.optLong("restrictionsOffUntil", 0));
-                if (t != null) now = t;
-            } catch (Exception ignored) {
-            }
-            msg = "Right now: " + now + ".\n\nThis keeps LockGuard running in the background, so it can check in with your parent's dashboard, get new rules, and send your requests and their answers.\n\nAndroid needs this notification to let it keep running. It has to stay on.";
+            msg = "This keeps LockGuard connected, so it gets new rules and your parent's answers right away.";
         }
         Ui.alertDialog(this).setIcon(R.drawable.ic_shield).setTitle(title).setMessage(msg).setPositiveButton("OK", null).show();
     }
@@ -194,9 +183,12 @@ public class MainActivity extends Screen {
         checkAppLock();
         if (locked) return;
         refreshHandler.removeCallbacks(refreshUpdating);
-        refreshHandler.removeCallbacks(offEnds);
         refresh();
         explainNotification();
+        if (getIntent() != null && getIntent().getBooleanExtra("removeWithCode", false)) { // from the parent's own page
+            getIntent().removeExtra("removeWithCode");
+            promptCode("uninstall");
+        }
         refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
@@ -210,7 +202,6 @@ public class MainActivity extends Screen {
     protected void onPause() {
         super.onPause();
         refreshHandler.removeCallbacks(refreshUpdating);
-        refreshHandler.removeCallbacks(offEnds);
         if (suppressNextLockReset) {
             suppressNextLockReset = false;
         } else {
@@ -409,13 +400,6 @@ public class MainActivity extends Screen {
                 .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), REQUEST_MASTER_BYPASS);
     }
 
-    /** Are the main ways around LockGuard closed? (The dashboard's Protection card lists every one; here the person sees only the words.) */
-    private boolean coreLocksOn() {
-        java.util.Set<String> on = Agent.getSet(this, "restrictions");
-        for (String r : new String[] {"no_factory_reset", "no_safe_boot", "no_config_vpn", "disallow_config_private_dns", "no_config_date_time"}) if (!on.contains(r)) return false;
-        return DnsFilterVpnService.filterRunning && Agent.accessibilityServiceOn(this);
-    }
-
     /** Draws this screen as things are now: the phone's day once it is set up, the steps to set it up before that. */
     private void refresh() {
         if (locked) return;
@@ -429,33 +413,18 @@ public class MainActivity extends Screen {
 
     private void home(boolean owner, boolean pastStep1, boolean enrolled) {
         long now = System.currentTimeMillis(), last = Agent.prefs(this).getLong("lastSync", 0);
-        // Restrictions turned off (all of them, or the web filter paused) means this phone is NOT protected right now: Home turns red and says when
-        // they come back on by themselves.
-        long allOffUntil = Agent.prefs(this).getLong("restrictionsOffUntil", 0), filterOffUntil = Agent.prefs(this).getLong("pauseUntil", 0);
+        // RULE: this is the child's screen. It never says that something is off, open or not counted, and never what is missing for the phone to be
+        // locked tight: a teenager reads that as an invitation. The parent sees it on the dashboard and under Parent, behind the code.
         DayView.Status st = new DayView.Status();
         st.online = enrolled;
-        st.off = allOffUntil > now || filterOffUntil > now;
         st.stale = enrolled && (last == 0 || now - last >= 20 * 60 * 1000L);
-        st.good = !st.off && !st.stale && pastStep1;
+        st.good = !st.stale && pastStep1;
         st.checked = !enrolled ? null : last == 0 ? "never" : whenText(last);
-        // "Protected" only when nobody can get around it: with factory reset, safe mode or another VPN still possible, only the filter is on.
-        st.title = st.off ? "Not protected" : st.stale ? "Not checked in lately" : !enrolled || coreLocksOn() ? "You're protected"
-                : FilterGuard.wanted(this) ? "Filter is on" : "Connected";
-        if (st.off) {
-            boolean all = allOffUntil > now;
-            long until = all ? allOffUntil : filterOffUntil;
-            st.offWhat = all ? "All restrictions are off" : "The web filter is paused";
-            st.offUntil = "Back on by itself at " + whenText(until) + ".";
-            refreshHandler.removeCallbacks(offEnds);
-            refreshHandler.postDelayed(offEnds, Math.min(until - now + 1500, 6 * 3600 * 1000L));
-        }
-
+        st.title = !enrolled ? "LockGuard is on" : st.stale ? "Waiting for the internet" : "Connected";
         Page page = new Page(this);
         DayView.hero(this, page, st, v -> moreMenu());
-        if (!st.off) {
-            page.put(statusRow(st), 0);
-            page.put(Ui.rule(this), 0);
-        }
+        page.put(statusRow(st), 0);
+        page.put(Ui.rule(this), 0);
         android.widget.ImageView logo = Ui.logoView(this);
         if (logo != null) page.put(logo, 16);
         newsBox = new Ui.Col(this);
@@ -482,7 +451,7 @@ public class MainActivity extends Screen {
             }));
             page.put(Ui.tiles(this, tiles), 12);
         }
-        if (!owner) page.put(Ui.note(this, "A preview: LockGuard does not manage this phone, so nothing is really blocked."), 24);
+        if (!owner && Agent.prefs(this).getBoolean("previewSkip", false)) page.put(Ui.note(this, "A preview: LockGuard does not manage this phone, so nothing is really blocked."), 24);
         page.nav(Ui.NAV_HOME).show();
     }
 
@@ -608,31 +577,25 @@ public class MainActivity extends Screen {
             icons.add(R.drawable.ic_wifi_tile);
             acts.add(() -> {
                 FilterGuard.restart(this);
-                toast("Restarting the filter. Try again in a few seconds.");
+                toast("One moment. Try again in a few seconds.");
             });
         }
-        labels.add("About this phone");
+        labels.add("About LockGuard");
         icons.add(R.drawable.ic_info);
         acts.add(this::aboutPhone);
-        labels.add("Remove LockGuard");
-        icons.add(R.drawable.ic_trash);
-        acts.add(() -> promptCode("uninstall"));
         Ui.alertDialog(this).setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run()).setItemIcons(icons).show();
     }
 
     private void aboutPhone() {
-        long now = System.currentTimeMillis(), last = Agent.prefs(this).getLong("lastSync", 0);
+        long last = Agent.prefs(this).getLong("lastSync", 0);
         boolean online = Agent.enrolled(this);
-        long all = Agent.prefs(this).getLong("restrictionsOffUntil", 0), paused = Math.max(all, Agent.prefs(this).getLong("pauseUntil", 0));
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        fact(box, "Web filter", paused > now ? "Off until " + whenText(paused) : FilterGuard.wanted(this) ? "On" : "Not used");
-        fact(box, "Ways around LockGuard", all > now ? "Open until " + whenText(all) : coreLocksOn() ? "Closed" : "Some are open");
         if (online) fact(box, "Last check-in", last == 0 ? "Not yet" : whenText(last));
         fact(box, "Controlled from", online ? "The dashboard" : "This phone");
         fact(box, "Version", String.valueOf(Updater.currentBuild(this)));
-        Sheet.Builder b = Ui.alertDialog(this).setTitle("About this phone").setView(box).setPositiveButton("OK", null);
-        if (online) b.setNegativeButton("Check in now", (d, w) -> checkIn());
+        Sheet.Builder b = Ui.alertDialog(this).setTitle("About LockGuard").setView(box).setPositiveButton("OK", null);
+        if (online) b.setNegativeButton("Check in", (d, w) -> checkIn());
         b.show();
     }
 

@@ -42,11 +42,11 @@ final class DayView {
 
     /** How the phone itself is, worked out by Home. */
     static final class Status {
-        /** All well; everything is open right now; not heard from the dashboard for a while. */
-        boolean good, off, stale;
+        /** All well; not heard from the dashboard for a while. */
+        boolean good, stale;
         /** There is a dashboard to ask. */
         boolean online;
-        String title, checked, offWhat, offUntil;
+        String title, checked;
     }
 
     /** What was last counted, shown at once the next time Home opens while it is counted again. */
@@ -83,7 +83,7 @@ final class DayView {
         boolean counting = rep == null || rep.optBoolean("ok", true);
         long extra = rep == null ? 0 : rep.optLong("extraUntil", 0);
         boolean low = daily > 0 && counting && left <= 10 && extra <= System.currentTimeMillis();
-        int[] colors = st.off ? t.heroBad : low ? t.heroWarn : new int[]{t.hero, t.onHero};
+        int[] colors = low ? t.heroWarn : new int[]{t.hero, t.onHero};
         int color = colors[0], ink = colors[1], bars = color == t.hero ? t.heroBar : ink, soft = Theme.soft(ink, color);
         String called = t.look.name.isEmpty() ? "LockGuard" : t.look.name;
 
@@ -112,20 +112,10 @@ final class DayView {
         top.addView(more, ml);
         h.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 54)));
 
-        if (st.off) {
-            // Everything is open: that is the only thing to say, not how long the phone was used.
-            Ui.add(h, Ui.text(a, "Not protected right now", 15, false, soft), 12);
-            TextView big = Ui.text(a, st.offWhat, 36, true, ink);
-            Ui.add(h, big, 8);
-            Ui.add(h, Ui.text(a, st.offUntil, 15, false, soft), 10);
-            Ui.add(h, new View(a), 12);
-            page.hero(h, color, called);
-            return;
-        }
-
         boolean over = daily > 0 && left == 0 && counting, clock = counting && "clock".equals(t.look.chart);
-        final String caption = !counting || daily <= 0 ? "Screen time today" : over ? "Time's up for today" : "Left today";
-        final CharSequence figure = counting ? figure(daily > 0 ? left : used) : "Not counted";
+        // Not counted right now: the day itself, and not a word about it (the child's screen; the dashboard tells the parent).
+        final String caption = !counting ? "Today" : daily <= 0 ? "Screen time today" : over ? "Time's up for today" : "Left today";
+        final CharSequence figure = counting ? figure(daily > 0 ? left : used) : new java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(new java.util.Date());
         final TextView over1 = Ui.text(a, caption, clock ? 14 : 15, false, soft), big = Ui.text(a, figure, counting ? (clock ? 40 : 64) : 36, true, ink);
         final HourClock dial = clock ? new HourClock(a, hour, ink, bars) : null;
         if (clock) {
@@ -165,7 +155,7 @@ final class DayView {
         say.setLineSpacing(0f, 1.12f);
         if (clock) say.setGravity(Gravity.CENTER_HORIZONTAL);
         Ui.add(h, say, daily > 0 && counting ? 12 : 8);
-        final String first = !counting ? "This phone is not letting LockGuard see the time. Ask your parent to look at it."
+        final String first = !counting ? java.text.DateFormat.getDateInstance(java.text.DateFormat.LONG).format(new java.util.Date())
                 : extra > System.currentTimeMillis() ? "Extra time until " + Ui.time(a, extra) + "."
                 : daily > 0 ? (used == 0 ? "Nothing used yet, of " + Ui.span(daily) + "." : Ui.span(used) + " used of " + Ui.span(daily) + ".")
                 : mostly(a, rep, used);
