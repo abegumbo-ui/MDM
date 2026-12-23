@@ -137,7 +137,7 @@ function renderTimeLimits(m,dv,part){
  renderSharedTime(m,dv);
  renderDayLimits(m,dv);
  renderChores(m,dv);
- m.append(h('div',{class:'card'},h('h2',null,'Good to know'),h('div',{class:'mute'},'Time is counted on the phone itself, so limits keep working with no internet. The count needs Android\'s "usage access" for the Agent: it asks for it by itself, and the Usage tab tells you if a phone refused. A lock you send yourself from Security always wins over these.')))}
+ m.append(h('div',{class:'card'},h('h2',null,'Good to know'),h('div',{class:'mute'},'Time is counted on the phone, so limits work with no internet too.')))}
 
 /** "YouTube for 2 hours EVERY day": a daily time allowance per site. It starts again each morning; it is not 2 hours from when it was approved. */
 function renderSiteLimits(m,dv,st,save){
@@ -175,7 +175,7 @@ function renderSiteLimits(m,dv,st,save){
   const host=inp.value.trim().toLowerCase().replace(/^[a-z]+:\/\//,'').replace(/^www\./,'').replace(/[\/?#:].*$/,'');
   if(!/^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/.test(host)){snack('Type a site name like youtube.com.',1);return}
   st.siteLimits[host]=parseInt(amount.value,10);inp.value='';await save('Saved. '+host+' has '+words(st.siteLimits[host])+' every day.')})));
- card.append(h('div',{class:'mute small',style:'margin-top:8px'},'YouTube Music is its own site: a limit on youtube.com does not count it, so give music.youtube.com its own. Extra time you give from the dashboard (or "turn off all restrictions") lifts the limit while it lasts.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'YouTube Music counts separately: give music.youtube.com its own limit. Extra time you give lifts the limit while it lasts.'));
  m.append(card)}
 
 /** "Turn the web filter off completely": no VPN and no page checking on this phone, only the app controls. For a phone with no
@@ -188,7 +188,7 @@ function renderNetworkFilterOff(m,dv){
  const row=function(title,text,on,fn,disabled){const s=sw(on,fn);if(disabled){const inp=s.querySelector&&s.querySelector('input');if(inp)inp.disabled=true;s.style.opacity='.5'}
   return h('div',{class:'setting',style:disabled?'opacity:.6':''},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},text)),s)};
  const card=h('div',{class:'card'},h('h2',null,'Network'),
-  h('div',{class:'mute'},'Everything that sits between this phone and the internet, in one place. A phone with no browser and only apps you approved does not need any of it: turn the VPN and the proxy off and apps run at full speed. App blocking, approvals, time limits and every other control keep working either way.'));
+  h('div',{class:'mute'},'Everything between this phone and the internet. A phone with only apps you approved and no browser can do without it and runs faster; blocking, approvals and time limits keep working.'));
  card.append(row('VPN (website filter)','Blocks bad sites by name for every app, and runs Safe Search, ad blocking, "internet off" and internet per app.'+state(vpnOn,i.filterRunning),vpnOn,function(on){
   if(!on&&!confirm('Turn the VPN off on this phone? No website will be blocked by name, and Safe Search, ad blocking, "internet off" and internet per app stop working until you turn it back on.')){render();return}
   c.networkFilterOff=!on;save(on?'Saved. The VPN comes back '+pickup()+'.':'Saved. The VPN goes off '+pickup()+'.')}));
@@ -334,7 +334,7 @@ const SITE_VIDEO_CHOICES=[['','Normal (the phone\'s general setting)'],['allow',
 const SITE_FILTER_HELP='Filter nudity only: each picture or video is checked on the phone and only what may show nudity is covered. Filter nudity and skin: that, and every patch of skin is covered too. A video that cannot be checked is covered. Hide and Block show nothing. Pictures and videos are chosen separately.';
 function renderSitesEditor(m,dv){
  const top=h('div',{class:'card'},h('h2',null,'Allowed sites'),
-  h('div',{class:'mute'},'This device\'s own list — other phones and browsers are unaffected. Anything not here shows a "Request access" prompt instead. A domain covers its subpages and subdomains; an exact page covers only that one link.'));
+  h('div',{class:'mute'},'Only this phone’s list. Anything not on it shows “Request access”. An address covers everything under it; an exact page covers just that link.'));
  const url=h('input',{type:'text',placeholder:'Site or link, e.g. khanacademy.org or https://example.com/page',class:'grow'});
  const type=h('select',null,new Option('Whole site and all its sub-sites','domain'),new Option('Only this one page','exact'));
  top.append(h('div',{class:'row',style:'margin-top:8px'},url,type,btn('Add','tonal',async function(){
@@ -379,10 +379,10 @@ function renderSitesEditor(m,dv){
 function renderSites(m,dv,part){
  if(part==='sites'){renderSitesPart(m,dv);return}
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Browser add-on'),
-  h('div',{class:'mute'},'A lighter Browser built right into the agent app, its own icon, nothing extra installed. Opens only the sites on this same allowlist. The separate standalone Browser app below is untouched either way.')),
+  h('div',{class:'mute'},'Our Browser inside LockGuard, with its own icon. It opens only the sites on this list.')),
   sw(dv.config.browserAddonEnabled,async function(on){dv.config.browserAddonEnabled=on;try{await saveConfigFor(dv,on?'Browser add-on on. Its icon is on the phone now.':'Browser add-on off.')}catch(e){snack(e.message,1)}}))));
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Make this the only browser'),
-  h('div',{class:'mute'},'Chrome, Samsung Internet and any other browser are taken off the phone (hidden, nothing to open), so every web link opens our Browser instead — the one that only opens sites from the list below. Switch this off and they come back. Nothing else to do.')),
+  h('div',{class:'mute'},'Chrome and every other browser disappear, and every link opens our Browser instead. Switch it off and they come back.')),
   sw(dv.config.restrictBrowsing,async function(on){dv.config.restrictBrowsing=on;try{await saveConfigFor(dv,on?'This is now the only browser. Phones apply it '+pickup()+'.':'Chrome and other browsers can be used again.')}catch(e){snack(e.message,1)}}))));
  if(part==='apps'){renderChromeLock(m,dv);return}
  renderSitesPart(m,dv);
@@ -462,7 +462,7 @@ function ytWhichCard(m,dv,k){
   const yo=c.youtubeOnlyApps||{on:false,allow:[]},allow=yo.allow||[];
   const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||((c.apps||{})[p]||{}).label||p};
   const box=h('div',{style:'margin-top:12px;border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:10px'});
-  box.append(simpleSwitch('YouTube only works in the apps I allow','Every other app can’t reach YouTube at all: modded YouTube apps (Morphe, ReVanced), other video players, apps with YouTube inside. Our YouTube and YouTube Music (in LockGuard) always work. Needs the website filter on the phone.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
+  box.append(simpleSwitch('YouTube only works in the apps I allow','No other app can reach YouTube, modded ones like Morphe and ReVanced too. Our YouTube and Music always work. Needs the website filter.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
   if(yo.on){
    box.append(h('div',{class:'small',style:'margin-top:6px;font-weight:500'},'Allowed: '+(['Our YouTube (LockGuard)'].concat(allow.map(lab)).join(', '))));
    for(const p of allow)box.append(h('div',{class:'row',style:'margin-top:4px;gap:8px;align-items:center'},h('div',{class:'grow small'},lab(p)),btn('Remove','outline',function(){c.youtubeOnlyApps={on:true,allow:allow.filter(function(x){return x!==p})};save(lab(p)+' can’t reach YouTube any more.')})));

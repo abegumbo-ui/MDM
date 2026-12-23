@@ -40,7 +40,7 @@ function chipsFor(d,full){
  if(d.info.deviceOwner===false)c.append(h('span',{class:'chip bad'},'Not device owner!'));
  if(needsUpdate(d))c.append(h('span',{class:'chip warn'},'Update available'));
  if(full){const vc=viaChip(d);if(vc)c.append(vc)}
- const n=pendingCount(d);if(n&&full)c.append(h('span',{class:'chip warn',title:pendingApps(d).map(function(p){return p.l||p.p}).join(', ')},n+' changes pending'));
+ const n=pendingCount(d);if(n&&full)c.append(h('span',{class:'chip warn',title:pendingApps(d).map(function(p){return p.l||p.p}).join(', ')},n+(n===1?' change':' changes')+' on the way'));
  return c}
 let devSearch='',devFilter='all';
 const bulkSel=new Set();
@@ -185,7 +185,7 @@ function renderPlayInstall(m,dv){
    dv.queuedInstalls=(dv.queuedInstalls||[]).concat([{id:'new'+Date.now(),link:link,approve:ok,at:Date.now()}]);paintQueue()}catch(e){out.textContent=e.message}};
  input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
  m.append(h('div',{class:'card'},h('h2',null,'Install from Google Play'),
-  h('div',{class:'mute'},'Paste an app\'s Google Play link and the phone installs it by itself, in the background, with no Play Store and no Google account needed on the phone. It then waits for your OK like any new app, unless you tick Approve right away. Needs the phone to be online. Only free apps.'),
+  h('div',{class:'mute'},'Paste an app’s Google Play link and the phone installs it by itself, with no Play Store or Google account. It waits for your OK unless you tick Approve right away. Free apps only.'),
   h('div',{class:'row',style:'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center'},input,h('label',{class:'row small',style:'gap:6px;white-space:nowrap'},approve,'Approve right away'),btn('Install on this phone','',go)),out,queue));
  paintQueue();}
 /** The install queue under "Install from Google Play": what the phone reported for each app sent from a link, refreshed every few seconds while anything is on its way. */
@@ -209,7 +209,7 @@ function installRow(dv,r){
  return h('div',{class:'app',style:'align-items:flex-start'},img,body)}
 function renderSystemApps(m,dv){
   const sal=h('div',{class:'card'},h('h2',null,'System apps'),
-   h('div',{class:'mute'},'Apps built into the phone with no icon of their own -- not what shows in "Apps on this phone". Scanning asks the phone directly; it is not kept in sync automatically. Blocking one of these needs extra confirmation: it can break a part of the phone.'));
+   h('div',{class:'mute'},'The phone’s own hidden parts, not in the normal app list. Blocking one can break the phone, so each asks you twice.'));
   sal.append(h('div',{style:'margin-top:8px'},btn('Scan for hidden system apps','tonal',async function(){
    await call('POST','/api/devices/'+dv.id+'/command',{type:'listSystemApps',args:{}});
    snack('Scanning. The phone reports back '+pickupNext()+' -- tap Refresh after a moment.');load()})));
@@ -245,7 +245,7 @@ function renderDeviceDetail(m,d){
  // the dashboard's own equivalent of AdminActivity's Overview toggle+status card) -----
  const ov=h('section',{class:'cols'});
  if(window.LockGuardApp&&state.session&&state.session.phone)ov.append(h('div',{class:'card'},h('h2',null,'Only on this phone'),h('div',{class:'mute'},'The master code, emergency unlock, handing the phone to another manager app, and teaching the Settings menu a screen are done on the phone itself.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open the phone\'s own screen','tonal',function(){window.LockGuardApp.phoneScreen()}))));
- if(d.syncPaused)ov.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not connected'),h('div',{class:'mute'},'This device is not connected to the dashboard because it was turned off (from this phone\'s own Admin screen, to save battery). It keeps enforcing whatever it had last. It reconnects only when someone turns it back on there — nothing here can reach it in the meantime.')));
+ if(d.syncPaused)ov.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not connected'),h('div',{class:'mute'},'Turned off from this phone’s own Administrator screen. It keeps the rules it had, but nothing you change here reaches it until someone turns it on again there.')));
  renderSos(ov,d);
  if(uiMode==='new')waitLine(ov,d);else{renderAppRequests(ov,d);siteRequestsCard(ov,d)} // the New look has them on its own home
  renderHealthSummary(ov,d);
@@ -270,7 +270,7 @@ function renderDeviceDetail(m,d){
  about.append(info);
  if(state.session.role==='admin'){
   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),
-   h('div',{class:'mute'},'Which client account (if any) this phone belongs to -- they see only their own devices and can manage this one from their own login. Admin always sees every device regardless.'));
+   h('div',{class:'mute'},'Who else can manage this phone. They log in themselves and see only their own phones. You always see all of them.'));
   const sel=h('select',{style:'width:100%;margin-top:8px'});
   sel.append(h('option',{value:''},'Admin only (no client)'));
   for(const c of clients)sel.append(h('option',{value:c.id},c.name+' ('+c.id+')'));
@@ -300,36 +300,39 @@ function renderDeviceDetail(m,d){
  const lockSub=getSub('security');
  const lk=h('section');
  if(lockSub==='screen'){
-  const lockBox=h('div',{class:'card'},h('h2',null,'Lock'),lockStatusRow(d));const lr=h('div',{class:'row',style:'margin-top:8px'});
+  const lockBox=h('div',{class:'card'},h('h2',null,'Screen lock'),lockStatusRow(d));const lr=h('div',{class:'row',style:'margin-top:8px'});
   lr.append(btn('Lock…','',async function(){
     const v=await ask('Lock this phone',[
      {key:'minutes',label:'How long',options:[['0','Just lock the screen'],['5','5 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours']]},
      {key:'message',label:'Message shown on the phone (optional)',placeholder:'e.g. Back at 3 PM. Call me if urgent.',max:140}],'Lock',
      'For a timed lock the phone shows your message and a countdown, and nothing else can be opened until time is up (or you unlock it). Emergency calls stay available.');
     if(!v)return;await queue('Lock','lock',{minutes:parseInt(v.minutes,10),message:v.message})}));
-  cmd(lr,'End timed lock','unlock',{},null,lockedNow(d)?'':'outline');
-  cmd(lr,'Set PIN or password','setPin',function(){const pin=prompt('New screen lock. Digits only (4 to 16) make a PIN; letters or symbols (4 to 64 characters) make a password. A pattern cannot be set from here.');return pin?{pin:pin}:null});
-  cmd(lr,'Remove screen lock','clearPin',{},'Take the screen lock (PIN, pattern or password) off this phone?','outline');
-  if(d.info.pinControl===false&&d.info.screenLock!==false)cmd(lr,'Turn on PIN control (shows a prompt on the phone)','askPinControl',{},'This makes a screen appear on the phone asking for its CURRENT lock. Whoever is holding the phone enters it once, and PIN control is on from then. Continue?','tonal');
+  cmd(lr,'End the lock','unlock',{},null,lockedNow(d)?'':'outline');
+  const canPin=d.info.pinControl||d.info.screenLock===false;
+  if(canPin)cmd(lr,'Set PIN or password','setPin',function(){const pin=prompt('New screen lock. Digits only (4 to 16) make a PIN; letters or symbols (4 to 64 characters) make a password. A pattern cannot be set from here.');return pin?{pin:pin}:null});
+  if(canPin&&d.info.screenLock!==false)cmd(lr,'Remove screen lock','clearPin',{},'Take the screen lock (PIN, pattern or password) off this phone?','outline');
+  if(!canPin)cmd(lr,'Let me change the lock…','askPinControl',{},'This makes a screen appear on the phone asking for its CURRENT lock. Whoever is holding the phone enters it once, and PIN control is on from then. Continue?','tonal');
   lockBox.append(lr);
-  lockBox.append(h('div',{class:'mute small',style:'margin-top:8px'},'End timed lock only ends a lock you started with Lock… (the countdown with your message). It does NOT remove the phone\'s PIN or pattern: use Remove screen lock for that (PIN control must be ON).'));
-  lockBox.append(h('div',{class:'mute small',style:'margin-top:10px'},(d.info.screenLock===false?'This phone has no screen lock. ':'The lock on it now: '+(d.info.lockStrength||'set')+'. ')+(d.info.pinControl?'PIN control is ready: Set PIN and Remove screen lock work.':'PIN control is not on yet. A phone with no lock gets it by itself. A phone that already has a lock needs its current lock entered ONCE (Android lets nobody else approve this): press "Turn on PIN control" above and the prompt appears on the phone, or on the phone go to LockGuard → Administrator → Security → Lock → Activate PIN Control.')));
-  lockBox.append(h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN or pattern the person chose themselves, not even the phone\'s maker. What you can do: take it off (Remove screen lock) or replace it (Set PIN), which needs PIN control to be ready (Overview). A PIN you set here is shown under Home → This phone. To make sure every lock is one you set, switch on \'Only the administrator can set the screen lock\' in Locks and codes → Restrictions.'));
+  if(!canPin)lockBox.append(h('div',{class:'mute',style:'margin-top:10px'},'To change or remove the lock from here, its current PIN has to be typed on the phone once. “Let me change the lock” asks for it there.'));
+  fold(lockBox,'locknote','About PINs',function(b){b.append(
+   h('div',{class:'mute',style:'margin-top:8px'},'A PIN or pattern chosen on the phone can’t be read by anyone. You can take it off or put your own in its place; yours is shown under Home → This phone.'),
+   h('div',{class:'mute',style:'margin-top:8px'},'So nobody can change yours: Restrictions → “Only the administrator can set the screen lock”.'),
+   canPin?null:h('div',{class:'mute',style:'margin-top:8px'},'On the phone itself it is under LockGuard → Administrator → Security → Lock → Activate PIN Control.'))});
   lk.append(lockBox);
   const appLockOn=!!d.info.appLock;
-  const alBox=h('div',{class:'card'},h('h2',null,'App lock'),
-   h('div',{class:'mute'},appLockOn?'On: opening LockGuard on the phone needs its own PIN.':'Off: anyone who opens LockGuard on the phone sees it with no extra check.'));
+  const alBox=h('div',{class:'card'},h('h2',null,'PIN for the LockGuard app'),
+   h('div',{class:'mute'},appLockOn?'On: opening LockGuard on the phone needs its own PIN.':'Off: anyone holding the phone can open LockGuard and see its screens. Settings still need your code.'));
   const alRow=h('div',{class:'row',style:'margin-top:8px'});
-  alRow.append(btn(appLockOn?'Change App PIN…':'Turn on App lock…','',async function(){
+  alRow.append(btn(appLockOn?'Change the PIN…':'Set a PIN…','',async function(){
     const pin=prompt('New app-lock PIN (4+ characters). Needed to open LockGuard on the phone.');
     if(!pin)return;await queue('App lock','setAppLockPin',{pin:pin})}));
-  if(appLockOn)alRow.append(btn('Turn off App lock','outline',async function(){
+  if(appLockOn)alRow.append(btn('Take it off','outline',async function(){
     if(!confirm('Turn off App lock on this phone?'))return;await queue('App lock','clearAppLockPin',{})}));
-  alBox.append(alRow,h('div',{class:'mute small',style:'margin-top:10px'},'Nobody can read a PIN the person chose themselves, not even the phone\'s maker -- same as the screen lock PIN above. Setting one here replaces whatever was set on the phone itself. Needs an agent build that knows setAppLockPin/clearAppLockPin -- if the phone replies "unknown command", update the agent first (Phone settings → Controls → Update agent) and try again once it has checked in. Applies '+pickup()+'.'));
+  alBox.append(alRow);
   lk.append(alBox);
  } else if(lockSub==='admincode'){
   const mc=h('div',{class:'card'},h('h2',null,'Administrator code (master code)'),
-   h('div',{class:'mute'},'Works on this phone with no internet (Agent → Administrator): lock, set PIN, install APKs, show/hide apps, release, erase. The phone only stores a scrambled version. Status: '+(d.masterSet?'set':'not set')+'.'));
+   h('div',{class:'mute'},'Opens the Parent screens on the phone, even with no internet. Keep it to yourself.'));
   mc.append(shownCodeRow(d.masterSet,d.masterCode));
   const code=h('input',{type:'password',placeholder:'New administrator code (6+ characters, letters/numbers/symbols)',style:'width:100%;margin-top:8px'});
   mc.append(code,h('div',{class:'row',style:'margin-top:8px'},
@@ -344,7 +347,7 @@ function renderDeviceDetail(m,d){
   lk.append(mc);
   // The user's code: not the administrator. Opens only what is allowed below, for a while, never adult sites.
   const uc=h('div',{class:'card'},h('h2',null,'User code (opens things for a while)'),
-   h('div',{class:'mute'},'A second code, for the person using the phone or someone you trust. It is NOT the administrator code: it cannot change settings or remove LockGuard. Typed on a blocked page or on the phone\'s User screen, it opens what you allow here, for a while, then it closes again by itself. Adult sites never open with it. Status: '+(d.unlockCodeSet?'set':'not set')+'.'));
+   h('div',{class:'mute'},'For the person using the phone. It opens what you allow below for a while, and can’t change any setting.'));
   uc.append(shownCodeRow(d.unlockCodeSet,d.unlockCodeShown));
   const ucode=h('input',{type:'password',placeholder:'New user code (4+ characters)',style:'width:100%;margin-top:8px'});
   uc.append(ucode,h('div',{class:'row',style:'margin-top:8px'},
@@ -375,7 +378,7 @@ function renderDeviceDetail(m,d){
   uc.append(kindsBox);
   lk.append(uc);
   lk.append(h('div',{class:'card'},h('h2',null,'Recovery code'),
-   h('div',{class:'mute'},'This phone\'s own code, generated by the phone itself the first time it ran. Always works here, with no internet, even with no administrator code set — different from every other phone\'s.'),
+   h('div',{class:'mute'},'If you ever lose your own code: this one opens the Parent screens on this phone only, with no internet too.'),
    d.fallbackCode?h('div',{class:'code',style:'margin-top:8px;font-size:22px;letter-spacing:2px'},fmtRecovery(d.fallbackCode)):h('div',{class:'mute small',style:'margin-top:8px'},'Not seen yet — shows up after this phone\'s first check-in.')));
   renderPhoneCodes(lk,d);
  }

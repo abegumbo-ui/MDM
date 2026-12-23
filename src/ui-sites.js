@@ -223,12 +223,12 @@ function pauseButton(d){
 /** PIN control ON or OFF, and what the lock on the phone is, in words. Android only tells how strong the lock is (not pattern vs PIN vs password); a lock set from here is always a PIN or a password. */
 function lockStatusRow(d){
  const i=d.info||{},row=h('div',{class:'row',style:'margin:2px 0 10px;flex-wrap:wrap'});
- row.append(h('span',{class:'chip '+(i.pinControl?'ok':'warn')},'PIN control: '+(i.pinControl?'ON':'OFF')));
- let now;
+  let now;
  if(i.screenLock===false)now='No screen lock';
- else if(i.lockByAgent)now='Lock now: a PIN or password you set from here'+(d.adminPin&&d.adminPin.ok?' ('+d.adminPin.pin+')':'');
- else now='Lock now: set on the phone, '+(i.lockStrength||'a lock')+' (Android does not say if it is a pattern, a PIN or a password)';
+ else if(i.lockByAgent)now='Locked with the one you set'+(d.adminPin&&d.adminPin.ok?' ('+d.adminPin.pin+')':'');
+ else now='Locked with one set on the phone';
  row.append(h('span',{class:'chip'},now));
+ if(i.screenLock!==false&&!i.pinControl)row.append(h('span',{class:'chip warn'},'You can’t change it yet'));
  return row}
 function renderInternetOff(box,d){
  if(d.isBrowser)return;
@@ -276,7 +276,7 @@ function renderLevels(box,d){
 /** Ad servers blocked phone-wide (with Moderate or Strict). */
 function renderBlockAds(m,dv){const c=dv.config;
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block ads'),
-  h('div',{class:'mute small'},dv.isWindows?'Ad servers are blocked in every browser and program on this computer (on Moderate and Strict). Needs LockGuard from November 13 or later; it updates itself.':dv.isBrowser?'No ads on web pages in this Browser, and no ads on YouTube (before or during videos, banners, promoted videos). Best effort on YouTube: it changes its pages from time to time.':'Ad servers are blocked in every app and browser on the phone, on every level (Chrome, Samsung Internet and the rest too). YouTube\'s own ads are removed in our Browser, the YouTube app, and Chrome with Inspection. A few apps may show empty boxes where ads were; switch it off if one stops working.')),
+  h('div',{class:'mute small'},dv.isWindows?'Ad servers are blocked in every browser and program on this computer (on Moderate and Strict). Needs LockGuard from November 13 or later; it updates itself.':dv.isBrowser?'No ads on web pages in this Browser, and no ads on YouTube (before or during videos, banners, promoted videos). Best effort on YouTube: it changes its pages from time to time.':'Ads are blocked in every app and browser. YouTube’s ads go away in our YouTube and Browser, and in Chrome with Inspection. Switch it off if an app stops working.')),
   sw(c.blockAds,async function(on){c.blockAds=on;try{await saveConfigFor(dv,on?'Ads blocked from the next check-in.':'Ads allowed again.')}catch(e){snack(e.message,1)}render()}))));
  renderAdsTuning(m,dv)}
 /**
@@ -315,7 +315,7 @@ function renderAdsTuning(m,dv){
 function renderAdsCovered(m,dv){const c=dv.config;if(dv.isWindows||!c.blockAds)return;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'Sites that refuse ad blocking'),
-  h('div',{class:'mute'},'Some sites will not open while ads are blocked. On these, the ads load so the site works, but every ad is covered in black and cannot be tapped. In our Browser; the ⋮ menu there also has "Show ads on this page (covered)".'));
+  h('div',{class:'mute'},'For sites that won’t open without their ads: the ads load, but each one is covered in black and can’t be tapped. In our Browser.'));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Notice them automatically'),
   h('div',{class:'mute'},'When a page says "turn off your ad blocker", the Browser switches that site to covered ads and reloads it by itself.')),
   sw(!c.adsAutoCoverOff,function(on){c.adsAutoCoverOff=!on;save(on?'The Browser notices such sites by itself.':'Only the sites listed here.')})));
@@ -359,7 +359,7 @@ function renderCallRules(m,dv){
    sel(c.callsIn,function(v){c.callsIn=v;save('Saved. Applies at the next check-in.')})),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Outgoing calls'),h('div',{class:'mute small'},'Calls to other numbers are stopped with a message. Emergency calls (911, 112 and so on) and voicemail always work.')),
    sel(c.callsOut,function(v){c.callsOut=v;save('Saved. Applies at the next check-in.')})),
-  h('div',{class:'mute small',style:'margin-top:8px'},'"Contacts" lets through anyone saved in the phone\'s contacts, and he can add contacts himself. For full control choose "Only the numbers below". To stop call controls being switched off in Settings, turn on "Block changing default apps" (Locks and codes → Restrictions).'),
+  h('div',{class:'mute small',style:'margin-top:8px'},'“Contacts” lets through anyone saved on the phone, and he can add people himself. For full control choose “Only the numbers below”.'),
   !(c.restrictions||{}).defaultAppsDisabled&&(wantIn||wantOut)?h('div',{style:'margin-top:8px'},btn('Turn on "Block changing default apps"','tonal',function(){c.restrictions=Object.assign({},c.restrictions,{defaultAppsDisabled:true});save('Turned on.')})):null));
  const nc=h('div',{class:'card'},h('h2',null,'Allowed numbers ('+(c.callNumbers||[]).length+')'),h('div',{class:'mute'},'Used by both settings above. A number matches however it is written (with or without the country code, spaces or dashes).'));
  (c.callNumbers||[]).forEach(function(n,i){nc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},(n.name?n.name+' · ':'')+n.number),btn('Remove','danger',function(){c.callNumbers.splice(i,1);save('Removed.')})))});
@@ -378,7 +378,7 @@ function renderContacts(m,dv){
  const sw2=function(key,title,desc,on,off){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},desc)),sw(c[key],function(v){c[key]=v;save(v?on:off)}))};
  m.append(h('div',{class:'card'},h('h2',null,'Contacts'),
   sw2('reportContacts','Show the phone\'s contacts here','The list is sent whenever it changes on the phone.','The list arrives with the next check-in.','Switched off.'),
-  sw2('syncContacts','Put the allowed numbers into the phone\'s contacts','Every number under Who can call → Allowed numbers shows up by name in the phone app. Only contacts added this way are ever changed or removed. Android has no way to stop him adding contacts himself; for full control set calls to "Only the numbers below".','Allowed numbers go into the phone\'s contacts at the next check-in.','The contacts added this way are removed at the next check-in.')));
+  sw2('syncContacts','Put the allowed numbers into the phone\'s contacts','Puts your allowed numbers into the phone’s contacts, by name. He can still add his own; for full control choose “Only the numbers below”.','Allowed numbers go into the phone\'s contacts at the next check-in.','The contacts added this way are removed at the next check-in.')));
  const list=dv.contacts||[],allowed=(c.callNumbers||[]).map(function(n){return n.number.replace(/\D/g,'').slice(-9)});
  const card=h('div',{class:'card'},h('h2',null,'On the phone ('+list.length+')'));
  if(dv.contactsAt)card.append(h('div',{class:'mute small'},'Updated '+ago(dv.contactsAt)));

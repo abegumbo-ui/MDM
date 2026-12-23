@@ -95,7 +95,7 @@ const PAGES={
  'device/location':function(m,d){renderFindNow(m,d);renderLocation(m,d)},
  'device/screen':function(m,d){renderScreenSound(m,d)},
  'device/usermenu':function(m,d){renderUserMenu(m,d)},
- 'device/menu':function(m){phoneLocalNote(m,'The Settings screens the phone\'s own menu opens. Most work with no setup. For a few that only this phone\'s maker has, open Settings, Settings Menu, Learn on the phone and go to the screen once. That can only be done with the phone in hand.')}};
+ 'device/menu':function(m){phoneLocalNote(m,'The Settings screens the phone’s own menu opens. A few that only this maker has must be shown to it once on the phone: Settings, Settings Menu, Learn.')}};
 
 /** One group of a phone: its tabs along the top, then the chosen page. The same in both looks. made = the pages drawn by renderDeviceDetail itself. */
 function groupPage(d,sec,made){
@@ -141,7 +141,7 @@ function renderApkInstall(m,dv){
   ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
   appBox.append(ar,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
-   h('div',{class:'mute small',style:'margin-top:8px'},'Uploads go to the Raspberry Pi (up to 2 GB, as long as the Pi and the phone have the room). The phone installs it by itself, without a tap. Uploads are kept for a week. Or use a link, or let the person install from the Play Store with "New apps wait for my approval" (Apps → Rules).'));
+   h('div',{class:'mute small',style:'margin-top:8px'},'Upload an app file (up to 2 GB) or paste a link. The phone installs it by itself. Uploads are kept for a week.'));
   m.append(appBox);
 }
 /** Every permission for an app that is already on the phone. */
@@ -190,7 +190,7 @@ function renderKiosk(m,dv){
     if(!on)for(const pkg in dv.config.apps)if(dv.config.apps[pkg].mode==='soft')delete dv.config.apps[pkg];
     try{await saveConfigFor(dv,on?'Home screen mode on. The phone switches '+pickup()+'.':'Home screen mode off.')}catch(e){snack(e.message,1)}render()})));
   hsCard.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hide the Administrator button'),
-   h('div',{class:'mute'},'Home screen mode always shows an "Administrator" button below the allowed apps, to get back in. Hiding it removes that button for everyone who picks up the phone -- dialing *#*#636#*#* on the phone itself, or turning this back off from here, both still work.')),
+   h('div',{class:'mute'},'Takes the Administrator button off the home screen. To get back in, dial *#*#636#*#* on the phone, or turn this off here.')),
    sw(dv.config.hideKioskAdmin,async function(on){dv.config.hideKioskAdmin=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})));
   m.append(hsCard);
   const smCard=h('div',{class:'card'},h('h2',null,'Settings Menu'),

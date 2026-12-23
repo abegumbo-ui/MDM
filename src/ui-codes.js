@@ -87,7 +87,7 @@ function renderAudit(m){
 /* ---------- settings: two-step login + alerts ---------- */
 function renderTwoStep(m){
  const card=h('div',{class:'card'},h('h2',null,'Two-step login'),
-  h('div',{class:'mute'},'After your password, ask for a 6-digit code from an authenticator app (Google Authenticator, Authy, 1Password and similar). Strongly recommended: the dashboard can lock and wipe phones. If you ever lose the app there is deliberately no way around it from this page: the owner of the Cloudflare account has to delete the "admin:totp" entry from the STATE storage.'));
+  h('div',{class:'mute'},'Ask for a 6-digit code from an authenticator app after your password. Strongly recommended: this dashboard can lock and wipe phones. Keep the app safe, because there is no way around it from this page.'));
  const body=h('div',{style:'margin-top:12px'});card.append(body);m.append(card);
  const draw=async function(){
   body.textContent='';
@@ -234,9 +234,9 @@ function renderBlockedScreens(m,dv){
  renderScreenByName(m,dv);
  const c=dv.config,list=c.blockedScreens||[];
  const card=h('div',{class:'card'},h('h2',null,'Blocked screens ('+list.length+')'),
-  h('div',{class:'mute'},'Screens picked on the phone with ✓ Block this screen (a Settings page, a screen of an app), or added here by name. Each closes the moment it opens. Everything blocked on the phone shows up here, and removing one here (or on the phone) opens it again at the next check-in.'));
+  h('div',{class:'mute'},'Screens you picked on the phone with “Block this screen”, or added here by name. Each one closes the moment it opens.'));
  card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Protect the certificate pages'),
-  h('div',{class:'mute small'},'LockGuard\'s own Settings pages (its accessibility switch, App info) always close the moment they open, and anything of its own that gets switched off is switched straight back on, so nobody can take its rights away. This switch also closes the pages that show or remove the phone\'s certificate. Not applied during an emergency unlock.')),
+  h('div',{class:'mute small'},'LockGuard’s own Settings pages always close by themselves, so nobody can take its rights away. This switch also closes the pages that show or remove its certificate.')),
   sw(c.protectScreens!==false,async function(on){c.protectScreens=on;try{await saveConfigFor(dv,on?'The certificate pages are protected.':'The certificate pages open normally. LockGuard\'s own pages stay protected.')}catch(e){snack(e.message,1)}render()})));
  const comps=c.blockedComponents||[];
  if(!list.length&&!comps.length)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'None yet.'));
@@ -252,7 +252,7 @@ function renderBlockedScreens(m,dv){
 function renderBlockedParts(m,dv){
  const c=dv.config,list=c.blockedParts||[];
  const card=h('div',{class:'card'},h('h2',null,'Parts of apps ('+list.length+')'),
-  h('div',{class:'mute'},'Block one part of an app instead of the whole app: a button, a tab, a feed (for example YouTube Shorts or Instagram Reels). You pick it on the phone itself: Administrator → Apps → Tap to block, open the app, tap the part. "Covered" puts a Blocked box over it so it cannot be seen or tapped; "Screen closed" leaves the screen whenever it appears. Uses LockGuard\'s accessibility, which it keeps on by itself.'));
+  h('div',{class:'mute'},'Close one part of an app: a button, a tab, a feed like YouTube Shorts. Pick it on the phone: Administrator → Apps → Tap to block, then open the app and tap the part.'));
  // Quick blocks: known parts of popular apps, found by the name of their button (English).
  const quick=[
   {key:'yt-shorts',label:'YouTube: Shorts',pkg:'com.google.android.youtube',desc:'Shorts',mode:'cover'},
