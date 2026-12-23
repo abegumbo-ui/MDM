@@ -1,5 +1,6 @@
 // Dashboard pages. Material 3 styling with plain CSS and vanilla JS (no build step, no libraries).
 import { STYLE } from "./ui-style.js";
+import { UI_LAYOUT } from "./ui-layout.js";
 import { UI_DEVICES } from "./ui-devices.js";
 import { UI_APPS } from "./ui-apps.js";
 import { UI_SITES } from "./ui-sites.js";
@@ -141,32 +142,7 @@ let deviceSearch='';
 // minute often throws the tab away and reloads it, which looked like "it goes back by itself").
 let subs={};try{subs=JSON.parse(sessionStorage.getItem('subs')||'{}')||{}}catch(e){subs={}}
 function saveSubs(){try{sessionStorage.setItem('subs',JSON.stringify(subs))}catch(e){}}
-const GROUPS=[
- {key:'overview',label:'Overview',icon:'home',subs:[['status','Status'],['messages','Messages'],['log','Activity log']]},
- {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Message alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
- {key:'apps',label:'Apps',icon:'apps',subs:[['main','Main'],['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['system','System apps'],['store','Play Store'],['appstore','App store'],['updates','Updates']]},
- {key:'youtube',label:'YouTube',icon:'apps',subs:[['main','Main'],['yt','YouTube'],['music','YouTube Music']]},
- {key:'time',label:'Screen time',icon:'clock',subs:[['main','Main'],['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']]},
- {key:'browser',label:'Browser',icon:'globe',subs:[['main','Main'],['summary','At a glance'],['access','Filter level'],['youtube','YouTube'],['history','Sites visited'],['sites','Allowed sites'],['apps','Browser apps'],['inspect','Inspection (advanced)']]},
- {key:'calls',label:'Calls & texts',icon:'phone',subs:[['rules','Who can call'],['contacts','Contacts'],['calllog','Call log'],['texts','Texts']]},
-{key:'internet',label:'Internet',icon:'wifi',subs:[['network','Wi-Fi'],['dns','Website filter'],['appnet','Internet for apps'],['traffic','Traffic log']]},
- {key:'security',label:'Security',icon:'shield',subs:[['screen','Screen lock'],['applock','App lock'],['admincode','Admin code'],['restrictions','Restrictions']]},
- {key:'device',label:'Device',icon:'device',subs:[['screen','Screen and sound'],['location','Location'],['usermenu','Phone menu'],['menu','Settings menu'],['updates','Updates'],['device','Controls']]}];
-/** The tabs of a group in the New look. Browser: the two rarely used tabs are one "Advanced", the YouTube tab (a copy of the YouTube group) is gone, and the filter-level tab no longer repeats the choices at the top of the page. Apps: hidden system apps live inside Blocked. Internet: the address lists say what they are. The Legacy look always uses GROUPS as written. */
-const NEW_SUBS={
- apps:[['regular','Apps'],['addons','Add-ons'],['kiosk','Home screen'],['blocking','Blocked'],['store','Play Store'],['appstore','App store'],['updates','Updates']],
- browser:[['summary','At a glance'],['access','Schedule and words'],['history','Sites visited'],['sites','Allowed sites'],['advanced','Advanced']],
- youtube:[['yt','YouTube']],
- time:[['report','Usage'],['limits','Limits'],['shabbos','Shabbos mode']],
- internet:[['network','Wi-Fi'],['dns','Blocked and allowed addresses'],['appnet','Internet for apps'],['traffic','Traffic log']]};
-// A link to a tab that the New look folded away goes to the tab that now holds it.
-const NEW_SUB_MAP={browser:{apps:'advanced',inspect:'advanced',youtube:{g:'youtube',s:'yt'}},apps:{system:'blocking'},youtube:{music:{g:'music',s:'music'}}};
-const NEW_SUB_HELP={
- 'browser/access':'Which kinds of site are closed, SafeSearch, pictures and ads are at the top of this page. These are the extras: a different level at set times, pictures on chosen sites, ads, blocked words. To block or allow one single address in every app, use Internet, Blocked and allowed addresses.',
- 'browser/advanced':'Rarely needed: web pages that open inside other apps, Chrome settings, and Inspection, which lets the filter look inside Chrome and other browsers.',
- 'internet/dns':'Block or allow single addresses by name (like example.com) in every app, not only in browsers. To close whole kinds of site (adult, gambling and so on) use Browser and web, the level at the top of that page.'};
-function subsFor(G){return uiMode==='new'&&NEW_SUBS[G.key]?NEW_SUBS[G.key]:G.subs}
-function getSub(g){const G=GROUPS.find(function(x){return x.key===g});const v=subs[g];const L=subsFor(G);return L.some(function(x){return x[0]===v})?v:L[0][0]}
+${UI_LAYOUT}
 /** The settings a search finds, best first: [{t,g,s,d}] (t = setting, g/s = group and tab, d = what it is about). */
 function searchSettings(q,extra,allowed){
  const seen=new Set(),scored=[];
@@ -195,7 +171,7 @@ function flashSetting(title){
    const box=n.closest('.setting')||n.closest('.card')||n;
    box.scrollIntoView({behavior:'smooth',block:'center'});box.classList.add('flash');setTimeout(function(){box.classList.remove('flash')},2200);return}
  }catch(e){}}
-function goTo(g,sub){rememberScroll();if(uiMode==='new'&&sub){const t=(NEW_SUB_MAP[g]||{})[sub];if(t&&typeof t==='object'){g=t.g;sub=t.s}else if(t)sub=t}setDeviceSection(g);if(sub){subs[g]=sub;saveSubs()}render()}
+
 let state=null,devices=[],browsers=[],windevices=[],clients=[],latest=null,tab='devices',openId=null,openBrowserId=null,openWinId=null,search='',sysAppSearch='';
 function route(){const x=(location.hash||'#devices').slice(1);
  if(x.indexOf('device/')===0){tab='devices';openId=x.slice(7);openBrowserId=null;openWinId=null}
@@ -338,11 +314,11 @@ function renderTabbar(){
  const add=function(icon,label,on,n,go){const b=h('button',{type:'button',class:on?'on':''},svgIcon(icon,'currentColor'),h('span',null,label));if(n)b.append(h('span',{class:'badge'},String(n)));b.onclick=go;el.append(b)};
  if(d){
   const home=uiMode==='new'?!deviceSection:(!deviceSection||deviceSection==='overview');
-  const nHome=(d.messages||[]).length+(d.appRequests||[]).length;
+  const nHome=(d.messages||[]).length+(d.appRequests||[]).length+(d.siteRequests||[]).length;
   add('home','Home',home,nHome,function(){if(uiMode==='new')backHome();else goTo('overview')});
   if(can('apps'))add('apps','Apps',deviceSection==='apps',0,function(){goTo('apps')});
   if(can('time'))add('clock','Time',deviceSection==='time',0,function(){goTo('time')});
-  if(can('browser'))add('globe','Web',deviceSection==='browser',(d.siteRequests||[]).length,function(){goTo('browser')});
+  if(can('browser'))add('globe','Web',deviceSection==='browser',0,function(){goTo('browser')});
   add('more','More',!home&&['apps','time','browser'].indexOf(deviceSection)<0,0,function(){moreSheet(d)});
  }else{
   const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
@@ -356,8 +332,7 @@ function moreSheet(d){
  const card=h('div',{class:'card'},h('h2',null,'More')),list=h('div',{class:'morelist'});card.append(list);
  const sheet=appSheet(card,function(){sheet.remove()});sheetTop=0;
  const row=function(icon,label,go){const b=h('button',{type:'button'},svgIcon(icon,'currentColor'),h('span',null,label));b.onclick=function(){sheet.remove();go()};list.append(b)};
- if(d){for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});
-  if(uiMode==='new'&&can('youtube'))row('apps','YouTube Music',function(){goTo('music')})}
+ if(d){for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});}
  const admin=state.session&&state.session.role==='admin',inApp=state.session&&state.session.phone;
  if(!inApp){
   if(d)row('device','All phones',function(){location.hash='devices'});

@@ -63,6 +63,13 @@ function collect(el, g, s, out, cardTitle) {
     const opts = el.children.filter((c) => typeof c !== "string" && c.tagName === "option" && c.value !== "" && c.value !== "__custom");
     if (opts.length >= 2) collect.choices.push({ el, opts, label: collect.label || "", title: title || "", g, s });
   }
+  // The same as a list of big buttons (choiceList): one button for each choice.
+  const called = cls.includes(" choices ") && el.getAttribute("data-name");
+  if (called && collect.choices) {
+    const opts = el.children.filter((c) => typeof c !== "string" && c.tagName === "button" && typeof c.onclick === "function");
+    const said = (b) => { const ct = find(b, (c) => / ct /.test(" " + (c.className || "") + " ")); return clean(text(ct || b)); };
+    if (opts.length >= 2) collect.choices.push({ el: {}, press: true, opts: opts.map((b) => ({ value: said(b), _text: said(b), go: b.onclick })), label: called, title: title || "", g, s });
+  }
   let label = "";
   for (const c of el.children) {
     const prev = collect.label;
@@ -96,8 +103,8 @@ function learnChoice(ctx, ch) {
   const out = [];
   for (const o of ch.opts) {
     try {
-      ch.el.value = o.value;
-      ch.el.onchange({ target: ch.el });
+      if (ch.press) o.go();
+      else { ch.el.value = o.value; ch.el.onchange({ target: ch.el }); }
     } catch { /* needs more than the page has here */ }
     const after = JSON.parse(vm.runInContext("JSON.stringify(devices[0].config||{})", ctx));
     const diff = {};

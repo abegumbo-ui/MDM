@@ -24,16 +24,6 @@ function cur(dv,pkg){const c=dv.config.apps[pkg];return c?{mode:c.mode,schedule:
 // Home screen mode is off, and from the Home Screen Mode tab (as "Allowed Apps") regardless of
 // on/off -- same shared data, same split AdminActivity itself keeps (its own "Show / Hide Apps"
 // vs "Allowed Apps" pickers), just reached from whichever tab actually applies right now.
-function renderAppEditor(m,dv){
- renderApps(m,dv);
- const al=h('div',{class:'card'},h('h2',null,'Apps on this phone'),h('div',{class:'mute'},'Every app actually installed here, with the same Default / Allow / Block / Schedule controls as App rules.'));
- const installedSorted=dv.packages.filter(function(a){return a.p!==SELF_PACKAGE}).sort(function(a,b){
-  const aa=cur(dv,a.p).mode==='allow'?0:1,ab=cur(dv,b.p).mode==='allow'?0:1;
-  return aa!==ab?aa-ab:0});
- for(const a of installedSorted)al.append(appRow({p:a.p,l:a.l,s:a.s,prot:a.protected,hiddenOn:a.h?1:0},dv));
- if(!dv.packages.length)al.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
- m.append(al);
-}
 // Whole-package hides (Android's setApplicationHidden, not the regular per-app Block mode) --
 // same list the phone's own Blocking > Block Whole Apps screen edits.
 function renderWholeAppBlocklist(m,dv){
@@ -127,49 +117,6 @@ function renderTrafficLog(m,dv){
   card.append(row)}
  m.append(card);
 }
-function renderApps(m,dv){
- const pend=new Map();
- for(const p of dv.applied.pending||[]){const a=dv.packages.find(function(x){return x.p===p});pend.set(p,(a&&a.l)||p)}
- if(pend.size){
-  const pc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Waiting for your approval ('+pend.size+')'),h('div',{class:'mute'},'New apps stay hidden on the phone until you approve them.'));
-  for(const [pkg,label] of pend){
-   const img=h('img',{src:'/api/icon/'+pkg,alt:'',style:'width:40px;height:40px;border-radius:10px'});img.onerror=function(){img.replaceWith(h('div',{class:'ph',style:'width:40px;height:40px;border-radius:10px;background:var(--surface-3)'}))};
-   pc.append(h('div',{class:'app'},img,h('div',{class:'grow'},h('div',{style:'font-weight:500'},label),h('div',{class:'mute small mono'},pkg),
-    h('div',{class:'row',style:'margin-top:8px'},
-     btn('Approve','',async function(){dv.config.apps[pkg]={mode:'allow',label:label};await saveConfigFor(dv,'Approved '+label+'. It appears on the phone '+pickup()+'.');render()}),
-     btn('Block','danger',async function(){dv.config.apps[pkg]={mode:'block',label:label};await saveConfigFor(dv,'Blocked '+label+'.');render()})))))}
-  m.append(pc)}
- const top=h('div',{class:'card'});
- const modeSeg=h('div',{class:'seg',style:'margin-top:10px'});
-const setMode=async function(block){if(!!dv.config.blockUnlisted===block)return;
- if(block&&!confirm('Block every app that is not set to Allow? Make sure Phone, Messages and Maps are set to Allow first (tap them, or set them below).')){return}
- dv.config.blockUnlisted=block;try{await saveConfigFor(dv,block?'Everything is blocked except the apps you allow.':'Everything is allowed except the apps you block.')}catch(e){snack(e.message,1)}render()};
-for(const [blk,label] of [[false,'Allow everything, block some'],[true,'Block everything, allow some']]){const b=h('button',{type:'button',class:!!dv.config.blockUnlisted===blk?'on':''},label);b.onclick=function(){setMode(blk)};modeSeg.append(b)}
-top.append(h('h2',null,'Which apps can be used?'),modeSeg,h('div',{class:'mute',style:'margin-top:8px'},dv.config.blockUnlisted?'Every app is blocked unless you set it to Allow. New apps stay blocked until you allow them. Phone, Settings and other protected parts are never blocked.':'Every app works unless you block it.'+(dv.config.homeScreen?' Soft block only shows up while Home screen mode is on: the app has no icon there but keeps running.':'')));
- top.append(h('div',{class:'setting',style:'margin-top:12px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep Settings closed'),h('div',{class:'mute'},'Opening Settings shows "Settings keeps stopping" and goes back to the home screen. To use it yourself, pause everything on the phone from the dashboard first. Needs the accessibility service turned on on the phone.')),sw(!!dv.config.lockSettings,async function(on){dv.config.lockSettings=on;try{await saveConfigFor(dv,on?'Settings is closed on the phone.':'Settings opens normally again.')}catch(e){snack(e.message,1)}render()})));
- const add=h('input',{type:'text',placeholder:'Add by package name, e.g. com.google.android.apps.maps',class:'grow'});
- top.append(h('div',{class:'row',style:'margin-top:8px'},add,btn('Add','tonal',async function(){
-  const v=add.value.trim();if(!v)return;dv.config.apps[v]={mode:'allow'};await saveConfigFor(dv,'Added '+v);render()})));
- const q=h('input',{type:'text',placeholder:'Search apps',value:search,style:'width:100%;margin-top:8px'});
- q.oninput=function(){search=q.value;const pos=q.selectionStart;render();const n=document.querySelector('#main input[placeholder="Search apps"]');if(n){n.focus();n.setSelectionRange(pos,pos)}};
- top.append(q);
- const viewSeg=h('div',{class:'seg',style:'margin-top:8px'});
- for(const [v,label] of [['list','List'],['grid','Squares']]){const b=h('button',{type:'button',class:appView()===v?'on':''},label);b.onclick=function(){try{localStorage.setItem('appView',v)}catch(e){}render()};viewSeg.append(b)}
- top.append(viewSeg);m.append(top);
-
- const list=h('div',{class:'card'});
- const apps=allApps(dv).filter(function(a){return fuzzyHit(search,(a.l||'')+' '+a.p.split('.').join(' '))}).sort(function(a,b){return appRank(search,a)-appRank(search,b)});
-  {const ex=typedApp(allApps(dv),search);if(ex)apps.unshift(ex)}
- if(!apps.length)list.append(h('div',{class:'mute'},devices.length?'No apps match.':'Apps appear here after a phone checks in.'));
- if(appView()==='grid'&&apps.length){
-  const open=gridOpen&&allApps(dv).find(function(x){return x.p===gridOpen});
-  if(open){const away=function(){gridOpen=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};const oc=h('div',{class:'card',id:'gridOpenCard'});oc.append(appRow(open,dv),h('div',{class:'row',style:'margin-top:8px'},btn('Close','outline',away)));list.append(appSheet(oc,away))}else gridOpen=null;
-  list.append(appGrid(apps,dv))}else{
-  // The rows are tall: the first 15 (the allowed ones come first), the rest when asked for. A search shows everything it finds.
-  const few=!search&&!allAppsShown&&apps.length>20;
-  for(const a of few?apps.slice(0,15):apps)list.append(appRow(a,dv));
-  if(few)list.append(h('div',{class:'row',style:'margin-top:12px;justify-content:center'},btn('Show all '+apps.length+' apps','tonal',function(){allAppsShown=true;rememberScroll();render();restoreScroll(scrollMem[viewKey()])})))}
- m.append(list)}
 let allAppsShown=false;
 /** After an app is tapped its settings card is somewhere down the Apps page: scroll to it (not to the top of the page, which shows nothing new). */
 /** How well an app matches the search: 0 exact name, 1 name starts with it, 2 a word starts with it, 3 name contains it, 4 package contains it, 5 only a loose match. */
@@ -200,29 +147,6 @@ function appView(){try{return localStorage.getItem('appView')==='grid'?'grid':'l
 let appSaveTimer=null;
 /** The square that was tapped in the Legacy look's Squares view: its full options (the same ones the list rows have) show above the squares. */
 let gridOpen=null;
-/** Apps as squares: tap one to switch it between the phone's default and the opposite (Allow when everything else is blocked, Block when everything else is allowed). Saved a moment after the last tap. */
-function appGrid(apps,dv){
- const blockAll=!!dv.config.blockUnlisted;
- const grid=h('div',{style:'display:grid;grid-template-columns:repeat(auto-fill,minmax(92px,1fr));gap:10px;margin-top:4px'});
- grid.append(h('div',{class:'mute small',style:'grid-column:1/-1'},'Tap an app to open its settings. Tap the small '+(blockAll?'allowed/blocked':'allowed/blocked')+' label under it to switch it quickly. Faded = blocked.'));
- for(const a of apps){
-  const tile=h('button',{type:'button',style:'display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 6px;border-radius:14px;background:var(--surface-2,var(--surface-3));border:2px solid transparent;cursor:pointer;color:inherit;font:inherit;text-align:center'});
-  const img=h('img',{src:'/api/icon/'+a.p+'?v='+(iconVer[a.p]||0),alt:'',loading:'lazy',style:'width:48px;height:48px;border-radius:12px'});img.onerror=function(){img.replaceWith(h('div',{class:'ph',style:'width:48px;height:48px;border-radius:12px;background:var(--surface-3)'}))};
-  const name=h('div',{style:'font-size:12px;line-height:1.2;word-break:break-word'},a.l||a.p);
-  const tag=h('span',{role:'button',tabindex:'0',title:'Switch it between allowed and blocked',style:'font-size:11px;padding:3px 9px;border-radius:99px;border:1px solid var(--outline-variant,#888);color:var(--on-surface-variant,inherit)'});
-  tile.append(img,name,tag);
-  let busy=false;const paint=function(){const m=cur(dv,a.p).mode;const blocked=!a.prot&&(m==='block'||(!m&&blockAll));const allowed=m==='allow'||m==='force'||a.prot;
-   tile.style.opacity=blocked?'0.45':'1';tile.style.borderColor=blocked?'var(--error)':(allowed&&blockAll?'var(--primary)':'transparent');
-   tag.textContent=a.prot?'always on':busy?'saving…':m==='broken'?'locked':blocked?'blocked':(m==='allow'?'allowed':blockAll?'blocked':'allowed')};
-  paint();
-  tile.onclick=function(){rememberScroll();gridOpen=a.p;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};
-  tag.onclick=function(ev){ev.stopPropagation();if(a.prot){snack('Protected: this part of the phone is never blocked.');return}
-   if(busy){snack('Still saving…');return}
-    const m=cur(dv,a.p).mode;const want=m==='broken'?(blockAll?'allow':''):blockAll?(m==='allow'?'':'allow'):(m==='block'?'':'block');
-   if(want)dv.config.apps[a.p]={mode:want,label:a.l};else delete dv.config.apps[a.p];
-   busy=true;paint();clearTimeout(appSaveTimer);appSaveTimer=setTimeout(async function(){try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.');busy=false;paint()}catch(e){busy=false;snack(e.message,1);render()}},700)};
-  grid.append(tile)}
- return grid}
 function appRow(a,dv,opts){
  opts=opts||{};
  const saved=cur(dv,a.p);const d=draft[a.p]||(draft[a.p]={mode:saved.mode,schedule:saved.schedule,onTap:saved.onTap});

@@ -681,7 +681,7 @@ export function assistantReply(input0, ctx0) {
     if (/^\s*(?:is|was) (?:he|she|they|my (?:son|daughter|kid)) (?:on|using|playing on) (?:his|her|their|the) phone(?: (?:right )?now| at the moment)?\s*\??\s*$/i.test(s5)) s5 = "when was he last online";
     textO = s5;
   }
-  // Round 6: the phone's protections (Device → Protection), "give it back on Friday", "this week", "dumb phone".
+  // Round 6: the phone's protections (Locks and codes → Extra protection), "give it back on Friday", "this week", "dumb phone".
   {
     const q6 = textO.toLowerCase().replace(/[’]/g, "'");
     const PROT = [
@@ -698,7 +698,7 @@ export function assistantReply(input0, ctx0) {
     const allow6 = /\b(?:let him|allow|unblock|stop blocking|turn off|switch off|disable|remove|cancel|undo)\b/.test(q6) && !stop6;
     if (hit6 && (stop6 || allow6) && !appsO.some((a) => a.l && a.l.length >= 4 && q6.includes(a.l.toLowerCase()) && !/^(?:phone|settings|files?|contacts)$/i.test(a.l))) {
       const cfg6 = ctxO.config || {}; const cur = !!(cfg6.restrictions && cfg6.restrictions[hit6[0]]);
-      if (allow6) return { say: "“" + hit6[1] + "” protects the phone, so I don’t turn it off. You can change it yourself on the dashboard (Device → Protection).", actions: [], guarded: true, why: "protections are never loosened by Abe" };
+      if (allow6) return { say: "“" + hit6[1] + "” protects the phone, so I don’t turn it off. You can change it yourself on the dashboard (Locks and codes → Extra protection).", actions: [], guarded: true, why: "protections are never loosened by Abe" };
       if (cur) return { say: "“" + hit6[1] + "” is already on for " + (ctxO.deviceName || "this phone") + ".", actions: [], why: hit6[1] + " already on" };
       return { say: "Done: “" + hit6[1] + "” is on. " + (hit6[0] === "uninstallAppsDisabled" ? "He can’t delete apps himself now; you still can from the dashboard." : "He can’t do that himself now."), actions: [{ type: "config", patch: { restrictions: { ...(cfg6.restrictions || {}), [hit6[0]]: true } } }], why: hit6[1] + " → on" };
     }
@@ -760,7 +760,7 @@ export function assistantReply(input0, ctx0) {
     if (/\b(?:what|which) (?:web ?)?sites?\b|\bwebsites? (?:did|has) he\b|\b(?:browsing|web) history\b|\b(?:try|tried|trying) to (?:go on|open|get on|visit)\b|\bbad (?:sites?|stuff)\b[^.]*\?|\banything bad\b/i.test(textO)) {
       const st8 = ctxO.phone && ctxO.phone.sites;
       if (!st8 || !st8.top || !st8.top.length)
-        return { say: ctxO.config && ctxO.config.recordSites ? "The phone hasn’t sent a list of sites yet. It comes with the next check-in." : "The phone isn’t keeping a list of the sites it opens. Switch on “Keep a list of the sites this phone opens” (Browser → History) and it starts from the next check-in.", actions: [], ask: { question: "Open it?", options: [{ label: "Open Browser history", go: { g: "browser", s: "history", t: "Keep a list of the sites this phone opens" } }] }, why: "site history" };
+        return { say: ctxO.config && ctxO.config.recordSites ? "The phone hasn’t sent a list of sites yet. It comes with the next check-in." : "The phone isn’t keeping a list of the sites it opens. Switch on “Keep a list of the sites this phone opens” (Websites → History) and it starts from the next check-in.", actions: [], ask: { question: "Open it?", options: [{ label: "Open Browser history", go: { g: "browser", s: "history", t: "Keep a list of the sites this phone opens" } }] }, why: "site history" };
       const bad = /\b(?:bad|blocked|tried|try|trying|anything)\b/i.test(textO);
       const rows = bad ? st8.top.filter((x) => x[2] > 0) : st8.top;
       const day8 = st8.day === new Date(nowO).toISOString().slice(0, 10) ? "today" : "on " + st8.day;
@@ -2706,7 +2706,7 @@ export function assistantReply(input0, ctx0) {
       { upTo: 99, pick: [["Google Maps", "standard, works offline once maps are downloaded", "install google maps"], ["Waze", "for driving; I can make it work without the rest of the internet", "install waze"]], avoid: "", tip: "" },
     ] },
     { re: /\b(e-?mail)\b/, label: "email app", tiers: [
-      { upTo: 99, pick: [["Gmail", "simple, good spam filter", "install gmail"]], avoid: "", tip: "The “Email only” setup on the Overview page allows only email apps." },
+      { upTo: 99, pick: [["Gmail", "simple, good spam filter", "install gmail"]], avoid: "", tip: "The “Email only” setup under Home → This phone allows only email apps." },
     ] },
     { re: /\b(browser|internet app|web app)\b/, label: "browser", tiers: [
       { upTo: 99, pick: [["The family Browser (in LockGuard)", "every site is checked, pictures can be filtered", ""], ["Chrome with the filter on", "works with the phone’s filter and SafeSearch", ""]], avoid: "Firefox, Opera, Tor and other browsers with built-in VPNs.", tip: "" },

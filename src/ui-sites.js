@@ -201,35 +201,6 @@ function renderPause(box,d){
  box.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Faster internet (lighter filter)'),
   h('div',{class:'mute'},'Apps are not slowed down: only site names go through the phone\'s filter, the rest goes straight out. Blocked sites and kinds of sites stay blocked, but an app that hides its site names (its own secure DNS) can get past, and the traffic list shows less. Cut-off apps and "internet only for chosen apps" keep the full filter. While a pause or "all restrictions off" is on, the phone uses this lighter filter by itself.')),
   sw(!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}))))}
-/** "Turn off all restrictions for a while": asks how long, shows what is going on, and turns everything back on from here. */
-function renderAllOff(box,d){
- if(d.isBrowser||d.isWindows)return;
- const c=d.config,now=Date.now(),on=(c.restrictionsOffUntil||0)>now;
- const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
- const words=function(mins){return mins>=2880?Math.round(mins/1440)+' days':mins>=120?Math.round(mins/60)+' hours':mins===60?'1 hour':mins+' minutes'};
- const card=h('div',{class:'card',style:on?'border:2px solid var(--error)':''},h('h2',null,on?'All restrictions are OFF':'Turn off all restrictions for a while'));
- if(on){
-  const left=Math.max(1,Math.round((c.restrictionsOffUntil-now)/60000));
-  const heard=(d.events||[]).filter(function(e){return String(e.m).indexOf('All restrictions are OFF')===0&&e.at>=(c.restrictionsOffSince||0)}).pop();
-  card.append(h('div',{class:'mute'},'Until '+hhmm(c.restrictionsOffUntil)+' ('+words(left)+' left). Everything comes back by itself then, even if the phone has no internet.'),
-   h('div',{class:'mute',style:'margin-top:4px'},heard?'The phone confirmed it at '+hhmm(heard.at)+'.':'Waiting for the phone to pick this up. A phone on the Raspberry Pi does it within seconds, one on Cloudflare at its next check-in.'));
-  const row=h('div',{class:'row',style:'margin-top:10px'});
-  row.append(btn('Turn everything back on now','',function(){c.restrictionsOffUntil=0;save('Restrictions come back on right away (at the phone\'s next check-in).')}));
-  row.append(btn('+ 30 minutes','tonal',function(){c.restrictionsOffUntil=Math.min(c.restrictionsOffUntil+30*60000,Date.now()+30*86400000);save('Extended until '+hl(c.restrictionsOffUntil)+'.')}));
-  card.append(row)}
- else{
-  card.append(h('div',{class:'mute'},'Everything on this phone stands down for the time you choose: the website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs. The phone stays managed, protects itself and keeps reporting. Everything comes back by itself when the time is up, even with no internet, or you turn it back on here yourself.'));
-  const sel=h('select');
-  for(const o of [[15,'15 minutes'],[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[240,'4 hours'],[480,'8 hours'],[1440,'1 day'],[4320,'3 days'],[10080,'1 week'],[20160,'2 weeks'],[43200,'30 days']])sel.append(new Option(o[1],o[0]));
-  sel.value='60';
-  const custom=h('input',{type:'number',min:'1',max:'43200',placeholder:'or minutes',style:'width:110px'});
-  const go=btn('Turn off all restrictions','danger',function(){
-   const mins=custom.value?Math.max(1,Math.min(43200,Math.round(Number(custom.value)))):Number(sel.value);
-   if(!confirm('Turn off ALL restrictions on '+d.name+' for '+words(mins)+'? Nothing is filtered or blocked until then.'))return;
-   c.restrictionsOffUntil=Date.now()+mins*60000;c.restrictionsOffSince=Date.now();
-   save('All restrictions off until '+hl(c.restrictionsOffUntil)+'.')});
-  card.append(h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'mute'},'For how long?'),sel,custom,go))}
- box.append(card)}
 /** The pause/play button on the top bar, next to the search: pauses EVERYTHING on this phone (web filter, blocked apps, screen time, bedtime, internet cut-offs) for a time you pick, or turns it all back on. */
 function pauseButton(d){
  const c=d.config,now=Date.now();
@@ -388,7 +359,7 @@ function renderCallRules(m,dv){
    sel(c.callsIn,function(v){c.callsIn=v;save('Saved. Applies at the next check-in.')})),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Outgoing calls'),h('div',{class:'mute small'},'Calls to other numbers are stopped with a message. Emergency calls (911, 112 and so on) and voicemail always work.')),
    sel(c.callsOut,function(v){c.callsOut=v;save('Saved. Applies at the next check-in.')})),
-  h('div',{class:'mute small',style:'margin-top:8px'},'"Contacts" lets through anyone saved in the phone\'s contacts, and he can add contacts himself. For full control choose "Only the numbers below". To stop call controls being switched off in Settings, turn on "Block changing default apps" (Security → Restrictions).'),
+  h('div',{class:'mute small',style:'margin-top:8px'},'"Contacts" lets through anyone saved in the phone\'s contacts, and he can add contacts himself. For full control choose "Only the numbers below". To stop call controls being switched off in Settings, turn on "Block changing default apps" (Locks and codes → Restrictions).'),
   !(c.restrictions||{}).defaultAppsDisabled&&(wantIn||wantOut)?h('div',{style:'margin-top:8px'},btn('Turn on "Block changing default apps"','tonal',function(){c.restrictions=Object.assign({},c.restrictions,{defaultAppsDisabled:true});save('Turned on.')})):null));
  const nc=h('div',{class:'card'},h('h2',null,'Allowed numbers ('+(c.callNumbers||[]).length+')'),h('div',{class:'mute'},'Used by both settings above. A number matches however it is written (with or without the country code, spaces or dashes).'));
  (c.callNumbers||[]).forEach(function(n,i){nc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},(n.name?n.name+' · ':'')+n.number),btn('Remove','danger',function(){c.callNumbers.splice(i,1);save('Removed.')})))});
@@ -401,7 +372,7 @@ function renderCallRules(m,dv){
  if(recent.length){nc.append(h('div',{style:'font-weight:500;margin-top:14px'},'Add from recent calls'));
   for(const x of recent)nc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},(x.name?x.name+' · ':'')+x.number),btn('Add','tonal',function(){c.callNumbers=(c.callNumbers||[]).concat([{name:x.name||'',number:x.number}]);save('Number added.')})))}
  m.append(nc);
- m.append(h('div',{class:'card'},h('div',{class:'mute small'},'Also in Security → Restrictions: "Block making calls" (all calls except emergency) and "Block sending and receiving SMS" (all texts). Android does not let an app block texts from just some numbers.')))}
+ m.append(h('div',{class:'card'},h('div',{class:'mute small'},'Also in Locks and codes → Restrictions: "Block making calls" (all calls except emergency) and "Block sending and receiving SMS" (all texts). Android does not let an app block texts from just some numbers.')))}
 function renderContacts(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const sw2=function(key,title,desc,on,off){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},desc)),sw(c[key],function(v){c[key]=v;save(v?on:off)}))};

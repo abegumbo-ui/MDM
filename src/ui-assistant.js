@@ -392,7 +392,7 @@ function renderHomeNew(m,d){
   if(r[0]==='safety')badge=healthProblems(d).filter(function(x){return x.level==='bad'}).length+(d.msgAlerts||[]).length;
   waiting+=badge;
   const row=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon(r[1],'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},r[2]),h('span',{class:'mute'},sum[r[0]]||'')),badge?h('span',{class:'badge'},String(badge)):null,h('span',{class:'mute'},'›'));
-  row.onclick=function(){if(r[0]==='log')goMore(r[3],r[4]);else goTo(r[3],r[4]);window.scrollTo(0,0)};
+  row.onclick=function(){goTo(r[3],r[4]);window.scrollTo(0,0)};
   list.append(row)}
  const more=h('details',{class:'more homemore',open:open['home-more']?'':null});
  more.ontoggle=function(){open['home-more']=more.open};
@@ -401,35 +401,9 @@ function renderHomeNew(m,d){
  m.append(h('div',{class:'row',style:'margin-top:14px'},btn('Arrange this page','outline',arrangeHome)));
  m.append(h('div',{class:'mute small',style:'margin-top:14px'},'Want the old screen? Use the New / Legacy switch at the top.'))}
 
-/** One part of a phone, in the new look: the few things that matter on top, everything else under "More settings". */
-function renderGroupNew(m,d,sec,body){
- const real=sec==='music'?'youtube':sec; // YouTube Music has its own page in the new look (its tabs live in the YouTube group)
- const G=GROUPS.find(function(g){return g.key===real});
+/** One part of a phone, in the New look: a way back to Home, then the same tabs and pages as the Legacy look. */
+function renderGroupNew(m,d,sec,made){
+ const G=GROUPS.find(function(g){return g.key===sec});
  const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
- m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},NEW_TITLES[sec]||G.label)));
- const ess={overview:essStatus,browser:essBrowser,apps:essApps,time:essTime,youtube:essYoutube,music:essMusic}[sec];
- const cur=sec==='music'?'music':getSub(sec);
- const content=h('div',{class:'content'});
- const old=h('div');
- const pills=h('div',{class:'pills'});
- for(const sub of (sec==='music'?[['music','YouTube Music']]:subsFor(G))){
-  const b=h('button',{class:sub[0]===cur?'on':''},sub[1]);
-  b.onclick=function(){subs[sec]=sub[0];saveSubs();render()};pills.append(b)}
- old.append(pills);
- if(GROUP_HELP[sec])old.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},GROUP_HELP[sec]));
- if(NEW_SUB_HELP[sec+'/'+cur])old.append(h('div',{class:'mute small',style:'margin:-4px 0 12px'},NEW_SUB_HELP[sec+'/'+cur]));
- old.append(typeof body[real].nodeType==='number'?body[real]:body[real][cur]);
- if(ess){
-  ess(content,d);
-  const det=h('details',{class:'more',open:open['more-'+sec]?'':null});
-  det.style.scrollMarginTop='72px';
-  const sum=h('summary',null,'More settings');
-  sum.onclick=function(){det.__user=true}; // only a press by the person scrolls, never the page painting itself open again
-  det.ontoggle=function(){open['more-'+sec]=det.open;
-   if(det.open&&det.__user&&det.scrollIntoView)setTimeout(function(){try{det.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){}},60);
-   det.__user=false};
-  det.append(sum,old);
-  content.append(det)}
- else content.append(old);
- m.append(content)}
+ m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},sec==='overview'?'Status and activity':G.label)),groupPage(d,sec,made))}
 `;

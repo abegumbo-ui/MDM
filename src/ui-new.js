@@ -83,8 +83,8 @@ const HOME_ROWS=[
  ['time','clock','Screen time','time',null],
  ['apps','apps','Apps','apps',null],
  ['browser','globe','Browser and web','browser',null],
- ['youtube','play','YouTube','youtube',null],
- ['music','play','YouTube Music','music',null],
+ ['youtube','play','YouTube','youtube','yt'],
+ ['music','play','YouTube Music','youtube','music'],
  ['calls','phone','Calls and texts','calls',null],
  ['location','pin','Location','device','location'],
  ['internet','wifi','Internet','internet',null],
@@ -93,10 +93,7 @@ const HOME_ROWS=[
  ['device','device','Phone settings','device',null],
  ['status','doc','Status and activity','overview',null],
  ['log','doc','Phone log: what it saw and did','overview','log']];
-const NEW_TITLES={overview:'Status and activity',safety:'Safety and alerts',apps:'Apps',youtube:'YouTube',music:'YouTube Music',time:'Screen time',browser:'Browser and web',calls:'Calls and texts',internet:'Internet',security:'Lock and security',device:'Phone settings'};
 
-/** Opens a group on one of its "more settings" tabs (the old tabs live inside "More settings" in the new look). */
-function goMore(sec,sub){open['more-'+sec]=true;goTo(sec,sub)}
 function backHome(){setDeviceSection(null);render();restoreScroll(scrollMem[viewKey()])}
 /** What the pictures of search results may do (also used by the New look's YouTube page). hide = nothing shows; skin = shows with skin covered; show = as they are. */
 const YT_SEARCH_PICS=[['hide','Hide their pictures'],['skin','Show with skin covered'],['show','Show them as they are']];
@@ -112,30 +109,29 @@ function controlsList(d){
  const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
  const word=function(n,one,many){return n+' '+(n===1?one:many)};
  const g=function(sec,sub){return function(){goTo(sec,sub);window.scrollTo(0,0)}};
- const more=function(sec,sub){return function(){goMore(sec,sub);window.scrollTo(0,0)}};
  const parental=[
-  {title:'Screen time per day',on:!!st.dailyLimit,text:st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No daily limit',group:'time',go:g('time')},
-  {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+st.bedtime.from+' to '+st.bedtime.to:'Not set',group:'time',go:g('time')},
-  {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','limits')},
+  {title:'Screen time per day',on:!!st.dailyLimit,text:st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No daily limit',group:'time',go:g('time','limits')},
+  {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+st.bedtime.from+' to '+st.bedtime.to:'Not set',group:'time',go:g('time','hours')},
+  {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','hours')},
   {title:'Time limits for single apps',on:nLimits>0,text:nLimits?word(nLimits,'app has','apps have')+' a limit':'None set',group:'apps',go:g('apps')},
-  {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time')},
+  {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time','limits')},
   {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'group','groups'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
-  {title:'New apps wait for my approval',on:!!c.approveNew,text:c.approveNew?'A new app stays hidden until you allow it':'New apps appear by themselves',group:'apps',go:g('apps')},
-  {title:'Home screen mode',on:!!c.homeScreen,text:c.homeScreen?'Only allowed apps open':'Off',group:'apps',go:more('apps','kiosk')},
+  {title:'New apps wait for my approval',on:!!c.approveNew,text:c.approveNew?'A new app stays hidden until you allow it':'New apps appear by themselves',group:'apps',go:g('apps','rules')},
+  {title:'Home screen mode',on:!!c.homeScreen,text:c.homeScreen?'Only allowed apps open':'Off',group:'apps',go:g('apps','kiosk')},
   {title:'YouTube',on:ytWhich(c,'yt')!=='free',text:ytWords[ytWhich(c,'yt')],group:'youtube',go:g('youtube')},
   {title:'YouTube Music',on:ytWhich(c,'music')!=='free',text:ytWords[ytWhich(c,'music')],group:'youtube',go:g('music')},
   {title:'Who can call and be called',on:(c.callsIn||'all')!=='all'||(c.callsOut||'all')!=='all',text:(c.callsIn||'all')==='all'&&(c.callsOut||'all')==='all'?'Anyone':'Only allowed numbers or contacts',group:'calls',go:g('calls')},
-  {title:'Call and text logs',on:!!(c.callLog||c.textLog),text:[c.callLog?'calls':'',c.textLog?'texts':''].filter(Boolean).join(' and ')||'Not kept',group:'calls',go:g('calls')},
+  {title:'Call and text logs',on:!!(c.callLog||c.textLog),text:[c.callLog?'calls':'',c.textLog?'texts':''].filter(Boolean).join(' and ')||'Not kept',group:'calls',go:g('calls','calllog')},
   {title:'Location',on:!!c.locationEvery,text:c.locationEvery?'Noted every '+c.locationEvery+' minutes':'Find it any time',group:'device',go:g('device','location')},
-  {title:'Message alerts',on:!!c.messageAlerts,text:c.messageAlerts?'Worrying words in chats are reported':'Off',group:'safety',go:g('safety')},
-  {title:'Picture alerts',on:!!c.nudityAlerts,text:c.nudityAlerts?'Photos are checked on the phone':'Off',group:'safety',go:g('safety')},
+  {title:'Message alerts',on:!!c.messageAlerts,text:c.messageAlerts?'Worrying words in chats are reported':'Off',group:'safety',go:g('safety','msgalerts')},
+  {title:'Picture alerts',on:!!c.nudityAlerts,text:c.nudityAlerts?'Photos are checked on the phone':'Off',group:'safety',go:g('safety','msgalerts')},
   {title:'History of sites, searches and videos',on:!!(c.recordSites||c.recordSearches||c.recordVideos),text:[c.recordSites?'sites':'',c.recordSearches?'searches':'',c.recordVideos?'videos':''].filter(Boolean).join(', ')||'Not kept',group:'browser',go:g('browser','history')}];
  const filtering=[
   {title:'Website filter level',on:true,text:lvl,group:'browser',go:g('browser')},
   {title:'SafeSearch',on:!!c.safeSearch&&!c.safeSearchOff,text:c.safeSearch&&!c.safeSearchOff?'Forced on Google, Bing and DuckDuckGo':'Off',group:'browser',go:g('browser')},
   {title:'Ads blocked',on:!!c.blockAds,text:c.blockAds?'On':'Off',group:'browser',go:g('browser')},
-  {title:'Pictures on web pages',on:!!(c.blockImages||(c.pictureGuard&&c.pictureGuard!=='off')),text:c.blockImages?'No pictures':(c.pictureGuard&&c.pictureGuard!=='off'?'Checked before they show':'All shown'),group:'browser',go:g('browser')},
-  {title:'Blocked words',on:(c.blockedWords||[]).length>0,text:(c.blockedWords||[]).length?word((c.blockedWords||[]).length,'word','words'):'None',group:'browser',go:g('browser','access')},
+  {title:'Pictures on web pages',on:!!(c.blockImages||(c.pictureGuard&&c.pictureGuard!=='off')),text:c.blockImages?'No pictures':(c.pictureGuard&&c.pictureGuard!=='off'?'Checked before they show':'All shown'),group:'browser',go:g('browser','pictures')},
+  {title:'Blocked words',on:(c.blockedWords||[]).length>0,text:(c.blockedWords||[]).length?word((c.blockedWords||[]).length,'word','words'):'None',group:'browser',go:g('browser','words')},
   {title:'Allowed sites',on:nSitesOk>0,text:nSitesOk?word(nSitesOk,'site','sites'):'None',group:'browser',go:g('browser','sites')},
   {title:'YouTube Restricted Mode',on:(c.youtubeDns||'off')!=='off',text:(c.youtubeDns||'off')==='off'?'Off':(c.youtubeDns==='strict'?'Strict':'Moderate'),group:'youtube',go:g('youtube')},
   {title:'Blocked and allowed addresses',on:(c.dnsBlocklist||[]).length+(c.dnsAllowlist||[]).length>0,text:word((c.dnsBlocklist||[]).length,'blocked','blocked')+', '+word((c.dnsAllowlist||[]).length,'allowed','allowed'),group:'internet',go:g('internet','dns')},
@@ -165,9 +161,9 @@ function renderControlsNew(m,d){
  block('Parental controls',cl.parental);
  block('Filtering',cl.filtering)}
 function simpleSwitch(title,text,on,onchange){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),text?h('div',{class:'mute'},text):null),sw(on,onchange))}
-/** A column of big choices (like a radio list). choices = [[value,title,text],...] */
-function choiceList(choices,cur,onpick){
- const box=h('div',{class:'choices'});
+/** A column of big choices (like a radio list). choices = [[value,title,text],...]. name: what the search index and Abe call this setting. */
+function choiceList(choices,cur,onpick,name){
+ const box=h('div',{class:'choices'});if(name)box.setAttribute('data-name',name);
  for(const o of choices){
   const b=h('button',{type:'button',class:'choice'+(String(o[0])===String(cur)?' on':'')},h('span',{class:'rb'}),h('span',{class:'grow'},h('span',{class:'ct'},o[1]),o[2]?h('span',{class:'mute'},o[2]):null));
   b.onclick=function(){if(String(o[0])!==String(cur))onpick(o[0])};box.append(b)}
@@ -176,10 +172,9 @@ function siteRequestsCard(m,dv){
  renderAbeApproved(m,dv);renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes,abe:r.abe}}),dv)}
 
 function renderDeviceNew(m,d,body){
- const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='music'||deviceSection==='controls'||deviceSection==='pictures')?deviceSection:null;
+ const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='controls')?deviceSection:null;
  if(!sec){renderHomeNew(m,d);return}
  if(sec==='controls'){renderControlsNew(m,d);return}
- if(sec==='pictures'){renderPicturesNew(m,d);return}
  renderGroupNew(m,d,sec,body)}
 
 /** "Right now": the four things a parent reaches for in the moment, each asking for a time. In the New look they live only here. */
@@ -235,27 +230,19 @@ function coreTiles(d){
   b.onclick=function(){goTo(t[0]);window.scrollTo(0,0)};
   grid.append(b)}
  return grid}
-/** Pictures, a page of its own in the new look. */
-function renderPicturesNew(m,d){
- const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
- m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},'Pictures and videos')));
- const content=h('div',{class:'content'});
- if(!can('browser'))content.append(h('div',{class:'card mute'},'You do not have access to this part.'));
- else essPictures(content,d);
- m.append(content)}
 /** Pictures and videos on web pages in one place: what is hidden, whose skin is covered, videos, the sites set differently, photo alerts. */
 function essPictures(box,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const cur=c.blockImages?'none':(c.pictureGuard||'off');
- const card=h('div',{class:'card'},h('h2',null,'Pictures on web pages'),h('div',{class:'mute',style:'margin-bottom:8px'},'Every picture is checked on the phone itself before it shows; nothing is sent anywhere. Works in our own Browser'+(c.tlsInspection?', Chrome, Samsung Internet and Edge.':'. For Chrome, Samsung Internet and Edge as well, Inspection has to be on (Websites → More settings).')));
+ const card=h('div',{class:'card'},h('h2',null,'Pictures on web pages'),h('div',{class:'mute',style:'margin-bottom:8px'},'Every picture is checked on the phone itself before it shows; nothing is sent anywhere. Works in our own Browser'+(c.tlsInspection?', Chrome, Samsung Internet and Edge.':'. For Chrome, Samsung Internet and Edge as well, Inspection has to be on (Websites → Advanced).')));
  card.append(choiceList([
   ['off','Show all pictures',''],
   ['nudity','Hide pictures that may show nudity','Everything else shows as it is.'],
   ['skin','Hide those, and cover skin','Grey blocks over skin in every picture.'],
   ['none','No pictures at all','Pages load with text only.']],cur,function(v){
   if(v==='none')c.blockImages=true;else{c.blockImages=false;c.pictureGuard=v}
-  save(v==='off'?'All pictures shown.':v==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')}));
+  save(v==='off'?'All pictures shown.':v==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')},'Pictures on web pages'));
  if(cur==='skin'){
   const wh=h('div',{class:'seg'});
   for(const o of [['all','Everyone'],['women','Women only'],['men','Men only']]){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];save('Saved. From the next check-in.')}};wh.append(b)}
@@ -263,15 +250,19 @@ function essPictures(box,dv){
  box.append(card);
  renderPictureLevel(box,dv);
  const vc=h('div',{class:'card'},h('h2',null,'Videos on web pages'));
- vc.append(choiceList([['allow','Play as they are',''],['block','Blocked','Videos do not play. YouTube has its own page.']],c.blockVideos?'block':'allow',function(v){c.blockVideos=v==='block';save(c.blockVideos?'Videos on web pages are blocked.':'Videos on web pages play.')}));
+ vc.append(choiceList([['allow','Play as they are',''],['block','Blocked','Videos do not play. YouTube has its own page.']],c.blockVideos?'block':'allow',function(v){c.blockVideos=v==='block';save(c.blockVideos?'Videos on web pages are blocked.':'Videos on web pages play.')},'Videos on web pages'));
  box.append(vc);
  const sites=c.sites||{},diff=Object.keys(sites).filter(function(k){const s=sites[k]||{};return s.type!=='youtube'&&(s.pictures||s.videos||s.blockImages)});
  const word=function(list,v){const o=list.find(function(x){return x[0]===v});return v&&o?o[1]:'normal'};
  const sc=h('div',{class:'card'},h('h2',null,'Sites set differently ('+diff.length+')'),h('div',{class:'mute'},'Any approved site can show its pictures or videos differently: set it next to the site on the Websites page.'));
  for(const k of diff){const s=sites[k];sc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500;word-break:break-all'},s.label||s.url),h('div',{class:'mute small'},'Pictures: '+word(SITE_PICTURE_CHOICES,s.pictures||(s.blockImages?'block':''))+' · Videos: '+word(SITE_VIDEO_CHOICES,s.videos||'')))))}
- sc.append(h('div',{class:'row',style:'margin-top:10px'},btn('Open the Websites page','tonal',function(){goTo('browser');window.scrollTo(0,0)})));
+ sc.append(h('div',{class:'row',style:'margin-top:10px'},btn('Open the list of sites','tonal',function(){goTo('browser','sites');window.scrollTo(0,0)})));
  box.append(sc);
- if(!dv.isWindows&&!dv.isBrowser)renderNudityAlerts(box,dv)}
+ renderNoPictureSites(box,dv);
+ const older=(c.imagesAllow||[]).slice();
+ if(older.length){const oc=h('div',{class:'card'},h('h2',null,'Older "show pictures anyway" sites'));
+  for(const x of older)oc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x),btn('Remove','outline',function(){c.imagesAllow=(c.imagesAllow||[]).filter(function(y){return y!==x});save('Removed.')})));
+  box.append(oc)}}
 /** The apps a plan is about (a planned "allow WhatsApp", a scheduled block of TikTok, no internet for an app). */
 function planApps(p){const s=p.set||{};return (p.pkg?[p.pkg]:[]).concat(Object.keys(s.apps||{})).concat(s.noInternetApps||[])}
 /** A short title for a plan in the list of schedules: the app it's about, or what it changes. */
@@ -283,14 +274,16 @@ function planTitle(dv,p){
 function renderSchedules(box,dv){
  const c=dv.config,st=c.screenTime||{},rows=[];
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
- if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),null]);
+ const hours=function(){goTo('time','hours');window.scrollTo(0,0)};
+ if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),hours]);
+ if(st.schoolTime)rows.push(['School time','Only the basics '+hoursText(st.schoolTime),hours]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
- for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goMore('internet','appnet')}])}
- for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser');window.scrollTo(0,0)}]);
- for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),null]);
- const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',null]);
+ for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goTo('internet','appnet')}])}
+ for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser','sites');window.scrollTo(0,0)}]);
+ for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),hours]);
+ const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',function(){goTo('time','shabbos');window.scrollTo(0,0)}]);
  // Planned with Abe, the assistant (or here): each one, including the ones for single apps.
- for(const p of (c.plans||[]))if(p.on!==false)rows.push([planTitle(dv,p),p.label||p.type,function(){backHome&&uiMode==='new'?backHome():goTo('overview');window.scrollTo(0,0)}]);
+ for(const p of (c.plans||[]))if(p.on!==false)rows.push([planTitle(dv,p),p.label||p.type,function(){goHome();window.scrollTo(0,0)}]);
  const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));
  for(const r of rows){
   const inner=[h('span',{class:'grow'},h('span',{class:'ct'},r[0]),h('span',{class:'mute'},r[1]))];

@@ -254,7 +254,7 @@ export function dailyReport(devices, today) {
     if (blocked.length) lines.push("Blocked sites: " + blocked.length + " (" + blocked.slice(0, 3).map(([s]) => s).join(", ") + ")");
     const start = Date.parse(today + "T00:00:00Z") - 14 * 3600000; // generous: the phone's day in any time zone
     const words = (d.msgAlerts || []).filter((m) => m.at >= start).length;
-    if (words) lines.push("Worrying words: " + words + " (Safety → Message alerts)");
+    if (words) lines.push("Worrying words: " + words + " (Safety → Alerts)");
     const reqs = (d.siteRequests || []).length + (d.appRequests || []).length;
     if (reqs) lines.push("Requests waiting for you: " + reqs);
     if (lines.length) blocks.push(d.name + "\n" + lines.map((l) => "- " + l).join("\n"));
