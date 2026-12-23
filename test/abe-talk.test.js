@@ -3,6 +3,10 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { assistantReply } from "../src/assistant.js";
+import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "../src/search-index.js";
+import { ABE_MODEL } from "../src/abe-model.js";
+
+const catalog = { index: SETTINGS_INDEX, switches: SETTINGS_SWITCHES, choices: SETTINGS_CHOICES, model: ABE_MODEL }; // as on the dashboard
 
 const NOW = new Date(2026, 11, 23, 15, 0).getTime();
 const APPS = [["com.whatsapp", "WhatsApp"], ["com.zhiliaoapp.musically", "TikTok"], ["com.instagram.android", "Instagram"], ["com.snapchat.android", "Snapchat"], ["com.google.android.youtube", "YouTube"], ["com.roblox.client", "Roblox"]].map(([p, l]) => ({ p, l }));
@@ -10,7 +14,7 @@ const APPS = [["com.whatsapp", "WhatsApp"], ["com.zhiliaoapp.musically", "TikTok
 function talk(...lines) {
   let last = null, r = null; const history = [], snaps = [], s = { config: { apps: {}, screenTime: {} }, plans: [] };
   for (const text of lines) {
-    r = assistantReply(text, { apps: APPS, plans: s.plans, last, history: history.slice(), now: NOW, config: s.config, requests: [], waiting: [], phone: { usage: { "2026-12-23": { total: 200, apps: [{ p: "com.google.android.youtube", l: "YouTube", m: 130 }] } } }, deviceName: "Dovid" });
+    r = assistantReply(text, { apps: APPS, plans: s.plans, last, history: history.slice(), now: NOW, config: s.config, requests: [], waiting: [], phone: { usage: { "2026-12-23": { total: 200, apps: [{ p: "com.google.android.youtube", l: "YouTube", m: 130 }] } } }, deviceName: "Dovid", catalog });
     if (r.undoLast && snaps.length) Object.assign(s, JSON.parse(snaps.pop()));
     if ((r.actions || []).length) snaps.push(JSON.stringify(s));
     for (const a of r.actions || []) {
@@ -65,4 +69,21 @@ test("undo puts back only what the change touched", () => {
   const now = { apps: { a: { mode: "block" }, b: { mode: "block" }, c: { mode: "block" } }, safeSearch: false, sites: { x: 1, y: 2 }, blockAds: true };
   revert(now, before, after);
   assert.deepEqual(now, { apps: { a: { mode: "allow" }, c: { mode: "block" } }, safeSearch: false, sites: { x: 1, y: 2 } });
+});
+
+test("a clock time is a clock time, tonight or every night, one digit or two", () => {
+  assert.deepEqual(talk("lock his phone at 10").r.actions, [], "asks morning or evening; never locks at once");
+  const t = talk("lock his phone at 9", "every night", "no make it 10", "except friday");
+  assert.deepEqual(t.plans.map((p) => [p.type, p.at, p.days.join("")]), [["lock", "22:00", "012346"]]);
+  assert.equal(t.config.quietMode, undefined, "Shabbos mode is left alone");
+  assert.deepEqual(talk("bedtime at 10 pm except friday").config.screenTime.bedtime, { days: [0, 1, 2, 3, 4, 6], from: "22:00", to: "07:00" });
+});
+
+test("only our YouTube, that one, off early, more on weekends", () => {
+  assert.equal(mode(talk("allow youtube", "actually allow it but only our youtube"), "com.google.android.youtube"), "block");
+  assert.equal(talk("which app does he use the most", "limit that one to 30 minutes").config.screenTime.appLimits["com.google.android.youtube"], 30);
+  assert.equal(talk("ground him", "until sunday", "ok let him off early").r.actions.length > 0, true);
+  assert.deepEqual(talk("limit youtube to 2 hours on weekends").r.actions[0].patch["screenTime/appDayLimits/com.google.android.youtube"], [120, null, null, null, null, null, 120]);
+  const both = talk("block reddit").r.actions.map((a) => a.type);
+  assert.deepEqual(both, ["app", "site"], "the app and its website");
 });
