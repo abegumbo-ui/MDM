@@ -12,20 +12,16 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
 import org.json.JSONObject;
 
-import java.text.DateFormat;
-import java.util.Date;
-
 /**
  * Status and enrollment screen. Actions are locked behind codes the administrator controls: one-time
  * codes made in the dashboard (install an APK, remove the agent) or the offline master code.
  */
-public class MainActivity extends Activity {
+public class MainActivity extends Screen {
     private static final int PICK_MESSAGE_PHOTO = 1;
     private static final int REQUEST_CODE_ENTRY = 2;
     private static final int REQUEST_APP_PIN = 3;
@@ -45,27 +41,15 @@ public class MainActivity extends Activity {
     private static boolean suppressNextLockReset = false;
     private boolean locked;
 
-    private TextView status;
-    private LinearLayout logoHolder;
-    private LinearLayout statusCard;
-    private TextView updateText;
-    private LinearLayout ownerBox;
-    private LinearLayout modeBox;
-    private LinearLayout switchBox;
     private boolean showEnroll;
     private boolean reshowFrp;
-    private LinearLayout enrollBox;
-    private LinearLayout actionsBox;
     private EditText serverField;
     private EditText codeField;
     private android.widget.Button enrollButton;
-    private android.widget.Button updateButton;
-    private android.widget.Button refreshButton;
-    private LinearLayout statusIconBox;
-    private android.widget.ImageView statusIcon;
-    private LinearLayout quickGrid;
-    private LinearLayout homeRoot;
-    private LinearLayout updatingBox;
+    /** Why connecting to the dashboard did not work, under its button. */
+    private TextView enrollNote;
+    /** Home: "a new LockGuard is ready", and apps being installed right now (looked at every 2 seconds while Home is open). */
+    private Ui.Col newsBox, updatingBox;
     private final Runnable refreshUpdating = new Runnable() {
         @Override
         public void run() {
@@ -73,17 +57,15 @@ public class MainActivity extends Activity {
             refreshHandler.postDelayed(this, 2000);
         }
     };
-    /** Whether the bottom bar is shown (only once the phone is set up); changes rebuild the screen frame. */
-    private Boolean navShown;
     private final android.os.Handler refreshHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    /** Redraws the status the moment restrictions turned off for a while come back on (red turns green again). */
+    /** Redraws Home the moment restrictions turned off for a while come back on. */
     private final Runnable offEnds = this::refresh;
 
     /** "9:30 PM" today, or "Tue 9:30 PM" on another day. */
     private String whenText(long at) {
-        String time = DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(at));
+        String time = Ui.time(this, at);
         if (android.text.format.DateUtils.isToday(at)) return time;
-        return new java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(new Date(at)) + " " + time;
+        return new java.text.SimpleDateFormat("EEE", java.util.Locale.getDefault()).format(new java.util.Date(at)) + " " + time;
     }
 
     @Override
@@ -101,163 +83,17 @@ public class MainActivity extends Activity {
         checkAppLock();
         if (locked) return;
         seedDnsDefaultsIfNeeded();
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
-        root.setPadding(pad, Ui.dp(this, 12), pad, pad);
-
-        // The header: the name, a new LockGuard when there is one, and the three dots.
-        LinearLayout header = new LinearLayout(this);
-        header.setOrientation(LinearLayout.HORIZONTAL);
-        header.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        TextView headName = Ui.headline(this, "LockGuard");
-        headName.setTextSize(24);
-        headName.setPadding(Ui.dp(this, 4), Ui.dp(this, 10), 0, Ui.dp(this, 10));
-        header.addView(headName, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        android.widget.ImageView menu = new android.widget.ImageView(this);
-        menu.setImageResource(R.drawable.ic_more_dots);
-        menu.setColorFilter(Theme.get(this).text);
-        menu.setPadding(Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10), Ui.dp(this, 10));
-        android.util.TypedValue round = new android.util.TypedValue();
-        getTheme().resolveAttribute(android.R.attr.selectableItemBackgroundBorderless, round, true);
-        menu.setBackgroundResource(round.resourceId);
-        menu.setContentDescription("More");
-        menu.setOnClickListener(v -> moreMenu());
-        header.addView(menu, new LinearLayout.LayoutParams(Ui.dp(this, 44), Ui.dp(this, 44)));
-        Ui.add(root, header, 0);
-        logoHolder = new LinearLayout(this);
-        logoHolder.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, logoHolder, 0);
-
-        // How the phone is: the headline of the page, with two small buttons under it.
-        statusCard = new LinearLayout(this);
-        statusCard.setOrientation(LinearLayout.VERTICAL);
-        statusCard.setPadding(Ui.dp(this, 18), Ui.dp(this, 14), Ui.dp(this, 18), Ui.dp(this, 14));
-        statusCard.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Ui.ripple(this)),
-                Ui.shape(Theme.get(this).surface, Ui.dp(this, Theme.get(this).radius), 0, 0), null));
-        statusCard.setOnClickListener(v -> aboutPhone());
-        Ui.add(root, statusCard, 8);
-        LinearLayout statusRow = new LinearLayout(this);
-        statusRow.setOrientation(LinearLayout.HORIZONTAL);
-        statusRow.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        statusIconBox = new LinearLayout(this);
-        statusIconBox.setGravity(android.view.Gravity.CENTER);
-        statusIcon = new android.widget.ImageView(this);
-        statusIcon.setImageResource(R.drawable.ic_shield);
-        statusIconBox.addView(statusIcon, new LinearLayout.LayoutParams(Ui.dp(this, 22), Ui.dp(this, 22)));
-        statusRow.addView(statusIconBox, new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
-        LinearLayout statusWords = new LinearLayout(this);
-        statusWords.setOrientation(LinearLayout.VERTICAL);
-        status = Ui.body(this, "", false);
-        status.setTextSize(17);
-        status.setLineSpacing(0f, 1f);
-        status.setTypeface(Ui.MEDIUM);
-        statusWords.addView(status);
-        updateText = Ui.body(this, "", true);
-        updateText.setTextSize(13);
-        statusWords.addView(updateText);
-        LinearLayout.LayoutParams swl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        swl.leftMargin = Ui.dp(this, 14);
-        statusRow.addView(statusWords, swl);
-        statusRow.addView(Ui.chevron(this));
-        statusCard.addView(statusRow);
-        refreshButton = Ui.button(this, "Refresh", Ui.TONAL, v -> {
-            AgentService.requestSync();
-            toast("Checking in with the dashboard…");
-            refreshHandler.postDelayed(this::refresh, 2500);
-        });
-        updateButton = Ui.button(this, "Updates", Ui.TONAL, v -> openAsk("updates"));
-        SelfUpdate.onChange(() -> updateButton.setText(SelfUpdate.ready() ? "Update ready" : "Updates"));
-        if (SelfUpdate.ready()) updateButton.setText("Update ready");
-        refreshButton.setSingleLine(true);
-        updateButton.setSingleLine(true);
-        java.util.List<android.widget.Button> statusButtons = new java.util.ArrayList<>();
-        statusButtons.add(refreshButton);
-        statusButtons.add(updateButton);
-        statusTools = Ui.buttonPairs(this, statusButtons);
-        Ui.add(statusCard, statusTools, 16);
-        dayBox = new LinearLayout(this);
-        dayBox.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, dayBox, 0);
-
-        // ---- step 1: device owner (shown until the adb command has been run) ----
-        ownerBox = Ui.card(this, root);
-        ownerBox.addView(Ui.titleText(this, "Step 1: make this app the device owner"));
-        ownerBox.addView(Ui.body(this, "Connect the phone to a computer with USB debugging on and no accounts on the phone, then run this on the computer:", true));
-        TextView adbCommand = Ui.body(this, "adb shell dpm set-device-owner com.familymdm.agent/.AdminReceiver", false);
-        adbCommand.setTextIsSelectable(true);
-        adbCommand.setTypeface(android.graphics.Typeface.MONOSPACE);
-        adbCommand.setPadding(Ui.dp(this, 12), Ui.dp(this, 10), Ui.dp(this, 12), Ui.dp(this, 10));
-        Ui.add(ownerBox, adbCommand, 8);
-        ownerBox.addView(Ui.body(this, "It should print \"Success\". This screen updates by itself.", true));
-        Ui.add(ownerBox, Ui.button(this, "Skip for now (preview only)", Ui.OUTLINED, v -> {
-            Ui.alertDialog(this)
-                    .setTitle("Skip step 1?")
-                    .setMessage("Only for trying out the screens on a phone you're not setting up for real. Without device owner, nothing is actually hidden, locked, or restricted — every switch here will look like it works but won't enforce anything. Do step 1 for real use.")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Skip", (d, w) -> {
-                        Agent.prefs(this).edit().putBoolean("previewSkip", true).apply();
-                        refresh();
-                    })
-                    .show();
-        }), 12);
-
-        // ---- step 2: online or offline ----
-        modeBox = Ui.card(this, root);
-        modeBox.addView(Ui.titleText(this, "How do you want to use this phone?"));
-        modeBox.addView(Ui.body(this, "Online: control it from a dashboard website. Offline: set everything up on this phone only, with no server.", true));
-        Ui.add(modeBox, Ui.button(this, "Connect to a dashboard (online)", Ui.FILLED, v -> {
-            showEnroll = true;
-            refresh();
-        }), 12);
-        Ui.add(modeBox, Ui.button(this, "Use it on its own (offline)", Ui.TONAL, v -> startStandaloneSetup()), 8);
-
-        // ---- enrollment ----
-        enrollBox = Ui.card(this, root);
-        enrollBox.addView(Ui.titleText(this, "Connect to the dashboard"));
-        serverField = Ui.field(this, "Dashboard address (https://...)");
-        Ui.add(enrollBox, serverField, 12);
-        String defaultServer = getString(R.string.default_server);
-        if (!defaultServer.isEmpty()) {
-            serverField.setText(defaultServer);
-            serverField.setVisibility(View.GONE);
-            Ui.add(enrollBox, Ui.button(this, "Use a different dashboard", Ui.OUTLINED,
-                    v -> serverField.setVisibility(View.VISIBLE)), 8);
-        }
-        codeField = Ui.field(this, "Enrollment code");
-        Ui.add(enrollBox, codeField, 8);
-        enrollButton = Ui.button(this, "Enroll", Ui.FILLED, v -> enroll());
-        Ui.add(enrollBox, enrollButton, 12);
-
-        // ---- code-protected actions (shown once enrolled) ----
-        actionsBox = new LinearLayout(this);
-        actionsBox.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, actionsBox, 0);
-
-        // "Updating now": any app being installed or updated, with its icon and progress (refreshed while Home is open).
-        updatingBox = new LinearLayout(this);
-        updatingBox.setOrientation(LinearLayout.VERTICAL);
-        updatingBox.setVisibility(View.GONE);
-        Ui.add(actionsBox, updatingBox, 20);
-        quickGrid = new LinearLayout(this);
-        quickGrid.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(root, quickGrid, 0);
-        root.removeView(quickGrid);
-        root.addView(quickGrid, root.indexOfChild(dayBox)); // a new LockGuard, a code: right under the state of the phone
-        switchBox = Ui.card(this, actionsBox);
-        switchBox.addView(Ui.titleText(this, "Dashboard"));
-        switchBox.addView(Ui.body(this, "Want to control this phone from a dashboard website instead?", true));
-        Ui.add(switchBox, Ui.button(this, "Connect to a dashboard", Ui.OUTLINED, v -> {
-            showEnroll = true;
-            refresh();
-        }), 12);
-
-        homeRoot = root;
         String server = getIntent().getStringExtra("server");
         String code = getIntent().getStringExtra("code");
-        if (server != null) serverField.setText(server);
-        if (code != null) codeField.setText(code);
-        if (server != null && code != null && !Agent.enrolled(this)) enroll();
+        if (server != null && code != null && !Agent.enrolled(this)) {
+            showEnroll = true;
+            refresh();
+            if (serverField != null) {
+                serverField.setText(server);
+                codeField.setText(code);
+                enroll();
+            }
+        }
         askBatteryExemptionOnce();
     }
 
@@ -357,10 +193,10 @@ public class MainActivity extends Activity {
         super.onResume();
         checkAppLock();
         if (locked) return;
-        refresh();
-        explainNotification();
         refreshHandler.removeCallbacks(refreshUpdating);
         refreshHandler.removeCallbacks(offEnds);
+        refresh();
+        explainNotification();
         refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
@@ -397,136 +233,89 @@ public class MainActivity extends Activity {
     private String pendingMessagePhoto;
 
     /**
-     * "Message the administrator": a sheet from the bottom with quick picks, a real text box, an optional photo, and the
-     * last messages sent. The message goes to the dashboard with the next check-in (it is also kept on the phone).
+     * "Message your parent": quick picks, a real text box, an optional photo, and the last messages sent. With a dashboard the words go there at
+     * once (they used to be kept on the phone only, while this said they were sent); they are also kept on the phone, with the photo.
      */
     private void promptMessage() {
-        final android.app.Dialog sheet = new android.app.Dialog(this);
-        sheet.requestWindowFeature(android.view.Window.FEATURE_NO_TITLE);
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
+        final boolean online = Agent.enrolled(this);
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 22);
-        box.setPadding(pad, Ui.dp(this, 12), pad, pad);
-        scroll.addView(box);
-        // The little handle at the top of a sheet.
-        View handle = new View(this);
-        android.graphics.drawable.GradientDrawable hg = new android.graphics.drawable.GradientDrawable();
-        hg.setColor(Ui.color(this, R.color.m3_outline));
-        hg.setCornerRadius(Ui.dp(this, 3));
-        handle.setBackground(hg);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(this, 40), Ui.dp(this, 5));
-        hlp.gravity = android.view.Gravity.CENTER_HORIZONTAL;
-        hlp.bottomMargin = Ui.dp(this, 14);
-        box.addView(handle, hlp);
-
-        TextView title = Ui.titleText(this, "Message your parent");
-        title.setTextSize(21);
-        box.addView(title);
-        Ui.add(box, Ui.body(this, "It shows on their dashboard the next time this phone checks in, usually within a minute.", true), 6);
-
-        final EditText input = Ui.field(this, "Write your message…");
+        final EditText input = Ui.field(this, "Write your message");
         input.setSingleLine(false);
-        input.setMinLines(4);
+        input.setMinLines(3);
         input.setMaxLines(8);
         input.setGravity(android.view.Gravity.TOP | android.view.Gravity.START);
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(500)});
         if (pendingMessageText != null) input.setText(pendingMessageText);
+        Ui.add(box, input, 0);
 
         // Quick picks: one tap writes the message.
-        Ui.add(box, Ui.body(this, "Quick messages", false), 16);
         java.util.List<View> chips = new java.util.ArrayList<>();
-        for (String q : new String[]{"Can I have more time?", "Please allow an app", "Please allow a website", "Please call me", "I'm OK"}) {
-            TextView chip = Ui.chip(this, q);
-            chip.setTextSize(14);
-            chip.setTextColor(Ui.color(this, R.color.m3_on_surface));
-            chip.setPadding(Ui.dp(this, 14), Ui.dp(this, 9), Ui.dp(this, 14), Ui.dp(this, 9));
-            chip.setOnClickListener(v -> {
-                input.setText(q);
-                input.setSelection(q.length());
-            });
-            chips.add(chip);
-        }
-        Ui.add(box, Ui.wrapRow(this, chips), 8);
-        Ui.add(box, input, 14);
+        for (String q : new String[]{"Please call me", "I'm OK", "Can I have more time?", "I'm on my way"}) chips.add(Ui.chip(this, q, false, v -> {
+            input.setText(q);
+            input.setSelection(q.length());
+        }));
+        Ui.add(box, Ui.wrapRow(this, chips), 12);
 
-        // The photo: attach, or show that one is attached.
-        final TextView photoNote = Ui.body(this, pendingMessagePhoto == null ? "" : "✓ A photo is attached.", false);
+        final TextView photoNote = Ui.note(this, "A photo is attached. It stays on this phone: your parent sees it here, under Parent.");
         photoNote.setVisibility(pendingMessagePhoto == null ? View.GONE : View.VISIBLE);
-        Ui.add(box, photoNote, 10);
-        android.widget.Button photo = Ui.button(this, pendingMessagePhoto == null ? "Attach a photo" : "Remove the photo", Ui.OUTLINED, v -> {
+        final Sheet[] sheet = new Sheet[1];
+        TextView photo = Ui.small(this, pendingMessagePhoto == null ? "Add a photo" : "Remove the photo", false, v -> {
             if (pendingMessagePhoto != null) {
                 pendingMessagePhoto = null;
                 photoNote.setVisibility(View.GONE);
-                ((android.widget.Button) v).setText("Attach a photo");
+                ((TextView) v).setText("Add a photo");
                 return;
             }
             pendingMessageText = input.getText().toString();
-            sheet.dismiss();
+            sheet[0].dismiss();
             pickMessagePhoto();
         });
-        Ui.add(box, photo, 10);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        android.widget.Button cancel = Ui.button(this, "Cancel", Ui.TONAL, v -> {
-            pendingMessageText = null;
-            pendingMessagePhoto = null;
-            sheet.dismiss();
-        });
-        android.widget.Button send = Ui.button(this, "Send", Ui.FILLED, v -> {
-            String text = input.getText().toString().trim();
-            if (text.isEmpty() && pendingMessagePhoto == null) {
-                toast("Write a message first.");
-                return;
-            }
-            AdminMessages.add(this, text, pendingMessagePhoto);
-            pendingMessageText = null;
-            pendingMessagePhoto = null;
-            sheet.dismiss();
-            AgentService.requestSync(); // on its way now, not at the next regular check-in
-            toast("Sent to the administrator.");
-        });
-        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        row.addView(cancel, half);
-        LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        half2.leftMargin = Ui.dp(this, 10);
-        row.addView(send, half2);
-        Ui.add(box, row, 18);
+        LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        pl.topMargin = Ui.dp(this, 14);
+        box.addView(photo, pl);
+        Ui.add(box, photoNote, 8);
 
         // The last few messages, so they can see theirs went.
         org.json.JSONArray sent = AdminMessages.list(this);
-        if (sent.length() > 0) {
-            Ui.add(box, Ui.body(this, "Sent before", false), 22);
-            for (int i = sent.length() - 1, shown = 0; i >= 0 && shown < 3; i--, shown++) {
-                org.json.JSONObject m = sent.optJSONObject(i);
-                if (m == null) continue;
-                String when = android.text.format.DateUtils.getRelativeTimeSpanString(m.optLong("at"), System.currentTimeMillis(),
-                        android.text.format.DateUtils.MINUTE_IN_MILLIS).toString();
-                String t = m.optString("text", "");
-                if (t.isEmpty()) t = "(a photo)";
-                else if (!m.isNull("photo")) t += "  · with a photo";
-                LinearLayout card = Ui.card(this, box);
-                card.addView(Ui.body(this, t, false));
-                Ui.add(card, Ui.body(this, when, true), 4);
-            }
+        for (int i = sent.length() - 1, shown = 0; i >= 0 && shown < 3; i--) {
+            org.json.JSONObject m = sent.optJSONObject(i);
+            if (m == null) continue;
+            if (shown++ == 0) Ui.add(box, Ui.sectionLabel(this, "Before"), 22);
+            String s = m.optString("text", "");
+            if (s.isEmpty()) s = "A photo";
+            else if (!m.isNull("photo")) s += " (with a photo)";
+            LinearLayout w = Ui.words(this, s, AskLog.when(m.optLong("at")));
+            Ui.add(box, w, 12);
         }
 
-        sheet.setContentView(scroll);
-        android.view.Window w = sheet.getWindow();
-        if (w != null) {
-            android.graphics.drawable.GradientDrawable bg = new android.graphics.drawable.GradientDrawable();
-            bg.setColor(Ui.color(this, R.color.m3_surface_container));
-            float r = Ui.dp(this, 26);
-            bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
-            w.setBackgroundDrawable(bg);
-            w.setLayout(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            w.setGravity(android.view.Gravity.BOTTOM);
-            w.setSoftInputMode(android.view.WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE);
-        }
-        sheet.show();
+        sheet[0] = Ui.alertDialog(this)
+                .setTitle(online ? "Message your parent" : "Write a note")
+                .setMessage(online ? "It goes to their dashboard right away." : "It stays on this phone, for whoever has the parent code.")
+                .setView(box)
+                .setAutoDismiss(false)
+                .setNegativeButton("Cancel", (d, w) -> {
+                    pendingMessageText = null;
+                    pendingMessagePhoto = null;
+                    d.dismiss();
+                })
+                .setPositiveButton(online ? "Send" : "Save", (d, w) -> {
+                    String text = input.getText().toString().trim();
+                    if (text.isEmpty() && pendingMessagePhoto == null) {
+                        toast("Write a message first.");
+                        return;
+                    }
+                    AdminMessages.add(this, text, pendingMessagePhoto);
+                    if (online && !text.isEmpty()) Agent.addMessage(this, text);
+                    pendingMessageText = null;
+                    pendingMessagePhoto = null;
+                    d.dismiss();
+                    AgentService.requestSync(); // on its way now, not at the next regular check-in
+                    toast(online ? "Sent to your parent." : "Saved.");
+                })
+                .show();
     }
 
     private void pickMessagePhoto() {
@@ -597,30 +386,26 @@ public class MainActivity extends Activity {
     // ---------- app lock: fingerprint, face, or the phone's own PIN/pattern/password ----------
     private void showLockScreen() {
         locked = true;
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(android.view.Gravity.CENTER);
-        int pad = Ui.dp(this, 24);
-        box.setPadding(pad, pad, pad, pad);
-        box.addView(Ui.headline(this, "Locked"));
-        Ui.add(box, Ui.body(this, "Enter the app PIN to open LockGuard.", true), 8);
-        Ui.add(box, Ui.button(this, "Unlock", Ui.FILLED, v -> promptAppPin()), 20);
-        Ui.add(box, Ui.button(this, "Forgot it? Use the Administrator code", Ui.OUTLINED, v -> promptMasterBypass()), 8);
-        setContentView(box);
+        Stage s = Stage.plain(this).icon(R.drawable.ic_lock_tile);
+        s.title("LockGuard is locked");
+        s.text("Enter the app PIN to open it.");
+        s.main("Unlock", v -> promptAppPin());
+        s.quiet("Use the parent code", v -> promptMasterBypass());
+        s.show();
         promptAppPin();
     }
 
     private void promptAppPin() {
         startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Unlock LockGuard")
-                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the app PIN to continue.")
+                .putExtra(CodeEntryActivity.EXTRA_TITLE, "App PIN")
+                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Opens LockGuard on this phone")
                 .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), REQUEST_APP_PIN);
     }
 
     private void promptMasterBypass() {
         startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Administrator")
-                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the master code to continue.")
+                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Parent code")
+                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Opens LockGuard without the app PIN")
                 .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), REQUEST_MASTER_BYPASS);
     }
 
@@ -631,133 +416,239 @@ public class MainActivity extends Activity {
         return DnsFilterVpnService.filterRunning && Agent.accessibilityServiceOn(this);
     }
 
+    /** Draws this screen as things are now: the phone's day once it is set up, the steps to set it up before that. */
     private void refresh() {
+        if (locked) return;
         boolean owner = Agent.isOwner(this);
-        boolean previewSkip = !owner && Agent.prefs(this).getBoolean("previewSkip", false);
-        boolean pastStep1 = owner || previewSkip;
-        boolean enrolled = Agent.enrolled(this);
-        boolean standalone = Agent.standalone(this);
-        boolean active = enrolled || standalone;
-        boolean fresh = false;
-        String title;
-        String sub;
-        long last = Agent.prefs(this).getLong("lastSync", 0);
-        String lastText = last == 0 ? "not yet" : DateFormat.getTimeInstance(DateFormat.SHORT).format(new Date(last));
-        if (enrolled) {
-            fresh = last != 0 && System.currentTimeMillis() - last < 20 * 60 * 1000L;
-            // "Protected" only when nobody can get around it: with factory reset, safe mode or another VPN still possible, only the filter is on.
-            title = !fresh ? "Not checked in lately" : coreLocksOn() ? "You're protected" : FilterGuard.wanted(this) ? "Filter is on" : "Connected";
-            sub = (FilterGuard.wanted(this) ? "Filter on · " : "") + "checked in " + lastText;
-        } else if (standalone) {
-            fresh = true;
-            title = "You're protected";
-            sub = "Offline mode (this phone only)";
-        } else {
-            title = "Not set up yet";
-            sub = "Finish the steps below";
-        }
-        // Restrictions turned off (all of them, or the web filter paused) means this phone is NOT protected right now:
-        // say so in red, and say when they come back on by themselves.
-        long now = System.currentTimeMillis();
-        long allOffUntil = active ? Agent.prefs(this).getLong("restrictionsOffUntil", 0) : 0;
-        long filterOffUntil = active ? Agent.prefs(this).getLong("pauseUntil", 0) : 0;
-        boolean off = allOffUntil > now || filterOffUntil > now;
-        if (off) {
+        boolean pastStep1 = owner || Agent.prefs(this).getBoolean("previewSkip", false);
+        boolean enrolled = Agent.enrolled(this), standalone = Agent.standalone(this);
+        if (enrolled) showEnroll = false;
+        if ((enrolled || standalone) && !showEnroll) home(owner, pastStep1, enrolled);
+        else setup(pastStep1, standalone);
+    }
+
+    private void home(boolean owner, boolean pastStep1, boolean enrolled) {
+        long now = System.currentTimeMillis(), last = Agent.prefs(this).getLong("lastSync", 0);
+        // Restrictions turned off (all of them, or the web filter paused) means this phone is NOT protected right now: Home turns red and says when
+        // they come back on by themselves.
+        long allOffUntil = Agent.prefs(this).getLong("restrictionsOffUntil", 0), filterOffUntil = Agent.prefs(this).getLong("pauseUntil", 0);
+        DayView.Status st = new DayView.Status();
+        st.online = enrolled;
+        st.off = allOffUntil > now || filterOffUntil > now;
+        st.stale = enrolled && (last == 0 || now - last >= 20 * 60 * 1000L);
+        st.good = !st.off && !st.stale && pastStep1;
+        st.checked = !enrolled ? null : last == 0 ? "never" : whenText(last);
+        // "Protected" only when nobody can get around it: with factory reset, safe mode or another VPN still possible, only the filter is on.
+        st.title = st.off ? "Not protected" : st.stale ? "Not checked in lately" : !enrolled || coreLocksOn() ? "You're protected"
+                : FilterGuard.wanted(this) ? "Filter is on" : "Connected";
+        if (st.off) {
             boolean all = allOffUntil > now;
             long until = all ? allOffUntil : filterOffUntil;
-            title = "You're not protected";
-            sub = (all ? "All restrictions are off" : "The web filter is paused")
-                    + "\nThey turn back on by themselves at " + whenText(until);
+            st.offWhat = all ? "All restrictions are off" : "The web filter is paused";
+            st.offUntil = "Back on by itself at " + whenText(until) + ".";
             refreshHandler.removeCallbacks(offEnds);
             refreshHandler.postDelayed(offEnds, Math.min(until - now + 1500, 6 * 3600 * 1000L));
         }
-        sub += "\nBuild " + Updater.currentBuild(this) + (owner ? "" : previewSkip ? " · preview only, nothing is enforced" : " · not device owner yet");
-        status.setText(title);
-        updateText.setText(sub);
-        boolean good = active && fresh && pastStep1 && !off;
-        Theme look = Theme.get(this);
-        statusIcon.setColorFilter(off ? look.error : good ? look.good : look.warn);
-        status.setTextColor(off ? look.error : look.text);
-        android.graphics.drawable.GradientDrawable ib = new android.graphics.drawable.GradientDrawable();
-        ib.setColor(off ? look.dangerContainer : good ? look.goodContainer : look.warnContainer);
-        ib.setCornerRadius(Ui.dp(this, 21));
-        statusIconBox.setBackground(ib);
-        // All well: two short lines. Anything else: what is wrong in full, with the buttons.
-        plainStatus = title + "\n" + sub;
-        if (good) updateText.setText(enrolled ? "Checked in " + lastText : "Offline, on this phone only");
-        statusTools.setVisibility(good ? View.GONE : View.VISIBLE);
-        dayBox.setVisibility(active ? View.VISIBLE : View.GONE);
-        if (active) DayView.fill(this, dayBox);
-        fillQuick(enrolled);
-        refreshButton.setVisibility(enrolled ? View.VISIBLE : View.GONE);
-        logoHolder.removeAllViews();
-        android.widget.ImageView logo = Ui.logoView(this);
-        if (logo != null) Ui.add(logoHolder, logo, 8);
 
-        ownerBox.setVisibility(pastStep1 ? View.GONE : View.VISIBLE);
-        modeBox.setVisibility(!active && pastStep1 && !showEnroll ? View.VISIBLE : View.GONE);
-        enrollBox.setVisibility(!enrolled && showEnroll ? View.VISIBLE : View.GONE);
-        actionsBox.setVisibility(active ? View.VISIBLE : View.GONE);
-        switchBox.setVisibility(standalone && !showEnroll ? View.VISIBLE : View.GONE);
-        if (navShown == null || navShown != active) {
-            navShown = active;
-            if (homeRoot.getParent() != null) ((ViewGroup) homeRoot.getParent()).removeView(homeRoot);
-            if (active) Ui.setScreen(this, homeRoot, Ui.NAV_HOME);
-            else {
-                ScrollView scroll = new ScrollView(this);
-                scroll.addView(homeRoot);
-                setContentView(scroll);
-            }
+        Page page = new Page(this);
+        DayView.hero(this, page, st, v -> moreMenu());
+        if (!st.off) {
+            page.put(statusRow(st), 0);
+            page.put(Ui.rule(this), 0);
         }
+        android.widget.ImageView logo = Ui.logoView(this);
+        if (logo != null) page.put(logo, 16);
+        newsBox = new Ui.Col(this);
+        page.put(newsBox, 0);
+        news();
+        SelfUpdate.onChange(this::news);
+        updatingBox = new Ui.Col(this);
+        page.put(updatingBox, 0);
+        UpdateWatch.fill(this, updatingBox);
+        for (String part : Theme.get(this).look.home) { // the parts of Home, in the order chosen on the Customize page
+            if ("most".equals(part)) DayView.mostUsed(this, page, 3);
+            else if ("next".equals(part)) DayView.comingUp(this, page);
+            else if ("ask".equals(part)) DayView.ask(this, page, enrolled);
+            else if ("asked".equals(part)) DayView.requests(this, page, this::refresh);
+        }
+        if (!enrolled) {
+            page.put(Ui.section(this, "Without a dashboard"), 18);
+            page.put(Ui.note(this, "Everything on this phone is set here, with the parent code."), 2);
+            java.util.List<View> tiles = new java.util.ArrayList<>();
+            tiles.add(Ui.tile(this, "Write a note", R.drawable.ic_message_tile, null, v -> promptMessage()));
+            tiles.add(Ui.tile(this, "Add a dashboard", R.drawable.ic_device_tile, null, v -> {
+                showEnroll = true;
+                refresh();
+            }));
+            page.put(Ui.tiles(this, tiles), 12);
+        }
+        if (!owner) page.put(Ui.note(this, "A preview: LockGuard does not manage this phone, so nothing is really blocked."), 24);
+        page.nav(Ui.NAV_HOME).show();
     }
 
-    private View statusTools;
-    private LinearLayout dayBox;
-    private String plainStatus = "";
+    /** One line under the block of color: is the phone protected, and when did it last hear from the dashboard. */
+    private View statusRow(DayView.Status st) {
+        Theme t = Theme.get(this);
+        android.widget.ImageView sign = Ui.lead(this, st.good ? R.drawable.ic_check : R.drawable.ic_warn, "");
+        sign.setColorFilter(st.good ? t.good : t.warn);
+        View end = st.stale ? Ui.small(this, "Check in", true, v -> checkIn()) : Ui.end(this, st.checked == null ? "On this phone only" : "Checked " + st.checked);
+        Ui.Row r = Ui.item(this, sign, st.title, st.stale ? "Last at " + st.checked : null, end, v -> aboutPhone());
+        r.setMinimumHeight(Ui.dp(this, 54));
+        return r;
+    }
 
-    /** Under the main button: only what is worth a line today (a new LockGuard, a code). */
-    private void fillQuick(boolean online) {
-        quickGrid.removeAllViews();
-        if (SelfUpdate.ready()) Ui.add(quickGrid, Ui.rowTile(this, "A new LockGuard is ready", "Tap to install it", R.drawable.ic_update_tile, v -> openAsk("updates")), 12);
-        if (UserActivity.menuOn(this, "codes") && (UnlockCode.isSet(this) || UnlockCode.siteCodesPossible(this)))
-            Ui.add(quickGrid, Ui.rowTile(this, "I have a code", null, R.drawable.ic_lock_tile, v -> openAsk("code")), 12);
-        if (!online) Ui.add(quickGrid, Ui.rowTile(this, "Write a note for the administrator", null, R.drawable.ic_message_tile, v -> promptMessage()), 12);
+    /** "LockGuard 1550 is ready", when there is a newer one. */
+    private void news() {
+        if (newsBox == null) return;
+        newsBox.removeAllViews();
+        if (!SelfUpdate.ready()) return;
+        Ui.put(newsBox, Ui.item(this, SelfUpdate.icon(this), "LockGuard " + SelfUpdate.newest(), "A new version is ready",
+                Ui.small(this, "Update", true, v -> openUpdates()), v -> openUpdates()), 6);
+    }
+
+    /** Before the phone is set up: one step at a time. */
+    private void setup(boolean pastStep1, boolean standalone) {
+        String typedServer = serverField == null ? null : serverField.getText().toString(), typedCode = codeField == null ? null : codeField.getText().toString();
+        serverField = codeField = null;
+        newsBox = updatingBox = null;
+        Page page = new Page(this);
+        if (showEnroll) page.back();
+        page.title(showEnroll ? "Connect to the dashboard" : "Set up LockGuard");
+        if (!pastStep1) {
+            page.put(Ui.section(this, "Let LockGuard manage this phone"), 6);
+            page.put(Ui.note(this, "Connect the phone to a computer with USB debugging on and no accounts on the phone, then run this on the computer:"), 2);
+            TextView command = Ui.text(this, "adb shell dpm set-device-owner com.familymdm.agent/.AdminReceiver", 14, false, Theme.get(this).text);
+            command.setTextIsSelectable(true);
+            command.setTypeface(android.graphics.Typeface.MONOSPACE);
+            command.setLineSpacing(0f, 1.2f);
+            int p = Ui.dp(this, 16);
+            command.setPadding(p, p, p, p);
+            command.setBackground(Ui.shape(Theme.get(this).surface, Ui.dp(this, Theme.get(this).buttonRadius), 0, 0));
+            page.put(command, 14);
+            page.put(Ui.note(this, "It should print \"Success\". This page goes on by itself."), 12);
+            page.put(Ui.button(this, "Only look around", Ui.OUTLINED, v -> Ui.alertDialog(this)
+                    .setTitle("Look around without setting up?")
+                    .setMessage("Only for trying out the screens. LockGuard does not manage the phone then, so nothing is really hidden, locked or blocked, whatever the switches say.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Look around", (d, w) -> {
+                        Agent.prefs(this).edit().putBoolean("previewSkip", true).apply();
+                        refresh();
+                    })
+                    .show()), 20);
+        } else if (!showEnroll) {
+            page.put(Ui.section(this, "Where do you want to control it from?"), 6);
+            page.put(Ui.note(this, "A dashboard is a website you open on your own phone or computer. Without one, everything is set on this phone."), 2);
+            page.put(Ui.button(this, "From a dashboard", Ui.FILLED, v -> {
+                showEnroll = true;
+                refresh();
+            }), 18);
+            page.put(Ui.button(this, "On this phone only", Ui.TONAL, v -> startStandaloneSetup()), 10);
+        } else {
+            page.put(Ui.note(this, "Make a code on the dashboard with \"Add a phone\" and type it here."), 0);
+            serverField = Ui.field(this, "Dashboard address (https://...)");
+            serverField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            String defaultServer = getString(R.string.default_server);
+            serverField.setText(typedServer != null ? typedServer : defaultServer);
+            boolean hideServer = !defaultServer.isEmpty() && (typedServer == null || typedServer.equals(defaultServer));
+            serverField.setVisibility(hideServer ? View.GONE : View.VISIBLE);
+            page.put(serverField, 16);
+            codeField = Ui.field(this, "Code");
+            if (typedCode != null) codeField.setText(typedCode);
+            page.put(codeField, 10);
+            enrollButton = Ui.button(this, "Connect", Ui.FILLED, v -> enroll());
+            page.put(enrollButton, 16);
+            enrollNote = Ui.note(this, "");
+            page.put(enrollNote, 12);
+            if (hideServer) page.put(Ui.button(this, "Use a different dashboard", Ui.OUTLINED, v -> {
+                serverField.setVisibility(View.VISIBLE);
+                v.setVisibility(View.GONE);
+            }), 10);
+        }
+        page.show();
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (showEnroll && !Agent.enrolled(this)) {
+            showEnroll = false;
+            refresh();
+            return;
+        }
+        super.onBackPressed();
+    }
+
+    private void checkIn() {
+        AgentService.requestSync();
+        toast("Checking in with the dashboard…");
+        refreshHandler.postDelayed(this::refresh, 2500);
     }
 
     /** The three dots: everything that is not about today. */
     private void moreMenu() {
         final java.util.List<String> labels = new java.util.ArrayList<>();
+        final java.util.List<Integer> icons = new java.util.ArrayList<>();
         final java.util.List<Runnable> acts = new java.util.ArrayList<>();
-        labels.add("Message your parent");
+        boolean online = Agent.enrolled(this);
+        labels.add(online ? "Message your parent" : "Write a note");
+        icons.add(R.drawable.ic_message_tile);
         acts.add(this::promptMessage);
         labels.add("Updates");
-        acts.add(() -> openAsk("updates"));
-        labels.add("Change the look");
-        acts.add(() -> LookPicker.show(this));
-        if (Agent.enrolled(this)) {
+        icons.add(R.drawable.ic_update_tile);
+        acts.add(this::openUpdates);
+        labels.add("Customize");
+        icons.add(R.drawable.ic_palette_tile);
+        acts.add(() -> Page.open(this, new Intent(this, LookActivity.class)));
+        if (online) {
             labels.add("Check in now");
-            acts.add(() -> {
-                AgentService.requestSync();
-                toast("Checking in with the dashboard…");
-                refreshHandler.postDelayed(this::refresh, 2500);
-            });
+            icons.add(R.drawable.ic_refresh);
+            acts.add(this::checkIn);
         }
         if (FilterGuard.wanted(this)) {
             labels.add("Fix my internet");
+            icons.add(R.drawable.ic_wifi_tile);
             acts.add(() -> {
                 FilterGuard.restart(this);
                 toast("Restarting the filter. Try again in a few seconds.");
             });
         }
         labels.add("About this phone");
+        icons.add(R.drawable.ic_info);
         acts.add(this::aboutPhone);
         labels.add("Remove LockGuard");
+        icons.add(R.drawable.ic_trash);
         acts.add(() -> promptCode("uninstall"));
-        Ui.alertDialog(this).setTitle("More").setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run()).setNegativeButton("Close", null).show();
+        Ui.alertDialog(this).setItems(labels.toArray(new String[0]), (d, which) -> acts.get(which).run()).setItemIcons(icons).show();
     }
 
     private void aboutPhone() {
-        Ui.alertDialog(this).setTitle(plainStatus.split("\n", 2)[0]).setMessage(plainStatus.contains("\n") ? plainStatus.split("\n", 2)[1] : "").setPositiveButton("OK", null).show();
+        long now = System.currentTimeMillis(), last = Agent.prefs(this).getLong("lastSync", 0);
+        boolean online = Agent.enrolled(this);
+        long all = Agent.prefs(this).getLong("restrictionsOffUntil", 0), paused = Math.max(all, Agent.prefs(this).getLong("pauseUntil", 0));
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        fact(box, "Web filter", paused > now ? "Off until " + whenText(paused) : FilterGuard.wanted(this) ? "On" : "Not used");
+        fact(box, "Ways around LockGuard", all > now ? "Open until " + whenText(all) : coreLocksOn() ? "Closed" : "Some are open");
+        if (online) fact(box, "Last check-in", last == 0 ? "Not yet" : whenText(last));
+        fact(box, "Controlled from", online ? "The dashboard" : "This phone");
+        fact(box, "Version", String.valueOf(Updater.currentBuild(this)));
+        Sheet.Builder b = Ui.alertDialog(this).setTitle("About this phone").setView(box).setPositiveButton("OK", null);
+        if (online) b.setNegativeButton("Check in now", (d, w) -> checkIn());
+        b.show();
+    }
+
+    private void fact(LinearLayout box, String what, String answer) {
+        LinearLayout r = new LinearLayout(this);
+        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(Ui.dp(this, 44));
+        r.addView(Ui.text(this, what, 16, false, Theme.get(this).text), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        TextView a = Ui.end(this, answer);
+        a.setPadding(Ui.dp(this, 12), 0, 0, 0);
+        r.addView(a);
+        Ui.add(box, r, 0);
+    }
+
+    private void openUpdates() {
+        Page.open(this, new Intent(this, UpdatesActivity.class));
     }
 
     private void openAsk(String what) {
@@ -888,11 +779,12 @@ public class MainActivity extends Activity {
         final String server = serverField.getText().toString().trim().replaceAll("/+$", "");
         final String code = codeField.getText().toString().trim();
         if (server.isEmpty() || code.isEmpty()) {
-            status.setText("Enter the dashboard address and the enrollment code.");
+            enrollNote.setText("Type the dashboard's address and the code.");
             return;
         }
         enrollButton.setEnabled(false);
-        status.setText("Enrolling...");
+        enrollButton.setText("Connecting…");
+        enrollNote.setText("");
         new Thread(() -> {
             String error = null;
             try {
@@ -905,8 +797,13 @@ public class MainActivity extends Activity {
             final String err = error;
             runOnUiThread(() -> {
                 enrollButton.setEnabled(true);
-                refresh();
-                if (err != null) status.setText("Enrollment failed: " + err);
+                enrollButton.setText("Connect");
+                if (err == null) {
+                    refresh();
+                    return;
+                }
+                enrollNote.setTextColor(Theme.get(this).error);
+                enrollNote.setText("That didn't work: " + err);
             });
         }).start();
     }
@@ -915,9 +812,9 @@ public class MainActivity extends Activity {
     private void promptCode(final String type) {
         pendingCodeType = type;
         startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Enter Code")
-                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Ask the administrator for a code to remove this.")
-                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Submit"), REQUEST_CODE_ENTRY);
+                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Remove LockGuard")
+                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Your parent can make a code for this on their dashboard")
+                .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Remove"), REQUEST_CODE_ENTRY);
     }
 
 

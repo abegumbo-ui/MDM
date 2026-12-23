@@ -406,18 +406,29 @@ final class PolicyApplier {
 
         // Changes made on the phone with the master code win over the dashboard.
         JSONObject overrides = Agent.getOverrides(c);
-        // Installed while the Play Store was open with a code: hidden until the parent allows it.
-        Set<String> storeHeld = Agent.getSet(c, "storeHeld");
+        // Installed from our store, from the dashboard or while the Play Store was open with a code: hidden until the parent allows it. Only their
+        // own yes ends that. "allowed" names the apps allowed one by one; "show" is no yes, it has every app without a rule, also in the answer
+        // to a check-in that was written just before this app was held (2026-12-23: an app was held, and shown again three seconds later).
+        // heldSeen: what the server knew to be held when it made these rules. One of those in "show" was let go on purpose.
+        Set<String> storeHeld = Agent.getSet(c, "storeHeld"), heldSeen = new LinkedHashSet<>(strings(policy.optJSONArray("heldSeen")));
         if (!storeHeld.isEmpty()) {
             Set<String> still = new LinkedHashSet<>();
             for (String pkg : storeHeld) {
                 boolean installed;
                 try { c.getPackageManager().getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES); installed = true; } catch (Exception e) { installed = false; }
-                if (!installed || showSet.contains(pkg) || "allow".equals(overrides.optString(pkg))) continue;
+                if (!installed || allowedSet.contains(pkg) || "allow".equals(overrides.optString(pkg)) || StoreRules.preApproved(c, pkg)
+                        || (heldSeen.contains(pkg) && showSet.contains(pkg))) continue;
                 still.add(pkg);
                 hideSet.add(pkg);
+                showSet.remove(pkg);
             }
             if (still.size() != storeHeld.size()) Agent.putSet(c, "storeHeld", still);
+        }
+        // "New apps wait for my approval": the same for one held a moment ago. After that the dashboard has heard of it and says so itself.
+        for (String pkg : justHeld(c)) {
+            if (!policy.optBoolean("approveNew") || allowedSet.contains(pkg) || "allow".equals(overrides.optString(pkg))) continue;
+            hideSet.add(pkg);
+            showSet.remove(pkg);
         }
         Iterator<String> oit = overrides.keys();
         while (oit.hasNext()) {
@@ -777,7 +788,8 @@ final class PolicyApplier {
             if (!policy.optBoolean("approveNew") && !storeHold) return false;
             if (policy.optBoolean("homeScreen", false)) return false; // new apps are simply not allowed on the home screen
             if (!storeHold && strings(policy.optJSONArray("known")).contains(pkg)) return false;
-            if (strings(policy.optJSONArray("show")).contains(pkg)) return false;
+            if (strings(policy.optJSONArray("allowed")).contains(pkg)) return false; // the parent allowed this very app
+            if (!storeHold && strings(policy.optJSONArray("show")).contains(pkg)) return false;
             if ("allow".equals(Agent.getOverrides(c).optString(pkg))) return false;
             if (StoreRules.preApproved(c, pkg)) return false; // installed from our store under the parent's rules
             if (neverHide(c).contains(pkg)) return false;
@@ -797,13 +809,42 @@ final class PolicyApplier {
                 held.add(pkg);
                 Agent.putSet(c, "storeHeld", held);
                 AgentService.requestSync(); // shows up on the dashboard for approval
-            }
+            } else noteJustHeld(c, pkg);
             Agent.addEvent(c, "hide", "Held for your approval: " + nameOf(pkg));
             return true;
         } catch (Exception e) {
             Log.w(TAG, "holdIfNew failed: " + e);
             return false;
         }
+    }
+
+    private static final long JUST_HELD_MS = 3 * 60_000L;
+
+    /** New apps held in the last few minutes: package -> when. An answer from the dashboard that was already on its way does not know them yet. */
+    private static void noteJustHeld(Context c, String pkg) {
+        try {
+            JSONObject o = new JSONObject(Agent.prefs(c).getString("justHeld", "{}"));
+            Agent.prefs(c).edit().putString("justHeld", o.put(pkg, System.currentTimeMillis()).toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static Set<String> justHeld(Context c) {
+        Set<String> out = new LinkedHashSet<>();
+        String raw = Agent.prefs(c).getString("justHeld", "{}");
+        if ("{}".equals(raw)) return out;
+        try {
+            JSONObject o = new JSONObject(raw), keep = new JSONObject();
+            for (Iterator<String> it = o.keys(); it.hasNext(); ) {
+                String pkg = it.next();
+                if (System.currentTimeMillis() - o.optLong(pkg) > JUST_HELD_MS) continue;
+                out.add(pkg);
+                keep.put(pkg, o.optLong(pkg));
+            }
+            if (keep.length() != o.length()) Agent.prefs(c).edit().putString("justHeld", keep.toString()).apply();
+        } catch (Exception ignored) {
+        }
+        return out;
     }
 
     /** Re-applies the last policy the server sent (keeps schedules working while offline). */

@@ -48,13 +48,37 @@ public class AgentService extends Service {
         AgentService s = instance;
         if (s == null) return;
         s.localApplyWanted = true;
-        if (s.thread != null) s.thread.interrupt();
+        s.wake();
     }
 
     /** Ask the running service to check in right now (used by the on-phone admin panel). */
     static void requestSync() {
         AgentService s = instance;
-        if (s != null && s.thread != null) s.thread.interrupt();
+        if (s != null) s.wake();
+    }
+
+    /** The wait between two check-ins. */
+    private final Object pause = new Object();
+    private boolean wakeWanted;
+
+    /**
+     * Ends the wait. A check-in that is running right now is left to finish and the next one follows at once: cutting it off (this used to
+     * interrupt the thread) threw its answer away, counted as "the Raspberry Pi does not answer" and sent the phone to the backup, with its older
+     * settings, for a minute.
+     */
+    private void wake() {
+        synchronized (pause) {
+            wakeWanted = true;
+            pause.notifyAll();
+        }
+    }
+
+    private void rest(long ms) throws InterruptedException {
+        synchronized (pause) {
+            long end = android.os.SystemClock.elapsedRealtime() + ms;
+            for (long left = ms; !wakeWanted && running && left > 0; left = end - android.os.SystemClock.elapsedRealtime()) pause.wait(left);
+            wakeWanted = false;
+        }
     }
 
     @Override
@@ -163,7 +187,7 @@ public class AgentService extends Service {
                 if (added && "com.familymdm.browser".equals(pkg)) Agent.prefs(context).edit().remove("browserConfigApplied").apply();
                 Agent.addEvent(context, "app", (added ? "App installed: " : "App removed: ") + pkg);
                 if (added) PolicyApplier.holdIfNew(context, pkg);
-                if (thread != null) thread.interrupt();
+                wake();
             }
         };
         IntentFilter f = new IntentFilter(Intent.ACTION_PACKAGE_ADDED);
@@ -270,9 +294,9 @@ public class AgentService extends Service {
                 long offLeft = Agent.prefs(this).getLong("restrictionsOffUntil", 0) - System.currentTimeMillis();
                 if (offLeft > 0) sleepSeconds = Math.min(sleepSeconds, offLeft / 1000 + 2); // wake right when "all off" ends, to put everything back
                 lastSleepSeconds = Math.max(3, sleepSeconds);
-                Thread.sleep(Math.max(3, sleepSeconds) * 1000L);
+                rest(Math.max(3, sleepSeconds) * 1000L); // or until there is a reason to check in now
             } catch (InterruptedException e) {
-                if (!running) return; // otherwise this was a wake-up call: check in now
+                if (!running) return;
             }
         }
     }
@@ -394,6 +418,8 @@ public class AgentService extends Service {
         if (usage != null) body.put("usage", usage);
         JSONArray appRequests = Agent.peekAppRequests(this);
         body.put("appRequests", appRequests);
+        JSONArray cancelled = Agent.peekCancelled(this);
+        if (cancelled.length() > 0) body.put("cancelRequests", cancelled); // requests taken back on the phone
         JSONArray messages = Agent.peekMessages(this);
         body.put("messages", messages);
         JSONArray trafficLog = TrafficLog.peekPending(this);
@@ -513,6 +539,7 @@ public class AgentService extends Service {
                 Agent.dropEvents(this, events.length());
                 Agent.dropSiteRequests(this, siteRequests.length());
                 Agent.dropAppRequests(this, appRequests.length());
+        Agent.dropCancelled(this, cancelled);
                 Agent.dropMessages(this, messages.length());
                 TrafficLog.dropPending(this, trafficLog.length());
                 Whereabouts.drop(this, locations.length());
@@ -571,6 +598,7 @@ public class AgentService extends Service {
         Agent.dropEvents(this, events.length());
         Agent.dropSiteRequests(this, siteRequests.length());
         Agent.dropAppRequests(this, appRequests.length());
+        Agent.dropCancelled(this, cancelled);
         Agent.dropMessages(this, messages.length());
         TrafficLog.dropPending(this, trafficLog.length());
         Whereabouts.drop(this, locations.length());

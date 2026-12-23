@@ -506,6 +506,28 @@ final class ScreenTime {
         }
     }
 
+    /** All of yesterday's screen time in minutes, counted the same way as today's; -1 when this phone does not let LockGuard count or keeps no record. */
+    static int yesterday(Context c) {
+        try {
+            if (!Agent.usageAccessOn(c)) return -1;
+            Calendar cal = Calendar.getInstance();
+            cal.set(Calendar.HOUR_OF_DAY, 0);
+            cal.set(Calendar.MINUTE, 0);
+            cal.set(Calendar.SECOND, 0);
+            cal.set(Calendar.MILLISECOND, 0);
+            long end = cal.getTimeInMillis();
+            cal.add(Calendar.DAY_OF_MONTH, -1);
+            Set<String> excluded = new HashSet<>(PolicyApplier.neverHide(c));
+            JSONObject cfg = config(c);
+            JSONArray ex = cfg == null ? null : cfg.optJSONArray("exempt");
+            for (int i = 0; ex != null && i < ex.length(); i++) excluded.add(ex.optString(i));
+            Map<String, Long> used = usage(c, cal.getTimeInMillis(), end);
+            return used.isEmpty() ? -1 : (int) (ScreenTimeRules.total(used, excluded) / 60_000L);
+        } catch (Exception e) {
+            return -1;
+        }
+    }
+
     private static String labelOf(Context c, String pkg) {
         try {
             PackageManager pm = c.getPackageManager();

@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- LockGuard's own icon set (24 units, 2 thick, round ends). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M 6.8 10.8 h 10.4 a 1.6 1.6 0 0 1 1.6 1.6 v 6.5 a 1.6 1.6 0 0 1 -1.6 1.6 H 6.8 a 1.6 1.6 0 0 1 -1.6 -1.6 v -6.5 a 1.6 1.6 0 0 1 1.6 -1.6 z" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 8.3 10.8 V 7.7 a 3.7 3.7 0 0 1 7.1 -1.5" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+</vector>

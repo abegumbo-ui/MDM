@@ -12,7 +12,7 @@ const GROUPS=[
  {key:'internet',label:'Internet',icon:'wifi',subs:[['network','Wi-Fi'],['appnet','Internet for apps'],['dns','Single addresses'],['traffic','Traffic log']]},
  {key:'safety',label:'Safety',icon:'message',subs:[['health','Health check'],['msgalerts','Alerts'],['screenshots','Screenshots'],['remote','Remote control']]},
  {key:'security',label:'Locks and codes',icon:'shield',subs:[['screen','Locks'],['admincode','Codes'],['restrictions','Restrictions'],['extra','Extra protection']]},
- {key:'device',label:'Phone settings',icon:'device',subs:[['device','Controls'],['location','Location'],['screen','Screen and sound'],['usermenu','Phone menu'],['menu','Settings menu']]}];
+ {key:'device',label:'Phone settings',icon:'device',subs:[['device','Controls'],['location','Location'],['screen','Screen and sound'],['look','Customize'],['usermenu','Phone menu'],['menu','Settings menu']]}];
 /** Tabs that were folded into another one: an old link, a saved place or an answer from Abe still opens the right page. */
 const MOVED={
  apps:{regular:'main',store:'get',system:'blocking'},
@@ -94,6 +94,7 @@ const PAGES={
  'device/device':function(m,d){renderDeviceCard(m,d,'phone')},
  'device/location':function(m,d){renderFindNow(m,d);renderLocation(m,d)},
  'device/screen':function(m,d){renderScreenSound(m,d)},
+ 'device/look':function(m,d){renderAppLook(m,d)},
  'device/usermenu':function(m,d){renderUserMenu(m,d)},
  'device/menu':function(m){phoneLocalNote(m,'The Settings screens the phone’s own menu opens. A few that only this maker has must be shown to it once on the phone: Settings, Settings Menu, Learn.')}};
 

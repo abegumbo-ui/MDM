@@ -208,22 +208,30 @@ function renderBlockMessages(m,dv,only){
  const PIC=[['','App icon'],['none','No picture'],['🔒','🔒'],['⏰','⏰'],['📚','📚'],['🌙','🌙'],['✋','✋'],['🙂','🙂'],['⭐','⭐']],pics=h('div',{class:'row',style:'gap:6px'}),picBtns=[];
  const own=h('input',{type:'text',maxlength:'8',placeholder:'or your own emoji',value:L.icon&&!PIC.some(function(x){return x[0]===L.icon})?L.icon:'',style:'width:150px'});
  const swb=h('div',{class:'swatches'});
- const prev=h('div',{style:'border:1px solid var(--outline-variant);border-radius:14px;padding:22px 16px;margin-top:14px;text-align:center;background:var(--surface)'});
+ const prev=h('div',{class:'blockprev'});
  const paint=function(){
   const v=Object.assign({},who==='*'?{}:(looks['*']||{}),L),app=who==='*'?'YouTube':label(who);
   prev.textContent='';
-  if(v.icon!=='none')prev.append(h('div',{style:'font-size:40px;line-height:1.2'},v.icon||'📱'));
-  prev.append(h('div',{style:'font-size:20px;font-weight:600;margin-top:6px'},(v.title||'{app} is blocked').split('{app}').join(app)),h('div',{class:'mute',style:'margin-top:4px'},text.value.trim()||(who==='*'?'':msgs['*']||'')||'Your parent closed this app on this phone. If you need it, you can ask them.'));
-  if(!v.noAsk)prev.append(h('div',{style:'margin:14px auto 0;max-width:260px;padding:10px;border-radius:10px;font-weight:500;color:#fff;background:'+(v.color||'var(--primary)')},'Ask to open it'));
-  prev.append(h('div',{class:'row',style:'justify-content:center;margin-top:8px'},v.noCode?null:h('span',{class:'chip'},'I have a code'),h('span',{class:'chip'},v.noAsk?'OK':'Close')));
+  const look=c.appLook||readyLook('forest'),fill=v.color||lookColors(look).hero,ink=v.color?lookInk(v.color):lookColors(look).onHero;
+  prev.style.background=fill;prev.style.color=ink;
+  if(v.icon!=='none')prev.append(h('div',{style:'font-size:44px;line-height:1.1'},v.icon||'📱'));
+  prev.append(h('div',{style:'font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.02em;margin-top:14px'},(v.title||'{app} is blocked').split('{app}').join(app)),
+   h('div',{style:'margin-top:8px;opacity:.86'},text.value.trim()||(who==='*'?'':msgs['*']||'')||'Your parent closed this app. If you need it, ask them.'),h('div',{style:'flex:1;min-height:36px'}));
+  const press=function(t,strong){return h('div',{class:'bp',style:strong?'background:'+ink+';color:'+fill:'background:'+lookMix(ink,fill,0.13)},t)};
+  if(!v.noAsk)prev.append(press('Ask to open it',true));
+  if(!v.noCode)prev.append(press('I have a code'));
+  prev.append(h('div',{class:'bp'},v.noAsk?'OK':'Close'));
   for(const x of picBtns)x[1].className='btn '+((L.icon||'')===x[0]?'':'tonal')};
  for(const x of PIC){const b=h('button',{type:'button',class:'btn tonal'},x[1]);picBtns.push([x[0],b]);b.onclick=function(){if(x[0])L.icon=x[0];else delete L.icon;own.value='';paint()};pics.append(b)}
  own.oninput=function(){const v=own.value.trim();if(v)L.icon=v;else delete L.icon;paint()};pics.append(own);
- const colBtns=[];for(const col of BLOCK_PAGE_COLORS){const b=h('button',{type:'button',class:col===L.color?'on':'',title:col,style:'background:'+col});colBtns.push(b);b.onclick=function(){L.color=col;for(const x of colBtns)x.className='';b.className='on';paint()};swb.append(b)}
+ const colBtns=[],pickCol=function(col,b){if(col)L.color=col;else delete L.color;for(const x of colBtns)x.className='';if(b)b.className='on';paint()};
+ for(const col of LOOK.colors){const b=h('button',{type:'button',class:col===L.color?'on':'',title:col,style:'background:'+col});colBtns.push(b);b.onclick=function(){pickCol(col,b)};swb.append(b)}
+ const anyCol=h('input',{type:'color',value:(L.color||'#0a6847').toLowerCase(),title:'Any other color'});anyCol.onchange=function(){if(/^#[0-9a-f]{6}$/i.test(anyCol.value))pickCol(anyCol.value.toUpperCase())};
+ const cols=h('div',null,swb,h('div',{class:'row',style:'margin-top:10px;gap:10px'},anyCol,h('span',{class:'mute'},'Any other color'),btn('Same as LockGuard\'s look','outline',function(){pickCol('')})));
  title.oninput=function(){const v=title.value.trim();if(v)L.title=v;else delete L.title;paint()};text.oninput=paint;
- card.append(field('Headline ({app} becomes the name of the app)',title),field('Your words on the blocked screen',text),field('Picture',pics),field('Color of the main button',swb),
+ card.append(field('Headline ({app} becomes the name of the app)',title),field('Your words on the blocked screen',text),field('Picture',pics),field('Color of the page',cols),
   simpleSwitch('Show the "Ask to open it" button','They can ask you, and say why.',!L.noAsk,function(on){if(on)delete L.noAsk;else L.noAsk=true;paint()}),
-  simpleSwitch('Show the "I have a code" button','They can type a code you gave them. Only shows when codes are switched on under Device, Phone menu.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
+  simpleSwitch('Show the "I have a code" button','They can type a code you gave them. Only shows when codes are switched on under Phone settings, Phone menu.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
  const save=async function(note){c.blockMessages=msgs;c.blockLooks=looks;try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
  card.append(h('div',{class:'row',style:'margin-top:12px'},btn('Save','',function(){const w=text.value.trim();if(w)msgs[who]=w;else delete msgs[who];if(Object.keys(L).length)looks[who]=L;else delete looks[who];return save('Saved. '+(who==='*'?'Blocked apps show':label(who)+' shows')+' your block page '+pickup()+'.')}),
   msgs[who]||looks[who]?btn('Back to the usual','outline',function(){delete msgs[who];delete looks[who];return save('The usual block page again.')}):null));

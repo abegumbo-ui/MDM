@@ -1,17 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="m3_primary">#6366F1</color>
-    <color name="m3_on_primary">#FFFFFF</color>
-    <color name="m3_primary_container">#23264F</color>
-    <color name="m3_on_primary_container">#C7D2FE</color>
-    <color name="m3_secondary_container">#1D222C</color>
-    <color name="m3_on_secondary_container">#E4E7EC</color>
-    <color name="m3_surface">#0B0D12</color>
-    <color name="m3_surface_container">#12151C</color>
-    <color name="m3_surface_container_high">#1D222C</color>
-    <color name="m3_on_surface">#F2F4F7</color>
-    <color name="m3_on_surface_variant">#98A2B3</color>
-    <color name="m3_outline">#333A47</color>
-    <color name="m3_outline_variant">#232833</color>
-    <color name="m3_error">#F97066</color>
+    <!-- The window before the look has painted it: like the phone, light or dark (values-night). -->
+    <color name="start_window">#FFFFFF</color>
+    <color name="m3_primary">#8AB8FF</color>
+    <color name="m3_on_primary">#05203F</color>
+    <color name="m3_primary_container">#1B3050</color>
+    <color name="m3_on_primary_container">#CFE2FF</color>
+    <color name="m3_secondary_container">#252D39</color>
+    <color name="m3_on_secondary_container">#F1F5FB</color>
+    <color name="m3_surface">#0B0F15</color>
+    <color name="m3_surface_container">#171D26</color>
+    <color name="m3_surface_container_high">#252D39</color>
+    <color name="m3_on_surface">#F1F5FB</color>
+    <color name="m3_on_surface_variant">#95A1B2</color>
+    <color name="m3_outline">#1F2630</color>
+    <color name="m3_outline_variant">#1F2630</color>
+    <color name="m3_error">#FF8B82</color>
 </resources>

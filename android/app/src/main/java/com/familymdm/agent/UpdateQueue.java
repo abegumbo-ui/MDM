@@ -116,7 +116,12 @@ final class UpdateQueue {
         return n;
     }
 
-    /** Running right now (for the "Updating now" box). */
+    /** Everything in this round: waiting, running, done and failed. */
+    static synchronized List<Item> all() {
+        return new ArrayList<>(items.values());
+    }
+
+    /** Running right now (for the "Installing now" rows). */
     static synchronized List<Item> active() {
         List<Item> out = new ArrayList<>();
         for (Item i : items.values()) if (i.state == State.DOWNLOADING || i.state == State.INSTALLING) out.add(i);
@@ -282,7 +287,7 @@ final class UpdateQueue {
             return;
         }
         NoBadge.install(nm, CHANNEL, "App updates", NotificationManager.IMPORTANCE_LOW);
-        Intent open = new Intent(c, UserActivity.class).putExtra(UserActivity.EXTRA_TAB, "apps")
+        Intent open = new Intent(c, UpdatesActivity.class)
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         PendingIntent pi = PendingIntent.getActivity(c, NOTE_ID, open, PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
         Notification.Builder b = new Notification.Builder(c, CHANNEL)
@@ -300,7 +305,7 @@ final class UpdateQueue {
         } else {
             b.setContentTitle(failed == 0 ? (total == 1 ? "App updated" : total + " apps updated")
                             : finished + " updated, " + failed + " didn't")
-                    .setContentText(failed == 0 ? "Everything you asked for is up to date." : "Open Apps to see why and try again.")
+                    .setContentText(failed == 0 ? "Everything you asked for is up to date." : "Open Updates to see why and try again.")
                     .setOngoing(false)
                     .setAutoCancel(true);
         }

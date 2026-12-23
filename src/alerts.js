@@ -1,3 +1,4 @@
+import { freshRequests } from "./requests.js";
 // Alerts: the dashboard can send you a message (to a phone notification service such as ntfy, or a
 // Discord / Slack / Teams-style webhook) when something needs attention. It never emails or texts
 // anyone itself, and nothing is sent until an admin pastes a webhook address into Settings.
@@ -218,12 +219,17 @@ export function weeklyReport(devices, now = Date.now()) {
     if (sos) lines.push("Asked for help: " + sos + " time" + (sos === 1 ? "" : "s"));
     const sec = ev.filter((e) => e.k === "security").length;
     if (sec) lines.push("Security notices: " + sec + " (see the phone log)");
-    const reqs = (d.siteRequests || []).length + (d.appRequests || []).length;
+    const reqs = waitingRequests(d, now);
     if (reqs) lines.push("Requests waiting for you: " + reqs);
     if (!d.lastSeen || d.lastSeen < since) lines.push("Did not check in this week");
     blocks.push(d.name + "\n" + (lines.length ? lines.map((l) => "- " + l).join("\n") : "- Nothing to report"));
   }
   return blocks.join("\n\n");
+}
+
+/** Requests from this phone that still wait for an answer. */
+function waitingRequests(d, now = Date.now()) {
+  return freshRequests(d.siteRequests, now).length + freshRequests(d.appRequests, now, d.info && d.info.tz).length;
 }
 
 /** Sunday from 17:00 UTC (the first 15-minute check after), once a week, if switched on. */
@@ -255,7 +261,7 @@ export function dailyReport(devices, today) {
     const start = Date.parse(today + "T00:00:00Z") - 14 * 3600000; // generous: the phone's day in any time zone
     const words = (d.msgAlerts || []).filter((m) => m.at >= start).length;
     if (words) lines.push("Worrying words: " + words + " (Safety → Alerts)");
-    const reqs = (d.siteRequests || []).length + (d.appRequests || []).length;
+    const reqs = waitingRequests(d);
     if (reqs) lines.push("Requests waiting for you: " + reqs);
     if (lines.length) blocks.push(d.name + "\n" + lines.map((l) => "- " + l).join("\n"));
   }

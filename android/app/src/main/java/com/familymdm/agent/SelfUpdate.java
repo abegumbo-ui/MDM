@@ -2,21 +2,18 @@ package com.familymdm.agent;
 
 import android.app.Activity;
 import android.content.Context;
-import android.content.res.ColorStateList;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.Button;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
-import android.widget.ProgressBar;
 import android.widget.TextView;
 
 import org.json.JSONObject;
 
 /**
- * LockGuard's own update, as one block at the top of the Updates page: it looks by itself, says plainly whether there is a newer version, and
- * updates only when Update is pressed. The state lives here, not in the screen, so leaving the page and coming back shows the same download.
+ * LockGuard's own update, the first row of the Updates page: it looks by itself, says plainly whether there is a newer version, and updates only
+ * when Update is pressed. The state lives here, not on the page, so leaving it and coming back shows the same download.
  */
 final class SelfUpdate {
     private SelfUpdate() {}
@@ -34,7 +31,20 @@ final class SelfUpdate {
         return state == READY;
     }
 
-    /** Told (on the main thread) when anything changes; Home uses it for its button. */
+    /** The newest version there is, once looked up. */
+    static int newest() {
+        return theirs;
+    }
+
+    static ImageView icon(Context c) {
+        try {
+            return Ui.appIcon(c, c.getPackageManager().getApplicationIcon(c.getPackageName()), false);
+        } catch (Exception e) {
+            return Ui.appIcon(c, null, false);
+        }
+    }
+
+    /** Told (on the main thread) when anything changes; Home shows a row when a new version is ready. */
     static void onChange(Runnable r) {
         home = r;
     }
@@ -93,53 +103,51 @@ final class SelfUpdate {
         }, "self-update").start();
     }
 
-    /** The block: LockGuard's icon and name, what is going on in one line, one button, and a bar only while something is downloading. */
-    static void addTo(Activity a, LinearLayout root) {
-        LinearLayout card = Ui.card(a, root);
-        LinearLayout row = new LinearLayout(a);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView icon = new ImageView(a);
-        icon.setImageResource(R.drawable.ic_shield);
-        icon.setColorFilter(Ui.th(a).accent);
-        row.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 32), Ui.dp(a, 32)));
-        LinearLayout words = new LinearLayout(a);
-        words.setOrientation(LinearLayout.VERTICAL);
-        words.setPadding(Ui.dp(a, 14), 0, Ui.dp(a, 10), 0);
-        words.addView(Ui.titleText(a, "LockGuard"));
-        TextView line = Ui.body(a, "", true);
-        words.addView(line);
-        row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        card.addView(row);
-        ProgressBar bar = new ProgressBar(a, null, android.R.attr.progressBarStyleHorizontal);
-        bar.setMax(1000);
-        bar.setProgressTintList(ColorStateList.valueOf(Ui.th(a).accent));
-        bar.setIndeterminateTintList(ColorStateList.valueOf(Ui.th(a).accent));
-        Ui.add(card, bar, 12);
-        Button go = Ui.button(a, "Update", Ui.FILLED, v -> {
+    /** LockGuard's icon and name, what is going on in one line, and at the end a button, a tick, or a circle going round while it looks. */
+    static View row(Activity a) {
+        Theme t = Ui.th(a);
+        LinearLayout end = new LinearLayout(a);
+        end.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        TextView go = Ui.small(a, "Update", true, v -> {
             if (state == READY) start(a);
             else check(a, true);
         });
-        Ui.add(card, go, 12);
+        end.addView(go);
+        ImageView tick = Ui.icon(a, R.drawable.ic_check, t.good);
+        end.addView(tick, new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
+        Ui.Spin spin = new Ui.Spin(a, t.muted);
+        end.addView(spin, new LinearLayout.LayoutParams(Ui.dp(a, 20), Ui.dp(a, 20)));
+        Ui.Row row = Ui.item(a, icon(a), "LockGuard", " ", end, null);
+        LinearLayout words = (LinearLayout) row.getChildAt(1);
+        TextView line = (TextView) words.getChildAt(1);
+        line.setFontFeatureSettings("tnum");
+        line.setMaxLines(3);
+        Ui.Bar bar = new Ui.Bar(a, 5, t.data, t.surfaceHigh);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = Ui.dp(a, 8);
+        words.addView(bar, bl);
         Runnable draw = () -> {
             int mine = Updater.currentBuild(a);
-            line.setTextColor(state == FAILED ? Ui.th(a).error : Ui.th(a).muted);
-            line.setText(state == READY ? "Version " + theirs + " is ready. You have " + mine + "."
-                    : state == DOWNLOADING ? (total > 0 ? "Downloading version " + theirs + " · " + Math.round(got * 100.0 / total) + "% of " + Math.round(total / 1048576.0) + " MB" : "Starting the download…")
-                    : state == INSTALLING ? "Installing. LockGuard closes for a moment and opens again here."
+            line.setTextColor(state == FAILED ? t.error : t.muted);
+            line.setText(state == READY ? "Version " + theirs + " is ready"
+                    : state == DOWNLOADING ? (total > 0 ? UpdateRows.of(got, total) : "Starting…")
+                    : state == INSTALLING ? "Installing. LockGuard closes for a moment and opens here again."
                     : state == FAILED ? problem
-                    : state == CURRENT ? "Up to date · version " + mine
-                    : "Looking for a new version…");
-            boolean bars = state == DOWNLOADING || state == INSTALLING;
-            bar.setVisibility(bars ? View.VISIBLE : View.GONE);
-            bar.setIndeterminate(state == INSTALLING || total <= 0);
-            if (total > 0) bar.setProgress((int) (got * 1000 / total));
+                    : state == CURRENT ? "Up to date, version " + mine
+                    : "Version " + mine);
+            boolean moving = state == DOWNLOADING || state == INSTALLING;
+            bar.setVisibility(moving ? View.VISIBLE : View.GONE);
+            if (moving) bar.set(state == DOWNLOADING && total > 0 ? (float) got / total : -1f, true);
             go.setVisibility(state == READY || state == FAILED ? View.VISIBLE : View.GONE);
             go.setText(state == READY ? "Update" : "Try again");
+            tick.setVisibility(state == CURRENT ? View.VISIBLE : View.GONE);
+            spin.setVisibility(state == IDLE || state == CHECKING ? View.VISIBLE : View.GONE);
         };
         screen = draw;
-        card.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+        row.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
             @Override
             public void onViewAttachedToWindow(View v) {
+                screen = draw;
             }
 
             @Override
@@ -148,6 +156,6 @@ final class SelfUpdate {
             }
         });
         draw.run();
-        check(a, false);
+        return row;
     }
 }

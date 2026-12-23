@@ -4,7 +4,6 @@ import android.app.Dialog;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.res.ColorStateList;
-import android.graphics.Typeface;
 import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -28,7 +27,7 @@ import java.util.List;
 
 /**
  * LockGuard's pop-up: a sheet that slides up from the bottom, drawn in the chosen look (Theme), instead of the phone maker's
- * dialog. Every pop-up in the app comes from Ui.alertDialog(), which returns this Builder; its methods match
+ * dialog. Pressing beside it closes it. Every pop-up in the app comes from Ui.alertDialog(), which returns this Builder; its methods match
  * AlertDialog.Builder's so the screens didn't need rewriting.
  *
  * Layout: a grab handle, an optional icon, a big title, the message, then the content (a custom view, a list of choices),
@@ -36,15 +35,8 @@ import java.util.List;
  */
 final class Sheet extends Dialog {
     private Sheet(Context c) {
-        super(c, styleFor(c));
-    }
-
-    private static int styleFor(Context c) {
-        Theme t = Theme.get(c);
-        if (t == Theme.DAYLIGHT) return R.style.AppSheet_Daylight;
-        if (t == Theme.MIDNIGHT) return R.style.AppSheet_Midnight;
-        if (t == Theme.GARDEN) return R.style.AppSheet_Garden;
-        return R.style.AppSheet;
+        super(c, Theme.get(c).light ? R.style.AppSheet_Light : R.style.AppSheet);
+        Theme.letters(getContext(), Theme.get(c));
     }
 
     static final class Builder {
@@ -54,6 +46,7 @@ final class Sheet extends Dialog {
         private boolean tintIcon;
         private View view;
         private CharSequence[] items;
+        private List<Integer> itemIcons;
         private int choiceMode; // 0 = plain list, 1 = single choice, 2 = multi choice
         private int checkedItem = -1;
         private boolean[] checkedItems;
@@ -63,7 +56,7 @@ final class Sheet extends Dialog {
         private CharSequence posText, negText, neuText;
         private DialogInterface.OnClickListener posL, negL, neuL;
         private boolean cancelable = true;
-        private boolean autoDismiss = true;
+        private boolean autoDismiss = true, keyboard = true;
         private DialogInterface.OnDismissListener onDismiss;
         private DialogInterface.OnCancelListener onCancel;
         private DialogInterface.OnKeyListener onKey;
@@ -84,6 +77,8 @@ final class Sheet extends Dialog {
         Builder setCancelable(boolean b) { cancelable = b; return this; }
         /** false: the buttons don't close the sheet by themselves (the listener calls dismiss() once the input is good). */
         Builder setAutoDismiss(boolean b) { autoDismiss = b; return this; }
+        /** false: a field in it is not the main thing, so the keyboard waits until it is pressed. */
+        Builder setKeyboard(boolean b) { keyboard = b; return this; }
         Builder setOnDismissListener(DialogInterface.OnDismissListener l) { onDismiss = l; return this; }
         Builder setOnCancelListener(DialogInterface.OnCancelListener l) { onCancel = l; return this; }
         Builder setOnKeyListener(DialogInterface.OnKeyListener l) { onKey = l; return this; }
@@ -96,6 +91,8 @@ final class Sheet extends Dialog {
         Builder setNeutralButton(int res, DialogInterface.OnClickListener l) { return setNeutralButton(c.getText(res), l); }
 
         Builder setItems(CharSequence[] list, DialogInterface.OnClickListener l) { items = list; choiceMode = 0; itemsListener = l; return this; }
+        /** One of our icons in front of each of setItems()'s lines. */
+        Builder setItemIcons(List<Integer> icons) { itemIcons = icons; return this; }
         Builder setSingleChoiceItems(CharSequence[] list, int checked, DialogInterface.OnClickListener l) {
             items = list; choiceMode = 1; checkedItem = checked; itemsListener = l; return this;
         }
@@ -139,21 +136,21 @@ final class Sheet extends Dialog {
         LinearLayout sheet = new LinearLayout(c);
         sheet.setOrientation(LinearLayout.VERTICAL);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(t.light ? t.surface : t.surface);
-        float r = Ui.dp(c, Math.max(24, t.radius + 6));
+        bg.setColor(fill(t));
+        float r = Ui.dp(c, t.sheet);
         bg.setCornerRadii(new float[]{r, r, r, r, 0, 0, 0, 0});
         sheet.setBackground(bg);
         int side = Ui.dp(c, 24);
-        sheet.setPadding(side, Ui.dp(c, 10), side, Ui.dp(c, 20));
+        sheet.setPadding(side, Ui.dp(c, 9), side, Ui.dp(c, 18));
 
         View handle = new View(c);
         GradientDrawable hb = new GradientDrawable();
-        hb.setColor(t.outline);
+        hb.setColor(Ui.mix(t.text, fill(t), 0.2f));
         hb.setCornerRadius(Ui.dp(c, 3));
         handle.setBackground(hb);
-        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(c, 40), Ui.dp(c, 5));
+        LinearLayout.LayoutParams hlp = new LinearLayout.LayoutParams(Ui.dp(c, 36), Ui.dp(c, 4));
         hlp.gravity = Gravity.CENTER_HORIZONTAL;
-        hlp.bottomMargin = Ui.dp(c, 14);
+        hlp.bottomMargin = Ui.dp(c, 18);
         sheet.addView(handle, hlp);
 
         // Everything above the buttons scrolls when it is taller than the screen allows.
@@ -162,7 +159,8 @@ final class Sheet extends Dialog {
         ScrollView scroll = new ScrollView(c) {
             @Override
             protected void onMeasure(int w, int h) {
-                int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.62f);
+                int max = (int) (getResources().getDisplayMetrics().heightPixels * 0.74f);
+                if (MeasureSpec.getMode(h) != MeasureSpec.UNSPECIFIED) max = Math.min(max, MeasureSpec.getSize(h));
                 super.onMeasure(w, MeasureSpec.makeMeasureSpec(max, MeasureSpec.AT_MOST));
             }
         };
@@ -173,14 +171,15 @@ final class Sheet extends Dialog {
         scroll.setVerticalFadingEdgeEnabled(true);
         scroll.setFadingEdgeLength(Ui.dp(c, 36));
         scroll.addView(body);
-        sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // weight: when there is little room (the keyboard is up) this part gets smaller and scrolls, and the buttons stay.
+        sheet.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (b.icon != null) {
             LinearLayout box = new LinearLayout(c);
             box.setGravity(Gravity.CENTER);
             GradientDrawable ib = new GradientDrawable();
             ib.setColor(b.tintIcon ? t.accentContainer : t.surfaceHigh);
-            ib.setCornerRadius(Ui.dp(c, 16));
+            ib.setCornerRadius(Ui.dp(c, t.radius));
             box.setBackground(ib);
             ImageView iv = new ImageView(c);
             iv.setImageDrawable(b.icon);
@@ -195,7 +194,9 @@ final class Sheet extends Dialog {
             TextView tv = new TextView(c);
             tv.setText(b.title);
             tv.setTextSize(22);
-            tv.setTypeface(t.heading);
+            tv.setTypeface(Ui.BOLD);
+            tv.setLetterSpacing(-0.018f);
+            tv.setLineSpacing(0f, 1.02f);
             tv.setTextColor(t.text);
             body.addView(tv);
         }
@@ -203,7 +204,8 @@ final class Sheet extends Dialog {
             TextView mv = new TextView(c);
             mv.setText(b.message);
             mv.setTextSize(15);
-            mv.setLineSpacing(0f, 1.2f);
+            mv.setTypeface(Ui.REGULAR);
+            mv.setLineSpacing(0f, 1.16f);
             mv.setTextColor(t.muted);
             mv.setTextIsSelectable(false);
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -216,7 +218,7 @@ final class Sheet extends Dialog {
             if (b.view.getParent() instanceof ViewGroup) ((ViewGroup) b.view.getParent()).removeView(b.view);
             if (b.view instanceof EditText) styleField((EditText) b.view);
             LinearLayout.LayoutParams vlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            vlp.topMargin = Ui.dp(c, 16);
+            vlp.topMargin = Ui.dp(c, TextUtils.isEmpty(b.title) && TextUtils.isEmpty(b.message) ? 0 : 18);
             body.addView(b.view, vlp);
         }
 
@@ -236,11 +238,44 @@ final class Sheet extends Dialog {
             w.setGravity(Gravity.BOTTOM);
             w.setDimAmount(0.55f);
             w.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND);
-            w.setWindowAnimations(android.R.style.Animation_InputMethod);
+            w.setWindowAnimations(R.style.SheetMotion);
             w.setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE
-                    | (hasField(b.view) ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : 0));
-            w.setNavigationBarColor(t.surface);
+                    | (b.keyboard && hasField(b.view) ? WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE : 0));
+            // Down to the edge of the screen, behind the phone's own bar or handle, with the buttons above it (and above the keyboard).
+            w.setNavigationBarColor(0);
+            int bars = View.SYSTEM_UI_FLAG_LAYOUT_STABLE | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION;
+            w.getDecorView().setSystemUiVisibility(t.light ? bars | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : bars);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                WindowManager.LayoutParams lp = w.getAttributes();
+                lp.setFitInsetsTypes(android.view.WindowInsets.Type.statusBars() | android.view.WindowInsets.Type.ime()); // on top of the keyboard when that is up
+                w.setAttributes(lp);
+            } else w.addFlags(WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN);
+            if (android.os.Build.VERSION.SDK_INT >= 29) w.setNavigationBarContrastEnforced(false);
+            final int own = barBelow();
+            sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(), sheet.getPaddingRight(), Ui.dp(c, 16) + own);
+            w.getDecorView().setOnApplyWindowInsetsListener((v, in) -> {
+                boolean typing = android.os.Build.VERSION.SDK_INT >= 30 && in.isVisible(android.view.WindowInsets.Type.ime());
+                int below = android.os.Build.VERSION.SDK_INT >= 30 ? in.getInsets(android.view.WindowInsets.Type.navigationBars()).bottom : in.getSystemWindowInsetBottom();
+                final int room = Ui.dp(c, 16) + (typing ? 0 : Math.max(own, below));
+                // A moment later: asked for right here, in the middle of a layout, the window would keep its old height.
+                if (sheet.getPaddingBottom() != room) sheet.post(() -> sheet.setPadding(sheet.getPaddingLeft(), sheet.getPaddingTop(), sheet.getPaddingRight(), room));
+                return v.onApplyWindowInsets(in);
+            });
         }
+    }
+
+    /** How high the phone's own bar (or the handle) at the bottom is, asked of the screen this pop-up is on. */
+    private int barBelow() {
+        Context x = getContext();
+        while (x instanceof android.content.ContextWrapper && !(x instanceof android.app.Activity)) x = ((android.content.ContextWrapper) x).getBaseContext();
+        if (!(x instanceof android.app.Activity) || ((android.app.Activity) x).getWindow() == null) return 0;
+        android.view.WindowInsets in = ((android.app.Activity) x).getWindow().getDecorView().getRootWindowInsets();
+        return in == null ? 0 : in.getStableInsetBottom();
+    }
+
+    /** The pop-up's own color: the page's on a light look, a step lighter than the page on a dark one. */
+    static int fill(Theme t) {
+        return t.light ? t.bg : t.surface;
     }
 
     private static boolean hasField(View v) {
@@ -257,12 +292,10 @@ final class Sheet extends Dialog {
     private void styleField(EditText e) {
         Context c = getContext();
         Theme t = Theme.get(c);
-        if (!(e.getBackground() instanceof GradientDrawable)) {
-            GradientDrawable g = new GradientDrawable();
-            g.setColor(t.bg);
-            g.setCornerRadius(Ui.dp(c, 14));
-            g.setStroke(Ui.dp(c, 1), t.outline);
-            e.setBackground(g);
+        if (!(e.getBackground() instanceof android.graphics.drawable.StateListDrawable)) { // not one of Ui.field()
+            e.setBackground(Ui.fieldBox(c, Ui.soft(c), t.link, t.buttonRadius));
+            Ui.cursor(e, t.link);
+            e.setTypeface(Ui.REGULAR);
             e.setPadding(Ui.dp(c, 16), Ui.dp(c, 14), Ui.dp(c, 16), Ui.dp(c, 14));
         }
         e.setTextColor(t.text);
@@ -284,7 +317,7 @@ final class Sheet extends Dialog {
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.setMinimumHeight(Ui.dp(c, 54));
             row.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
-            row.setBackground(rowBackground(c, t, i > 0));
+            row.setBackground(rowBackground(c, t, i > 0 && b.itemIcons == null));
             row.setClickable(true);
             row.setFocusable(true);
             ImageView mark = null;
@@ -295,14 +328,15 @@ final class Sheet extends Dialog {
                 row.addView(mark, mlp);
                 marks.add(mark);
             }
-            TextView tv = new TextView(c);
-            tv.setText(b.items[i]);
-            tv.setTextSize(16);
-            tv.setTextColor(t.text);
-            row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-            if (b.choiceMode == 0) {
-                row.addView(Ui.chevron(c));
+            boolean danger = b.choiceMode == 0 && isDanger(b.items[i]);
+            if (b.itemIcons != null && i < b.itemIcons.size()) {
+                LinearLayout.LayoutParams il = new LinearLayout.LayoutParams(Ui.dp(c, 23), Ui.dp(c, 23));
+                il.rightMargin = Ui.dp(c, 16);
+                row.addView(Ui.icon(c, b.itemIcons.get(i), danger ? t.error : Ui.iconTint(c, String.valueOf(b.items[i]))), il);
             }
+            TextView tv = Ui.text(c, b.items[i], 16, false, danger ? t.error : t.text);
+            tv.setLineSpacing(0f, 1.08f);
+            row.addView(tv, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
             row.setOnClickListener(v -> {
                 if (b.choiceMode == 2) {
                     b.checkedItems[index] = !b.checkedItems[index];
@@ -322,7 +356,7 @@ final class Sheet extends Dialog {
         }
         paintMarks(marks, b);
         LinearLayout.LayoutParams llp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        llp.topMargin = Ui.dp(c, 12);
+        llp.topMargin = Ui.dp(c, TextUtils.isEmpty(b.title) && TextUtils.isEmpty(b.message) ? 0 : 12);
         body.addView(list, llp);
     }
 
@@ -336,7 +370,7 @@ final class Sheet extends Dialog {
             else g.setCornerRadius(Ui.dp(c, 6));
             if (on) g.setColor(t.accent);
             else g.setColor(0);
-            g.setStroke(Ui.dp(c, 2), on ? t.accent : t.muted);
+            g.setStroke(Ui.dp(c, 2), on ? t.accent : Ui.mix(t.muted, fill(t), 0.6f));
             marks.get(i).setBackground(g);
             marks.get(i).setImageDrawable(on ? checkDrawable(c, t.onAccent) : null);
             int p = Ui.dp(c, 3);
@@ -363,6 +397,7 @@ final class Sheet extends Dialog {
             final int index = i;
             View v = b.adapter.getView(i, null, list);
             if (v instanceof TextView) {
+                ((TextView) v).setTypeface(Ui.REGULAR);
                 ((TextView) v).setTextColor(t.text);
                 ((TextView) v).setTextSize(16);
             }
@@ -386,7 +421,7 @@ final class Sheet extends Dialog {
     private static Drawable rowBackground(Context c, Theme t, boolean line) {
         android.graphics.drawable.LayerDrawable g = null;
         if (line) {
-            g = new android.graphics.drawable.LayerDrawable(new Drawable[] {new android.graphics.drawable.ColorDrawable(t.outline)});
+            g = new android.graphics.drawable.LayerDrawable(new Drawable[] {new android.graphics.drawable.ColorDrawable(Ui.mix(t.text, fill(t), 0.09f))});
             g.setLayerGravity(0, Gravity.TOP | Gravity.FILL_HORIZONTAL);
             g.setLayerHeight(0, Math.max(1, Ui.dp(c, 1) / 2));
         }
@@ -449,9 +484,7 @@ final class Sheet extends Dialog {
             if (l != null) l.onClick(this, which);
             if (b.autoDismiss || l == null) dismiss();
         });
-        btn.setMinHeight(Ui.dp(c, 54));
-        btn.setMinimumHeight(Ui.dp(c, 54));
-        btn.setTextSize(15);
+        if (label.length() > 14) btn.setTextSize(15);
         btn.setSingleLine(true);
         btn.setEllipsize(TextUtils.TruncateAt.END);
         buttons.add(btn);

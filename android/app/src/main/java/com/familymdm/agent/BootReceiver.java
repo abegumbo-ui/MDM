@@ -21,7 +21,7 @@ public class BootReceiver extends BroadcastReceiver {
             Agent.prefs(context).edit().remove("reopenUpdatesAt").apply();
             if (asked > 0 && System.currentTimeMillis() - asked < 10 * 60_000L) {
                 try {
-                    context.startActivity(new Intent(context, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "updates").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                    context.startActivity(new Intent(context, UpdatesActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
                 } catch (Exception ignored) {
                 }
             }

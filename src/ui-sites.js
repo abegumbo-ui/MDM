@@ -34,7 +34,7 @@ function renderAbeApproved(m,dv){
 function renderRequestsCard(m,reqs,dv,title,help){
  if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),
-  h('div',{class:'mute'},help||'Pages tried on this device that weren\'t on its allowlist.'),allowForPicker());
+  h('div',{class:'mute'},help||'Pages tried on this device that weren\'t on its allowlist. One without an answer goes away after a day.'),allowForPicker());
   for(const r of reqs){
    const dismiss=async function(ans){await call('DELETE',r.path+'?url='+encodeURIComponent(r.url)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
    const asked=r.minutes>0?h('div',{style:'margin-top:4px;font-weight:500'},'They ask for it for '+fmtMin(r.minutes)+'.'):null;

@@ -25,7 +25,7 @@ import java.util.List;
  * Offline mode: everything the dashboard's Settings and Apps tabs do, on the phone itself.
  * Opened from the master-code admin panel (MainActivity checked the code; the unlock lasts 10 minutes).
  */
-public class LocalSettingsActivity extends Activity {
+public class LocalSettingsActivity extends Screen {
     private static final String[] DAY_NAMES = {"Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday"};
     private static final String[] DAY_SHORT = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
     private static final String PEOPLE_API = "https://developers.google.com/people/api/rest/v1/people/get";
@@ -93,7 +93,7 @@ public class LocalSettingsActivity extends Activity {
         t.setTextSize(15);
         if (desc != null) text.addView(Ui.body(this, desc, true));
         row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Switch sw = new Switch(this);
+        Switch sw = Ui.toggle(this);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener((b, checked) -> {
             if (unlocked()) change.accept(checked);

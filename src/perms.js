@@ -31,7 +31,7 @@ export const KEY_GROUPS = {
   ...G("internet", "appsFilterDefault filterOnlyApps appInternet lockedInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps filterLockdown freezeOnVpnDrop internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
   ...G("security", "unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneAdminLocked protectScreens restrictions"),
-  ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu dnsFilterNotifText dnsFilterNotifTitle"),
+  ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu appLook dnsFilterNotifText dnsFilterNotifTitle"),
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
   youtubeDns: ["youtube", "browser"],

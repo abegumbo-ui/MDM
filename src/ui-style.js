@@ -220,6 +220,13 @@ section.cols>.card{margin:0}
 .swatches{display:flex;flex-wrap:wrap;gap:10px;margin-top:12px}.swatches button{width:34px;height:34px;border-radius:50%;border:3px solid transparent;cursor:pointer;padding:0;box-shadow:0 0 0 1px var(--outline)}.swatches button.on{border-color:var(--surface-1);box-shadow:0 0 0 2px var(--on-surface)}
 .bp-preview{margin-top:14px;border-radius:16px;padding:20px 16px;text-align:center;background:var(--surface-3)}.bp-badge{width:52px;height:52px;border-radius:15px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px}.bp-badge svg{width:28px;height:28px}.bp-title{font-weight:600;font-size:17px}.bp-preview p{color:var(--on-surface-variant);margin:6px 0 0}
 .choice{display:flex;flex-wrap:wrap;gap:8px;margin-top:10px}
+.lookarea{display:flex;gap:28px;align-items:flex-start;margin-top:14px}.lookarea>.grow{min-width:0}
+.lookprev{position:sticky;top:70px;flex:none}@media (max-width:760px){.lookarea{flex-direction:column-reverse;align-items:stretch;gap:12px}.lookprev{position:static;display:flex;justify-content:center}}
+.looks{display:flex;gap:14px;overflow-x:auto;padding:4px 4px 12px;scrollbar-width:thin}.looks button{flex:none;border:0;background:none;color:var(--on-surface-variant);font:500 13px Inter,system-ui,sans-serif;padding:0;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px}
+.looks button.on{color:var(--on-surface);font-weight:600}.looks button.on .lookphone{box-shadow:0 0 0 2px var(--surface-1),0 0 0 5px var(--on-surface)}
+.lookphone{position:relative;display:block;overflow:hidden;box-shadow:0 0 0 1px var(--outline);text-align:left}.lookphone i{position:absolute;display:block}.lookphone b{position:absolute;white-space:nowrap;letter-spacing:-.03em;font-style:normal}
+.lookpart{margin-top:18px}.blockprev{display:flex;flex-direction:column;width:260px;max-width:100%;min-height:430px;margin-top:16px;padding:44px 18px 14px;border-radius:26px;box-shadow:0 0 0 1px var(--outline)}
+.blockprev .bp{border-radius:12px;padding:12px;margin-top:8px;text-align:center;font-weight:600}
 .choice button{border:1px solid var(--outline);background:var(--surface-1);color:var(--on-surface);border-radius:999px;padding:9px 16px;font:500 14px Inter,system-ui,sans-serif;cursor:pointer;min-height:40px}
 .choice button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary)}
 .days{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}

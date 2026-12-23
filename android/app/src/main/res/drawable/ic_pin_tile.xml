@@ -1,10 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- LockGuard's own line icons: 24 units, 1.8 thick, round ends. -->
-<vector xmlns:android="http://schemas.android.com/apk/res/android"
-    android:width="24dp"
-    android:height="24dp"
-    android:viewportWidth="24"
-    android:viewportHeight="24">
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M12,21 c4.6,-4.6 7,-7.9 7,-11 a7,7 0 0 0 -14,0 c0,3.1 2.4,6.4 7,11z" />
-    <path android:strokeColor="#FFFFFF" android:strokeWidth="1.8" android:strokeLineCap="round" android:strokeLineJoin="round" android:pathData="M9.5,10 a2.5,2.5 0 1 1 5,0 a2.5,2.5 0 1 1 -5,0z" />
+<!-- LockGuard's own icon set (24 units, 2 thick, round ends). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="24dp" android:height="24dp" android:viewportWidth="24" android:viewportHeight="24">
+    <path android:pathData="M 12 21 c 4.6 -4.6 7 -7.9 7 -11 a 7 7 0 0 0 -14 0 c 0 3.1 2.4 6.4 7 11 z" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
+    <path android:pathData="M 9.5 10 a 2.5 2.5 0 1 1 5 0 a 2.5 2.5 0 1 1 -5 0 z" android:strokeColor="#FFFFFF" android:strokeWidth="2" android:strokeLineCap="round" android:strokeLineJoin="round" />
 </vector>

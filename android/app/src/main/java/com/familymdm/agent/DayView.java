@@ -1,10 +1,15 @@
 package com.familymdm.agent;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.text.SpannableStringBuilder;
+import android.text.style.RelativeSizeSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
@@ -13,259 +18,375 @@ import com.familymdm.agent.sitepolicy.ScreenTimeRules;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
+import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.HashSet;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Set;
 
-/** Home's main part: today's screen time with the hours and the most used apps, what comes next today, and what was asked. */
+/**
+ * Home: a block of strong color with the one figure that matters (what is left of today's time, or how much it was), the hours of the day under
+ * it, and then plain rows: how the phone is, the most used apps, what comes next, what can be asked and what was asked.
+ */
 final class DayView {
     private DayView() {}
 
-    /** The hours last counted, shown at once the next time Home opens while they are counted again. */
-    private static int[] lastHours;
-    private static String lastHoursDay;
+    /** The hours of today, as bars or as a clock. */
+    interface Hours {
+        /** Minutes of the day; a window past midnight is given as its two pieces. */
+        void band(int from, int to, String name);
 
-    private static String today() {
+        void set(int[] minutes, boolean grow);
+    }
+
+    /** How the phone itself is, worked out by Home. */
+    static final class Status {
+        /** All well; everything is open right now; not heard from the dashboard for a while. */
+        boolean good, off, stale;
+        /** There is a dashboard to ask. */
+        boolean online;
+        String title, checked, offWhat, offUntil;
+    }
+
+    /** What was last counted, shown at once the next time Home opens while it is counted again. */
+    private static int[] lastHours;
+    private static String lastDay, yesterdayOf;
+    private static int yesterday = -1;
+
+    static String day() {
         return new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(new java.util.Date());
     }
 
-    static void fill(Activity a, LinearLayout into) {
-        into.removeAllViews();
-        Theme t = Ui.th(a);
-        JSONObject cfg = null;
+    static JSONObject policy(Context c) {
         try {
-            cfg = new JSONObject(Agent.prefs(a).getString("policy", "{}")).optJSONObject("screenTime");
-        } catch (Exception ignored) {
+            return new JSONObject(Agent.prefs(c).getString("policy", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
         }
+    }
+
+    /** Today's count, or null when there is none yet (right after midnight the last one is still yesterday's). */
+    static JSONObject report(Context c) {
+        JSONObject r = ScreenTime.report(c);
+        return r == null || !day().equals(r.optString("day")) ? null : r;
+    }
+
+    /* ---------------- the block of strong color ---------------- */
+
+    static void hero(MainActivity a, Page page, Status st, View.OnClickListener menu) {
+        Theme t = Ui.th(a);
+        JSONObject cfg = policy(a).optJSONObject("screenTime"), rep = report(a);
         Calendar cal = Calendar.getInstance();
-        int dow = cal.get(Calendar.DAY_OF_WEEK) - 1, mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
-        JSONObject rep = ScreenTime.report(a);
+        int dow = cal.get(Calendar.DAY_OF_WEEK) - 1, hour = cal.get(Calendar.HOUR_OF_DAY);
         int used = rep == null ? 0 : rep.optInt("total", 0), daily = SchedulesActivity.dailyLimitToday(cfg, dow), left = Math.max(0, daily - used);
+        boolean counting = rep == null || rep.optBoolean("ok", true);
+        long extra = rep == null ? 0 : rep.optLong("extraUntil", 0);
+        boolean low = daily > 0 && counting && left <= 10 && extra <= System.currentTimeMillis();
+        int[] colors = st.off ? t.heroBad : low ? t.heroWarn : new int[]{t.hero, t.onHero};
+        int color = colors[0], ink = colors[1], bars = color == t.hero ? t.heroBar : ink, soft = Theme.soft(ink, color);
+        String called = t.look.name.isEmpty() ? "LockGuard" : t.look.name;
 
-        // ---- screen time: the figure, the hours, the apps ----
-        LinearLayout card = Ui.card(a, into);
-        card.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 6));
-        card.setClipToOutline(true);
+        LinearLayout h = new LinearLayout(a);
+        h.setOrientation(LinearLayout.VERTICAL);
+        h.setBackgroundColor(color);
+        h.setPadding(Ui.gutter(a), 0, Ui.gutter(a), Ui.dp(a, 14));
+
         LinearLayout top = new LinearLayout(a);
-        top.setOrientation(LinearLayout.VERTICAL);
-        top.setPadding(Ui.dp(a, 20), 0, Ui.dp(a, 20), 0);
-        card.addView(top);
-        TextView what = Ui.sectionLabel(a, daily > 0 && left > 0 ? "Screen time left today" : "Screen time today");
-        what.setPadding(0, 0, 0, 0);
-        top.addView(what);
-        TextView big = new TextView(a);
-        big.setText(figure(daily > 0 ? left : used, daily > 0 && left == 0 ? t.error : t.text, t.muted));
-        big.setTypeface(Ui.MEDIUM);
-        big.setIncludeFontPadding(false);
-        Ui.add(top, big, 6);
-        if (daily > 0) {
-            Ui.add(top, Ui.body(a, left == 0 ? "Used up. It starts again tomorrow." : Requests.words(used) + " used of " + Requests.words(daily), true), 6);
-            Ui.add(top, bar(a, used, daily, 8), 14);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        if (t.look.sign.isEmpty()) top.addView(Ui.icon(a, R.drawable.ic_mark, ink), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
+        else top.addView(Ui.text(a, t.look.sign, 20, false, ink));
+        TextView name = Ui.oneLine(Ui.text(a, called, 17, true, ink));
+        name.setLetterSpacing(-0.01f);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        nl.leftMargin = Ui.dp(a, 8);
+        top.addView(name, nl);
+        ImageView more = Ui.icon(a, R.drawable.ic_more_dots, ink);
+        int p = Ui.dp(a, 12);
+        more.setPadding(p, p, p, p);
+        more.setContentDescription("More");
+        more.setBackground(Ui.press(a, 0, 24));
+        more.setOnClickListener(menu);
+        LinearLayout.LayoutParams ml = new LinearLayout.LayoutParams(Ui.dp(a, 48), Ui.dp(a, 48));
+        ml.rightMargin = -Ui.dp(a, 13);
+        top.addView(more, ml);
+        h.addView(top, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Ui.dp(a, 54)));
+
+        if (st.off) {
+            // Everything is open: that is the only thing to say, not how long the phone was used.
+            Ui.add(h, Ui.text(a, "Not protected right now", 15, false, soft), 12);
+            TextView big = Ui.text(a, st.offWhat, 36, true, ink);
+            Ui.add(h, big, 8);
+            Ui.add(h, Ui.text(a, st.offUntil, 15, false, soft), 10);
+            Ui.add(h, new View(a), 12);
+            page.hero(h, color, called);
+            return;
         }
-        final LinearLayout chart = new LinearLayout(a);
-        chart.setOrientation(LinearLayout.VERTICAL);
-        Ui.add(top, chart, 0);
-        final int hour = cal.get(Calendar.HOUR_OF_DAY);
-        final String day = today();
-        if (lastHours != null && day.equals(lastHoursDay)) showHours(a, chart, lastHours, hour);
+
+        boolean over = daily > 0 && left == 0 && counting, clock = counting && "clock".equals(t.look.chart);
+        final String caption = !counting || daily <= 0 ? "Screen time today" : over ? "Time's up for today" : "Left today";
+        final CharSequence figure = counting ? figure(daily > 0 ? left : used) : "Not counted";
+        final TextView over1 = Ui.text(a, caption, clock ? 14 : 15, false, soft), big = Ui.text(a, figure, counting ? (clock ? 40 : 64) : 36, true, ink);
+        final HourClock dial = clock ? new HourClock(a, hour, ink, bars) : null;
+        if (clock) {
+            // The figure sits in the middle of the clock.
+            int size = Math.min(Ui.dp(a, 300), a.getResources().getDisplayMetrics().widthPixels - 2 * Ui.gutter(a));
+            fit(big, Math.round(size * 0.55f), 40, 20);
+            over1.setGravity(Gravity.CENTER);
+            big.setGravity(Gravity.CENTER);
+            LinearLayout mid = new LinearLayout(a);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            Ui.add(mid, over1, 0);
+            Ui.add(mid, big, 5);
+            android.widget.FrameLayout face = new android.widget.FrameLayout(a);
+            face.addView(dial, new android.widget.FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+            android.widget.FrameLayout.LayoutParams ml2 = new android.widget.FrameLayout.LayoutParams(Math.round(size * 0.58f), ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.CENTER);
+            face.addView(mid, ml2);
+            LinearLayout.LayoutParams fl = new LinearLayout.LayoutParams(size, size);
+            fl.gravity = Gravity.CENTER_HORIZONTAL;
+            fl.topMargin = Ui.dp(a, 2);
+            h.addView(face, fl);
+            dial.told = (hr, m) -> { // the hour under the finger
+                over1.setText(hr < 0 ? caption : HourChart.hour(a, hr));
+                big.setText(hr < 0 ? figure : figure(m));
+            };
+        } else {
+            Ui.add(h, over1, 10);
+            fit(big, a.getResources().getDisplayMetrics().widthPixels - 2 * Ui.gutter(a), 60, 32);
+            big.setTranslationX(-Ui.dp(a, 2)); // the big figures have some air of their own on the left
+            Ui.add(h, big, 6);
+        }
+        if (daily > 0 && counting) {
+            Ui.Bar b = new Ui.Bar(a, 10, bars, Ui.mix(ink, color, 0.2f));
+            b.set((float) used / daily, false);
+            Ui.add(h, b, 14);
+        }
+        TextView say = Ui.text(a, "", 15, false, soft);
+        say.setLineSpacing(0f, 1.12f);
+        if (clock) say.setGravity(Gravity.CENTER_HORIZONTAL);
+        Ui.add(h, say, daily > 0 && counting ? 12 : 8);
+        final String first = !counting ? "This phone is not letting LockGuard see the time. Ask your parent to look at it."
+                : extra > System.currentTimeMillis() ? "Extra time until " + Ui.time(a, extra) + "."
+                : daily > 0 ? (used == 0 ? "Nothing used yet, of " + Ui.span(daily) + "." : Ui.span(used) + " used of " + Ui.span(daily) + ".")
+                : mostly(a, rep, used);
+        final boolean compare = daily <= 0 && counting;
+        sayIt(say, first, compare);
+
+        final HourChart line = clock || "none".equals(t.look.chart) ? null : new HourChart(a, hour, ink, bars);
+        final Hours chart = clock ? dial : line;
+        if (chart != null) bands(cfg, dow, chart);
+        final String today = day();
+        boolean known = lastHours != null && today.equals(lastDay);
+        if (chart != null) chart.set(known ? lastHours : new int[24], false);
+        if (line != null) {
+            line.setVisibility(counting && Agent.usageAccessOn(a) || known ? View.VISIBLE : View.GONE);
+            Ui.add(h, line, 16);
+        } else Ui.add(h, new View(a), 8);
+        final Context app = a.getApplicationContext();
         new Thread(() -> {
-            int[] h = ScreenTime.hours(a.getApplicationContext());
-            if (h == null) return;
+            int[] hours = chart == null ? null : ScreenTime.hours(app);
+            int before = today.equals(yesterdayOf) ? yesterday : ScreenTime.yesterday(app);
             a.runOnUiThread(() -> {
-                lastHours = h;
-                lastHoursDay = day;
-                showHours(a, chart, h, hour);
+                yesterday = before;
+                yesterdayOf = today;
+                if (hours != null) {
+                    boolean grow = lastHours == null || !today.equals(lastDay);
+                    lastHours = hours;
+                    lastDay = today;
+                    if (line != null) line.setVisibility(View.VISIBLE);
+                    chart.set(hours, grow);
+                }
+                sayIt(say, first, compare);
             });
-        }).start();
+        }, "home-hours").start();
+        page.hero(h, color, called);
+    }
+
+    private static void sayIt(TextView say, String first, boolean compare) {
+        say.setText(compare && yesterday > 0 && day().equals(yesterdayOf) ? first + " Yesterday it was " + Ui.span(yesterday) + "." : first);
+    }
+
+    /** "Mostly YouTube." */
+    private static String mostly(Activity a, JSONObject rep, int used) {
         JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
-        int most = 0;
-        for (int i = 0; apps != null && i < apps.length(); i++) if (apps.optJSONObject(i) != null) most = Math.max(most, apps.optJSONObject(i).optInt("m"));
-        android.content.pm.PackageManager pm = a.getPackageManager();
-        LinearLayout list = new LinearLayout(a);
-        list.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; apps != null && i < apps.length() && list.getChildCount() < 4; i++) {
-            JSONObject o = apps.optJSONObject(i);
-            if (o == null || o.optInt("m") <= 0) continue;
-            String label = MyAppsActivity.labelOf(pm, o.optString("p"));
-            if (label == null) label = o.optString("l");
-            list.addView(appRow(a, pm, o.optString("p"), label, o.optInt("m"), most));
-        }
-        if (list.getChildCount() > 0) {
-            Ui.add(card, list, 10);
-            card.setOnClickListener(v -> a.startActivity(SchedulesActivity.open(a)));
-        } else card.setPadding(0, Ui.dp(a, 18), 0, Ui.dp(a, 20));
+        JSONObject x = apps == null ? null : apps.optJSONObject(0), y = apps == null ? null : apps.optJSONObject(1);
+        if (used <= 0 || x == null) return "Nothing yet today.";
+        String one = label(a, x), two = y == null ? null : label(a, y);
+        if (two == null || x.optInt("m") >= 0.4 * used) return "Mostly " + one + ".";
+        return "Mostly " + one + " and " + two + ".";
+    }
 
-        // ---- ask for something ----
-        actions(a, into);
+    private static String label(Context c, JSONObject app) {
+        String l = MyAppsActivity.labelOf(c.getPackageManager(), app.optString("p"));
+        return l == null ? app.optString("l") : l;
+    }
 
-        // ---- the rest of today: bedtime, school, what runs low ----
-        DayBar bar = new DayBar(a, mins);
-        java.util.List<String[]> next = new java.util.ArrayList<>();
-        for (String[] k : new String[][] {{"schoolTime", "School time"}, {"bedtime", "Bedtime"}}) {
+    /** The hours of school and bedtime today, behind the bars. */
+    private static void bands(JSONObject cfg, int dow, Hours chart) {
+        for (String[] k : new String[][]{{"schoolTime", "School"}, {"bedtime", "Bedtime"}}) {
             JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
             int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
             if (from < 0 || to < 0 || from == to) continue;
             int[] days = SchedulesActivity.intDays(w.optJSONArray("days"));
-            boolean today = days.length == 0, yesterday = days.length == 0;
+            boolean today = days.length == 0, before = days.length == 0;
             for (int d : days) {
                 today |= d == dow;
-                yesterday |= d == (dow + 6) % 7;
+                before |= d == (dow + 6) % 7;
             }
-            int color = "bedtime".equals(k[0]) ? t.accent : HourChart.mix(t.accent, t.surfaceHigh, 0.45f);
             if (from < to) {
-                if (today) bar.add(from, to, color);
+                if (today) chart.band(from, to, k[1]);
             } else {
-                if (yesterday) bar.add(0, to, color); // last night's end is this morning
-                if (today) bar.add(from, 1440, color);
+                if (before) chart.band(0, to, k[1]); // last night's end is this morning
+                if (today) chart.band(from, 1440, k[1]);
             }
-            if (ScreenTimeRules.inWindow(days, from, to, dow, mins)) next.add(0, new String[] {k[1], "Now, until " + AppBlockedActivity.clock12(w.optString("to"))});
-            else if (today && from > mins) next.add(new String[] {k[1], AppBlockedActivity.clock12(w.optString("from")) + ", in " + Requests.words(from - mins)});
         }
-        for (String[] s : SchedulesActivity.today(a)) {
-            if (s[0].contains("screen time left") || s[0].startsWith("Screen time is used") || s[0].startsWith("Bedtime") || s[0].startsWith("School time") || s[0].contains("waiting")) continue;
-            next.add(new String[] {s[0], s[1]});
-        }
-        if (!bar.empty() || !next.isEmpty()) {
-            Ui.add(into, Ui.sectionLabel(a, "Coming up"), 28);
-            if (!bar.empty()) {
-                Ui.Row r = Ui.row(a, null);
-                r.setPadding(Ui.dp(a, 20), Ui.dp(a, 18), Ui.dp(a, 20), Ui.dp(a, 12));
-                r.addView(bar, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-                Ui.add(into, r, 10);
-            }
-            for (String[] n : next) Ui.add(into, line(a, n[0], n[1], t.text, v -> a.startActivity(SchedulesActivity.open(a))), 10);
-        }
+    }
 
-        // ---- what was asked ----
+    /** "10h 26m": big figures, units half as high. */
+    private static CharSequence figure(int m) {
+        SpannableStringBuilder s = new SpannableStringBuilder();
+        if (m >= 60) {
+            part(s, String.valueOf(m / 60), "h");
+            if (m % 60 > 0) {
+                int i = s.length();
+                s.append(" ");
+                s.setSpan(new RelativeSizeSpan(0.6f), i, s.length(), 0);
+                part(s, String.valueOf(m % 60), "m");
+            }
+        } else part(s, String.valueOf(m), " min");
+        return s;
+    }
+
+    private static void part(SpannableStringBuilder s, String number, String unit) {
+        s.append(number);
+        int i = s.length();
+        s.append(unit);
+        s.setSpan(new RelativeSizeSpan(0.5f), i, s.length(), 0);
+    }
+
+    /** Smaller when the figures would not fit on one line (a phone with very large text). */
+    private static void fit(TextView v, int width, float from, float to) {
+        for (float sp = from; sp >= to && android.text.Layout.getDesiredWidth(v.getText(), v.getPaint()) > width; sp -= 4) v.setTextSize(sp);
+        v.setSingleLine(true);
+    }
+
+    /* ---------------- under it ---------------- */
+
+    /** The most used apps of today, up to this many; nothing when nothing was used. */
+    static void mostUsed(Activity a, Page page, int max) {
+        JSONObject rep = report(a);
+        JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
+        PackageManager pm = a.getPackageManager();
+        int n = 0;
+        for (int i = 0; apps != null && i < apps.length() && n < max; i++) {
+            JSONObject o = apps.optJSONObject(i);
+            if (o == null || o.optInt("m") <= 0) continue;
+            View.OnClickListener open = v -> Page.open(a, SchedulesActivity.open(a));
+            if (n++ == 0) page.put(Ui.section(a, "Most used", "See all", open), 14);
+            page.put(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, o.optString("p")), false), label(a, o), null, Ui.end(a, Ui.span(o.optInt("m"))), open), 0);
+        }
+    }
+
+    /** School and bedtime today, the app that runs out first, and apps that are open for a while. */
+    static void comingUp(Activity a, Page page) {
+        JSONObject cfg = policy(a).optJSONObject("screenTime"), rep = report(a);
+        Calendar cal = Calendar.getInstance();
+        int dow = cal.get(Calendar.DAY_OF_WEEK) - 1, mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
+        PackageManager pm = a.getPackageManager();
+        View.OnClickListener open = v -> Page.open(a, SchedulesActivity.open(a));
+        List<View> rows = new ArrayList<>();
+        for (String[] k : new String[][]{{"schoolTime", "School time"}, {"bedtime", "Bedtime"}}) {
+            JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
+            int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
+            if (from < 0 || to < 0 || from == to) continue;
+            int[] days = SchedulesActivity.intDays(w.optJSONArray("days"));
+            boolean today = days.length == 0;
+            for (int d : days) today |= d == dow;
+            boolean now = ScreenTimeRules.inWindow(days, from, to, dow, mins);
+            if (!now && !(today && from > mins)) continue;
+            String hours = Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to"));
+            int icon = "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school;
+            Ui.Row r = Ui.item(a, Ui.badge(a, icon, k[1]), k[1], hours, Ui.end(a, now ? "now" : "in " + Ui.span(from - mins)), open);
+            if (now) rows.add(0, r);
+            else rows.add(r);
+        }
+        // The app with the least time left, once it has been used today.
+        JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
+        String best = null;
+        int bestLeft = Integer.MAX_VALUE, bestOf = 0;
+        for (int i = 0; apps != null && i < apps.length(); i++) {
+            JSONObject o = apps.optJSONObject(i);
+            if (o == null || o.optInt("m") <= 0) continue;
+            String pkg = o.optString("p");
+            int lim = SchedulesActivity.limitToday(cfg, pkg, dow);
+            if (lim <= 0 || MyAppsActivity.labelOf(pm, pkg) == null || lim - o.optInt("m") >= bestLeft) continue;
+            best = pkg;
+            bestOf = lim;
+            bestLeft = Math.max(0, lim - o.optInt("m"));
+        }
+        if (best != null) rows.add(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, best), bestLeft == 0), MyAppsActivity.labelOf(pm, best),
+                bestLeft == 0 ? "Time's up for today" : Ui.span(bestLeft) + " left of " + Ui.span(bestOf), null, open));
+        Set<String> seen = new HashSet<>();
+        for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {
+            try {
+                JSONObject u = new JSONObject(Agent.prefs(a).getString(key, "{}"));
+                for (Iterator<String> it = u.keys(); it.hasNext(); ) {
+                    String pkg = it.next();
+                    if (u.optLong(pkg) <= System.currentTimeMillis() || MyAppsActivity.labelOf(pm, pkg) == null || !seen.add(pkg)) continue;
+                    rows.add(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, pkg), false), MyAppsActivity.labelOf(pm, pkg), "Open until " + Ui.time(a, u.optLong(pkg)), null, open));
+                }
+            } catch (Exception ignored) {
+            }
+        }
+        if (rows.isEmpty()) return;
+        page.put(Ui.section(a, "Coming up"), 14);
+        for (int i = 0; i < rows.size() && i < 5; i++) page.put(rows.get(i), 0);
+    }
+
+    /** The things asked for most, one press each. */
+    static void ask(MainActivity a, Page page, boolean online) {
+        List<View> tiles = new ArrayList<>();
+        if (online) {
+            tiles.add(Ui.tile(a, "More time", R.drawable.ic_schedule_tile, null, v -> openAsk(a, "time")));
+            if (UserActivity.menuOn(a, "app")) tiles.add(Ui.tile(a, "An app", R.drawable.ic_apps_tile, null, v -> openAsk(a, "app")));
+            if (UserActivity.menuOn(a, "site")) tiles.add(Ui.tile(a, "A website", R.drawable.ic_browser_tile, null, v -> openAsk(a, "site")));
+            tiles.add(Ui.tile(a, "Message", R.drawable.ic_message_tile, null, v -> openAsk(a, "write")));
+        }
+        if (UserActivity.menuOn(a, "codes") && (UnlockCode.isSet(a) || UnlockCode.siteCodesPossible(a)))
+            tiles.add(Ui.tile(a, "I have a code", R.drawable.ic_key, null, v -> openAsk(a, "code")));
+        if (tiles.isEmpty()) return;
+        page.put(Ui.section(a, online ? "Ask your parent" : "Open something"), 14);
+        page.put(Ui.tiles(a, tiles), 6);
+    }
+
+    /** What was asked in the last day, with the answer when there is one. */
+    static void requests(Activity a, Page page, Runnable changed) {
         JSONArray asked = AskLog.list(a);
         int shown = 0;
         for (int i = 0; i < asked.length() && shown < 3; i++) {
             JSONObject o = asked.optJSONObject(i);
             if (o == null) continue;
-            boolean fresh = System.currentTimeMillis() - o.optLong("at") < 12 * 3600_000L;
-            if (!AskLog.waiting(o) && !(fresh && o.optInt("s") != AskLog.WAITING)) continue;
-            if (shown++ == 0) Ui.add(into, Ui.sectionLabel(a, "Your requests"), 28);
-            Ui.add(into, askLine(a, o), 10);
+            if (shown++ == 0) page.put(Ui.section(a, "Your requests"), 18);
+            page.put(askLine(a, o, changed), 0);
         }
     }
 
-    /** The four things asked for most, as round buttons. */
-    private static void actions(Activity a, LinearLayout into) {
-        if (Agent.standalone(a) || Agent.prefs(a).getString("token", null) == null) return;
-        LinearLayout row = new LinearLayout(a);
-        java.util.List<View> all = new java.util.ArrayList<>();
-        if (UserActivity.menuOn(a, "app")) all.add(Ui.roundAction(a, "App", R.drawable.ic_apps_tile, v -> openAsk(a, "app")));
-        if (UserActivity.menuOn(a, "site")) all.add(Ui.roundAction(a, "Website", R.drawable.ic_browser_tile, v -> openAsk(a, "site")));
-        all.add(Ui.roundAction(a, "More time", R.drawable.ic_schedule_tile, v -> openAsk(a, "time")));
-        all.add(Ui.roundAction(a, "Message", R.drawable.ic_message_tile, v -> openAsk(a, null)));
-        for (View v : all) row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Ui.add(into, Ui.sectionLabel(a, "Ask your parent"), 28);
-        Ui.add(into, row, 14);
-    }
-
-    private static void showHours(Activity a, LinearLayout chart, int[] hours, int nowHour) {
-        chart.removeAllViews();
-        int sum = 0;
-        for (int m : hours) sum += m;
-        if (sum > 0) Ui.add(chart, new HourChart(a, hours, nowHour), 20);
-    }
-
-    /** An app of today: its icon, name, how long, and a thin bar against the most used one. */
-    private static View appRow(Activity a, android.content.pm.PackageManager pm, String pkg, String label, int minutes, int most) {
+    /** "Chrome", when it was asked, and "Allowed" or "No"; one that still waits can be taken back. changed: draws the page again. */
+    static View askLine(Activity a, JSONObject o, Runnable changed) {
         Theme t = Ui.th(a);
-        LinearLayout r = new LinearLayout(a);
-        r.setGravity(Gravity.CENTER_VERTICAL);
-        r.setPadding(Ui.dp(a, 20), Ui.dp(a, 9), Ui.dp(a, 20), Ui.dp(a, 9));
-        android.widget.ImageView icon = new android.widget.ImageView(a);
-        android.graphics.drawable.Drawable d = MyAppsActivity.iconOf(pm, pkg);
-        if (d != null) icon.setImageDrawable(d);
-        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 36)));
-        LinearLayout w = new LinearLayout(a);
-        w.setOrientation(LinearLayout.VERTICAL);
-        LinearLayout head = new LinearLayout(a);
-        TextView name = Ui.body(a, label, false);
-        name.setTextSize(15);
-        name.setSingleLine(true);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView time = Ui.body(a, time(minutes), true);
-        time.setPadding(Ui.dp(a, 10), 0, 0, 0);
-        head.addView(time);
-        w.addView(head);
-        LinearLayout track = new LinearLayout(a);
-        View fill = new View(a);
-        fill.setBackground(Ui.shape(HourChart.mix(t.accent, t.surface, t.light ? 0.45f : 0.6f), Ui.dp(a, 4), 0, 0));
-        float f = Math.max(0.02f, (float) minutes / Math.max(1, most));
-        track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(a, 4), f));
-        track.addView(new View(a), new LinearLayout.LayoutParams(0, Ui.dp(a, 4), 1f - f));
-        Ui.add(w, track, 6);
-        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        wl.leftMargin = Ui.dp(a, 14);
-        r.addView(w, wl);
-        return r;
-    }
-
-    /** "10h 26m": big figures, small units. */
-    private static CharSequence figure(int m, int ink, int soft) {
-        android.text.SpannableStringBuilder s = new android.text.SpannableStringBuilder();
-        String[][] parts = m >= 60 ? (m % 60 == 0 ? new String[][] {{"" + m / 60, m / 60 == 1 ? " hour" : " hours"}} : new String[][] {{"" + m / 60, "h  "}, {"" + m % 60, "m"}}) : new String[][] {{"" + m, " min"}};
-        for (String[] p : parts) {
-            int i = s.length();
-            s.append(p[0]);
-            s.setSpan(new android.text.style.AbsoluteSizeSpan(46, true), i, s.length(), 0);
-            s.setSpan(new android.text.style.ForegroundColorSpan(ink), i, s.length(), 0);
-            int j = s.length();
-            s.append(p[1]);
-            s.setSpan(new android.text.style.AbsoluteSizeSpan(22, true), j, s.length(), 0);
-            s.setSpan(new android.text.style.ForegroundColorSpan(soft), j, s.length(), 0);
-        }
-        return s;
-    }
-
-    /** "Chrome" with "Waiting", "Allowed" or "No" beside it and when it was asked under it. */
-    static View askLine(Activity a, JSONObject o) {
-        Theme t = Ui.th(a);
+        final String what = o.optString("w"), key = o.optString("k"), when = AskLog.when(o.optLong("at"));
         int s = o.optInt("s");
-        Ui.Row r = Ui.row(a, null);
-        LinearLayout w = Ui.words(a, o.optString("w"), AskLog.when(o.optLong("at")));
-        TextView name = (TextView) w.getChildAt(0);
-        name.setMaxLines(2);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        r.addView(w, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        TextView b = s == AskLog.YES ? Ui.badge(a, "Allowed", t.goodContainer, t.good) : s == AskLog.NO ? Ui.badge(a, "Not allowed", t.dangerContainer, t.error)
-                : AskLog.waiting(o) ? Ui.badge(a, "Waiting", t.warnContainer, t.warn) : Ui.badge(a, "No answer", t.surfaceHigh, t.muted);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = Ui.dp(a, 12);
-        r.addView(b, lp);
-        return r;
+        if (s != AskLog.WAITING) return Ui.item(a, null, what, when, s == AskLog.YES ? Ui.state(a, "Allowed", R.drawable.ic_check, t.good) : Ui.state(a, "No", R.drawable.ic_close, t.error), null);
+        android.widget.TextView no = key.isEmpty() ? null : Ui.small(a, "Cancel", false, v -> {
+            Requests.cancel(a, key, what);
+            changed.run();
+        });
+        if (no != null) no.setContentDescription("Cancel the request for " + what);
+        return Ui.item(a, null, what, "Waiting, asked " + when, no, null);
     }
 
-    /** One row: what, and its state under it. */
-    static View line(Activity a, String what, String state, int stateColor, View.OnClickListener l) {
-        Ui.Row r = Ui.row(a, l);
-        r.addView(Ui.words(a, what, state), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (l != null) r.addView(Ui.chevron(a));
-        return r;
-    }
-
-    static View bar(Activity a, int used, int limit, int high) {
-        Theme t = Ui.th(a);
-        float f = limit <= 0 ? 0f : Math.min(1f, (float) used / limit);
-        LinearLayout track = new LinearLayout(a);
-        track.setBackground(Ui.shape(t.surfaceHigh, Ui.dp(a, high), 0, 0));
-        View fill = new View(a);
-        fill.setBackground(Ui.shape(used >= limit ? t.error : t.accent, Ui.dp(a, high), 0, 0));
-        track.addView(fill, new LinearLayout.LayoutParams(0, Ui.dp(a, high), f));
-        track.addView(new View(a), new LinearLayout.LayoutParams(0, Ui.dp(a, high), 1f - f));
-        return track;
-    }
-
-    /** "1h 20m", "45 min". */
-    private static String time(int m) {
-        return m >= 60 ? m / 60 + "h" + (m % 60 > 0 ? " " + m % 60 + "m" : "") : m + " min";
-    }
-
-    /** Opens Ask. */
     static void openAsk(Activity a, String what) {
         a.startActivity(new Intent(a, UserActivity.class).putExtra(UserActivity.EXTRA_DO, what));
-        a.overridePendingTransition(0, 0);
+        a.overridePendingTransition(R.anim.tab_in, R.anim.stay);
     }
 }

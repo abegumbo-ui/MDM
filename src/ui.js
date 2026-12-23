@@ -7,6 +7,7 @@ import { UI_SITES } from "./ui-sites.js";
 import { UI_INTERNET } from "./ui-internet.js";
 import { UI_TIME } from "./ui-time.js";
 import { UI_CODES } from "./ui-codes.js";
+import { UI_LOOK } from "./ui-look.js";
 import { UI_SAFETY } from "./ui-safety.js";
 import { UI_SETTINGS } from "./ui-settings.js";
 import { UI_NEW } from "./ui-new.js";
@@ -18,7 +19,7 @@ import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-in
 import { ABE_MODEL } from "./abe-model.js";
 import { ABE_READ_JS } from "./abe-read.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES } from "./policy.js";
+import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES, LOOK } from "./policy.js";
 
 
 export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -117,6 +118,7 @@ function abeGet(url){
  if(/^https:\/\/en\.wikipedia\.org\//.test(url))return fetch(url).then(function(r){return r.ok?r.text():''}).catch(function(){return ''});
  return fetch('/api/abe/fetch?url='+encodeURIComponent(url),{credentials:'same-origin'}).then(function(r){return r.ok?r.json():{}}).then(function(j){return (j&&j.text)||''}).catch(function(){return ''})}
 const BLOCK_PAGE_COLORS=${JSON.stringify(BLOCK_PAGE_COLORS)};
+const LOOK=${JSON.stringify(LOOK)};
 const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
 /** A new app (or one installed with a code) held back by "new apps wait for you". */
 function appWaiting(dv,p){return ((dv.applied&&dv.applied.pending)||[]).indexOf(p)>=0}
@@ -435,7 +437,7 @@ function renderPage(){
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}
- if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','Everything the phones asked for, by phone. Unanswered requests go away by themselves after a week.');renderRequestsPage(m);return}
+ if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','Everything the phones asked for, by phone. One without an answer goes away after a day, or as soon as it has no point any more.');renderRequestsPage(m);return}
  if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'||tab==='deleted'){
   const T={codes:'Add a device',clients:'Clients',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
   setCrumbs([['Devices','devices'],[T]]);
@@ -450,5 +452,5 @@ function renderPage(){
  setCrumbs([['Devices']]);
  renderDevices(m)}
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
-${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_NEW_PAGES}
+${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_NEW_PAGES}
 </script></body></html>`;

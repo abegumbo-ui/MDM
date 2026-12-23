@@ -2,7 +2,6 @@ package com.familymdm.agent;
 
 import android.app.Activity;
 import android.content.Intent;
-import android.graphics.Typeface;
 import android.os.Bundle;
 import android.text.TextUtils;
 import android.view.Gravity;
@@ -13,11 +12,9 @@ import android.view.inputmethod.EditorInfo;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
 import android.widget.EditText;
-import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -34,7 +31,7 @@ import java.util.concurrent.Executors;
  * app's page, and install it in the background with no Google account. What may be installed, asked
  * for, or not shown at all follows the parent's rules ({@link StoreRules}).
  */
-public class StoreActivity extends Activity {
+public class StoreActivity extends Screen implements Ui.SubPage {
     /** Play's app categories, in the parent's words. GAME stands for every kind of game. */
     static final Map<String, String> CATEGORIES = new LinkedHashMap<>();
 
@@ -61,7 +58,7 @@ public class StoreActivity extends Activity {
     private String error;
     private boolean loading;
     private PlayAnon.StoreApp open; // the app page being shown
-    private final Map<String, Button> buttons = new LinkedHashMap<>();
+    private final Map<String, TextView> buttons = new LinkedHashMap<>();
     private final Runnable queueChanged = this::refreshButtons;
 
     @Override
@@ -152,26 +149,24 @@ public class StoreActivity extends Activity {
 
     // ----- screens -----
 
+    @Override
+    public void finish() {
+        super.finish();
+        Page.closing(this);
+    }
+
     private void build() {
         buttons.clear();
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 20);
-        root.setPadding(pad, Ui.dp(this, 12), pad, pad);
-        if (open != null) buildApp(root, open);
-        else buildList(root);
-        Ui.setScreen(this, root, Ui.NAV_APPS);
+        Page page = new Page(this).back();
+        if (open != null) buildApp(page, open);
+        else buildList(page);
+        page.nav(Ui.NAV_APPS).show();
         refreshButtons();
     }
 
-    private void buildList(LinearLayout root) {
-        Ui.add(root, Ui.banner(this, "App store"), 0);
-        // Search
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        EditText field = Ui.field(this, "Search apps");
-        field.setSingleLine(true);
-        field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+    private void buildList(Page page) {
+        page.title("App store");
+        EditText field = Ui.searchField(this, "Search apps");
         field.setText(query);
         Runnable go = () -> {
             String q = field.getText().toString().trim();
@@ -187,55 +182,45 @@ public class StoreActivity extends Activity {
             }
             return false;
         });
-        bar.addView(field, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        ImageView sb = Ui.icon(this, R.drawable.ic_search_line, Ui.th(this).onAccent);
-        sb.setPadding(Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13), Ui.dp(this, 13));
-        sb.setBackground(Ui.shape(Ui.th(this).accent, Ui.dp(this, 16), 0, 0));
-        sb.setContentDescription("Search");
-        sb.setOnClickListener(v -> go.run());
-        LinearLayout.LayoutParams sbl = new LinearLayout.LayoutParams(Ui.dp(this, 50), Ui.dp(this, 50));
-        sbl.leftMargin = Ui.dp(this, 8);
-        bar.addView(sb, sbl);
-        Ui.add(root, bar, 12);
+        page.put(field, 0);
 
         // Categories the parent left open
         List<String> cats = openCategories();
         if (!cats.isEmpty()) {
-            HorizontalScrollView hs = new HorizontalScrollView(this);
-            hs.setHorizontalScrollBarEnabled(false);
-            LinearLayout chips = new LinearLayout(this);
-            for (String id : cats) {
-                boolean on = query.isEmpty() && id.equals(category);
-                TextView b = Ui.pill(this, CATEGORIES.get(id), on, v -> {
-                    query = "";
-                    category = id;
-                    load();
-                });
-                if (!on) b.setTextColor(Ui.th(this).text);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-                lp.rightMargin = Ui.dp(this, 8);
-                chips.addView(b, lp);
+            List<View> chips = new ArrayList<>();
+            // The chosen one first, so it is always in sight.
+            List<String> order = new ArrayList<>(cats);
+            if (query.isEmpty() && category != null && cats.indexOf(category) > 2) {
+                order.remove(category);
+                order.add(0, category);
             }
-            hs.addView(chips);
-            Ui.add(root, hs, 12);
+            for (String id : order) chips.add(Ui.chip(this, CATEGORIES.get(id), query.isEmpty() && id.equals(category), v -> {
+                query = "";
+                category = id;
+                load();
+            }));
+            page.put(Ui.chipLine(this, chips), 12);
         }
-
-        if (!query.isEmpty()) Ui.add(root, Ui.sectionLabel(this, "Results for \"" + query + "\""), 24);
-        else if (category != null) Ui.add(root, Ui.sectionLabel(this, "Popular in " + CATEGORIES.get(category)), 24);
+        if (!query.isEmpty()) page.put(Ui.section(this, "Results for \"" + query + "\"", "Clear", v -> {
+            query = "";
+            if (category != null) load();
+            else {
+                results = null;
+                build();
+            }
+        }), 12);
+        else page.body.addView(new View(this), new LinearLayout.LayoutParams(1, Ui.dp(this, 12)));
 
         if (loading) {
-            Ui.add(root, Ui.body(this, "Looking…", true), 12);
+            for (int i = 0; i < 7; i++) page.put(Ui.ghost(this, i), 0);
             return;
         }
         if (error != null) {
-            TextView e = Ui.body(this, "Couldn't reach Google Play: " + error, false);
-            e.setTextColor(Ui.th(this).warn);
-            Ui.add(root, e, 12);
-            Ui.add(root, Ui.button(this, "Try again", Ui.TONAL, v -> load()), 10);
+            page.put(Ui.item(this, Ui.lead(this, R.drawable.ic_warn, ""), "Google Play could not be reached", error, Ui.small(this, "Try again", false, v -> load()), null), 0);
             return;
         }
         if (results == null) {
-            Ui.add(root, Ui.body(this, "Search for an app by name, or pick a kind of app above.", true), 12);
+            page.put(Ui.note(this, "Search for an app by its name, or pick a kind of app above."), 4);
             return;
         }
         int shown = 0, hidden = 0;
@@ -245,48 +230,28 @@ public class StoreActivity extends Activity {
                 hidden++;
                 continue;
             }
-            Ui.add(root, row(a, v), 10);
+            page.put(row(a, v), 0);
             shown++;
         }
-        if (shown == 0) Ui.add(root, Ui.body(this, "Nothing found that's open on this phone.", true), 12);
-        if (hidden > 0) Ui.add(root, Ui.body(this, hidden + (hidden == 1 ? " app isn't" : " apps aren't") + " shown: rated for older ages.", true), 12);
+        if (shown == 0) page.put(Ui.note(this, "Nothing found that is open on this phone."), 4);
+        if (hidden > 0) page.put(Ui.note(this, hidden + (hidden == 1 ? " app is" : " apps are") + " not shown: rated for older ages."), 14);
     }
 
-    /** One result: icon, name, developer · ★ · age rating, and its button on the right. */
+    /** One result: icon, name, who made it and its stars, and its button at the end. */
     private View row(PlayAnon.StoreApp a, StoreRules.Verdict v) {
-        Ui.Row r = Ui.row(this, null);
-        r.inset = Ui.dp(this, 78);
-        r.setPadding(Ui.dp(this, 16), Ui.dp(this, 12), Ui.dp(this, 14), Ui.dp(this, 12));
-        // App pages (description, ratings) only when the parent turns them on; otherwise just the name and the button.
-        if (StoreRules.cfg(this).optBoolean("details", false)) {
-            r.setClickable(true);
-            r.setOnClickListener(x -> {
-                open = a;
-                build();
-            });
-        }
         ImageView icon = new ImageView(this);
         icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        WebImage.load(icon, a.iconUrl, Ui.dp(this, 48));
-        icon.setBackground(Ui.shape(0, Ui.dp(this, 12), 0, 0));
+        icon.setBackground(Ui.shape(Ui.th(this).surface, Ui.dp(this, 11), 0, 0));
         icon.setClipToOutline(true); // every app's picture with the same round corners
-        r.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 48), Ui.dp(this, 48)));
-        LinearLayout text = new LinearLayout(this);
-        text.setOrientation(LinearLayout.VERTICAL);
-        text.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
-        TextView name = Ui.body(this, a.name, false);
-        name.setTextSize(16);
-        name.setSingleLine(true);
-        name.setEllipsize(TextUtils.TruncateAt.END);
-        text.addView(name);
-        TextView sub = Ui.body(this, line(a), true);
-        sub.setSingleLine(true);
-        sub.setEllipsize(TextUtils.TruncateAt.END);
-        sub.setTextSize(13);
-        text.addView(sub);
-        r.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Button b = actionButton(a, v, true);
-        if (b != null) r.addView(b, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        WebImage.load(icon, a.iconUrl, Ui.dp(this, 44));
+        // App pages (description, ratings) only when the parent turns them on; otherwise just the name and the button.
+        Ui.Row r = Ui.item(this, icon, a.name, line(a), actionButton(a, v, true), !StoreRules.cfg(this).optBoolean("details", false) ? null : x -> {
+            open = a;
+            build();
+        });
+        LinearLayout words = (LinearLayout) r.getChildAt(1);
+        Ui.oneLine((TextView) words.getChildAt(0));
+        Ui.oneLine((TextView) words.getChildAt(1));
         return r;
     }
 
@@ -294,106 +259,77 @@ public class StoreActivity extends Activity {
         List<String> bits = new ArrayList<>();
         if (!a.developer.isEmpty()) bits.add(a.developer);
         if (!a.rating.isEmpty()) bits.add(a.rating + " ★");
-        if (!a.ageRating.isEmpty()) bits.add(a.ageRating);
-        return TextUtils.join(" · ", bits);
+        return TextUtils.join(", ", bits);
     }
 
     /** The app's own page. */
-    private void buildApp(LinearLayout root, PlayAnon.StoreApp a) {
+    private void buildApp(Page page, PlayAnon.StoreApp a) {
         StoreRules.Verdict v = StoreRules.check(this, a);
-        Button back = Ui.button(this, "‹ Back", Ui.TONAL, x -> onBackPressed());
-        back.setMinWidth(0);
-        back.setMinimumWidth(0);
-        LinearLayout top = new LinearLayout(this);
-        top.addView(back, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        Ui.add(root, top, 0);
-
+        Theme t = Ui.th(this);
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
         ImageView icon = new ImageView(this);
+        icon.setBackground(Ui.shape(t.surface, Ui.dp(this, 20), 0, 0));
+        icon.setClipToOutline(true);
         WebImage.load(icon, a.iconUrl, Ui.dp(this, 80));
         head.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 80), Ui.dp(this, 80)));
-        LinearLayout t = new LinearLayout(this);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(Ui.dp(this, 16), 0, 0, 0);
-        t.addView(Ui.titleText(this, a.name));
-        if (!a.developer.isEmpty()) {
-            TextView dev = Ui.body(this, a.developer, false);
-            dev.setTextColor(Ui.th(this).accent);
-            t.addView(dev);
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(Ui.dp(this, 16), 0, 0, 0);
+        words.addView(Ui.text(this, a.name, 24, true, t.text));
+        if (!a.developer.isEmpty()) Ui.add(words, Ui.text(this, a.developer, 15, false, t.muted), 5);
+        head.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        page.put(head, 6);
+
+        // 4.6 stars, 10B+ downloads, Everyone, 182 MB: the figure over what it is.
+        LinearLayout facts = new LinearLayout(this);
+        String[][] all = {{a.rating.isEmpty() ? "" : a.rating + " ★", "rating"}, {a.downloads.replace(" downloads", ""), "downloads"}, {a.ageRating, "age"}, {a.size > 0 ? Math.round(a.size / 1048576.0) + " MB" : "", "size"}};
+        for (String[] f : all) {
+            if (f[0].isEmpty()) continue;
+            LinearLayout one = new LinearLayout(this);
+            one.setOrientation(LinearLayout.VERTICAL);
+            one.addView(Ui.oneLine(Ui.text(this, f[0], 16, true, t.text)));
+            Ui.add(one, Ui.text(this, f[1], 13, false, t.muted), 3);
+            facts.addView(one, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
-        head.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        Ui.add(root, head, 16);
+        if (facts.getChildCount() > 0) page.put(facts, 22);
 
-        // ★ 4.6 · 10B+ downloads · Everyone · 182 MB
-        List<String> stats = new ArrayList<>();
-        if (!a.rating.isEmpty()) stats.add(a.rating + " ★");
-        if (!a.downloads.isEmpty()) stats.add(a.downloads.replace(" downloads", "") + " downloads");
-        if (!a.ageRating.isEmpty()) stats.add(a.ageRating);
-        if (a.size > 0) stats.add(Math.round(a.size / 1048576.0) + " MB");
-        if (!a.category.isEmpty()) stats.add(a.category);
-        Ui.add(root, Ui.body(this, TextUtils.join("  ·  ", stats), true), 14);
-
-        Button b = actionButton(a, v, false);
-        if (b != null) Ui.add(root, b, 14);
-        if (v.why != null && v.kind != StoreRules.Kind.OK && !installed(a.pkg) && !held(a.pkg)) Ui.add(root, Ui.body(this, v.why, true), 8);
-        if (held(a.pkg)) Ui.add(root, Ui.body(this, "It is on the phone, but stays closed until your parent says yes.", true), 8);
-
-        // No screenshots: just the app's icon (no pictures from apps that aren't allowed yet).
-        if (false) {
-            HorizontalScrollView hs = new HorizontalScrollView(this);
-            hs.setHorizontalScrollBarEnabled(false);
-            LinearLayout shots = new LinearLayout(this);
-            int h = Ui.dp(this, 220);
-            for (String u : a.screenshots) {
-                ImageView s = new ImageView(this);
-                s.setAdjustViewBounds(true);
-                s.setScaleType(ImageView.ScaleType.FIT_CENTER);
-                WebImage.load(s, u, h);
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, h);
-                lp.rightMargin = Ui.dp(this, 8);
-                shots.addView(s, lp);
-            }
-            hs.addView(shots);
-            Ui.add(root, hs, 18);
-        }
+        TextView b = actionButton(a, v, false);
+        page.put(b, 20);
+        if (v.why != null && v.kind != StoreRules.Kind.OK && !installed(a.pkg) && !held(a.pkg)) page.put(Ui.note(this, v.why), 10);
+        if (held(a.pkg)) page.put(Ui.note(this, "It is on the phone, but stays closed until your parent says yes."), 10);
+        // No screenshots: no pictures from apps that aren't allowed yet.
         if (!a.description.isEmpty()) {
-            Ui.add(root, Ui.sectionLabel(this, "About this app"), 18);
+            page.put(Ui.section(this, "About this app"), 20);
             // Play sends the description as simple HTML (<b>, <br>): show it as text, not as code.
-            Ui.add(root, Ui.body(this, android.text.Html.fromHtml(a.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim(), false), 8);
+            TextView about = Ui.text(this, android.text.Html.fromHtml(a.description, android.text.Html.FROM_HTML_MODE_COMPACT).toString().trim(), 15, false, t.text);
+            about.setLineSpacing(0f, 1.25f);
+            page.put(about, 2);
         }
     }
 
-    /** Install / Ask / Open / Installed / progress, depending on the rules and what's happening. */
-    private Button actionButton(PlayAnon.StoreApp a, StoreRules.Verdict v, boolean small) {
-        Button b = Ui.button(this, "", small ? Ui.TONAL : Ui.FILLED, x -> act(a));
-        if (small) {
-            b.setMinWidth(0);
-            b.setMinimumWidth(0);
-            b.setMinHeight(Ui.dp(this, 38));
-            b.setMinimumHeight(Ui.dp(this, 38));
-            b.setTextSize(14);
-            b.setPadding(Ui.dp(this, 16), 0, Ui.dp(this, 16), 0);
-        }
+    /** Install, Ask, Open, Installed or how far it is, depending on the rules and what's happening. */
+    private TextView actionButton(PlayAnon.StoreApp a, StoreRules.Verdict v, boolean small) {
+        TextView b = small ? Ui.small(this, "", false, x -> act(a)) : Ui.button(this, "", Ui.FILLED, x -> act(a));
         b.setTag(v);
         buttons.put(a.pkg, b);
         label(b, a, v);
         return b;
     }
 
-    private void label(Button b, PlayAnon.StoreApp a, StoreRules.Verdict v) {
+    private void label(TextView b, PlayAnon.StoreApp a, StoreRules.Verdict v) {
         UpdateQueue.Item it = UpdateQueue.get(a.pkg);
         boolean installed = installed(a.pkg);
         String text;
         boolean enabled = true;
         if (it != null && (it.state == UpdateQueue.State.WAITING || it.state == UpdateQueue.State.DOWNLOADING)) {
-            text = it.state == UpdateQueue.State.WAITING ? "Waiting…" : Math.round(it.fraction() * 100) + "%";
+            text = it.state == UpdateQueue.State.WAITING ? "Waiting" : it.fraction() < 0 ? "Starting" : Math.round(it.fraction() * 100) + "%";
             enabled = false;
         } else if (it != null && it.state == UpdateQueue.State.INSTALLING) {
-            text = "Installing…";
+            text = "Installing";
             enabled = false;
         } else if (held(a.pkg)) {
-            text = "Waiting for your parent's OK";
+            text = "Waiting";
             enabled = false;
         } else if (installed && newer(a)) {
             text = "Update";
@@ -414,10 +350,16 @@ public class StoreActivity extends Activity {
         b.setText(text);
         b.setEnabled(enabled);
         b.setAlpha(enabled ? 1f : 0.6f);
+        if (!(b instanceof Button)) { // in a list: only what can be had now stands out
+            Theme t = Ui.th(this);
+            boolean strong = enabled && "Install".equals(text);
+            b.setTextColor(strong ? t.onAccentContainer : t.text);
+            b.setBackground(Ui.press(this, strong ? t.accentContainer : Ui.soft(this), t.pill));
+        }
     }
 
     private void refreshButtons() {
-        for (Map.Entry<String, Button> e : buttons.entrySet()) {
+        for (Map.Entry<String, TextView> e : buttons.entrySet()) {
             Object tag = e.getValue().getTag();
             if (!(tag instanceof StoreRules.Verdict)) continue;
             PlayAnon.StoreApp a = null;

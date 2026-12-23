@@ -1,21 +1,10 @@
 package com.familymdm.agent;
 
-import android.animation.ValueAnimator;
 import android.content.Context;
-import android.content.res.ColorStateList;
-import android.graphics.Canvas;
-import android.graphics.Paint;
-import android.graphics.RectF;
-import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.animation.LinearInterpolator;
-import android.widget.Button;
-import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -24,9 +13,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * One app in the update list, drawn like the Play Store's own Downloads screen: the icon with a
- * progress ring round it, the size and "12% of 34.8 MB", and on the right Update, X (cancel) or
- * retry. Rows update in place (no rebuilding the whole screen), so a long list stays smooth.
+ * One app in the list of updates: its icon, its name, how big the update is or how far it has got, and at the end what can be done: Update, Ask,
+ * stop, try again, or a tick once it is done. A row changes in place, so a long list stays still while one app is being updated.
  */
 final class UpdateRows {
     private UpdateRows() {}
@@ -37,69 +25,7 @@ final class UpdateRows {
         void cancel(String pkg);
 
         /** An app they may not update themselves: ask the parent (or Abe) instead. */
-        default void ask(String pkg, String label) {}
-    }
-
-    /** A circle round the icon: a full faint track, plus an arc for the progress (spins when unknown). */
-    static final class Ring extends View {
-        private final Paint track = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final Paint arc = new Paint(Paint.ANTI_ALIAS_FLAG);
-        private final RectF box = new RectF();
-        private float fraction = -1f; // -1 = no ring, 0 = spinning (waiting / installing)
-        private float spin;
-        private ValueAnimator anim;
-
-        Ring(Context c) {
-            super(c);
-            float w = Ui.dp(c, 3);
-            track.setStyle(Paint.Style.STROKE);
-            track.setStrokeWidth(w);
-            track.setColor(Ui.th(c).outline);
-            arc.setStyle(Paint.Style.STROKE);
-            arc.setStrokeWidth(w);
-            arc.setStrokeCap(Paint.Cap.ROUND);
-            arc.setColor(Ui.th(c).accent);
-        }
-
-        void set(float f) {
-            fraction = f;
-            boolean spinning = f == 0f;
-            if (spinning && anim == null) {
-                anim = ValueAnimator.ofFloat(0f, 360f);
-                anim.setDuration(1100);
-                anim.setRepeatCount(ValueAnimator.INFINITE);
-                anim.setInterpolator(new LinearInterpolator());
-                anim.addUpdateListener(a -> {
-                    spin = (float) a.getAnimatedValue();
-                    invalidate();
-                });
-                anim.start();
-            } else if (!spinning && anim != null) {
-                anim.cancel();
-                anim = null;
-            }
-            setVisibility(f < 0f ? INVISIBLE : VISIBLE);
-            invalidate();
-        }
-
-        @Override
-        protected void onDetachedFromWindow() {
-            super.onDetachedFromWindow();
-            if (anim != null) {
-                anim.cancel();
-                anim = null;
-            }
-        }
-
-        @Override
-        protected void onDraw(Canvas canvas) {
-            if (fraction < 0f) return;
-            float inset = track.getStrokeWidth();
-            box.set(inset, inset, getWidth() - inset, getHeight() - inset);
-            canvas.drawOval(box, track);
-            if (fraction == 0f) canvas.drawArc(box, spin - 90f, 70f, false, arc);
-            else canvas.drawArc(box, -90f, 360f * Math.max(0.02f, fraction), false, arc);
-        }
+        void ask(String pkg, String label);
     }
 
     private static final Map<String, Drawable> icons = new HashMap<>();
@@ -110,209 +36,121 @@ final class UpdateRows {
         return icons.get(pkg);
     }
 
-    /** Builds a row; call {@link #refresh} on it whenever the queue changes. */
-    static LinearLayout row(Context c, String pkg, String label, long size, Actions actions) {
-        return row(c, pkg, label, size, actions, false);
+    /** What a row is made of, kept on the row. */
+    private static final class Parts {
+        AppUpdates.App app;
+        Actions actions;
+        TextView line, button;
+        ImageView sign;
+        Ui.Bar bar;
     }
 
-    /** locked: they may not update it themselves; the row is grayed and its button is Ask. */
-    static LinearLayout row(Context c, String pkg, String label, long size, Actions actions, boolean locked) {
-        Ui.Row row = Ui.row(c, null);
-        row.inset = Ui.dp(c, 78);
-        row.setPadding(Ui.dp(c, 10), Ui.dp(c, 8), Ui.dp(c, 14), Ui.dp(c, 8));
-
-        // icon inside its ring
-        FrameLayout iconBox = new FrameLayout(c);
-        Ring ring = new Ring(c);
-        ring.setTag("ring");
-        iconBox.addView(ring, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        ImageView iv = new ImageView(c);
-        Drawable d = icon(c, pkg);
-        if (d != null) iv.setImageDrawable(d);
-        else {
-            iv.setImageResource(R.drawable.ic_apps_tile);
-            iv.setColorFilter(Ui.th(c).muted);
-        }
-        int iconSize = Ui.dp(c, 40);
-        FrameLayout.LayoutParams ilp = new FrameLayout.LayoutParams(iconSize, iconSize, Gravity.CENTER);
-        iconBox.addView(iv, ilp);
-        row.addView(iconBox, new LinearLayout.LayoutParams(Ui.dp(c, 56), Ui.dp(c, 56)));
-
-        // name + status line
-        LinearLayout words = new LinearLayout(c);
-        words.setOrientation(LinearLayout.VERTICAL);
-        TextView title = Ui.body(c, label, false);
-        title.setTextSize(16);
-        title.setSingleLine(true);
-        title.setEllipsize(TextUtils.TruncateAt.END);
-        words.addView(title);
-        LinearLayout status = new LinearLayout(c);
-        status.setOrientation(LinearLayout.HORIZONTAL);
-        status.setGravity(Gravity.CENTER_VERTICAL);
-        ImageView warn = new ImageView(c);
-        warn.setTag("warn");
-        warn.setImageResource(R.drawable.ic_warn_small);
-        warn.setImageTintList(ColorStateList.valueOf(Ui.th(c).warn));
-        LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(Ui.dp(c, 16), Ui.dp(c, 16));
-        wlp.rightMargin = Ui.dp(c, 6);
-        status.addView(warn, wlp);
-        TextView sizeText = Ui.body(c, size > 0 ? mb(size) : "", true);
-        sizeText.setTag("size");
-        sizeText.setTextSize(13);
-        sizeText.setSingleLine(true);
-        status.addView(sizeText);
-        TextView pill = Ui.body(c, "", true);
-        pill.setTag("pill");
-        pill.setTextSize(13);
-        pill.setSingleLine(true);
-        pill.setEllipsize(TextUtils.TruncateAt.END);
-        int ph = Ui.dp(c, 8), pv = Ui.dp(c, 2);
-        pill.setPadding(ph, pv, ph, pv);
-        GradientDrawable pbg = new GradientDrawable();
-        pbg.setColor(Ui.th(c).surfaceHigh);
-        pbg.setCornerRadius(Ui.dp(c, 10));
-        pill.setBackground(pbg);
-        LinearLayout.LayoutParams plp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        plp.leftMargin = Ui.dp(c, 8);
-        status.addView(pill, plp);
-        LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        slp.topMargin = Ui.dp(c, 3);
-        words.addView(status, slp);
-        LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        wl.leftMargin = Ui.dp(c, 12);
-        wl.rightMargin = Ui.dp(c, 8);
-        row.addView(words, wl);
-
-        // right side: Update button, or a round X / retry / check
-        Button update = locked ? Ui.button(c, "Ask", Ui.TONAL, v -> actions.ask(pkg, label)) : Ui.button(c, "Update", Ui.TONAL, v -> actions.update(pkg, label));
-        if (locked) {
-            iv.setAlpha(0.45f);
-            title.setAlpha(0.6f);
-        }
-        update.setTag("update");
-        update.setMinWidth(0);
-        update.setMinimumWidth(0);
-        update.setMinHeight(Ui.dp(c, 38));
-        update.setMinimumHeight(Ui.dp(c, 38));
-        update.setTextSize(14);
-        update.setPadding(Ui.dp(c, 16), 0, Ui.dp(c, 16), 0);
-        row.addView(update, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        ImageView side = new ImageView(c);
-        side.setTag("side");
-        int sp = Ui.dp(c, 10);
-        side.setPadding(sp, sp, sp, sp);
-        side.setImageTintList(ColorStateList.valueOf(Ui.th(c).text));
-        side.setBackgroundResource(android.R.drawable.list_selector_background);
-        row.addView(side, new LinearLayout.LayoutParams(Ui.dp(c, 48), Ui.dp(c, 48)));
-
-        row.setTag(R.id.update_row_pkg, pkg);
-        row.setTag(R.id.update_row_size, size);
-        row.setTag(R.id.update_row_actions, actions);
-        if (locked) row.setTag(R.id.update_row_locked, Boolean.TRUE);
+    static View row(Context c, AppUpdates.App app, Actions actions) {
+        Theme t = Ui.th(c);
+        Parts p = new Parts();
+        p.app = app;
+        p.actions = actions;
+        LinearLayout end = new LinearLayout(c);
+        end.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+        p.button = Ui.small(c, "Update", false, null);
+        end.addView(p.button);
+        p.sign = Ui.icon(c, R.drawable.ic_close, t.muted);
+        int pad = Ui.dp(c, 11);
+        p.sign.setPadding(pad, pad, pad, pad);
+        LinearLayout.LayoutParams sl = new LinearLayout.LayoutParams(Ui.dp(c, 44), Ui.dp(c, 44));
+        sl.rightMargin = -Ui.dp(c, 11); // the sign itself lines up with the edge of the page
+        end.addView(p.sign, sl);
+        Ui.Row row = Ui.item(c, Ui.appIcon(c, icon(c, app.pkg), false), app.label, " ", end, null);
+        LinearLayout words = (LinearLayout) row.getChildAt(1);
+        p.line = (TextView) words.getChildAt(1);
+        p.line.setFontFeatureSettings("tnum");
+        p.bar = new Ui.Bar(c, 5, t.data, t.surfaceHigh);
+        LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        bl.topMargin = Ui.dp(c, 8);
+        words.addView(p.bar, bl);
+        row.setTag(p);
         refresh(row);
         return row;
     }
 
-    /** Shows the row's current state from the queue. */
-    static void refresh(View rowView) {
-        Context c = rowView.getContext();
-        String pkg = (String) rowView.getTag(R.id.update_row_pkg);
-        long size = (Long) rowView.getTag(R.id.update_row_size);
-        Actions actions = (Actions) rowView.getTag(R.id.update_row_actions);
-        Ring ring = rowView.findViewWithTag("ring");
-        ImageView warn = rowView.findViewWithTag("warn");
-        TextView sizeText = rowView.findViewWithTag("size");
-        TextView pill = rowView.findViewWithTag("pill");
-        Button update = rowView.findViewWithTag("update");
-        ImageView side = rowView.findViewWithTag("side");
-
+    /** Shows how this app is doing now. */
+    static void refresh(View row) {
+        final Parts p = (Parts) row.getTag();
+        Context c = row.getContext();
+        Theme t = Ui.th(c);
+        final String pkg = p.app.pkg, label = p.app.label;
         UpdateQueue.Item it = UpdateQueue.get(pkg);
-        UpdateQueue.State st = it == null ? null : it.state;
-        warn.setVisibility(st == UpdateQueue.State.FAILED ? View.VISIBLE : View.GONE);
-        sizeText.setTextColor(st == UpdateQueue.State.FAILED ? Ui.th(c).warn : Ui.th(c).muted);
-        update.setVisibility(st == null ? View.VISIBLE : View.GONE);
-        side.setVisibility(st == null ? View.GONE : View.VISIBLE);
-        side.setOnClickListener(null);
-        side.setClickable(false);
-        pill.setVisibility(View.GONE);
-        String sizeLine = size > 0 ? mb(size) : "";
+        UpdateQueue.State st = it != null ? it.state : AppUpdates.finished(pkg) ? UpdateQueue.State.DONE : null;
+        long all = it != null && it.total > 0 ? it.total : p.app.size;
+        String size = all > 0 ? mb(all) : "";
+
+        boolean running = st == UpdateQueue.State.WAITING || st == UpdateQueue.State.DOWNLOADING || st == UpdateQueue.State.INSTALLING;
+        p.bar.setVisibility(running ? View.VISIBLE : View.GONE);
+        p.line.setTextColor(st == UpdateQueue.State.FAILED ? t.warn : t.muted);
+        p.line.setMaxLines(st == UpdateQueue.State.FAILED ? 4 : 2);
         if (st == null) {
-            ring.set(-1f);
-            if (Boolean.TRUE.equals(rowView.getTag(R.id.update_row_locked))) {
-                boolean asked = System.currentTimeMillis() - Agent.prefs(c).getLong("askedUpdate." + pkg, 0) < 24 * 3600_000L;
-                sizeText.setText(asked ? "Asked · waiting for your parent" : "Your parent decides on this update");
-                update.setText(asked ? "Asked" : "Ask");
-                update.setEnabled(!asked);
-                return;
-            }
-            sizeText.setText(sizeLine.isEmpty() ? "New version ready" : sizeLine);
+            boolean asked = !p.app.mine && System.currentTimeMillis() - Agent.prefs(c).getLong("askedUpdate." + pkg, 0) < 24 * 3600_000L;
+            p.line.setText(p.app.mine ? (size.isEmpty() ? "New version" : size) : asked ? "Asked, waiting for your parent" : "Your parent decides on this one");
+            if (asked) sign(p, R.drawable.ic_schedule_tile, t.warn, null, null);
+            else button(p, p.app.mine ? "Update" : "Ask", v -> {
+                if (p.app.mine) p.actions.update(pkg, label);
+                else p.actions.ask(pkg, label);
+            });
             return;
         }
         switch (st) {
             case WAITING:
-                ring.set(-1f);
-                sizeText.setText(sizeLine.isEmpty() ? "Waiting…" : sizeLine);
-                pill.setText("Waiting");
-                pill.setVisibility(View.VISIBLE);
-                cancelButton(side, actions, pkg);
+                p.line.setText(size.isEmpty() ? "Waiting its turn" : "Waiting its turn, " + size);
+                p.bar.set(0f, false);
+                sign(p, R.drawable.ic_close, t.muted, "Stop", v -> p.actions.cancel(pkg));
                 break;
-            case DOWNLOADING: {
-                float f = it.fraction();
-                ring.set(f < 0 ? 0f : Math.max(0.01f, f));
-                long total = it.total > 0 ? it.total : size;
-                sizeText.setText(total > 0 ? mb(total) : "");
-                if (it.total > 0) {
-                    pill.setText(Math.round(f * 100) + "% of " + mbExact(it.total));
-                    pill.setVisibility(View.VISIBLE);
-                } else {
-                    pill.setText("Starting…");
-                    pill.setVisibility(View.VISIBLE);
-                }
-                cancelButton(side, actions, pkg);
+            case DOWNLOADING:
+                p.line.setText(it.total > 0 ? of(it.done, it.total) : "Starting…");
+                p.bar.set(it.total > 0 ? it.fraction() : -1f, true);
+                sign(p, R.drawable.ic_close, t.muted, "Stop", v -> p.actions.cancel(pkg));
                 break;
-            }
-            case INSTALLING:
-                ring.set(0f);
-                sizeText.setText(sizeLine);
-                pill.setText("Installing…");
-                pill.setVisibility(View.VISIBLE);
-                side.setVisibility(View.INVISIBLE); // Android is installing it now: can't be stopped
+            case INSTALLING: // Android is installing it now: that can't be stopped
+                p.line.setText("Installing…");
+                p.bar.set(-1f, false);
+                p.button.setVisibility(View.GONE);
+                p.sign.setVisibility(View.INVISIBLE);
                 break;
             case DONE:
-                ring.set(-1f);
-                sizeText.setText("Updated");
-                side.setImageResource(R.drawable.ic_check_small);
-                side.setImageTintList(ColorStateList.valueOf(Ui.th(c).good));
+                p.line.setText("Updated");
+                sign(p, R.drawable.ic_check, t.good, null, null);
                 break;
-            default: // FAILED
-                ring.set(-1f);
-                sizeText.setText("Couldn't update");
-                pill.setText(it.error == null ? "" : it.error);
-                pill.setVisibility(it.error == null ? View.GONE : View.VISIBLE);
-                side.setImageResource(R.drawable.ic_retry_small);
-                side.setImageTintList(ColorStateList.valueOf(Ui.th(c).text));
-                side.setClickable(true);
-                side.setOnClickListener(v -> actions.update(pkg, it.label));
-                side.setContentDescription("Try again");
-                break;
+            default:
+                p.line.setText(it.error == null ? "It didn't update" : "It didn't update: " + it.error);
+                button(p, "Try again", v -> p.actions.update(pkg, label));
         }
     }
 
-    private static void cancelButton(ImageView side, Actions actions, String pkg) {
-        side.setImageResource(R.drawable.ic_close_small);
-        side.setImageTintList(ColorStateList.valueOf(Ui.th(side.getContext()).text));
-        side.setClickable(true);
-        side.setOnClickListener(v -> actions.cancel(pkg));
-        side.setContentDescription("Cancel");
+    private static void button(Parts p, String text, View.OnClickListener l) {
+        p.sign.setVisibility(View.GONE);
+        p.button.setVisibility(View.VISIBLE);
+        p.button.setText(text);
+        p.button.setOnClickListener(l);
+    }
+
+    private static void sign(Parts p, int icon, int color, String what, View.OnClickListener l) {
+        p.button.setVisibility(View.GONE);
+        p.sign.setVisibility(View.VISIBLE);
+        p.sign.setImageResource(icon);
+        p.sign.setColorFilter(color);
+        p.sign.setContentDescription(what);
+        p.sign.setBackground(l == null ? null : Ui.press(p.sign.getContext(), 0, 22));
+        p.sign.setOnClickListener(l);
+        p.sign.setClickable(l != null);
     }
 
     static String mb(long bytes) {
         double m = bytes / (1024.0 * 1024.0);
-        if (m >= 10) return Math.round(m) + " MB";
-        return String.format(java.util.Locale.US, "%.1f MB", m);
+        return m >= 10 ? Math.round(m) + " MB" : String.format(java.util.Locale.US, "%.1f MB", m);
     }
 
-    private static String mbExact(long bytes) {
-        return String.format(java.util.Locale.US, "%.2f MB", bytes / (1024.0 * 1024.0));
+    /** "34 of 121 MB". */
+    static String of(long done, long total) {
+        double d = done / (1024.0 * 1024.0), all = total / (1024.0 * 1024.0);
+        return (all >= 10 ? Math.round(d) + " of " + Math.round(all) : String.format(java.util.Locale.US, "%.1f of %.1f", d, all)) + " MB";
     }
 }

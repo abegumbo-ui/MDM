@@ -164,6 +164,18 @@ final class HeldInstalls {
         return o.optString("label") + ": " + msg;
     }
 
+    /** Like every request, one that nobody answered for a day goes away, and its file with it. */
+    static void expire(Context c) {
+        if ("[]".equals(Agent.prefs(c).getString(PREF, "[]"))) return;
+        JSONArray l = list(c);
+        for (int i = 0; i < l.length(); i++) {
+            JSONObject x = l.optJSONObject(i);
+            if (x == null || System.currentTimeMillis() - x.optLong("at") < AskLog.DAY) continue;
+            drop(c, x.optString("id"));
+            Agent.addEvent(c, "install", "No answer for a day, so this app file was removed: " + describe(x));
+        }
+    }
+
     static String drop(Context c, String id) {
         new File(dir(c), id + ".apk").delete();
         JSONArray l = list(c), keep = new JSONArray();

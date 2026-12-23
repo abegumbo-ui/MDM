@@ -25,7 +25,7 @@ import java.io.InputStream;
  * Everything the dashboard can do, on the phone itself, unlocked by the master code. Works offline.
  * MainActivity only opens this after the master code checked out; the unlock lasts 10 minutes.
  */
-public class AdminActivity extends Activity {
+public class AdminActivity extends Screen {
     private static final int PICK_APK = 1;
     private static final int CONFIRM_CREDENTIAL = 2;
     private static final int REQUEST_ADD_ADMIN = 3;
@@ -1434,7 +1434,7 @@ public class AdminActivity extends Activity {
             text.addView(w);
         }
         row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch sw = new Switch(this);
+        Switch sw = Ui.toggle(this);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener((b, checked) -> {
             if (checked != on && unlocked()) change.accept(checked);
@@ -1451,7 +1451,7 @@ public class AdminActivity extends Activity {
         TextView text = Ui.titleText(this, label);
         text.setTextSize(15);
         row.addView(text, new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f));
-        Switch sw = new Switch(this);
+        Switch sw = Ui.toggle(this);
         sw.setChecked(on);
         sw.setOnCheckedChangeListener((b, checked) -> {
             if (checked != on && unlocked()) change.accept(checked);

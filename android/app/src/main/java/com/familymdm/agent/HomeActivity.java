@@ -76,6 +76,9 @@ public class HomeActivity extends Activity {
         root.setPadding(pad, pad, pad, pad);
         ScrollView scroll = new ScrollView(this);
         scroll.addView(root);
+        scroll.setBackgroundColor(Ui.th(this).bg);
+        scroll.setVerticalScrollBarEnabled(false);
+        Theme.bars(this, Ui.th(this).bg, Ui.th(this).bg);
         setContentView(scroll);
     }
 
@@ -215,7 +218,7 @@ public class HomeActivity extends Activity {
             LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                     android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.WRAP_CONTENT);
             lp.topMargin = Ui.dp(this, 24);
-            root.addView(Ui.button(this, "Administrator", Ui.OUTLINED, v -> {
+            root.addView(Ui.button(this, "LockGuard", Ui.TONAL, v -> {
                 // MainActivity's own launcher component can be disabled right now (hideAppIcon), in
                 // which case starting it throws instead of just not finding anything to show.
                 try {
@@ -296,7 +299,7 @@ public class HomeActivity extends Activity {
 
         ImageView icon = new ImageView(this);
         icon.setImageResource(R.drawable.ic_flash);
-        icon.setColorFilter(torchOn ? 0xFFFFD600 : 0xFFFFFFFF);
+        icon.setColorFilter(torchOn ? 0xFFF5B301 : Ui.th(this).text);
         t.addView(icon, new LinearLayout.LayoutParams(Ui.dp(this, 56), Ui.dp(this, 56)));
 
         TextView name = Ui.body(this, torchOn ? "Flashlight: On" : "Flashlight", false);
