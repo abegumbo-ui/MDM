@@ -121,6 +121,7 @@ public class BrowserAddonActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        QuietMode.closeOurs(this, "browser");
         try {
             JSONObject policy = new JSONObject(Agent.prefs(this).getString("policy", "{}"));
             WebFilter.setExtras(this, policy.optJSONArray("filterExtras"));
@@ -147,6 +148,7 @@ public class BrowserAddonActivity extends Activity {
     private final Runnable siteTick = new Runnable() {
         @Override
         public void run() {
+            if (QuietMode.closeOurs(BrowserAddonActivity.this, "browser")) return; // onResume starts the clock again
             try {
                 String u = webView == null ? null : webView.getUrl();
                 String h = u != null && u.startsWith("http") ? SitePolicy.hostOf(u) : null;

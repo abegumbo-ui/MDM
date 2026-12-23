@@ -306,6 +306,31 @@ final class QuietMode {
         return s;
     }
 
+    /**
+     * Our own Browser, YouTube and Music are apps like any other in a mode: closed, unless the parent picked them
+     * ("com.familymdm.agent.browser" / ".youtube" / ".music" in the mode's list). The rest of LockGuard stays open.
+     */
+    static boolean oursClosed(Context c, String... names) {
+        if (!active(c)) return false;
+        JSONObject e = cachedEntry;
+        JSONArray allow = (e != null ? e : cfg(c)).optJSONArray("allowApps");
+        for (int i = 0; allow != null && i < allow.length(); i++)
+            for (String n : names) if ((c.getPackageName() + "." + n).equals(allow.optString(i))) return false;
+        return true;
+    }
+
+    /** One of our own screens is in front during a mode that closes it: say why and leave it. True when it was closed. */
+    static boolean closeOurs(android.app.Activity a, String... names) {
+        if (!oursClosed(a, names)) return false;
+        tell(a);
+        try {
+            a.startActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+        } catch (Exception ignored) {
+            a.moveTaskToBack(true);
+        }
+        return true;
+    }
+
     /** A short note each time an app is closed (at most every 4 seconds). */
     static void tell(Context c) {
         long now = System.currentTimeMillis();

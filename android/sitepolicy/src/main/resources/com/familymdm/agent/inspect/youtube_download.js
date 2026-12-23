@@ -12,9 +12,10 @@
     if (!b) {
       b = document.createElement('a');
       b.id = 'mdm-dl';
-      b.textContent = music ? '⬇  Download song' : '⬇  Download';
-      // On Music the player bar sits at the bottom, so the button goes higher.
-      b.style.cssText = 'position:fixed;right:14px;bottom:' + (music ? '150' : '76') + 'px;z-index:2147483000;padding:12px 18px;border-radius:24px;background:#4F46E5;color:#fff;font:500 15px Roboto,Arial,sans-serif;text-decoration:none;box-shadow:0 2px 8px rgba(0,0,0,.3)';
+      b.textContent = music ? '⬇' : '⬇  Download';
+      if (music) b.setAttribute('aria-label', 'Download song');
+      // On Music the player's own buttons fill the bottom, so it is a round one at the top, left of the three dots.
+      b.style.cssText = 'position:fixed;' + (music ? 'right:60px;top:10px;width:40px;height:40px;line-height:40px;text-align:center;border-radius:20px;background:rgba(255,255,255,.14);' : 'right:14px;bottom:76px;padding:12px 18px;border-radius:24px;background:#4F46E5;box-shadow:0 2px 8px rgba(0,0,0,.3);') + 'z-index:2147483000;color:#fff;font-family:Roboto,Arial,sans-serif;font-weight:500;font-size:' + (music ? 18 : 15) + 'px;text-decoration:none';
       (document.body || document.documentElement).appendChild(b);
     }
     b.href = 'mdmguard://download?u=' + encodeURIComponent(location.href) + (music ? '&k=music' : '');

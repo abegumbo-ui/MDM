@@ -44,4 +44,28 @@ public class DownloadPlayerActivity extends Activity {
         setTitle(o.optString("t"));
         v.setOnPreparedListener(p -> v.start());
     }
+
+    private final android.os.Handler clock = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** Downloads are our YouTube and Music too: a mode that closes both closes them. */
+    private final Runnable modeCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (QuietMode.closeOurs(DownloadPlayerActivity.this, "youtube", "music")) finish();
+            else clock.postDelayed(this, 5000);
+        }
+    };
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        clock.removeCallbacks(modeCheck);
+        modeCheck.run();
+    }
+
+    @Override
+    protected void onPause() {
+        super.onPause();
+        clock.removeCallbacks(modeCheck);
+    }
 }

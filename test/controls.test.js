@@ -97,3 +97,9 @@ test("a phone's settings carry when they changed; the backup's own tidying never
   stampConfig(cf, copy, true);
   assert.ok(copy.cfgAt > first, "a change saved on the backup's dashboard counts");
 });
+
+test("our own Browser, YouTube and Music can be kept open in a mode, like any app", () => {
+  const ours = ["com.familymdm.agent.browser", "com.familymdm.agent.youtube", "com.familymdm.agent.music"];
+  const p = buildAgentPolicy(normalizeConfig({ modeNow: { name: "School", until: Date.now() + 3600e3, allowApps: ours } }), [], {});
+  assert.deepEqual(p.modeNow.allowApps, ours);
+});

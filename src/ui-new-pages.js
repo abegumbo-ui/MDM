@@ -332,7 +332,7 @@ function timeSelect(presets,value,onset,maxMin){
 /* ----- YouTube Music ----- */
 const MUSIC_CHOICES=[
  ['auto','Same as YouTube','Follows the choice on the YouTube tab.'],
- ['channels','Only the songs I approve','Only the music you approve plays. Anything else shows "Ask for this song" and sends you a request.'],
+ ['channels','Only the songs I approve','Only the music you approve plays, with no ads. Anything else shows "Ask for this song" and sends you a request.'],
  ['restricted','Search and play','With YouTube\'s own filtering. Music only: no videos or channels.'],
  ['open','Everything','Our YouTube Music as it is.'],
  ['blocked','Nothing','Our YouTube Music does not open at all.']];
