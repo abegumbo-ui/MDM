@@ -85,8 +85,17 @@ final class StoreAccess {
         }
     }
 
-    /** Is the Play Store hidden on this phone right now? */
+    /**
+     * Closed, but still working in the background (policy storeBackground): frozen instead of hidden. Apps that ask it something when they open (a
+     * licence, "is this phone all right?") get their answer; its own screen shows LockGuard's block page.
+     */
+    static boolean frozen(Context c) {
+        return Agent.prefs(c).getBoolean("storeFrozen", false) && !open(c);
+    }
+
+    /** Is the Play Store closed on this phone right now? */
     static boolean hidden(Context c) {
+        if (frozen(c)) return true;
         try {
             return Agent.dpm(c).isApplicationHidden(Agent.admin(c), PKG);
         } catch (Exception e) {

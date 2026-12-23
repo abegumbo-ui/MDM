@@ -355,6 +355,7 @@ public class AgentService extends Service {
         o.put("secureSettings", checkSelfPermission("android.permission.WRITE_SECURE_SETTINGS") == android.content.pm.PackageManager.PERMISSION_GRANTED);
         o.put("setupHold", PolicyApplier.setupHold(this));
         o.put("usageAccess", Agent.usageAccessOn(this));
+        if (SettingsPages.advancedProtection(this)) o.put("advancedProtection", true);
         o.put("locationPerm", checkSelfPermission(android.Manifest.permission.ACCESS_FINE_LOCATION) == android.content.pm.PackageManager.PERMISSION_GRANTED);
         try {
             o.put("batteryUnrestricted", ((android.os.PowerManager) getSystemService(POWER_SERVICE)).isIgnoringBatteryOptimizations(getPackageName()));

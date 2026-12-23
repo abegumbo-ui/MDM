@@ -244,7 +244,8 @@ function renderAppRequests(m,dv){
    // From the Updates screen: let them update this app themselves from now on.
    if(r.pkg&&r.update)row.append(btn('Always let them update it','tonal',async function(){const au=Object.assign({user:'all',userApps:[],never:[],auto:'off'},dv.config.appUpdates||{});if(au.user!=='all'){au.user='chosen';au.userApps=[...new Set([...(au.userApps||[]),r.pkg])]}au.never=(au.never||[]).filter(function(p){return p!==r.pkg});dv.config.appUpdates=au;
     await saveConfigFor(dv,(r.label||r.pkg)+' can be updated on the phone from now on.');await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});await dismiss('yes')}));
-   row.append(open('Open for 1 hour',60),open('Open for 15 minutes',15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes')}),open('Open until I close it',0));
+   if(r.minutes>0&&r.minutes!==60&&r.minutes!==15)row.append(open('Open for '+fmtMin(r.minutes)+' (what they asked)',r.minutes));
+   row.append(open('Open for 1 hour'+(r.minutes===60?' (what they asked)':''),60),open('Open for 15 minutes'+(r.minutes===15&&!r.pkg?' (what they asked)':''),15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes')}),open('Open until I close it',0));
   }else{
    // Always, or for a while: after the time is up the phone blocks it again by itself (appsUntil).
    const allowApp=function(label,minutes){return btn(label,minutes?'tonal':'',async function(){
@@ -257,7 +258,7 @@ function renderAppRequests(m,dv){
   }
   row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
   tidyRequest(row);
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
    h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),row)))}
  m.append(rc)}
 /** ' · goes away at 12:00 AM', for a request that ends before its day is over. */
@@ -282,22 +283,23 @@ function renderAppGroups(m,dv){
 function renderStore(m,dv){
  const PKG='com.android.vending',blocked=(dv.config.apps[PKG]||{}).mode==='block',open=storeOpen(dv);
  const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},'Google Play Store'),h('span',{class:'chip '+(open?'warn':blocked?'ok':'')},open?'Open right now':blocked?'Blocked':'Not blocked')),
-  h('div',{class:'mute'},'Keep the Play Store closed, and open it only when you choose: for a set time from here, when he asks from the phone, or with a one-time code you give him.'));
+  h('div',{class:'mute'},'Keep the Play Store closed, and open it only when you choose: for a set time from here, when they ask from the phone, or with a one-time code you give them.'));
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep the Play Store closed'),
   h('div',{class:'mute'},'Hides the Play Store on this phone. App updates you send from here still work.')),
   sw(blocked,async function(v){
    if(v)dv.config.apps[PKG]={mode:'block',label:'Google Play Store'};else delete dv.config.apps[PKG];
    try{await saveConfigFor(dv,v?'The Play Store closes '+pickup()+'.':'The Play Store is no longer blocked.')}catch(e){snack(e.message,1)}render()})));
+ if(blocked)card.append(simpleSwitch('Keep it working in the background','Some apps ask the Play Store something each time they open (bank apps, Techloq) and stop with "Something went wrong" when it is gone. With this on it stays closed, its icon shows your block page, and those apps work. Anything it installs meanwhile waits for your approval.',!!dv.config.storeBackground,async function(on){dv.config.storeBackground=on;try{await saveConfigFor(dv,on?'The closed Play Store keeps working in the background.':'The closed Play Store is completely off again.')}catch(e){snack(e.message,1)}render()}));
  const send=function(label,type,args){return btn(label,'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone does it '+pickupNext()+'.');load()})};
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Open it for a while'),
   h('div',{class:'row',style:'margin-top:8px'},send('15 minutes','openStore',{minutes:15}),send('1 hour','openStore',{minutes:60}),send('2 hours','openStore',{minutes:120}),timeBtn('Other time…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('Play Store opens for '+fmtMin(m)+'. The phone does it '+pickupNext()+'.');load()}),send('Until I close it','openStore',{minutes:0}),send('Close now','closeStore')));
  const out=h('div',{style:'margin-top:10px'});
  const mins=h('select',null,new Option('15 minutes','15'),new Option('30 minutes','30'),new Option('1 hour','60'),new Option('2 hours','120'));mins.value='60';
- card.append(h('div',{style:'font-weight:500;margin-top:12px'},'One-time code'),h('div',{class:'mute'},'He taps "Open Google Play Store" on the phone and types it. Works once, on this phone only, within the next hour.'),
+ card.append(h('div',{style:'font-weight:500;margin-top:12px'},'One-time code'),h('div',{class:'mute'},'They press Play Store under Ask on the phone and type it. Works once, on this phone only, within the next hour.'),
   h('div',{class:'row',style:'margin-top:8px'},mins,btn('Get a code','',async function(){
    const r=await call('POST','/api/codes',{type:'playstore',deviceId:dv.id,minutes:parseInt(mins.value,10)});
    out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens the Play Store for '+r.minutes+' minutes.'))})),out);
- card.append(h('div',{class:'mute small',style:'margin-top:10px'},'While it is open, the phone also lifts "block installing apps" if you had that on, and puts it back afterwards. With "approve new apps" on, anything he installs stays hidden until you approve it.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},'While it is open, the phone also lifts "block installing apps" if you had that on, and puts it back afterwards. With "approve new apps" on, anything they install stays hidden until you approve it.'));
  m.append(card)}
 
 /* ---------- which buttons the person sees on the phone's own menu ---------- */

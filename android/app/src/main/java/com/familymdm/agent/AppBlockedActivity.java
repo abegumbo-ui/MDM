@@ -154,7 +154,7 @@ public class AppBlockedActivity extends Screen {
                 String msg = "About " + label + ": " + text;
                 AdminMessages.add(this, msg, null);
                 Agent.addMessage(this, msg);
-                Agent.addAppRequest(this, "app", pkg, label, 0);
+                MyAppsActivity.request(this, pkg, label, 0);
                 MyAppsActivity.noteAsked(this, pkg);
                 AgentService.requestSync();
                 Say.it(this, "Sent to your parent. You get a notification with the answer.", true);

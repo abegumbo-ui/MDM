@@ -299,6 +299,32 @@
             </intent-filter>
         </receiver>
 
+        <!-- Android stays connected to this on a phone LockGuard manages, so LockGuard is never ended to save memory and comes back after a crash. -->
+        <service
+            android:name=".KeepAlive"
+            android:exported="true"
+            android:permission="android.permission.BIND_DEVICE_ADMIN">
+            <intent-filter>
+                <action android:name="android.app.action.DEVICE_ADMIN_SERVICE" />
+            </intent-filter>
+        </service>
+
+        <!-- "Ask my parent" in the share menu of every app: a link, a video, an app from the Play Store, or just words. -->
+        <activity
+            android:name=".ShareActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:taskAffinity=""
+            android:label="Ask my parent"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
         <!-- Starts the guard that keeps the check-in and the filter running, every time the app starts (also after updates). -->
         <provider
             android:name=".StartGuard"

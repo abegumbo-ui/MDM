@@ -489,6 +489,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
                 || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED)) {
             guardOwnAccessibilityPage();
+            if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && SettingsPages.closes(this, event)) return;
         }
         // A frozen app was tapped. Android never started it and shows its own box instead: the stock one
         // ("App isn't available", android/SuspendedAppActivity) or Samsung's ("Action not allowed ... contact your IT

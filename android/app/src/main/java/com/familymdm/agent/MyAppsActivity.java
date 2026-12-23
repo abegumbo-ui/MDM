@@ -218,7 +218,7 @@ public class MyAppsActivity extends Screen {
             return;
         }
         Requests.pickTime(a, label, minutes -> {
-            Agent.addAppRequest(a, "app", pkg, label, minutes);
+            request(a, pkg, label, minutes);
             AgentService.requestSync();
             noteAsked(a, pkg);
             Say.it(a, "Asked for " + label + (minutes > 0 ? " for " + Requests.words(minutes) : "") + ". You get a notification with the answer.", true);
@@ -230,6 +230,11 @@ public class MyAppsActivity extends Screen {
     static boolean asked(Context c, String pkg) {
         long at = Agent.prefs(c).getLong("askedApp." + pkg, 0);
         return at > 0 && System.currentTimeMillis() < Agent.prefs(c).getLong("askedEnd." + pkg, at + AskLog.DAY);
+    }
+
+    static void request(Context c, String pkg, String label, int minutes) {
+        boolean store = StoreAccess.PKG.equals(pkg);
+        Agent.addAppRequest(c, store ? "store" : "app", store ? null : pkg, store ? null : label, minutes);
     }
 
     static void noteAsked(Context c, String pkg) {

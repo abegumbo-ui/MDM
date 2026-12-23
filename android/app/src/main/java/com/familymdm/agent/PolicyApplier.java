@@ -489,6 +489,15 @@ final class PolicyApplier {
             allowedSet.add(StoreAccess.PKG);
         }
 
+        // "Keep it working in the background": the closed Play Store is frozen instead of hidden (StoreAccess.frozen).
+        boolean quietStore = policy.optBoolean("storeBackground", false) && hideSet.contains(StoreAccess.PKG);
+        if (quietStore) {
+            hideSet.remove(StoreAccess.PKG);
+            showSet.add(StoreAccess.PKG);
+        }
+        boolean storeChanged = quietStore != Agent.prefs(c).getBoolean("storeFrozen", false);
+        if (storeChanged) Agent.prefs(c).edit().putBoolean("storeFrozen", quietStore).apply();
+
         for (String pkg : hideSet) {
             if (never.contains(pkg)) continue;
             try {
@@ -540,6 +549,7 @@ final class PolicyApplier {
             }
         }
         Agent.putSet(c, "hidden", hiddenByUs);
+        if (quietStore || storeChanged) Protection.holdSuspended(c); // now that it is on the phone again: frozen, or free
         Kiosk.apply(c, policy, allowedSet);
         // While "unknown sources" is blocked, an app file another app tries to install comes to LockGuard and waits for approval.
         boolean catchInstalls = strings(policy.optJSONArray("restrictions")).contains("no_install_unknown_sources");
@@ -653,6 +663,13 @@ final class PolicyApplier {
         past.add(c.getPackageName());
         for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
             if (p.isEmpty()) continue;
+            try {
+                c.getPackageManager().getPackageInfo(p, 0);
+                past.add(p);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        for (String p : DnsFilterVpnService.SIGN_IN) { // the sign-in page of a hotel's Wi-Fi: without it the phone never gets online there
             try {
                 c.getPackageManager().getPackageInfo(p, 0);
                 past.add(p);
@@ -779,6 +796,9 @@ final class PolicyApplier {
             long holdFrom = Agent.prefs(c).getLong("storeHoldFrom", 0), now = System.currentTimeMillis();
             boolean storeHold = holdFrom > 0 && now < Agent.prefs(c).getLong("storeHoldUntil", 0)
                     && c.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime >= holdFrom; // new since the code opened the store
+            // Put on the phone by the closed Play Store in the background (sent from a computer's browser): waits for the parent too.
+            if (StoreAccess.frozen(c) && StoreAccess.PKG.equals(c.getPackageManager().getInstallerPackageName(pkg))
+                    && now - c.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime < 10 * 60_000L) storeHold = true;
             Set<String> dashHold = Agent.getSet(c, "dashHold");
             if (dashHold.contains(pkg)) { // installed from the dashboard without "approve right away": waits like a new app
                 storeHold = true;
