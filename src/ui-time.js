@@ -492,7 +492,7 @@ function renderYoutube(m,dv){
  ytWhichCard(m,dv,'yt');renderRestrictedMode(m,dv);
  const card=h('div',{class:'card'},h('h2',null,'What can they watch?'),h('div',{class:'mute'},'In our YouTube and in the browsers.'));
  card.append(choiceList([
-  ['channels','Only what I allow','Only the channels and videos you pick below.'],
+  ['channels','Only what I allow','Only the channels and videos you pick below. No ads.'],
   ['restricted','Search and watch','No home feed, Shorts, suggestions or comments.'],
   ['open','Everything','YouTube as it is.'],
   ['blocked','Nothing','YouTube does not open at all.'],

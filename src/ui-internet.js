@@ -46,11 +46,11 @@ function renderQuietMode(m,dv){
  card.append(h('div',{style:'margin-top:12px;font-weight:500'},q.how==='times'?'Set times':'Set times (used until the phone knows where it is)'),
   h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},h('span',null,'From'),fd,ft,h('span',null,'to'),td,tt,btn('Save times','tonal',function(){save({fromDay:Number(fd.value),fromTime:ft.value||'16:00',toDay:Number(td.value),toTime:tt.value||'18:30'},'Times saved.')})));
  // Apps that stay open.
- const allowed=q.allowApps||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const allowed=q.allowApps||[],labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
  for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it on Shabbos',onclick:function(){save({allowApps:allowed.filter(function(x){return x!==p})},labelOf(p)+' closes on Shabbos again.')}},'×')));
  const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
- for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+ for(const a of modeApps(dv).filter(function(x){return !allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
  card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Apps that stay open'),h('div',{class:'mute small'},'Calls, contacts, the clock and the keyboard are always open. Add others (a siddur, a calculator, a torch…).'),chips,
   h('div',{class:'row',style:'margin-top:8px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}save({allowApps:[...allowed,pick.value]},labelOf(pick.value)+' stays open on Shabbos.')})));
  card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'No internet either'),h('div',{class:'mute small'},'Every app is offline too. Calls and texts still work.')),
@@ -78,7 +78,7 @@ function renderModesSetup(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,list=(c.modes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.modes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const nameOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const nameOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const card=h('div',{class:'card'},h('h2',null,'One-tap modes'),h('div',{class:'mute'},'Start one from Home: only calls and the apps you pick here open until it ends. For the same hours every week, use Set times.'));
  list.forEach(function(x,i){
   const put=function(patch,msg){const n=list.slice();n[i]=Object.assign({},x,patch);return save(n,msg)};
@@ -88,7 +88,7 @@ function renderModesSetup(m,dv){
   const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
   for(const p of x.allowApps||[])chips.append(h('span',{class:'chip'},nameOf(p),h('button',{type:'button',class:'x',title:'Close it in this mode',onclick:function(){put({allowApps:x.allowApps.filter(function(q){return q!==p})},nameOf(p)+' closes in '+x.name+'.')}},'×')));
   const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
-  for(const a of (dv.packages||[]).filter(function(y){return y.p!==SELF_PACKAGE&&(x.allowApps||[]).indexOf(y.p)<0}).sort(function(y,z){return (y.l||y.p).localeCompare(z.l||z.p)}))pick.append(new Option(a.l||a.p,a.p));
+  for(const a of modeApps(dv).filter(function(y){return (x.allowApps||[]).indexOf(y.p)<0}).sort(function(y,z){return (y.l||y.p).localeCompare(z.l||z.p)}))pick.append(new Option(a.l||a.p,a.p));
   pick.onchange=function(){if(pick.value)put({allowApps:(x.allowApps||[]).concat([pick.value])},nameOf(pick.value)+' stays open in '+x.name+'.')};
   box.append(chips,h('div',{class:'row',style:'margin-top:8px'},pick),h('div',{class:'row',style:'margin-top:8px;align-items:center'},btn(x.noInternet?'Internet is off in this mode':'Internet stays on in this mode','tonal',function(){return put({noInternet:!x.noInternet},x.noInternet?'Internet stays on in '+x.name+'.':'No internet in '+x.name+'.')})));
   card.append(box)});
@@ -99,7 +99,7 @@ function renderFocusTimes(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,list=(c.focusTimes||[]).map(function(x){return Object.assign({},x)});
  const save=async function(next,msg){c.focusTimes=next;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const card=h('div',{class:'card'},h('h2',null,'Focus times'),h('div',{class:'mute'},'Like school time: on the days and hours you pick, only calls and the apps you choose open; everything else goes back to the home screen. Optionally no internet. They start and end by themselves, even with no internet.'));
  list.forEach(function(ft,i){
   const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
@@ -123,7 +123,7 @@ function renderFocusTimes(m,dv){
   const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:6px'});
   for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it during this time',onclick:function(){const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.filter(function(x){return x!==p})});save(n,labelOf(p)+' closes during '+ft.name+' again.')}},'×')));
   const pick=h('select',{style:'flex:1;min-width:170px'});pick.append(new Option('Choose an app to keep open…',''));
-  for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE&&!allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
+  for(const a of modeApps(dv).filter(function(x){return !allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
   box.append(h('div',{class:'mute small',style:'margin-top:8px'},'Open during this time: calls, contacts, the clock, the keyboard'+(allowed.length?', and:':'.')),chips,
    h('div',{class:'row',style:'margin-top:6px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}const n=list.slice();n[i]=Object.assign({},ft,{allowApps:allowed.concat([pick.value])});save(n,labelOf(pick.value)+' stays open during '+ft.name+'.')})));
   box.append(simpleSwitch('No internet during this time','Every app is offline too. Calls and texts still work.',!!ft.noInternet,function(on){const n=list.slice();n[i]=Object.assign({},ft,{noInternet:on});save(n,on?'No internet during '+ft.name+'.':'Internet stays on during '+ft.name+'.')}));
@@ -155,7 +155,7 @@ function renderDayLimits(m,dv){
  const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
  st.appLimits=st.appLimits||{};const adl=st.appDayLimits=st.appDayLimits||{};
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const card=h('div',{class:'card'},h('h2',null,'Limits for each day of the week'),h('div',{class:'mute'},'Give some days a different amount: more on Sunday, less on school nights. "Usual" keeps the normal limit that day; "No limit" means no limit at all that day.'));
  const whole=dayMinutes(st.dayLimits);
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'The whole phone'),
@@ -291,7 +291,7 @@ function renderAppSiteBlocks(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const map=c.appSiteBlocks||{},pkgs=Object.keys(map);
- const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'A site closed inside one app only, also in that app\'s built-in browser: for example youtube.com inside Instagram, while YouTube itself still works. The same lists are on each app\'s page under Apps.'));
  for(const p of pkgs){
   const open=btn('App settings','outline',function(){appSel=p;goTo('apps');scrollToAppDetail()});
@@ -330,7 +330,7 @@ function renderPictureLevel(m,dv){
 function renderDataLimits(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,lim=c.dataLimits||{},save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};
+ const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const amount=function(mb){return mb>=1024?(Math.round(mb/102.4)/10)+' GB':mb+' MB'};
  const card=h('div',{class:'card'},h('h2',null,'Daily data limit per app'),h('div',{class:'mute'},'Wi-Fi and mobile data together. Once an app has used its amount for the day it has no internet until midnight; it still opens and works offline. A video app uses about 1 GB an hour.'));
  for(const p of Object.keys(lim))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},amount(lim[p])+' a day')),

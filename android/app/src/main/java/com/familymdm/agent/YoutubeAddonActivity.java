@@ -110,6 +110,14 @@ public class YoutubeAddonActivity extends Activity {
         return out;
     }
 
+    /**
+     * No ads when the parent blocks ads, and always with "Only what I allow": an ad is a video nobody allowed. The dashboard's own
+     * "YouTube shows its ads" still wins.
+     */
+    private boolean adsOff(JSONObject p) {
+        return Protection.youtubeAdsOff(p) || ("channels".equals(mode()) && !p.optBoolean("adsYoutubeOff", false));
+    }
+
     // ---------- screen ----------
 
     @Override
@@ -181,8 +189,23 @@ public class YoutubeAddonActivity extends Activity {
         open(lastAllowed == null ? home() : lastAllowed);
     }
 
+    /** Music goes on when the screen is off or another app is open, like any music player: the page is not told that it is out of sight. */
+    private static final class PlayingWebView extends WebView {
+        private final boolean keep;
+
+        PlayingWebView(android.content.Context c, boolean keep) {
+            super(c);
+            this.keep = keep;
+        }
+
+        @Override
+        protected void onWindowVisibilityChanged(int visibility) {
+            super.onWindowVisibilityChanged(keep ? View.VISIBLE : visibility);
+        }
+    }
+
     private WebView makeWebView() {
-        WebView w = new WebView(this);
+        WebView w = new PlayingWebView(this, music());
         w.getSettings().setJavaScriptEnabled(true);
         w.getSettings().setDomStorageEnabled(true);
         w.getSettings().setMediaPlaybackRequiresUserGesture(false); // the next approved song starts by itself
@@ -265,6 +288,9 @@ public class YoutubeAddonActivity extends Activity {
         super.onResume();
         // Turned Off on the dashboard while it was in the background: show the message at once.
         if ("blocked".equals(mode())) show(offPage());
+        away = false;
+        MusicNote.gone(this);
+        if (QuietMode.closeOurs(this, ours())) hush();
         tickHandler.removeCallbacks(siteTick);
         tickHandler.postDelayed(siteTick, 1000);
     }
@@ -272,7 +298,72 @@ public class YoutubeAddonActivity extends Activity {
     @Override
     protected void onPause() {
         super.onPause();
+        away = true;
+        if (!music()) tickHandler.removeCallbacks(siteTick); // music may go on playing: its time still counts, and bedtime still stops it
+        else {
+            tickHandler.removeCallbacks(siteTick);
+            tickHandler.postDelayed(siteTick, 700);
+        }
+    }
+
+    @Override
+    protected void onDestroy() {
+        tickHandler.removeCallbacksAndMessages(null);
+        if (music()) MusicNote.gone(this);
+        try {
+            web.destroy(); // or it would go on playing with nothing to stop it
+        } catch (Exception ignored) {
+        }
+        super.onDestroy();
+    }
+
+    /** Out of sight (another app, or the screen off). Only Music does anything then. */
+    private boolean away;
+
+    /** The Pause / Play button of the notification. */
+    void playPause() {
+        web.evaluateJavascript("(function(){var v=document.querySelector('video');if(!v)return;if(v.paused)v.play();else v.pause()})()", null);
         tickHandler.removeCallbacks(siteTick);
+        tickHandler.postDelayed(siteTick, 300);
+    }
+
+    private String ours() {
+        return music() ? "music" : "youtube";
+    }
+
+    /** Stops whatever plays (never starts it). */
+    private void hush() {
+        web.evaluateJavascript("(function(){var v=document.querySelectorAll('video,audio');for(var i=0;i<v.length;i++)v[i].pause()})()", null);
+    }
+
+    /** Playing in the background: stopped by bedtime, a lock, a mode or a focus time, as if the screen were on. */
+    private void awayTick() {
+        web.evaluateJavascript("(function(){var v=document.querySelector('video');return v?(v.paused?'0':'1')+(document.title||''):''})()", raw -> {
+            if (!away || isFinishing()) return;
+            String s = "";
+            try {
+                s = new JSONArray("[" + raw + "]").optString(0, "");
+            } catch (Exception ignored) {
+            }
+            boolean playing = s.startsWith("1");
+            if (playing && (Actions.timedLockActive(this) || QuietMode.oursClosed(this, ours()) || "blocked".equals(mode()))) {
+                hush();
+                MusicNote.gone(this);
+                return;
+            }
+            String h = SitePolicy.hostOf(web.getUrl());
+            if (playing && h != null) {
+                SiteTime.add(this, h, 5000);
+                String closed = SiteSchedules.closedNow(this, h);
+                if (closed != null) show(closedPage(closed));
+                else if (SiteTime.exhausted(this, h)) show(timeUpPage(h));
+                if (showingBlock) {
+                    MusicNote.gone(this);
+                    return;
+                }
+            }
+            if (playing || MusicNote.shown) MusicNote.show(this, s.length() > 1 ? s.substring(1).replaceFirst("\\s*[-|]\\s*YouTube Music$", "") : "", playing);
+        });
     }
 
     // ---------- a daily time allowance for the site (screenTime.siteLimits): counted while the page is on screen ----------
@@ -281,6 +372,16 @@ public class YoutubeAddonActivity extends Activity {
     private final Runnable siteTick = new Runnable() {
         @Override
         public void run() {
+            if (away) {
+                if (music() && web != null) awayTick();
+                tickHandler.postDelayed(this, 5000);
+                return;
+            }
+            if (QuietMode.closeOurs(YoutubeAddonActivity.this, ours())) {
+                hush();
+                tickHandler.postDelayed(this, 5000);
+                return;
+            }
             try {
                 String u = web == null ? null : web.getUrl();
                 String h = u != null && u.startsWith("http") ? SitePolicy.hostOf(u) : null;
@@ -519,7 +620,7 @@ public class YoutubeAddonActivity extends Activity {
             try {
                 String url = request.getUrl().toString();
                 JSONObject p = policy();
-                if (Protection.youtubeAdsOff(p) && YoutubeScripts.isAdRequest(url)) return empty(204);
+                if (adsOff(p) && YoutubeScripts.isAdRequest(url)) return empty(204);
                 String guard = p.optString("pictureGuard", "off");
                 // Search results shown with skin covered: YouTube's video pictures get the skin covering.
                 if ("off".equals(guard) && "skin".equals(p.optString("youtubeSearchPictures", "hide")) && "channels".equals(mode())
@@ -537,7 +638,7 @@ public class YoutubeAddonActivity extends Activity {
         if (url == null || !url.startsWith("http")) return;
         JSONObject p = policy();
         StringBuilder js = new StringBuilder("window.__mdmTrusted=" + trusted + ";");
-        if (Protection.youtubeAdsOff(p)) { String a = YoutubeScripts.adBlock(); if (a != null) js.append(a); }
+        if (adsOff(p)) { String a = YoutubeScripts.adBlock(); if (a != null) js.append(a); }
         String m = mode();
         if ("restricted".equals(m) || "channels".equals(m)) {
             if (!music()) js.append(YoutubeRestricted.HIDE_SCRIPT);

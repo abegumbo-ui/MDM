@@ -169,7 +169,7 @@ public class StoreActivity extends Activity {
         // Search
         LinearLayout bar = new LinearLayout(this);
         bar.setGravity(Gravity.CENTER_VERTICAL);
-        EditText field = Ui.field(this, "Search for an app, or paste a Play Store link");
+        EditText field = Ui.field(this, "Search apps");
         field.setSingleLine(true);
         field.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         field.setText(query);
@@ -254,9 +254,7 @@ public class StoreActivity extends Activity {
         Theme th = Ui.th(this);
         LinearLayout r = new LinearLayout(this);
         r.setGravity(Gravity.CENTER_VERTICAL);
-        int p = Ui.dp(this, 12);
-        r.setPadding(p, p, p, p);
-        r.setBackground(Ui.shape(th.surfaceHigh, Ui.dp(this, th.radius), 0, 0));
+        r.setPadding(0, Ui.dp(this, 8), 0, Ui.dp(this, 8));
         // App pages (description, ratings) only when the parent turns them on; otherwise just the name and the button.
         if (StoreRules.cfg(this).optBoolean("details", false)) {
             r.setClickable(true);
@@ -273,7 +271,7 @@ public class StoreActivity extends Activity {
         text.setOrientation(LinearLayout.VERTICAL);
         text.setPadding(Ui.dp(this, 14), 0, Ui.dp(this, 8), 0);
         TextView name = Ui.body(this, a.name, false);
-        name.setTypeface(Typeface.DEFAULT_BOLD);
+        name.setTextSize(16);
         name.setSingleLine(true);
         name.setEllipsize(TextUtils.TruncateAt.END);
         text.addView(name);

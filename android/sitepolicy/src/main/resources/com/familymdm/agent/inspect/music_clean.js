@@ -24,6 +24,11 @@
         hide(els[j].closest('ytmusic-button-renderer,yt-button-renderer,a,button') || els[j]);
       }
     }
+    // Comments by strangers: the tab under the player (our YouTube hides comments too). Lyrics and Up next stay.
+    var tabs = document.querySelectorAll('tp-yt-paper-tab,[role=tab],ytmusic-player-page .tab-header');
+    for (var q = 0; q < tabs.length; q++) if (/^comments$/i.test((tabs[q].textContent || '').trim())) hide(tabs[q]);
+    var talk = document.querySelectorAll('ytmusic-comments-renderer,ytd-comments,ytm-comment-section-renderer,ytm-comments-entry-point-header-renderer');
+    for (var w = 0; w < talk.length; w++) hide(talk[w]);
     if (window.__mdmNoSignIn) {
       var si = document.querySelectorAll('a[href*="accounts.google.com"], a[href*="ServiceLogin"]');
       for (var s = 0; s < si.length; s++) hide(si[s]);

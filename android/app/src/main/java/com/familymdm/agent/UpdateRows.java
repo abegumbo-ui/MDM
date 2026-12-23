@@ -120,13 +120,7 @@ final class UpdateRows {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        int pad = Ui.dp(c, 12);
-        row.setPadding(pad, pad, Ui.dp(c, 8), pad);
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Ui.th(c).surface);
-        bg.setCornerRadius(Ui.dp(c, Ui.th(c).radius));
-        if (Ui.th(c).light) bg.setStroke(1, Ui.th(c).outline);
-        row.setBackground(bg);
+        row.setPadding(0, Ui.dp(c, 6), 0, Ui.dp(c, 6));
 
         // icon inside its ring
         FrameLayout iconBox = new FrameLayout(c);
