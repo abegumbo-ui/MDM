@@ -47,6 +47,19 @@ function usageRows(box,rows,max){
  for(const r of rows){
   const bar=h('div',{class:'bar',style:'width:'+Math.max(1,Math.round(100*r.m/(max||1)))+'%'});
   box.append(h('div',{class:'nm',title:r.title||r.name},r.name),h('div',{class:'track',title:r.name+': '+fmtMin(r.m)},bar),h('div',{class:'val'},fmtMin(r.m)+(r.extra||'')))}}
+/** The seven days before today: the average, against the week before, each day, and where the time went. */
+function renderWeek(m,usage,days){
+ const past=days.slice(1,8);if(!past.length)return;
+ const avg=function(l){return Math.round(l.reduce(function(s,k){return s+(usage[k].total||0)},0)/l.length)};
+ const a=avg(past),before=days.slice(8,15),diff=past.length>=5&&before.length>=4?a-avg(before):0;
+ const wk=h('div',{class:'card'},h('h2',null,past.length===7?'Last 7 days':'Earlier days'),h('div',{class:'hero'},fmtMin(a)),
+  h('div',{class:'mute'},'a day on average'+(Math.abs(diff)>=5?', '+fmtMin(Math.abs(diff))+(diff>0?' more':' less')+' than the week before':'')));
+ const rows=past.map(function(k){return{name:dayName(k),m:usage[k].total}});
+ const box=h('div',{class:'usage'});usageRows(box,rows,Math.max.apply(null,rows.map(function(r){return r.m}).concat([1])));wk.append(box);
+ const sum=new Map();for(const k of past)for(const x of usage[k].apps||[]){const e=sum.get(x.p)||{name:x.l||x.p,title:x.p,m:0};e.m+=x.m||0;sum.set(x.p,e)}
+ const top=[...sum.values()].filter(function(x){return x.m>0}).sort(function(x,y){return y.m-x.m}).slice(0,5);
+ if(top.length){wk.append(h('div',{style:'font-weight:500;margin-top:18px'},'Where the time went'));const b2=h('div',{class:'usage'});usageRows(b2,top,top[0].m);wk.append(b2)}
+ m.append(wk)}
 function renderUsage(m,dv){
  const usage=dv.usage||{},days=Object.keys(usage).sort().reverse(),st=dv.config.screenTime||{};
  const send=function(minutes){return btn('Give '+minutes+' minutes','tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('Extra time queued. It starts at the phone\'s next check-in ('+pickup()+').');load()})};
@@ -67,11 +80,7 @@ function renderUsage(m,dv){
    card.append(box)}
   else card.append(h('div',{class:'mute small',style:'margin-top:10px'},'No app has been used for a full minute yet today.'));
   m.append(card);
-  if(days.length>1){
-   const wk=h('div',{class:'card'},h('h2',null,'Earlier days'));
-   const rows=days.slice(1,8).map(function(k){return{name:dayName(k),m:usage[k].total}});
-   const box=h('div',{class:'usage'});usageRows(box,rows,Math.max.apply(null,rows.map(function(r){return r.m}).concat([1])));
-   wk.append(box);m.append(wk)}
+  renderWeek(m,usage,days);
  }
  m.append(h('div',{class:'card'},h('h2',null,'Give extra time'),h('div',{class:'mute'},'Lifts bedtime and every time limit for that long, starting when the phone next checks in. Afterwards the limits apply again.'),
   h('div',{class:'row',style:'margin-top:8px'},send(15),send(30),send(60))))}
