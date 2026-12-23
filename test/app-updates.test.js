@@ -19,8 +19,14 @@ test("an app installed while the Play Store was open with a code waits for the p
   assert.ok(!p.hide.includes("com.whatsapp"));
   const allowed = buildAgentPolicy(normalizeConfig({ approveNew: false, apps: { "com.new.game": { mode: "allow" } } }), ["com.new.game"], { heldNew: ["com.new.game"] });
   assert.ok(!allowed.hide.includes("com.new.game"), "once the parent allows it, it shows");
-});
-test("app store rules: on by default, dating needs an OK, Teen at most; bad values dropped", () => {
+  // What the phone tells a yes from: "allowed" names it, or the server knew it was held (heldSeen) and shows it all the same.
+  assert.deepEqual(p.heldSeen, ["com.new.game"]);
+  assert.ok(allowed.allowed.includes("com.new.game"));
+  // An answer made before the server heard that it is held (an app was shown again three seconds after it was held).
+  const stale = buildAgentPolicy(cfg, ["com.new.game", "com.whatsapp"], { known: ["com.whatsapp"] });
+  assert.ok(stale.show.includes("com.new.game"), "no rule about it, so it is on the show list");
+  assert.ok(!stale.allowed.includes("com.new.game") && stale.heldSeen === undefined, "but nothing in it is a yes");
+});test("app store rules: on by default, dating needs an OK, Teen at most; bad values dropped", () => {
   assert.deepEqual(normalizeStore(undefined), { on: true, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false, anyHeld: false, details: false });
   const s = normalizeStore({ on: false, mode: "chosen", cats: ["COMMUNICATION", "NOT_A_CAT"], maxAge: 99, allowApps: ["com.whatsapp", "not a package"], ask: true });
   assert.equal(s.on, false);

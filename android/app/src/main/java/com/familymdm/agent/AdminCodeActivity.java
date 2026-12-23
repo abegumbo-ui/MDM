@@ -3,7 +3,6 @@ package com.familymdm.agent;
 import android.app.Activity;
 import android.content.Intent;
 import android.os.Bundle;
-import android.widget.Toast;
 
 /** The Administrator (master) code: the shared number-pad screen (CodeEntryActivity), then the dashboard for this phone. */
 public class AdminCodeActivity extends Activity {
@@ -12,13 +11,15 @@ public class AdminCodeActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        if (savedInstanceState == null) ask();
+        if (savedInstanceState == null) ask(null);
     }
 
-    private void ask() {
+    /** wrong: why the last code was not accepted, or null. */
+    private void ask(String wrong) {
         startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Administrator")
-                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the administrator code to continue.")
+                .putExtra(CodeEntryActivity.EXTRA_TITLE, "Parent code")
+                .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Opens the settings for this phone")
+                .putExtra(CodeEntryActivity.EXTRA_ERROR, wrong)
                 .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Unlock"), ASK);
         overridePendingTransition(0, 0);
     }
@@ -36,7 +37,7 @@ public class AdminCodeActivity extends Activity {
 
     private void submit(String code) {
         if (Agent.phoneAdminLocked(this)) {
-            Say.it(this, "This phone is managed from the dashboard only -- the code isn't accepted here.", true);
+            Say.it(this, "This phone is only managed from the dashboard. The code isn't accepted here.", true);
             finish();
             return;
         }
@@ -44,8 +45,7 @@ public class AdminCodeActivity extends Activity {
             final String err = Master.check(this, code == null ? "" : code);
             runOnUiThread(() -> {
                 if (err != null) {
-                    Say.it(this, err, true);
-                    ask(); // try again
+                    ask(err); // try again
                 } else {
                     Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();
                     // The dashboard itself, for this phone (PanelActivity); it falls back to the phone's own screen when offline.

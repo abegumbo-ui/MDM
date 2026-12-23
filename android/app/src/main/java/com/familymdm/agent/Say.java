@@ -2,22 +2,19 @@ package com.familymdm.agent;
 
 import android.app.ActivityManager;
 import android.content.Context;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
 
 /**
- * LockGuard's short messages ("Sent.", "Checking in…"), drawn in the chosen look: the look's colours and the shield in its
- * accent colour, instead of Android's grey bubble with the app's purple icon (Android always shows the app icon there, and an
- * app can't change its icon while it runs).
+ * LockGuard's short messages ("Sent.", "Checking in…"): one dark line near the bottom (light on a dark look), so it stands out from the page
+ * for the few seconds it is there.
  *
- * The drawn bubble only shows while LockGuard is on screen (Android drops drawn messages from apps in the background); from
- * the background it falls back to Android's plain message, so nothing is ever lost.
+ * It is only drawn like this while LockGuard is on screen (Android drops drawn messages from apps in the background); from the background it
+ * falls back to Android's plain message, so nothing is ever lost.
  */
 final class Say {
     private Say() {}
@@ -37,31 +34,15 @@ final class Say {
         }
         try {
             Theme t = Theme.get(c);
-            LinearLayout box = new LinearLayout(c);
-            box.setOrientation(LinearLayout.HORIZONTAL);
-            box.setGravity(Gravity.CENTER_VERTICAL);
-            int p = Ui.dp(c, 14);
-            box.setPadding(p, Ui.dp(c, 12), Ui.dp(c, 18), Ui.dp(c, 12));
-            GradientDrawable bg = new GradientDrawable();
-            bg.setColor(t.surfaceHigh);
-            bg.setCornerRadius(Ui.dp(c, 22));
-            bg.setStroke(Ui.dp(c, 1), t.outline);
-            box.setBackground(bg);
-            box.setElevation(Ui.dp(c, 6));
-
-            ImageView icon = new ImageView(c);
-            icon.setImageResource(R.drawable.ic_shield);
-            icon.setColorFilter(t.accent);
-            LinearLayout.LayoutParams ilp = new LinearLayout.LayoutParams(Ui.dp(c, 22), Ui.dp(c, 22));
-            ilp.rightMargin = Ui.dp(c, 12);
-            box.addView(icon, ilp);
-
-            TextView tv = new TextView(c);
-            tv.setText(msg);
-            tv.setTextColor(t.text);
-            tv.setTextSize(15);
+            TextView tv = Ui.text(c, msg, 15, false, t.bg);
+            tv.setLineSpacing(0f, 1.12f);
             tv.setMaxLines(4);
-            box.addView(tv, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
+            tv.setMaxWidth(c.getResources().getDisplayMetrics().widthPixels - Ui.dp(c, 72));
+            LinearLayout box = new LinearLayout(c);
+            box.setPadding(Ui.dp(c, 18), Ui.dp(c, 14), Ui.dp(c, 18), Ui.dp(c, 14));
+            box.setBackground(Ui.shape(Ui.mix(t.text, t.bg, 0.94f), Ui.dp(c, Math.min(16, t.buttonRadius)), 0, 0));
+            box.setElevation(Ui.dp(c, 6));
+            box.addView(tv);
 
             @SuppressWarnings("deprecation")
             Toast toast = new Toast(app);
@@ -69,7 +50,7 @@ final class Say {
             toast.setView(box);
             toast.setDuration(len);
             //noinspection deprecation
-            toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, Ui.dp(c, 110));
+            toast.setGravity(Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL, 0, Ui.dp(c, 92));
             toast.show();
         } catch (Exception e) {
             Toast.makeText(app, msg, len).show();

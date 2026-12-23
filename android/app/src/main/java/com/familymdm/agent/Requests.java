@@ -49,42 +49,30 @@ final class Requests {
     static android.view.View timeChips(Activity a, int[] chosen) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
-        android.widget.TextView label = Ui.body(a, "For how long?", true);
-        label.setTextSize(13);
-        box.addView(label);
-        java.util.List<android.view.View> chips = new java.util.ArrayList<>();
-        java.util.List<android.widget.TextView> all = new java.util.ArrayList<>();
-        Runnable paint = () -> {
-            Theme t = Theme.get(a);
-            for (int i = 0; i < all.size(); i++) {
-                boolean on = MINUTES[i] == chosen[0];
-                android.graphics.drawable.GradientDrawable g = new android.graphics.drawable.GradientDrawable();
-                g.setColor(on ? t.accent : t.surfaceHigh);
-                g.setCornerRadius(Ui.dp(a, 18));
-                all.get(i).setBackground(g);
-                all.get(i).setTextColor(on ? t.onAccent : t.text);
-            }
-        };
-        for (int i = 0; i < CHIP_LABELS.length; i++) {
-            final int m = MINUTES[i];
-            android.widget.TextView chip = new android.widget.TextView(a);
-            chip.setText(CHIP_LABELS[i]);
-            chip.setTextSize(14);
-            chip.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-            chip.setPadding(Ui.dp(a, 16), Ui.dp(a, 10), Ui.dp(a, 16), Ui.dp(a, 10));
-            chip.setOnClickListener(v -> {
-                chosen[0] = m;
-                paint.run();
-            });
-            all.add(chip);
-            chips.add(chip);
-        }
-        paint.run();
-        android.view.View row = Ui.wrapRow(a, chips);
+        box.addView(Ui.sectionLabel(a, "For how long?"));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = Ui.dp(a, 8);
-        box.addView(row, lp);
+        lp.topMargin = Ui.dp(a, 10);
+        box.addView(chips(a, CHIP_LABELS, MINUTES, chosen), lp);
         return box;
+    }
+
+    /** Lengths of time to choose from, as chips; chosen[0] holds the minutes picked. */
+    static android.view.View minuteChips(Activity a, int[] minutes, int[] chosen) {
+        String[] labels = new String[minutes.length];
+        for (int i = 0; i < labels.length; i++) labels[i] = Ui.span(minutes[i]);
+        return chips(a, labels, minutes, chosen);
+    }
+
+    private static android.view.View chips(Activity a, String[] labels, int[] values, int[] chosen) {
+        java.util.List<android.widget.TextView> all = new java.util.ArrayList<>();
+        for (int i = 0; i < labels.length; i++) {
+            final int m = values[i];
+            all.add(Ui.chip(a, labels[i], m == chosen[0], v -> {
+                chosen[0] = m;
+                for (int k = 0; k < all.size(); k++) Ui.paintChip(all.get(k), values[k] == m);
+            }));
+        }
+        return Ui.wrapRow(a, all);
     }
 
     /** A chip's value as minutes to send: rest of today becomes the minutes left until midnight. */
@@ -155,6 +143,20 @@ final class Requests {
         return r == 0 ? hs : h + " h " + r + " min";
     }
 
+    /* ---------------- taken back ---------------- */
+
+    /** The child does not need it any more: gone here at once, and on the dashboard with the next check-in. key: see Agent.requestKey. */
+    static void cancel(Context c, String key, String what) {
+        AskLog.remove(c, key);
+        Agent.cancelRequest(c, key);
+        String pkg = key.startsWith("app:") ? key.substring(4) : "store".equals(key) ? StoreAccess.PKG : null;
+        if (pkg != null) Agent.prefs(c).edit().remove("askedApp." + pkg).remove("askedEnd." + pkg).apply();
+        if (key.startsWith("install:")) HeldInstalls.drop(c, key.substring(8)); // the app file that waited with it
+        Agent.addEvent(c, "request", "Took back the request: " + what);
+        AgentService.requestSync();
+        Say.it(c, "Taken back. Your parent does not see it any more.", true);
+    }
+
     /* ---------------- the parent's answers ---------------- */
 
     /** After a check-in: a notification for each answer not shown yet. */
@@ -178,7 +180,7 @@ final class Requests {
         if (anyNew) {
             // The parent answered: apps asked for may be asked for again.
             android.content.SharedPreferences.Editor ed = p.edit();
-            for (String k : p.getAll().keySet()) if (k.startsWith("askedApp.")) ed.remove(k);
+            for (String k : p.getAll().keySet()) if (k.startsWith("askedApp.") || k.startsWith("askedEnd.")) ed.remove(k);
             ed.apply();
         }
         for (int i = 0; i < arr.length(); i++) {
@@ -253,6 +255,7 @@ final class Requests {
     /** Every 30 seconds: an app whose time is up is hidden again now, and the dashboard is asked for the new policy. */
     static void checkAppsUntil(Context c) {
         checkLocal(c);
+        HeldInstalls.expire(c);
         try {
             android.content.SharedPreferences p = Agent.prefs(c);
             JSONObject u = new JSONObject(p.getString("appsUntil", "{}"));

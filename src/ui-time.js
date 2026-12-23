@@ -217,13 +217,14 @@ function tidyRequest(row){
  row.append(no,more,box)}
 function renderAppRequests(m,dv){
  const reqs=dv.appRequests||[];if(!reqs.length)return;
- const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for from the phone\'s own menu.'));
+ const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for on the phone. One without an answer goes away after a day, or as soon as it has no point any more.'));
  for(const r of reqs){
   const dismiss=async function(ans){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
   const row=h('div',{class:'row',style:'margin-top:8px'});
   if(r.kind==='time'){
-   const more=function(minutes){return btn('Give '+minutes+' minutes','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('He gets '+minutes+' more minutes from the phone\'s next check-in.');await dismiss('yes')})};
-   row.append(more(15),more(30),more(60));
+   const more=function(minutes){return btn('Give '+fmtMin(minutes)+(minutes===r.minutes?' (what they asked)':''),minutes===r.minutes||!r.minutes?'':'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('They get '+fmtMin(minutes)+' more from the phone\'s next check-in.');await dismiss('yes')})};
+   if(r.minutes>0)row.append(more(r.minutes));
+   for(const n of [15,30,60])if(n!==r.minutes)row.append(more(n));
   }else if(r.kind==='selfinstall'){
    row.append(btn('Let it update itself','',async function(){const s=new Set(dv.config.selfUpdateApps||[]);s.add(r.pkg);dv.config.selfUpdateApps=[...s];
     await saveConfigFor(dv,r.label+' may update itself. Ask them to press its Update button again in a minute (Android asks them to confirm).');await dismiss()}));
@@ -256,9 +257,11 @@ function renderAppRequests(m,dv){
   }
   row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
   tidyRequest(row);
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time':r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
-   h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)),row)))}
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+   h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),row)))}
  m.append(rc)}
+/** ' · goes away at 12:00 AM', for a request that ends before its day is over. */
+function goesAway(r){return r.until&&r.until-r.at<86340000?' · goes away at '+new Date(r.until).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''}
 
 /* ---------- whole groups of apps, one switch each ---------- */
 function renderAppGroups(m,dv){
@@ -300,13 +303,13 @@ function renderStore(m,dv){
 /* ---------- which buttons the person sees on the phone's own menu ---------- */
 function renderUserMenu(m,dv){
  const labels=state.userMenu||{};
- const card=h('div',{class:'card'},h('h2',null,'Phone menu'),h('div',{class:'mute'},'The buttons on the phone\'s own "User" screen (open the LockGuard app, then User). Switch off anything he should not see.'));
+ const card=h('div',{class:'card'},h('h2',null,'Phone menu'),h('div',{class:'mute'},'The buttons in the LockGuard app on the phone, under Ask. Switch off anything they should not see.'));
  for(const k in labels){
   const on=k==='help'||k==='codes'?!!(dv.config.userMenu&&dv.config.userMenu[k]===true):!dv.config.userMenu||dv.config.userMenu[k]!==false;
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},labels[k]),sw(on,async function(v){
    dv.config.userMenu=dv.config.userMenu||{};dv.config.userMenu[k]=v;
    try{await saveConfigFor(dv,'Saved. The phone\'s menu changes '+pickup()+'.')}catch(e){snack(e.message,1)}})))}
- card.append(h('div',{class:'mute small',style:'margin-top:8px'},'"Refresh" always shows. Requests he sends arrive on this phone\'s Overview and, if alerts are set up, on your own phone.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Requests they send arrive on this phone\'s Home here and, if alerts are set up, on your own phone.'));
  m.append(card)}
 
 /** Optional: the phone gets its own certificate and a local proxy, so browsers' secure pages can be filtered by their content. */

@@ -4,11 +4,7 @@ import android.app.Activity;
 import android.content.Intent;
 import android.net.Uri;
 import android.os.Bundle;
-import android.view.Gravity;
-import android.widget.LinearLayout;
-import android.widget.ScrollView;
 import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -17,11 +13,10 @@ import org.json.JSONObject;
  * app is not allowed". The file is kept by LockGuard (HeldInstalls) and the dashboard is asked at once; the parent
  * approves it there, or the child enters a one-time install code here. Either way LockGuard installs it itself.
  */
-public class InstallCatcherActivity extends Activity {
+public class InstallCatcherActivity extends Screen {
     private static final int REQUEST_CODE = 1;
     private JSONObject held;
     private String problem;
-    private TextView status;
 
     @Override
     protected void onCreate(Bundle b) {
@@ -73,41 +68,27 @@ public class InstallCatcherActivity extends Activity {
     }
 
     private void build() {
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        int pad = Ui.dp(this, 28);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(Ui.color(this, R.color.m3_surface));
-        TextView icon = new TextView(this);
-        icon.setText("🛡️");
-        icon.setTextSize(52);
-        icon.setGravity(Gravity.CENTER);
-        root.addView(icon);
-        String name = held == null ? "this app" : held.optString("label");
-        TextView t = Ui.headline(this, "Installing " + name + " is not allowed");
-        t.setGravity(Gravity.CENTER);
-        Ui.add(root, t, 12);
-        String body = problem != null ? problem
-                : held == null ? "One moment…"
-                : (UserActivity.menuOn(this, "codes") ? "Your parent was asked and can approve it from their dashboard. Or ask a parent or the administrator for a one-time install code and enter it here."
-                        : "Your parent was asked. If they say yes, it installs by itself.")
-                + "\n\n" + HeldInstalls.describe(held);
-        TextView m = Ui.body(this, body, false);
-        m.setGravity(Gravity.CENTER);
-        Ui.add(root, m, 12);
-        if (held != null && UserActivity.menuOn(this, "codes")) {
-            Ui.add(root, Ui.button(this, "I have a code", Ui.TONAL, v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
-                    .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install " + held.optString("label"))
-                    .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Enter the one-time install code you were given.")
-                    .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Install"), REQUEST_CODE)), 24);
+        Stage s = Stage.plain(this);
+        android.graphics.drawable.Drawable d = held == null ? null : HeldInstalls.icon(this, held);
+        if (d != null) s.app(d);
+        else s.icon(problem != null ? R.drawable.ic_warn : R.drawable.ic_shield_line);
+        s.title(problem != null ? "That didn't work" : held == null ? "One moment" : held.optString("label") + " needs your parent's OK");
+        s.text(problem != null ? problem : held == null ? "LockGuard is looking at the app."
+                : (UserActivity.menuOn(this, "codes") ? "They were asked just now. When they say yes, it installs by itself. With a one-time code you can install it here."
+                        : "They were asked just now. When they say yes, it installs by itself."));
+        if (held != null) {
+            TextView what = s.text(HeldInstalls.describe(held));
+            what.setTextSize(14);
+            what.setTextColor(s.soft(0.74f));
         }
-        status = Ui.body(this, "", true);
-        status.setGravity(Gravity.CENTER);
-        Ui.add(root, status, 8);
-        Ui.add(root, Ui.button(this, "Close", Ui.OUTLINED, v -> finish()), 12);
-        ScrollView sv = new ScrollView(this);
-        sv.addView(root);
-        setContentView(sv);
+        if (held != null && UserActivity.menuOn(this, "codes")) {
+            s.main("I have a code", v -> startActivityForResult(new Intent(this, CodeEntryActivity.class)
+                    .putExtra(CodeEntryActivity.EXTRA_TITLE, "Install " + held.optString("label"))
+                    .putExtra(CodeEntryActivity.EXTRA_SUBTITLE, "Type the one-time code you were given")
+                    .putExtra(CodeEntryActivity.EXTRA_BUTTON, "Install"), REQUEST_CODE));
+            s.quiet("Close", v -> finish());
+        } else s.main("OK", v -> finish());
+        s.show();
     }
 
     @Override

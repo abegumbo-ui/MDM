@@ -5,12 +5,7 @@ import android.content.Context;
 import android.content.Intent;
 import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.widget.EditText;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
-import android.widget.Toast;
 
 import org.json.JSONObject;
 
@@ -19,7 +14,7 @@ import org.json.JSONObject;
  * send a message saying why, or use a code. The parent can switch the appeal off on the dashboard (policy blockAppeal);
  * then the old short "keeps stopping" box is shown instead.
  */
-public class AppBlockedActivity extends Activity {
+public class AppBlockedActivity extends Screen {
     static boolean appealOn(Context c) {
         try {
             return new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("blockAppeal", true);
@@ -66,28 +61,11 @@ public class AppBlockedActivity extends Activity {
             JSONObject s = new JSONObject(Agent.prefs(c).getString("policy", "{}")).optJSONObject("schedules");
             JSONObject w = s == null ? null : s.optJSONObject(pkg);
             if (w == null || PolicyApplier.withinSchedule(w)) return null;
-            String[] names = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
             org.json.JSONArray d = w.optJSONArray("days");
-            StringBuilder days = new StringBuilder();
-            boolean all = d != null && d.length() >= 7;
-            for (int i = 0; !all && d != null && i < d.length(); i++) {
-                int n = d.optInt(i, -1);
-                if (n >= 0 && n < 7) days.append(days.length() == 0 ? "" : ", ").append(names[n]);
-            }
-            return "from " + clock12(w.optString("from")) + " to " + clock12(w.optString("to"))
-                    + (all || days.length() == 0 ? " every day" : " on " + days);
+            String when = SchedulesActivity.daysText(d);
+            return "from " + Ui.clock(c, w.optString("from")) + " to " + Ui.clock(c, w.optString("to")) + ("every day".equals(when) ? " every day" : ", " + when);
         } catch (Exception e) {
             return null;
-        }
-    }
-
-    static String clock12(String hhmm) {
-        try {
-            String[] p = hhmm.split(":");
-            int h = Integer.parseInt(p[0].trim()), m = Integer.parseInt(p[1].trim());
-            return (h % 12 == 0 ? 12 : h % 12) + ":" + (m < 10 ? "0" : "") + m + (h < 12 ? " AM" : " PM");
-        } catch (Exception e) {
-            return hhmm;
         }
     }
 
@@ -143,61 +121,33 @@ public class AppBlockedActivity extends Activity {
         final String label = l == null ? "This app" : l;
         boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER); // in the middle of the screen
-        int pad = Ui.dp(this, 28);
-        root.setPadding(pad, pad, pad, Ui.dp(this, 56));
-
         JSONObject look = look(this, pkg);
-        int tint = 0;
+        Stage s = Stage.plain(this);
         try {
-            if (!look.optString("color").isEmpty()) tint = android.graphics.Color.parseColor(look.optString("color"));
+            if (!look.optString("color").isEmpty()) s = Stage.in(this, android.graphics.Color.parseColor(look.optString("color"))); // the parent's own color fills the page
         } catch (Exception ignored) {
         }
         String picture = look.optString("icon");
         Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
-        if (!picture.isEmpty() && !"none".equals(picture)) {
-            TextView emoji = new TextView(this);
-            emoji.setText(picture);
-            emoji.setTextSize(56);
-            root.addView(emoji, new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT));
-        }
-        if (d != null) {
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(d);
-            // The app's icon with a small lock on its corner.
-            android.widget.FrameLayout box = new android.widget.FrameLayout(this);
-            box.addView(icon, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 84), Ui.dp(this, 84)));
-            ImageView lock = Ui.icon(this, R.drawable.ic_lock_tile, Ui.th(this).text);
-            lock.setPadding(Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7), Ui.dp(this, 7));
-            lock.setBackground(Ui.shape(Ui.th(this).surfaceHigh, Ui.dp(this, 17), Ui.th(this).bg, Ui.dp(this, 3)));
-            box.addView(lock, new android.widget.FrameLayout.LayoutParams(Ui.dp(this, 36), Ui.dp(this, 36), Gravity.BOTTOM | Gravity.END));
-            root.addView(box, new LinearLayout.LayoutParams(Ui.dp(this, 94), Ui.dp(this, 90)));
-        }
-        TextView title = Ui.headline(this, !look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (pkg != null && Protection.scheduleLocked(this, pkg) ? " is locked" : " is blocked"));
-        title.setGravity(Gravity.CENTER);
-        Ui.add(root, title, 22);
-        String own = parentMessage(this, pkg);
-        String hours = pkg == null ? null : hoursText(this, pkg);
-        boolean usedUp = hours == null && pkg != null && Protection.scheduleLocked(this, pkg);
-        TextView sub = Ui.body(this, own != null ? own
-                : hours != null ? "This app is locked right now. You can only use it " + hours + "."
-                : usedUp ? "You used all of today's time for this app. It opens again tomorrow, or you can ask for more time."
-                : "Your parent closed this app on this phone. If you need it, you can ask them.", true);
-        sub.setTextSize(15);
-        sub.setGravity(Gravity.CENTER);
-        Ui.add(root, sub, 8);
+        if (!picture.isEmpty() && !"none".equals(picture)) s.emoji(picture);
+        else if (d != null) s.app(d);
+        boolean timed = pkg != null && Protection.scheduleLocked(this, pkg);
+        s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (timed ? " is locked" : " is blocked"));
+        String own = parentMessage(this, pkg), hours = pkg == null ? null : hoursText(this, pkg);
+        s.text(own != null ? own
+                : hours != null ? "It is only open " + hours + "."
+                : timed ? "Today's time for this app is used up. It opens again tomorrow, or you can ask for more."
+                : "Your parent closed this app. If you need it, ask them.");
 
         boolean canAsk = online && pkg != null && !look.optBoolean("noAsk", false);
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
         if (canAsk) {
             // One box and one button: with a few words written they go along with the request, without any it asks for how long.
-            EditText why = Ui.field(this, "Why do you need it? (optional)");
-            Ui.add(root, why, 28);
-            android.widget.Button askButton = Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", Ui.FILLED, v -> {
+            EditText why = s.field("Why do you need it?");
+            s.main(MyAppsActivity.asked(this, pkg) ? "Ask again" : "Ask to open it", v -> {
                 String text = why.getText().toString().trim();
                 if (text.isEmpty()) {
+                    Agent.prefs(this).edit().remove("askedApp." + pkg).apply(); // "Ask again" really asks again
                     MyAppsActivity.ask(this, pkg, label, this::leave);
                     return;
                 }
@@ -205,26 +155,15 @@ public class AppBlockedActivity extends Activity {
                 AdminMessages.add(this, msg, null);
                 Agent.addMessage(this, msg);
                 Agent.addAppRequest(this, "app", pkg, label, 0);
-                Agent.prefs(this).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).apply();
+                MyAppsActivity.noteAsked(this, pkg);
                 AgentService.requestSync();
                 Say.it(this, "Sent to your parent. You get a notification with the answer.", true);
                 leave();
             });
-            if (tint != 0) {
-                askButton.setBackground(Ui.shape(tint, Ui.dp(this, Ui.th(this).buttonRadius), 0, 0));
-                askButton.setTextColor(0xFFFFFFFF);
-            }
-            Ui.add(root, askButton, 12);
         }
-        java.util.List<android.widget.Button> small = new java.util.ArrayList<>();
-        if (canCode) small.add(Ui.button(this, "I have a code", Ui.TONAL, v -> MyAppsActivity.code(this, pkg, label, this::finish)));
-        small.add(Ui.button(this, canAsk ? "Close" : "OK", Ui.TONAL, v -> leave()));
-        Ui.add(root, Ui.buttonPairs(this, small), canAsk ? 12 : 28);
-
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(root);
-        scroll.setBackgroundColor(Ui.th(this).bg);
-        setContentView(scroll);
+        if (canCode) s.other("I have a code", v -> MyAppsActivity.code(this, pkg, label, this::finish));
+        if (canAsk || canCode) s.quiet("Close", v -> leave());
+        else s.main("OK", v -> leave());
+        s.show();
     }
 }

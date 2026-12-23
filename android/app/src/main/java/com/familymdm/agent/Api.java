@@ -123,6 +123,8 @@ final class Api {
                 String why = String.valueOf(e.getMessage());
                 primaryProblem = "HTTP " + e.code + " after " + (System.currentTimeMillis() - started) + " ms" + (why.isEmpty() ? "" : ": " + why.substring(0, Math.min(100, why.length())));
             } catch (IOException e) {
+                // Stopped from inside (LockGuard itself is ending): that says nothing about the Raspberry Pi, and the backup is not asked instead.
+                if (e instanceof java.io.InterruptedIOException && String.valueOf(e.getMessage()).contains("interrupted")) throw e;
                 down = true;
                 primaryProblem = e.getClass().getSimpleName() + " after " + (System.currentTimeMillis() - started) + " ms: " + e.getMessage();
             }

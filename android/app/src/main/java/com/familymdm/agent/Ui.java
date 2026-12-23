@@ -1,14 +1,25 @@
 package com.familymdm.agent;
 
+import android.animation.AnimatorSet;
+import android.animation.ObjectAnimator;
+import android.animation.PropertyValuesHolder;
+import android.animation.StateListAnimator;
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.res.ColorStateList;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.Paint;
 import android.graphics.Typeface;
+import android.graphics.drawable.ColorDrawable;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.graphics.drawable.StateListDrawable;
+import android.text.TextUtils;
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
@@ -17,24 +28,43 @@ import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** Material 3 look (colors, shapes, type) built by hand, so the agent needs no extra libraries.
- * RULE: the phone can switch between several looks (Theme.java, "Change the look" on Home). Build every new screen and
- * feature from these helpers, or take colors from Ui.color()/Ui.th(); never a fixed color, so it works in every look. */
+/**
+ * What every LockGuard screen is built from, drawn by hand so the app needs no extra libraries.
+ * RULE: the colors, corners and letters can all be chosen (Look.java, "Customize" on Home). Build every new screen and feature from these
+ * pieces (Page for a page, Stage for a full-screen message, Sheet for a pop-up), or take colors from Ui.th(); never a fixed color.
+ *
+ * The page is plain and goes edge to edge: a big title, section titles, rows with real app icons, and at most one filled button. Boxes are
+ * only for things to press (tiles, fields, buttons), never around everything.
+ */
 final class Ui {
     static final int FILLED = 0;
     static final int TONAL = 1;
     static final int OUTLINED = 2;
     static final int DANGER = 3;
 
-    /** Names, buttons and headings: a medium weight, not a heavy one. */
-    static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
+    /** The letters in use: the app's own (Inter), the same on every phone, unless others were chosen. */
+    static Typeface REGULAR = Typeface.DEFAULT, BOLD = Typeface.DEFAULT_BOLD;
 
     private Ui() {}
 
-    /** Every AlertDialog in the app should be built from this instead of `new AlertDialog.Builder(c)`
-     * directly -- passing the theme resource explicitly, rather than relying on the activity theme's
-     * android:alertDialogTheme attribute being picked up, is what actually gets the dark/red look on
-     * every device (see AppAlertDialogTheme's own comment in themes.xml for why). */
+    /** The letters for everything drawn from now on (Look.letters; Theme calls this). */
+    static void letters(Context c, String which) {
+        REGULAR = face(c, which, false);
+        BOLD = face(c, which, true);
+    }
+
+    /** One of the kinds of letters (Look.LETTERS). The book, typewriter and handwriting ones are on every Android phone. */
+    static Typeface face(Context c, String which, boolean bold) {
+        try {
+            if ("app".equals(which)) return c.getResources().getFont(bold ? R.font.inter_semibold : R.font.inter_regular);
+            if ("phone".equals(which)) return !bold ? Typeface.DEFAULT : android.os.Build.VERSION.SDK_INT >= 28 ? Typeface.create(Typeface.DEFAULT, 600, false) : Typeface.DEFAULT_BOLD;
+            return Typeface.create("serif".equals(which) ? "serif" : "typewriter".equals(which) ? "monospace" : "casual", bold ? Typeface.BOLD : Typeface.NORMAL);
+        } catch (Throwable e) { // the phone's own then
+            return bold ? Typeface.DEFAULT_BOLD : Typeface.DEFAULT;
+        }
+    }
+
+    /** Every pop-up comes from here (see Sheet). */
     static Sheet.Builder alertDialog(Context c) {
         return new Sheet.Builder(c);
     }
@@ -43,8 +73,17 @@ final class Ui {
         return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
     }
 
-    /** The color for one of the app's color names, in the look chosen on this phone (Theme). Every screen gets its colors
-     * from here or from Theme directly, so all of them follow the look, including screens added later. */
+    static float px(Context c, float v) {
+        return v * c.getResources().getDisplayMetrics().density;
+    }
+
+    /** The space left and right of everything on a page: 20, and on a tablet as much as keeps the content 600 wide in the middle. */
+    static int gutter(Context c) {
+        int w = c.getResources().getConfiguration().screenWidthDp;
+        return dp(c, w > 640 ? (w - 600) / 2 : 20);
+    }
+
+    /** The color for one of the app's color names, in the look chosen on this phone (Theme). */
     static int color(Context c, int res) {
         Theme t = Theme.get(c);
         if (res == R.color.m3_primary) return t.accent;
@@ -67,17 +106,56 @@ final class Ui {
         return Theme.get(c);
     }
 
-    /** Touch ripple: light on dark looks, dark on light looks. */
-    static int ripple(Context c) {
-        return th(c).light ? 0x1A000000 : 0x22FFFFFF;
+    /** part of a over b, as a solid color. */
+    static int mix(int a, int b, float part) {
+        int out = 0xFF;
+        for (int s = 16; s >= 0; s -= 8) out = (out << 8) | Math.round(((a >> s) & 255) * part + ((b >> s) & 255) * (1 - part));
+        return out;
     }
 
-    /** An icon on its own soft square (app grids): {square color, icon color}. Never the accent: that is kept for the one main button. */
-    static int[] iconColors(Context c, String key) {
-        Theme t = th(c);
-        if (t.colorfulCards) return Theme.pastel(key);
-        return new int[]{t.surfaceHigh, t.text};
+    /** Touch ripple: light on dark looks, dark on light looks. */
+    static int ripple(Context c) {
+        return th(c).light ? 0x14000000 : 0x24FFFFFF;
     }
+
+    /** The color of an icon that stands for this thing: its own ("Many colors"), or that of the words. */
+    static int iconTint(Context c, String key) {
+        return th(c).colorfulCards ? th(c).own(key) : th(c).text;
+    }
+
+    /** The color of a thing to press that is not the main one: a chip, a small button, a field. */
+    static int soft(Context c) {
+        return th(c).light ? th(c).surface : th(c).surfaceHigh;
+    }
+
+    /* ---------------- times ---------------- */
+
+    /** A moment as a time of day, the way this phone writes it (9:30 PM or 21:30). */
+    static String time(Context c, long at) {
+        return android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(at));
+    }
+
+    /** "21:30" from the settings, the way this phone writes it. */
+    static String clock(Context c, String hhmm) {
+        try {
+            String[] p = hhmm.split(":");
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            cal.set(java.util.Calendar.HOUR_OF_DAY, Integer.parseInt(p[0].trim()));
+            cal.set(java.util.Calendar.MINUTE, Integer.parseInt(p[1].trim()));
+            return time(c, cal.getTimeInMillis());
+        } catch (Exception e) {
+            return hhmm;
+        }
+    }
+
+    /** A length of time in minutes: "45 min", "1h 20m", "2 hours". */
+    static String span(int m) {
+        if (m < 60) return m + " min";
+        if (m % 60 == 0) return m == 60 ? "1 hour" : m / 60 + " hours";
+        return m / 60 + "h " + m % 60 + "m";
+    }
+
+    /* ---------------- shapes ---------------- */
 
     static GradientDrawable shape(int fill, int radiusPx, int strokeColor, int strokePx) {
         GradientDrawable g = new GradientDrawable();
@@ -87,8 +165,51 @@ final class Ui {
         return g;
     }
 
+    /** A rounded thing to press: its fill, with a ripple. */
+    static Drawable press(Context c, int fill, int radiusDp) {
+        return new RippleDrawable(ColorStateList.valueOf(Theme.bright(fill) || (Color.alpha(fill) == 0 && th(c).light) ? 0x1C000000 : 0x2CFFFFFF),
+                shape(fill, dp(c, radiusDp), 0, 0), shape(Color.WHITE, dp(c, radiusDp), 0, 0));
+    }
+
+    /** It gives a little while the finger is on it. */
+    static <V extends View> V springy(V v) {
+        StateListAnimator s = new StateListAnimator();
+        s.addState(new int[]{android.R.attr.state_pressed, android.R.attr.state_enabled}, scale(v, 0.97f, 80));
+        s.addState(new int[0], scale(v, 1f, 140));
+        v.setStateListAnimator(s);
+        return v;
+    }
+
+    private static ObjectAnimator scale(View v, float to, int ms) {
+        ObjectAnimator o = ObjectAnimator.ofPropertyValuesHolder(v, PropertyValuesHolder.ofFloat("scaleX", to), PropertyValuesHolder.ofFloat("scaleY", to));
+        o.setDuration(ms);
+        return o;
+    }
+
+    /* ---------------- putting things on a page ---------------- */
+
+    /** Goes from edge to edge of the page and keeps its own space at the sides (rows, section titles, columns of them). */
+    interface Bleed {}
+
+    /** A column on a page, filled with put(). */
+    static class Col extends LinearLayout implements Bleed {
+        Col(Context c) {
+            super(c);
+            setOrientation(VERTICAL);
+        }
+    }
+
+    /** Adds something to a page or a column on it: with the page's space at the sides, unless it goes edge to edge itself. */
+    static void put(LinearLayout parent, View child, int topMarginDp) {
+        Context c = parent.getContext();
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(c, topMarginDp);
+        if (!(child instanceof Bleed)) lp.leftMargin = lp.rightMargin = gutter(c);
+        parent.addView(child, lp);
+    }
+
+    /** Adds something inside a box (a pop-up, a card, the parent's own pages). Rows added one after the other become one rounded list by themselves. */
     static void add(LinearLayout parent, View child, int topMarginDp) {
-        // Rows added one after the other become one rounded list by themselves, on every screen.
         if (child instanceof Row && !((Row) child).plain && !(parent instanceof Group)) {
             View last = parent.getChildCount() == 0 ? null : parent.getChildAt(parent.getChildCount() - 1);
             if (last instanceof Group) {
@@ -99,10 +220,126 @@ final class Ui {
             g.addView(child, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             child = g;
         }
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = dp(parent.getContext(), topMarginDp);
         parent.addView(child, lp);
+    }
+
+    /* ---------------- words ---------------- */
+
+    /** Words in the app's typeface; the bigger they are, the closer the letters. */
+    static TextView text(Context c, CharSequence s, float sp, boolean bold, int color) {
+        TextView t = new TextView(c);
+        t.setText(s);
+        t.setTextSize(sp);
+        t.setTypeface(bold ? BOLD : REGULAR);
+        t.setTextColor(color);
+        t.setIncludeFontPadding(false);
+        t.setLetterSpacing(sp >= 40 ? -0.04f : sp >= 26 ? -0.028f : sp >= 18 ? -0.014f : 0f);
+        return t;
+    }
+
+    static TextView headline(Context c, String text) {
+        return text(c, text, 28, true, th(c).text);
+    }
+
+    static TextView titleText(Context c, String text) {
+        return text(c, text, 18, true, th(c).text);
+    }
+
+    static TextView body(Context c, String text, boolean secondary) {
+        TextView t = text(c, text, 14, false, secondary ? th(c).muted : th(c).text);
+        t.setIncludeFontPadding(true);
+        t.setLineSpacing(0f, 1.1f);
+        return t;
+    }
+
+    /** One line only, cut off with dots when it is too long. */
+    static TextView oneLine(TextView t) {
+        t.setSingleLine(true);
+        t.setEllipsize(TextUtils.TruncateAt.END);
+        return t;
+    }
+
+    /** A small quiet line on a page ("Checked 2 minutes ago"). */
+    static TextView note(Context c, CharSequence s) {
+        TextView t = text(c, s, 14, false, th(c).muted);
+        t.setLineSpacing(0f, 1.15f);
+        return t;
+    }
+
+    /** A title over a part of the page, with something to press at its end ("Update all") when there is. */
+    static final class Head extends LinearLayout implements Bleed {
+        final TextView title, action;
+
+        Head(Context c, String text, String press, View.OnClickListener l) {
+            super(c);
+            setGravity(Gravity.CENTER_VERTICAL);
+            setPadding(gutter(c), 0, gutter(c) - dp(c, 10), 0);
+            setMinimumHeight(dp(c, 40));
+            title = text(c, text, 19, true, th(c).text);
+            if (android.os.Build.VERSION.SDK_INT >= 28) title.setAccessibilityHeading(true);
+            addView(title, new LayoutParams(0, LayoutParams.WRAP_CONTENT, 1f));
+            action = text(c, press == null ? "" : press, 14, true, th(c).link);
+            action.setPadding(dp(c, 10), dp(c, 10), dp(c, 10), dp(c, 10));
+            action.setBackground(press(c, Color.TRANSPARENT, 10));
+            action.setOnClickListener(l);
+            action.setVisibility(press == null ? GONE : VISIBLE);
+            addView(action);
+        }
+    }
+
+    static Head section(Context c, String text) {
+        return new Head(c, text, null, null);
+    }
+
+    static Head section(Context c, String text, String press, View.OnClickListener l) {
+        return new Head(c, text, press, l);
+    }
+
+    /** The heading inside the parent's own pages. */
+    static TextView sectionLabel(Context c, String text) {
+        TextView t = text(c, text, 16, true, th(c).text);
+        t.setPadding(dp(c, 2), 0, 0, 0);
+        return t;
+    }
+
+    /** The big title of the parent's own pages (every other page: Page.title). */
+    static TextView banner(Context c, String text) {
+        TextView t = text(c, text, 32, true, th(c).text);
+        t.setPadding(0, dp(c, 18), 0, dp(c, 12));
+        return t;
+    }
+
+    /* ---------------- pictures ---------------- */
+
+    static ImageView icon(Context c, int res, int tint) {
+        ImageView i = new ImageView(c);
+        i.setImageResource(res);
+        i.setColorFilter(tint);
+        return i;
+    }
+
+    /** An app's own icon; gray and faded when the app is closed. */
+    static ImageView appIcon(Context c, Drawable d, boolean closed) {
+        ImageView i = new ImageView(c);
+        if (d != null) i.setImageDrawable(d);
+        else {
+            i.setImageResource(R.drawable.ic_apps_tile);
+            i.setColorFilter(th(c).muted);
+            int p = dp(c, 9);
+            i.setPadding(p, p, p, p);
+            i.setBackground(shape(th(c).surface, dp(c, 13), 0, 0));
+        }
+        if (closed) closed(i);
+        return i;
+    }
+
+    static void closed(ImageView i) {
+        android.graphics.ColorMatrix gray = new android.graphics.ColorMatrix();
+        gray.setSaturation(0f);
+        if (i.getDrawable() != null && i.getBackground() == null) i.setColorFilter(new android.graphics.ColorMatrixColorFilter(gray));
+        i.setAlpha(0.55f);
     }
 
     /** The administrator's logo, if one has been downloaded; otherwise null. */
@@ -123,197 +360,13 @@ final class Ui {
         }
     }
 
-    static LinearLayout card(Context c, LinearLayout parent) {
-        LinearLayout box = new LinearLayout(c);
-        box.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(c, 20);
-        box.setPadding(pad, pad, pad, pad);
-        box.setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
-        add(parent, box, 12);
-        return box;
-    }
+    /* ---------------- rows ---------------- */
 
-    static TextView headline(Context c, String text) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(28);
-        t.setTypeface(th(c).heading);
-        t.setTextColor(color(c, R.color.m3_on_surface));
-        return t;
-    }
-
-    static TextView titleText(Context c, String text) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(18);
-        t.setTypeface(th(c).heading);
-        t.setTextColor(color(c, R.color.m3_on_surface));
-        return t;
-    }
-
-    static TextView body(Context c, String text, boolean secondary) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(14);
-        t.setLineSpacing(0f, 1.15f); // a little air between lines, easier to read
-        t.setTextColor(color(c, secondary ? R.color.m3_on_surface_variant : R.color.m3_on_surface));
-        return t;
-    }
-
-    static TextView chip(Context c, String text) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(12);
-        t.setTextColor(color(c, R.color.m3_on_surface_variant));
-        t.setPadding(dp(c, 12), dp(c, 5), dp(c, 12), dp(c, 5));
-        t.setBackground(shape(color(c, R.color.m3_surface_container_high), dp(c, 8), 0, 0));
-        return t;
-    }
-
-    static Button button(Context c, String text, int style, View.OnClickListener l) {
-        Button b = new Button(c);
-        b.setText(text);
-        b.setAllCaps(false);
-        b.setTextSize(15);
-        b.setTypeface(MEDIUM);
-        b.setStateListAnimator(null);
-        b.setElevation(0);
-        b.setMinHeight(dp(c, 50));
-        b.setMinimumHeight(dp(c, 50));
-        b.setPadding(dp(c, 22), 0, dp(c, 22), 0);
-        int fill = Color.TRANSPARENT;
-        int stroke = 0;
-        int strokeColor = 0;
-        int textColor;
-        switch (style) {
-            case FILLED:
-                fill = color(c, R.color.m3_primary);
-                textColor = color(c, R.color.m3_on_primary);
-                break;
-            case TONAL:
-                fill = color(c, R.color.m3_secondary_container);
-                textColor = color(c, R.color.m3_on_secondary_container);
-                break;
-            case DANGER:
-                stroke = dp(c, 1);
-                strokeColor = color(c, R.color.m3_error);
-                textColor = color(c, R.color.m3_error);
-                break;
-            default:
-                stroke = dp(c, 1);
-                strokeColor = color(c, R.color.m3_outline);
-                textColor = color(c, R.color.m3_on_surface);
-        }
-        Drawable bg = new RippleDrawable(ColorStateList.valueOf(ripple(c)),
-                shape(fill, dp(c, th(c).buttonRadius), strokeColor, stroke), null);
-        b.setBackground(bg);
-        b.setTextColor(textColor);
-        b.setOnClickListener(l);
-        return b;
-    }
-
-    static EditText field(Context c, String hint) {
-        EditText e = new EditText(c);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        // Without this, a single-line EditText falls back to the platform's default text size
-        // (~18sp) -- fine for a short hint, but a longer one ("Message shown on the phone
-        // (optional)") just gets cut off hard against the field's right edge with no ellipsis,
-        // looking broken rather than merely small.
-        e.setTextSize(15);
-        e.setTextColor(color(c, R.color.m3_on_surface));
-        e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
-        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        e.setBackground(shape(th(c).surfaceHigh, dp(c, 16), 0, 0));
-        return e;
-    }
-
-    /** A red rounded-square icon tile with a label underneath, laid out in a grid -- see tileGrid(). */
-    static LinearLayout tile(Context c, String label, int iconRes, int squareSizeDp, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        t.setClickable(true);
-        t.setFocusable(true);
-        android.util.TypedValue outValue = new android.util.TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
-        t.setBackgroundResource(outValue.resourceId);
-
-        LinearLayout square = new LinearLayout(c);
-        square.setGravity(android.view.Gravity.CENTER);
-        int[] ic = iconColors(c, label);
-        square.setBackground(shape(ic[0], dp(c, 20), 0, 0));
-        ImageView icon = new ImageView(c);
-        icon.setImageResource(iconRes);
-        icon.setColorFilter(ic[1]);
-        int iconSize = dp(c, (int) (squareSizeDp * 0.42));
-        square.addView(icon, new LinearLayout.LayoutParams(iconSize, iconSize));
-        int squareSize = dp(c, squareSizeDp);
-        t.addView(square, new LinearLayout.LayoutParams(squareSize, squareSize));
-
-        TextView name = body(c, label, false);
-        name.setGravity(android.view.Gravity.CENTER);
-        name.setTextSize(13);
-        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(squareSize, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nameLp.topMargin = dp(c, 8);
-        t.addView(name, nameLp);
-
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    /** Like tile(), but shows an app's own icon artwork as-is (no white tint, no red backdrop) so
-     * its real colors don't clash -- for a grid of real installed apps, not a fixed action icon. */
-    static LinearLayout appTile(Context c, String label, Drawable icon, int squareSizeDp, View.OnClickListener l) {
-        LinearLayout t = new LinearLayout(c);
-        t.setOrientation(LinearLayout.VERTICAL);
-        t.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        t.setClickable(true);
-        t.setFocusable(true);
-        android.util.TypedValue outValue = new android.util.TypedValue();
-        c.getTheme().resolveAttribute(android.R.attr.selectableItemBackground, outValue, true);
-        t.setBackgroundResource(outValue.resourceId);
-
-        LinearLayout square = new LinearLayout(c);
-        square.setGravity(android.view.Gravity.CENTER);
-        square.setBackground(shape(color(c, R.color.m3_surface_container_high), dp(c, 18), 0, 0));
-        ImageView iv = new ImageView(c);
-        if (icon != null) {
-            iv.setImageDrawable(icon);
-        } else {
-            iv.setImageResource(R.drawable.ic_apps_tile);
-            iv.setColorFilter(color(c, R.color.m3_on_surface_variant));
-        }
-        int iconSize = dp(c, (int) (squareSizeDp * 0.62));
-        square.addView(iv, new LinearLayout.LayoutParams(iconSize, iconSize));
-        int squareSize = dp(c, squareSizeDp);
-        t.addView(square, new LinearLayout.LayoutParams(squareSize, squareSize));
-
-        TextView name = body(c, label, false);
-        name.setGravity(android.view.Gravity.CENTER);
-        name.setTextSize(12);
-        name.setMaxLines(2);
-        name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        LinearLayout.LayoutParams nameLp = new LinearLayout.LayoutParams(squareSize, ViewGroup.LayoutParams.WRAP_CONTENT);
-        nameLp.topMargin = dp(c, 8);
-        t.addView(name, nameLp);
-
-        t.setOnClickListener(l);
-        return t;
-    }
-
-    /** A full-width row with a small red icon square on the left and a label next to it -- for a
-     * list of distinct actions (different urgency/danger levels) where a uniform grid of same-size
-     * tiles would flatten that distinction. */
-    static LinearLayout rowTile(Context c, String label, int iconRes, View.OnClickListener l) {
-        return rowTile(c, label, null, iconRes, l);
-    }
-
-    /** One row of a list. Ui.add() puts rows that follow each other into one rounded Group. */
-    static final class Row extends LinearLayout {
-        /** Where the thin line above the next row starts, from the left edge. */
+    /** One row of a list. On a page it goes edge to edge; inside a box, add() puts rows that follow each other into one rounded Group. */
+    static final class Row extends LinearLayout implements Bleed {
+        /** In a Group: where the thin line above the next row starts, from the left edge. */
         int inset;
-        /** Not part of a list (the red "I need help" row has its own background). */
+        /** Not part of a Group. */
         boolean plain;
 
         Row(Context c) {
@@ -324,18 +377,18 @@ final class Ui {
 
     /** A rounded list: its rows, with a thin line between them. */
     static final class Group extends LinearLayout {
-        private final android.graphics.Paint line = new android.graphics.Paint();
+        private final Paint line = new Paint();
 
         Group(Context c) {
             super(c);
             setOrientation(VERTICAL);
-            line.setColor(th(c).outline);
+            line.setColor(mix(th(c).text, th(c).surface, 0.09f));
             setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
             setClipToOutline(true);
         }
 
         @Override
-        protected void dispatchDraw(android.graphics.Canvas g) {
+        protected void dispatchDraw(Canvas g) {
             super.dispatchDraw(g);
             int inset = -1, high = Math.max(1, dp(getContext(), 1) / 2);
             for (int i = 0; i < getChildCount(); i++) {
@@ -347,143 +400,662 @@ final class Ui {
         }
     }
 
-    /** An empty row to fill in: side by side, with a touch ripple when it does something. */
+    private static Drawable rowRipple(Context c) {
+        return new RippleDrawable(ColorStateList.valueOf(ripple(c)), null, new ColorDrawable(Color.WHITE));
+    }
+
+    /** An empty row to fill in, for lists inside a box (the parent's own pages). */
     static Row row(Context c, View.OnClickListener l) {
         Row r = new Row(c);
         r.setOrientation(LinearLayout.HORIZONTAL);
-        r.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        r.setPadding(dp(c, 18), dp(c, 12), dp(c, 18), dp(c, 12));
-        r.setMinimumHeight(dp(c, 64));
-        if (l != null) {
-            r.setClickable(true);
-            r.setFocusable(true);
-            r.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), null, new android.graphics.drawable.ColorDrawable(Color.WHITE)));
-            r.setOnClickListener(l);
-        }
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(dp(c, 16), dp(c, 12), dp(c, 16), dp(c, 12));
+        r.setMinimumHeight(dp(c, 58));
+        pressable(r, l);
         return r;
     }
 
-    /** A title with a smaller line under it, taking the free width of a row. */
-    static LinearLayout words(Context c, String title, String sub) {
+    private static void pressable(View r, View.OnClickListener l) {
+        if (l == null) return;
+        r.setClickable(true);
+        r.setFocusable(true);
+        r.setBackground(rowRipple(r.getContext()));
+        r.setOnClickListener(l);
+    }
+
+    /**
+     * A row on a page: a picture (an app icon, or an icon of ours), a name with a smaller line under it, and something at the end (a time, a
+     * small button, a state). Everything but the name may be null.
+     */
+    static Row item(Context c, View lead, CharSequence title, CharSequence sub, View end, View.OnClickListener l) {
+        Row r = new Row(c);
+        r.setOrientation(LinearLayout.HORIZONTAL);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setPadding(gutter(c), dp(c, 9), gutter(c), dp(c, 9));
+        r.setMinimumHeight(dp(c, lead == null ? 58 : 62));
+        if (lead != null) {
+            boolean small = lead.getTag() == SMALL;
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, small ? 24 : 44), dp(c, small ? 24 : 44));
+            lp.rightMargin = dp(c, 14);
+            r.addView(lead, lp);
+        }
+        LinearLayout words = words(c, title, sub);
+        r.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (end != null) {
+            LinearLayout.LayoutParams lp = end.getLayoutParams() instanceof LinearLayout.LayoutParams ? (LinearLayout.LayoutParams) end.getLayoutParams()
+                    : new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = dp(c, 12);
+            r.addView(end, lp);
+        }
+        pressable(r, l);
+        return r;
+    }
+
+    /** The same row for a list inside a pop-up. */
+    static Row boxItem(Context c, View lead, CharSequence title, CharSequence sub, View end, View.OnClickListener l) {
+        Row r = item(c, lead, title, sub, end, l);
+        r.setPadding(0, dp(c, 9), 0, dp(c, 9));
+        r.plain = true;
+        return r;
+    }
+
+    private static final Object SMALL = new Object();
+
+    /** One of our own icons as the picture of a row. */
+    static ImageView lead(Context c, int res, String key) {
+        ImageView i = icon(c, res, iconTint(c, key));
+        i.setTag(SMALL);
+        return i;
+    }
+
+    /** One of our own icons as big as an app's, on a soft square: for a list that has real app icons too, so all the names begin at the same place. */
+    static ImageView badge(Context c, int res, String key) {
+        ImageView i = icon(c, res, iconTint(c, key));
+        int p = dp(c, 11);
+        i.setPadding(p, p, p, p);
+        i.setBackground(shape(th(c).surface, dp(c, Math.min(13, th(c).buttonRadius)), 0, 0));
+        return i;
+    }
+
+    /** A little smaller when its longest word would not fit (large letters): a word is never cut in two. */
+    static void fitWord(TextView v, float width) {
+        float widest = 0;
+        for (String w : v.getText().toString().split("\\s+")) widest = Math.max(widest, v.getPaint().measureText(w));
+        if (widest > width && widest > 0) v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, v.getTextSize() * Math.max(0.6f, width / widest) * 0.98f);
+    }
+
+    /** A name with a smaller line under it. The two are children 0 and 1. */
+    static LinearLayout words(Context c, CharSequence title, CharSequence sub) {
         LinearLayout w = new LinearLayout(c);
         w.setOrientation(LinearLayout.VERTICAL);
-        TextView name = body(c, title, false);
-        name.setTextSize(16);
-        name.setLineSpacing(0f, 1f);
+        TextView name = text(c, title, 16, false, th(c).text);
+        name.setLineSpacing(0f, 1.05f);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
         w.addView(name);
-        if (sub != null && !sub.isEmpty()) {
-            TextView s = body(c, sub, true);
-            s.setTextSize(13);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.topMargin = dp(c, 2);
-            w.addView(s, lp);
-        }
+        TextView s = text(c, sub == null ? "" : sub, 13, false, th(c).muted);
+        s.setLineSpacing(0f, 1.12f);
+        s.setVisibility(TextUtils.isEmpty(sub) ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(c, 3);
+        w.addView(s, lp);
         return w;
     }
 
-    static ImageView icon(Context c, int res, int tint) {
-        ImageView i = new ImageView(c);
-        i.setImageResource(res);
-        i.setColorFilter(tint);
-        return i;
+    /** The words at the end of a row ("3h 32m"). */
+    static TextView end(Context c, CharSequence s) {
+        TextView t = text(c, s, 15, false, th(c).muted);
+        t.setFontFeatureSettings("tnum");
+        t.setSingleLine(true);
+        return t;
+    }
+
+    /** A row that stands in for one still being looked up: gray shapes that breathe. */
+    static View ghost(Context c, int index) {
+        Theme t = th(c);
+        View box = new View(c);
+        box.setBackground(shape(t.surface, dp(c, 11), 0, 0));
+        Row r = item(c, box, "", " ", null, null);
+        LinearLayout words = (LinearLayout) r.getChildAt(1);
+        words.removeAllViews();
+        for (int i = 0; i < 2; i++) {
+            View line = new View(c);
+            line.setBackground(shape(t.surface, dp(c, 5), 0, 0));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, i == 0 ? 130 + index * 37 % 60 : 90 + index * 23 % 40), dp(c, i == 0 ? 14 : 11));
+            lp.topMargin = i == 0 ? 0 : dp(c, 8);
+            words.addView(line, lp);
+        }
+        ObjectAnimator a = ObjectAnimator.ofFloat(r, "alpha", 1f, 0.45f);
+        a.setDuration(700);
+        a.setStartDelay(index * 60L);
+        a.setRepeatCount(ValueAnimator.INFINITE);
+        a.setRepeatMode(ValueAnimator.REVERSE);
+        r.addOnAttachStateChangeListener(new View.OnAttachStateChangeListener() {
+            @Override
+            public void onViewAttachedToWindow(View v) {
+                a.start();
+            }
+
+            @Override
+            public void onViewDetachedFromWindow(View v) {
+                a.cancel();
+            }
+        });
+        return r;
+    }
+
+    /** A thin line from edge to edge. */
+    static View rule(Context c) {
+        class Rule extends View implements Bleed {
+            Rule() {
+                super(c);
+            }
+
+            @Override
+            protected void onMeasure(int w, int h) {
+                setMeasuredDimension(MeasureSpec.getSize(w), Math.max(1, dp(getContext(), 1) / 2));
+            }
+        }
+        Rule r = new Rule();
+        r.setBackgroundColor(th(c).outline);
+        return r;
     }
 
     /** The small arrow at the end of a row that opens something. */
     static View chevron(Context c) {
         ImageView i = icon(c, R.drawable.ic_chevron, th(c).muted);
-        i.setAlpha(0.7f);
+        i.setAlpha(0.75f);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
         lp.leftMargin = dp(c, 10);
         i.setLayoutParams(lp);
         return i;
     }
 
-    /** A small colored label: "Allowed", "Waiting", "No". */
-    static TextView badge(Context c, String text, int fill, int ink) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(12);
-        t.setTypeface(MEDIUM);
-        t.setTextColor(ink);
+    /** A state in words with its sign: allowed, waiting, no. */
+    static LinearLayout state(Context c, String text, int iconRes, int color) {
+        LinearLayout r = new LinearLayout(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.addView(icon(c, iconRes, color), new LinearLayout.LayoutParams(dp(c, 17), dp(c, 17)));
+        TextView t = text(c, text, 14, true, color);
         t.setSingleLine(true);
-        t.setPadding(dp(c, 10), dp(c, 4), dp(c, 10), dp(c, 4));
-        t.setBackground(shape(fill, dp(c, 20), 0, 0));
-        return t;
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(c, 5);
+        r.addView(t, lp);
+        return r;
     }
 
-    /** A small button inside a row ("Ask"). */
-    static TextView pill(Context c, String text, boolean strong, View.OnClickListener l) {
-        Theme th = th(c);
-        TextView t = badge(c, text, strong ? th.accentContainer : th.surfaceHigh, strong ? th.onAccentContainer : th.muted);
-        t.setTextSize(14);
-        t.setGravity(android.view.Gravity.CENTER);
-        t.setMinHeight(dp(c, 36));
-        t.setPadding(dp(c, 18), 0, dp(c, 18), 0);
-        if (l != null) {
-            t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(strong ? th.accentContainer : th.surfaceHigh, dp(c, 20), 0, 0), null));
-            t.setOnClickListener(l);
-        }
-        return t;
+    /** A row that opens something, for lists inside a box (the parent's own pages). */
+    static LinearLayout rowTile(Context c, String label, int iconRes, View.OnClickListener l) {
+        return rowTile(c, label, null, iconRes, l);
     }
 
-    /** A round button with its name under it (Home's quick actions). */
-    static View roundAction(Context c, String label, int iconRes, View.OnClickListener l) {
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        col.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
-        int[] ic = iconColors(c, label);
-        LinearLayout ring = new LinearLayout(c);
-        ring.setGravity(android.view.Gravity.CENTER);
-        ring.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).colorfulCards ? ic[0] : th(c).surface, dp(c, 28), 0, 0), null));
-        ring.addView(icon(c, iconRes, th(c).colorfulCards ? ic[1] : th(c).text), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
-        ring.setOnClickListener(l);
-        ring.setContentDescription(label);
-        col.addView(ring, new LinearLayout.LayoutParams(dp(c, 56), dp(c, 56)));
-        TextView name = body(c, label, true);
-        name.setTextSize(13);
-        name.setSingleLine(true);
-        name.setGravity(android.view.Gravity.CENTER);
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.topMargin = dp(c, 8);
-        col.addView(name, lp);
-        return col;
-    }
-
-    /** One line of a list: a plain icon, a name, a smaller line under it and an arrow. Rows sit under each other with a thin line between. */
     static LinearLayout rowTile(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
         Row t = row(c, l);
-        t.inset = dp(c, 58);
-        t.addView(icon(c, iconRes, th(c).colorfulCards ? Theme.pastel(label)[1] : th(c).text), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
+        t.inset = dp(c, 54);
+        t.addView(icon(c, iconRes, iconTint(c, label)), new LinearLayout.LayoutParams(dp(c, 24), dp(c, 24)));
         LinearLayout.LayoutParams wl = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        wl.leftMargin = dp(c, 16);
+        wl.leftMargin = dp(c, 14);
         t.addView(words(c, label, hint), wl);
         t.addView(chevron(c));
         return t;
     }
 
-    /** A 2-column grid of tile()s, sized to fill the screen width with even spacing. */
+    /* ---------------- things to press ---------------- */
+
+    static Button button(Context c, String text, int style, View.OnClickListener l) {
+        Theme t = th(c);
+        int fill = Color.TRANSPARENT, ink = t.text, line = 0;
+        if (style == FILLED) {
+            fill = t.accent;
+            ink = t.onAccent;
+        } else if (style == TONAL) {
+            fill = soft(c);
+        } else if (style == DANGER) {
+            fill = t.dangerContainer;
+            ink = t.error;
+        } else line = t.surfaceHigh;
+        Button b = plainButton(c, text, ink, l);
+        b.setBackground(line == 0 ? press(c, fill, t.buttonRadius) : new RippleDrawable(ColorStateList.valueOf(ripple(c)),
+                shape(fill, dp(c, t.buttonRadius), line, dp(c, 2)), shape(Color.WHITE, dp(c, t.buttonRadius), 0, 0)));
+        return b;
+    }
+
+    /** A button without a background yet, in the app's typeface. */
+    static Button plainButton(Context c, String text, int ink, View.OnClickListener l) {
+        Button b = new Button(c);
+        b.setText(text);
+        b.setAllCaps(false);
+        b.setTextSize(16);
+        b.setTypeface(BOLD);
+        b.setLetterSpacing(-0.005f);
+        b.setTextColor(ink);
+        b.setElevation(0);
+        b.setMinHeight(dp(c, 52));
+        b.setMinimumHeight(dp(c, 52));
+        b.setPadding(dp(c, 18), dp(c, 6), dp(c, 18), dp(c, 6));
+        b.setOnClickListener(l);
+        return springy(b);
+    }
+
+    /** A small button at the end of a row: "Ask", "Update". strong: in the color of the main button. */
+    static TextView small(Context c, String text, boolean strong, View.OnClickListener l) {
+        Theme t = th(c);
+        TextView b = text(c, text, 14, true, strong ? t.onAccent : t.text);
+        b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setMinHeight(dp(c, 36));
+        b.setMinWidth(dp(c, 58));
+        b.setPadding(dp(c, 16), 0, dp(c, 16), 0);
+        b.setBackground(press(c, strong ? t.accent : soft(c), t.pill));
+        b.setOnClickListener(l);
+        b.setAccessibilityDelegate(new View.AccessibilityDelegate() {
+            @Override
+            public void onInitializeAccessibilityNodeInfo(View host, android.view.accessibility.AccessibilityNodeInfo info) {
+                super.onInitializeAccessibilityNodeInfo(host, info);
+                info.setClassName(Button.class.getName());
+            }
+        });
+        return springy(b);
+    }
+
+    /** A button half the page wide with its icon: the things to do on a page, two next to each other (tiles()). */
+    static LinearLayout tile(Context c, String label, int iconRes, String count, View.OnClickListener l) {
+        Theme t = th(c);
+        LinearLayout r = new LinearLayout(c);
+        r.setGravity(Gravity.CENTER_VERTICAL);
+        r.setMinimumHeight(dp(c, 54));
+        r.setPadding(dp(c, 14), dp(c, 8), dp(c, 12), dp(c, 8));
+        r.setBackground(press(c, t.surface, t.buttonRadius));
+        r.setClickable(true);
+        r.setFocusable(true);
+        r.setOnClickListener(l);
+        r.addView(icon(c, iconRes, iconTint(c, label)), new LinearLayout.LayoutParams(dp(c, 22), dp(c, 22)));
+        TextView name = text(c, label, 15, true, t.text);
+        name.setMaxLines(2);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        lp.leftMargin = dp(c, 11);
+        fitWord(name, (c.getResources().getDisplayMetrics().widthPixels - 2 * gutter(c) - dp(c, 8)) / 2f - dp(c, 14 + 22 + 11 + 12 + (count == null ? 0 : 30)));
+        r.addView(name, lp);
+        if (count != null) {
+            TextView n = text(c, count, 12, true, t.onAccent);
+            n.setGravity(Gravity.CENTER);
+            n.setMinWidth(dp(c, 22));
+            n.setMinHeight(dp(c, 22));
+            n.setPadding(dp(c, 6), 0, dp(c, 6), 0);
+            n.setBackground(shape(t.accent, dp(c, Math.min(11, t.pill)), 0, 0));
+            LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            nl.leftMargin = dp(c, 6);
+            r.addView(n, nl);
+        }
+        return springy(r);
+    }
+
+    /** Tiles two next to each other; a last one alone gets the whole width. */
+    static LinearLayout tiles(Context c, java.util.List<? extends View> all) {
+        LinearLayout col = new LinearLayout(c);
+        col.setOrientation(LinearLayout.VERTICAL);
+        col.setClipChildren(false);
+        for (int i = 0; i < all.size(); i += 2) {
+            LinearLayout row = new LinearLayout(c);
+            row.setClipChildren(false);
+            for (int j = i; j < Math.min(i + 2, all.size()); j++) {
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f);
+                if (j > i) lp.leftMargin = dp(c, 8);
+                row.addView(all.get(j), lp);
+            }
+            add(col, row, i == 0 ? 0 : 8);
+        }
+        return col;
+    }
+
+    /** One of several to choose from; the chosen one stands out. */
+    static TextView chip(Context c, String text, boolean on, View.OnClickListener l) {
+        Theme t = th(c);
+        TextView b = text(c, text, 14, true, t.text);
+        b.setGravity(Gravity.CENTER);
+        b.setSingleLine(true);
+        b.setMinHeight(dp(c, 38));
+        b.setPadding(dp(c, 15), 0, dp(c, 15), 0);
+        paintChip(b, on);
+        b.setOnClickListener(l);
+        return springy(b);
+    }
+
+    static void paintChip(TextView b, boolean on) {
+        Theme t = th(b.getContext());
+        b.setTextColor(on ? t.bg : t.text);
+        b.setBackground(press(b.getContext(), on ? t.text : soft(b.getContext()), t.pill));
+        b.setSelected(on);
+    }
+
+    /** Chips in one line that goes on past the edge of the page. */
+    static View chipLine(Context c, java.util.List<? extends View> chips) {
+        class Line extends android.widget.HorizontalScrollView implements Bleed {
+            Line() {
+                super(c);
+            }
+        }
+        Line hs = new Line();
+        hs.setHorizontalScrollBarEnabled(false);
+        LinearLayout row = new LinearLayout(c);
+        row.setPadding(gutter(c), 0, gutter(c) - dp(c, 8), 0);
+        row.setClipChildren(false);
+        for (View v : chips) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(c, 8);
+            row.addView(v, lp);
+        }
+        hs.addView(row);
+        return hs;
+    }
+
+    /** Buttons two to a row, each half the width. */
+    static LinearLayout buttonPairs(Context c, java.util.List<Button> buttons) {
+        return tiles(c, buttons);
+    }
+
+    /* ---------------- fields ---------------- */
+
+    static EditText field(Context c, String hint) {
+        EditText e = new EditText(c);
+        dress(e, hint);
+        return e;
+    }
+
+    /** Same look as field(), but narrows a dropdown of suggestions as you type instead of a plain box. */
+    static android.widget.AutoCompleteTextView autoCompleteField(Context c, String hint) {
+        android.widget.AutoCompleteTextView e = new android.widget.AutoCompleteTextView(c);
+        dress(e, hint);
+        e.setThreshold(1);
+        return e;
+    }
+
+    private static void dress(EditText e, String hint) {
+        Context c = e.getContext();
+        Theme t = th(c);
+        e.setHint(hint);
+        e.setSingleLine(true);
+        e.setTypeface(REGULAR);
+        e.setTextSize(16);
+        e.setTextColor(t.text);
+        e.setHintTextColor(t.muted);
+        e.setMinHeight(dp(c, 52));
+        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
+        e.setBackground(fieldBox(c, soft(c), t.link, t.buttonRadius));
+        cursor(e, t.link);
+    }
+
+    /** The line where the next letter goes, the drop under it and marked words, in this color (Android 10 and newer). */
+    static void cursor(EditText e, int color) {
+        e.setHighlightColor((color & 0xFFFFFF) | 0x48000000);
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        GradientDrawable line = shape(color, dp(e.getContext(), 1), 0, 0);
+        line.setSize(dp(e.getContext(), 2), 0);
+        e.setTextCursorDrawable(line);
+        try {
+            for (Drawable d : new Drawable[]{e.getTextSelectHandle(), e.getTextSelectHandleLeft(), e.getTextSelectHandleRight()}) if (d != null) d.mutate().setTint(color);
+        } catch (Throwable ignored) { // a phone that draws them its own way
+        }
+    }
+
+    /** A field's box: filled, with a line around it while it is being written in. */
+    static Drawable fieldBox(Context c, int fill, int line, int radiusDp) {
+        StateListDrawable s = new StateListDrawable();
+        s.addState(new int[]{android.R.attr.state_focused}, shape(fill, dp(c, radiusDp), line, dp(c, 2)));
+        s.addState(new int[0], shape(fill, dp(c, radiusDp), 0, 0));
+        return s;
+    }
+
+    /** A field to search in: with the glass inside it. */
+    static EditText searchField(Context c, String hint) {
+        EditText e = field(c, hint);
+        Drawable d = c.getDrawable(R.drawable.ic_search_line).mutate();
+        d.setTint(th(c).muted);
+        int s = dp(c, 21);
+        d.setBounds(0, 0, s, s);
+        e.setCompoundDrawablesRelative(d, null, null, null);
+        e.setCompoundDrawablePadding(dp(c, 12));
+        e.setPadding(dp(c, 14), dp(c, 14), dp(c, 14), dp(c, 14));
+        e.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH);
+        return e;
+    }
+
+    /** A switch in the look's colors. */
+    static android.widget.Switch toggle(Context c) {
+        Theme t = th(c);
+        android.widget.Switch s = new android.widget.Switch(c);
+        int[][] states = {{android.R.attr.state_checked}, {}};
+        boolean pale = Theme.bright(t.link) && !t.light;
+        GradientDrawable knob = new GradientDrawable();
+        knob.setShape(GradientDrawable.OVAL);
+        knob.setColor(new ColorStateList(states, new int[]{pale ? t.bg : Color.WHITE, t.light ? Color.WHITE : t.muted}));
+        knob.setSize(dp(c, 28), dp(c, 28));
+        knob.setStroke(dp(c, 5), Color.TRANSPARENT);
+        GradientDrawable track = new GradientDrawable();
+        track.setColor(new ColorStateList(states, new int[]{t.link, t.light ? mix(t.text, t.bg, 0.24f) : t.surfaceHigh}));
+        track.setCornerRadius(dp(c, 14));
+        track.setSize(dp(c, 48), dp(c, 28));
+        s.setThumbDrawable(knob);
+        s.setTrackDrawable(track);
+        s.setThumbTintList(null);
+        s.setTrackTintList(null);
+        s.setSwitchMinWidth(dp(c, 48));
+        s.setShowText(false);
+        s.setBackground(null);
+        return s;
+    }
+
+    /* ---------------- progress ---------------- */
+
+    /** How far something is: a bar that fills, or runs along when it is not known (below 0). */
+    static final class Bar extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private int track, fill;
+        private float at, run;
+        private boolean unknown;
+        private ValueAnimator anim;
+        private final int high;
+
+        Bar(Context c, int highDp, int fill, int track) {
+            super(c);
+            this.high = dp(c, highDp);
+            this.fill = fill;
+            this.track = track;
+        }
+
+        void colors(int fill, int track) {
+            this.fill = fill;
+            this.track = track;
+            invalidate();
+        }
+
+        void set(float f, boolean animate) {
+            boolean un = f < 0;
+            if (un) {
+                if (!unknown || anim == null) {
+                    unknown = true;
+                    stop();
+                    if (isAttachedToWindow()) runAlong();
+                }
+                invalidate();
+                return;
+            }
+            f = Math.min(1f, f);
+            if (unknown || !animate) {
+                unknown = false;
+                stop();
+                at = f;
+                invalidate();
+                return;
+            }
+            if (Math.abs(f - at) < 0.001f) return;
+            stop();
+            anim = ValueAnimator.ofFloat(at, f);
+            anim.setDuration(350);
+            anim.setInterpolator(new android.view.animation.DecelerateInterpolator());
+            anim.addUpdateListener(a -> {
+                at = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        private void runAlong() {
+            anim = ValueAnimator.ofFloat(0f, 1f);
+            anim.setDuration(1200);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new android.view.animation.LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                run = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        private void stop() {
+            if (anim != null) anim.cancel();
+            anim = null;
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            if (unknown && anim == null) runAlong();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            stop();
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            setMeasuredDimension(MeasureSpec.getSize(w), high);
+        }
+
+        @Override
+        protected void onDraw(Canvas g) {
+            float w = getWidth(), r = high / 2f;
+            paint.setColor(track);
+            g.drawRoundRect(0, 0, w, high, r, r, paint);
+            paint.setColor(fill);
+            if (unknown) {
+                float a = (run * 1.4f - 0.4f) * w, b = a + 0.4f * w;
+                g.save();
+                g.clipRect(0, 0, w, high);
+                g.drawRoundRect(Math.max(0, a), 0, Math.min(w, b), high, r, r, paint);
+                g.restore();
+            } else if (at > 0) g.drawRoundRect(0, 0, Math.max(high, w * at), high, r, r, paint);
+        }
+    }
+
+    /** A bar for part of a limit: red once it is used up. */
+    static Bar limitBar(Context c, int used, int limit) {
+        Theme t = th(c);
+        Bar b = new Bar(c, 5, used >= limit ? t.error : t.data, t.surfaceHigh);
+        b.set(limit <= 0 ? 0f : (float) used / limit, false);
+        return b;
+    }
+
+    /** Something is being looked up: a small circle going round. */
+    static final class Spin extends View {
+        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
+        private float turn;
+        private ValueAnimator anim;
+
+        Spin(Context c, int color) {
+            super(c);
+            paint.setStyle(Paint.Style.STROKE);
+            paint.setStrokeCap(Paint.Cap.ROUND);
+            paint.setStrokeWidth(px(c, 2.2f));
+            paint.setColor(color);
+        }
+
+        @Override
+        protected void onAttachedToWindow() {
+            super.onAttachedToWindow();
+            anim = ValueAnimator.ofFloat(0f, 360f);
+            anim.setDuration(900);
+            anim.setRepeatCount(ValueAnimator.INFINITE);
+            anim.setInterpolator(new android.view.animation.LinearInterpolator());
+            anim.addUpdateListener(a -> {
+                turn = (float) a.getAnimatedValue();
+                invalidate();
+            });
+            anim.start();
+        }
+
+        @Override
+        protected void onDetachedFromWindow() {
+            super.onDetachedFromWindow();
+            if (anim != null) anim.cancel();
+        }
+
+        @Override
+        protected void onDraw(Canvas g) {
+            float p = paint.getStrokeWidth();
+            g.drawArc(p, p, getWidth() - p, getHeight() - p, turn, 270f, false, paint);
+        }
+    }
+
+    /* ---------------- boxes (the parent's own pages, the first set-up) ---------------- */
+
+    static LinearLayout card(Context c, LinearLayout parent) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int pad = dp(c, 18);
+        box.setPadding(pad, pad, pad, pad);
+        box.setBackground(shape(th(c).surface, dp(c, th(c).radius), 0, 0));
+        if (parent instanceof Bleed) put(parent, box, 12);
+        else add(parent, box, 12);
+        return box;
+    }
+
+    /** An app in a grid of apps: its own icon and its name. */
+    static LinearLayout appTile(Context c, String label, Drawable icon, int sizeDp, View.OnClickListener l) {
+        LinearLayout t = new LinearLayout(c);
+        t.setOrientation(LinearLayout.VERTICAL);
+        t.setGravity(Gravity.CENTER_HORIZONTAL);
+        t.setClickable(true);
+        t.setFocusable(true);
+        t.setPadding(dp(c, 4), dp(c, 8), dp(c, 4), dp(c, 8));
+        t.setBackground(press(c, Color.TRANSPARENT, 14));
+        int s = dp(c, Math.round(sizeDp * 0.82f));
+        t.addView(appIcon(c, icon, false), new LinearLayout.LayoutParams(s, s));
+        TextView name = text(c, label, 13, false, th(c).text);
+        name.setGravity(Gravity.CENTER);
+        name.setMaxLines(3);
+        name.setLineSpacing(0f, 1.05f);
+        name.setEllipsize(TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.topMargin = dp(c, 8);
+        t.addView(name, lp);
+        t.setOnClickListener(l);
+        return springy(t);
+    }
+
+    /** A 2-column grid of appTile()s, sized to fill the width with even spacing. */
     static android.widget.GridLayout tileGrid(Context c) {
         android.widget.GridLayout g = new android.widget.GridLayout(c);
         g.setColumnCount(2);
         return g;
     }
 
-    /** Adds a tile to a tileGrid(), centered in its half of the row. */
+    /** Adds a tile to a tileGrid(). */
     static void addTile(android.widget.GridLayout grid, View tile) {
         android.widget.GridLayout.LayoutParams lp = new android.widget.GridLayout.LayoutParams();
         lp.width = 0;
         lp.height = ViewGroup.LayoutParams.WRAP_CONTENT;
         lp.columnSpec = android.widget.GridLayout.spec(android.widget.GridLayout.UNDEFINED, 1f);
-        lp.topMargin = dp(grid.getContext(), 20);
-        lp.bottomMargin = dp(grid.getContext(), 4);
+        lp.topMargin = dp(grid.getContext(), 6);
         grid.addView(tile, lp);
     }
 
-
     interface Pick { void pick(int index); }
 
-    /** A horizontally scrolling row of tabs. pills=false: text tabs with an underline under the
-     * selected one (the main groups). pills=true: small rounded chips (the tabs inside a group). */
+    /** A line of tabs that goes on past the edge. pills=false: words with a line under the chosen one (the main groups); pills=true: chips (inside a group). */
     static View tabs(Context c, String[] labels, int selected, boolean pills, Pick pick) {
         android.widget.HorizontalScrollView hs = new android.widget.HorizontalScrollView(c);
         hs.setHorizontalScrollBarEnabled(false);
@@ -493,90 +1065,30 @@ final class Ui {
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             boolean on = i == selected;
-            TextView t = new TextView(c);
-            t.setText(labels[i]);
-            t.setTypeface(MEDIUM);
-            t.setSingleLine(true);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             if (pills) {
-                t.setTextSize(13);
-                t.setPadding(dp(c, 14), dp(c, 8), dp(c, 14), dp(c, 8));
-                t.setTextColor(color(c, on ? R.color.m3_on_primary_container : R.color.m3_on_surface_variant));
-                t.setBackground(shape(color(c, on ? R.color.m3_primary_container : R.color.m3_surface_container_high), dp(c, 20), 0, 0));
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(c, 8);
-                t.setOnClickListener(v -> pick.pick(index));
-                row.addView(t, lp);
+                row.addView(chip(c, labels[i], on, v -> pick.pick(index)), lp);
             } else {
-                t.setTextSize(15);
-                t.setPadding(dp(c, 14), dp(c, 12), dp(c, 14), dp(c, 10));
-                t.setTextColor(color(c, on ? R.color.m3_on_primary_container : R.color.m3_on_surface_variant));
+                TextView t = text(c, labels[i], 15, true, on ? th(c).text : th(c).muted);
+                t.setSingleLine(true);
+                t.setPadding(0, dp(c, 12), 0, dp(c, 10));
                 LinearLayout cell = new LinearLayout(c);
                 cell.setOrientation(LinearLayout.VERTICAL);
                 cell.addView(t);
                 View bar = new View(c);
-                bar.setBackgroundColor(on ? color(c, R.color.m3_primary) : Color.TRANSPARENT);
+                bar.setBackground(shape(on ? th(c).link : Color.TRANSPARENT, dp(c, 2), 0, 0));
                 cell.addView(bar, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(c, 3)));
                 cell.setOnClickListener(v -> pick.pick(index));
-                row.addView(cell);
+                lp.rightMargin = dp(c, 22);
+                row.addView(cell, lp);
             }
         }
         return hs;
     }
 
-    /** A bold title strip across the top of a screen, like a section banner. */
-    static TextView banner(Context c, String text) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(32);
-        t.setLetterSpacing(-0.01f);
-        t.setTypeface(th(c).heading);
-        t.setTextColor(color(c, R.color.m3_on_surface));
-        t.setPadding(dp(c, 4), dp(c, 28), 0, dp(c, 12));
-        return t;
-    }
-
-    /* ---------------- the 2026-12 look: card grids, section labels, a bottom bar ---------------- */
-
-    /** A small grey heading over a group of rows ("Ask your parent"). */
-    static TextView sectionLabel(Context c, String text) {
-        TextView t = new TextView(c);
-        t.setText(text);
-        t.setTextSize(14);
-        t.setTypeface(MEDIUM);
-        t.setTextColor(color(c, R.color.m3_on_surface_variant));
-        t.setPadding(dp(c, 4), 0, 0, 0);
-        return t;
-    }
-
-    /** The red row for "I need help". */
-    static LinearLayout alertRow(Context c, String label, String hint, int iconRes, View.OnClickListener l) {
-        LinearLayout t = rowTile(c, label, hint, iconRes, l);
-        t.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(c)), shape(th(c).dangerContainer, dp(c, th(c).radius), 0, 0), null));
-        ((Row) t).plain = true;
-        ((ImageView) t.getChildAt(0)).setColorFilter(th(c).error);
-        return t;
-    }
-
-    /** Buttons two to a row, each half the width. */
-    static LinearLayout buttonPairs(Context c, java.util.List<Button> buttons) {
-        LinearLayout col = new LinearLayout(c);
-        col.setOrientation(LinearLayout.VERTICAL);
-        for (int i = 0; i < buttons.size(); i += 2) {
-            LinearLayout row = new LinearLayout(c);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            for (int j = i; j < Math.min(i + 2, buttons.size()); j++) {
-                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-                if (j > i) lp.leftMargin = dp(c, 10);
-                row.addView(buttons.get(j), lp);
-            }
-            add(col, row, i == 0 ? 0 : 10);
-        }
-        return col;
-    }
-
-    /** Chips side by side that wrap onto the next line when the row is full (instead of scrolling off the edge). */
-    static ViewGroup wrapRow(Context c, java.util.List<View> views) {
+    /** Things side by side that go on to the next line when the row is full (instead of past the edge). */
+    static ViewGroup wrapRow(Context c, java.util.List<? extends View> views) {
         final int gap = dp(c, 8);
         ViewGroup flow = new ViewGroup(c) {
             @Override
@@ -614,90 +1126,70 @@ final class Ui {
                 }
             }
         };
+        flow.setClipChildren(false);
         for (View v : views) flow.addView(v);
         return flow;
     }
 
+    /* ---------------- the bar at the bottom ---------------- */
+
     static final int NAV_HOME = 0, NAV_ASK = 1, NAV_APPS = 2, NAV_PARENT = 3;
 
     /**
-     * The bar at the bottom of the main screens: Home, Ask, Apps, Parent. The selected one is in the look's accent color.
-     * Home is the app's start screen; the others open over it and replace each other, so Back always goes Home.
+     * Home, Ask, Apps, Parent. The one that is open is filled in. Home is the app's start screen; the others open over it and replace each
+     * other, so Back always goes Home.
      */
     static View bottomNav(android.app.Activity a, int selected) {
-        LinearLayout bar = new LinearLayout(a);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
         Theme th = th(a);
-        bar.setBackgroundColor(th.navBg);
-        bar.setPadding(dp(a, 8), dp(a, 10), dp(a, 8), dp(a, 12));
+        LinearLayout all = new LinearLayout(a);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setBackgroundColor(th.navBg);
+        View line = new View(a);
+        line.setBackgroundColor(th.outline);
+        all.addView(line, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(a, 1) / 2)));
+        LinearLayout bar = new LinearLayout(a);
+        bar.setPadding(dp(a, 8), 0, dp(a, 8), 0);
+        all.addView(bar);
         String[] labels = {"Home", "Ask", "Apps", "Parent"};
-        int[] icons = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_apps_tile, R.drawable.ic_shield_line};
+        int[] plain = {R.drawable.ic_home_tile, R.drawable.ic_message_tile, R.drawable.ic_apps_tile, R.drawable.ic_shield_line};
+        int[] filled = {R.drawable.ic_home_fill, R.drawable.ic_chat_fill, R.drawable.ic_grid_fill, R.drawable.ic_shield_fill};
         for (int i = 0; i < labels.length; i++) {
             final int index = i;
             boolean on = i == selected;
             LinearLayout cell = new LinearLayout(a);
             cell.setOrientation(LinearLayout.VERTICAL);
-            cell.setGravity(android.view.Gravity.CENTER_HORIZONTAL);
+            cell.setGravity(Gravity.CENTER);
+            cell.setMinimumHeight(dp(a, 58));
             cell.setClickable(true);
             cell.setFocusable(true);
+            cell.setSelected(on);
             cell.setContentDescription(labels[i]);
-            LinearLayout pill = new LinearLayout(a);
-            pill.setGravity(android.view.Gravity.CENTER);
-            pill.setBackground(shape(on ? th.accentContainer : Color.TRANSPARENT, dp(a, 16), 0, 0));
-            ImageView icon = new ImageView(a);
-            icon.setImageResource(icons[i]);
-            icon.setColorFilter(on ? th.onAccentContainer : th.muted);
-            pill.addView(icon, new LinearLayout.LayoutParams(dp(a, 24), dp(a, 24)));
-            cell.addView(pill, new LinearLayout.LayoutParams(dp(a, 64), dp(a, 32)));
-            TextView name = new TextView(a);
-            name.setText(labels[i]);
-            name.setTextSize(12);
-            name.setTextColor(on ? th.text : th.muted);
-            name.setTypeface(MEDIUM);
+            cell.setBackground(new RippleDrawable(ColorStateList.valueOf(ripple(a)), null, null));
+            cell.addView(icon(a, on ? filled[i] : plain[i], on ? th.text : th.muted), new LinearLayout.LayoutParams(dp(a, 25), dp(a, 25)));
+            TextView name = text(a, labels[i], 11, on, on ? th.text : th.muted);
             LinearLayout.LayoutParams nlp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             nlp.topMargin = dp(a, 4);
             cell.addView(name, nlp);
             cell.setOnClickListener(v -> {
-                if (index == selected) return;
+                if (index == selected && !(a instanceof SubPage)) {
+                    Page.toTop(a);
+                    return;
+                }
                 android.content.Intent go;
                 if (index == NAV_HOME) go = new android.content.Intent(a, MainActivity.class).addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP | android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 else if (index == NAV_PARENT) go = new android.content.Intent(a, AdminCodeActivity.class);
                 else if (index == NAV_APPS) go = MyAppsActivity.open(a);
                 else go = new android.content.Intent(a, UserActivity.class);
+                if (index != NAV_PARENT) go.addFlags(android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP);
                 a.startActivity(go);
-                a.overridePendingTransition(0, 0);
+                a.overridePendingTransition(index == NAV_PARENT ? 0 : R.anim.tab_in, index == NAV_PARENT ? 0 : R.anim.stay);
                 if (!(a instanceof MainActivity) && index != NAV_PARENT) a.finish();
             });
             bar.addView(cell, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         }
-        return bar;
+        return all;
     }
 
-    /** A main screen: the content scrolls, the bottom bar stays put. */
-    static void setScreen(android.app.Activity a, View content, int navSelected) {
-        LinearLayout frame = new LinearLayout(a);
-        frame.setOrientation(LinearLayout.VERTICAL);
-        frame.setBackgroundColor(color(a, R.color.m3_surface));
-        android.widget.ScrollView scroll = new android.widget.ScrollView(a);
-        scroll.addView(content);
-        frame.addView(scroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-        scroll.setVerticalScrollBarEnabled(false);
-        if (android.os.Build.VERSION.SDK_INT >= 26) scroll.setDefaultFocusHighlightEnabled(false); // else the whole page turns gray after a key press
-        frame.addView(bottomNav(a, navSelected), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        a.setContentView(frame);
-    }
-
-    /** Same look as field(), but narrows a dropdown of suggestions as you type instead of a plain box. */
-    static android.widget.AutoCompleteTextView autoCompleteField(Context c, String hint) {
-        android.widget.AutoCompleteTextView e = new android.widget.AutoCompleteTextView(c);
-        e.setHint(hint);
-        e.setSingleLine(true);
-        e.setTextSize(15);
-        e.setTextColor(color(c, R.color.m3_on_surface));
-        e.setHintTextColor(color(c, R.color.m3_on_surface_variant));
-        e.setPadding(dp(c, 16), dp(c, 14), dp(c, 16), dp(c, 14));
-        e.setBackground(shape(th(c).surfaceHigh, dp(c, 16), 0, 0));
-        e.setThreshold(1);
-        return e;
-    }
+    /** A page one step in from a tab (Updates, App store, Screen time): the tab in the bottom bar goes back to it. */
+    interface SubPage {}
 }

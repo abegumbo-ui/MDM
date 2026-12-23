@@ -299,8 +299,9 @@ final class Agent {
         try {
             JSONArray arr = new JSONArray(prefs(c).getString("siteRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
-                if (url.equals(arr.getJSONObject(i).optString("url"))) return; // already queued
+                if (url.equals(arr.getJSONObject(i).optString("url")) && !arr.getJSONObject(i).optBoolean("cancelled")) return; // already queued
             }
+            askedAgain(c, requestKey("site", url));
             JSONObject r = new JSONObject();
             r.put("url", url);
             if (minutes > 0) r.put("minutes", minutes);
@@ -308,7 +309,9 @@ final class Agent {
             // Abe reads the page first (a few seconds): the request waits for that, so the dashboard gets it with his
             // verdict. Held for 15 seconds at most; it goes without one if the page takes longer.
             r.put("hold", System.currentTimeMillis());
-            AskLog.asked(c, url.replaceFirst("^https?://(www\\.|m\\.)?", ""));
+            long until = AskLog.until(c, "site", url);
+            r.put("until", until);
+            AskLog.asked(c, url.replaceFirst("^https?://(www\\.|m\\.)?", ""), until, requestKey("site", url));
             arr.put(r);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 30); i < arr.length(); i++) keep.put(arr.get(i));
@@ -382,11 +385,14 @@ final class Agent {
             JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                if (kind.equals(o.optString("kind")) && (pkg == null ? "" : pkg).equals(o.optString("pkg"))) return; // already queued
+                if (kind.equals(o.optString("kind")) && (pkg == null ? "" : pkg).equals(o.optString("pkg")) && !o.optBoolean("cancelled")) return; // already queued
             }
+            askedAgain(c, requestKey(kind, pkg));
             JSONObject r = new JSONObject();
             r.put("kind", kind);
-            AskLog.asked(c, "time".equals(kind) ? "More screen time" : "store".equals(kind) ? (label == null ? "Play Store" : "Update for " + label) : label == null ? pkg : label);
+            long until = AskLog.until(c, kind, pkg);
+            r.put("until", until);
+            AskLog.asked(c, "time".equals(kind) ? "More screen time" : "store".equals(kind) ? (label == null ? "Play Store" : "Update for " + label) : label == null ? pkg : label, until, requestKey(kind, pkg));
             if (pkg != null) r.put("pkg", pkg);
             if (label != null) r.put("label", label);
             if (minutes > 0) r.put("minutes", minutes);
@@ -404,14 +410,70 @@ final class Agent {
             JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
-                if ("store".equals(o.optString("kind")) && pkg.equals(o.optString("pkg"))) return; // already queued
+                if ("store".equals(o.optString("kind")) && pkg.equals(o.optString("pkg")) && !o.optBoolean("cancelled")) return; // already queued
             }
+            askedAgain(c, requestKey("store", pkg));
             arr.put(new JSONObject().put("kind", "store").put("pkg", pkg).put("label", label == null ? pkg : label).put("update", true));
+            AskLog.asked(c, "Update for " + (label == null ? pkg : label), System.currentTimeMillis() + AskLog.DAY, requestKey("store", pkg));
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 20); i < arr.length(); i++) keep.put(arr.get(i));
             prefs(c).edit().putString("appRequests", keep.toString()).apply();
         } catch (JSONException ignored) {
         }
+    }
+
+    // ---------- a request taken back on the phone: it goes away on the dashboard too ----------
+
+    /** The name a request has on both sides: "time", "app:com.game", "site:https://...". */
+    static String requestKey(String kind, String what) {
+        return what == null || what.isEmpty() ? kind : kind + ":" + what;
+    }
+
+    static synchronized void cancelRequest(Context c, String key) {
+        try {
+            SharedPreferences p = prefs(c);
+            // One that was not sent yet stays in its list, marked: what is on its way right now is dropped by how many there were.
+            for (String list : new String[]{"appRequests", "siteRequests"}) {
+                JSONArray arr = new JSONArray(p.getString(list, "[]"));
+                boolean hit = false;
+                for (int i = 0; i < arr.length(); i++) {
+                    JSONObject o = arr.getJSONObject(i);
+                    if (!key.equals(list.startsWith("site") ? requestKey("site", o.optString("url")) : requestKey(o.optString("kind"), o.optString("pkg")))) continue;
+                    o.put("cancelled", true).remove("hold");
+                    hit = true;
+                }
+                if (hit) p.edit().putString(list, arr.toString()).apply();
+            }
+            JSONArray old = new JSONArray(p.getString("cancelRequests", "[]")), out = new JSONArray();
+            for (int i = Math.max(0, old.length() - 29); i < old.length(); i++) out.put(old.get(i));
+            p.edit().putString("cancelRequests", out.put(key).toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
+    /** Asked for again before "taken back" was sent: then it is not taken back. */
+    private static void askedAgain(Context c, String key) {
+        JSONArray old = peekCancelled(c), out = new JSONArray();
+        for (int i = 0; i < old.length(); i++) if (!key.equals(old.optString(i))) out.put(old.opt(i));
+        if (out.length() != old.length()) prefs(c).edit().putString("cancelRequests", out.toString()).apply();
+    }
+
+    static synchronized JSONArray peekCancelled(Context c) {
+        try {
+            return new JSONArray(prefs(c).getString("cancelRequests", "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    /** Sent: these are done (by name, not by number: one may have been asked for again meanwhile). */
+    static synchronized void dropCancelled(Context c, JSONArray sent) {
+        if (sent.length() == 0) return;
+        java.util.Set<String> done = new java.util.HashSet<>();
+        for (int i = 0; i < sent.length(); i++) done.add(sent.optString(i));
+        JSONArray all = peekCancelled(c), rest = new JSONArray();
+        for (int i = 0; i < all.length(); i++) if (!done.contains(all.optString(i))) rest.put(all.opt(i));
+        prefs(c).edit().putString("cancelRequests", rest.toString()).apply();
     }
 
     static synchronized JSONArray peekAppRequests(Context c) {

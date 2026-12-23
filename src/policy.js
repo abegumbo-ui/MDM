@@ -439,6 +439,44 @@ export function normalizeModeNow(v, now = Date.now()) {
   if (!Number.isFinite(until) || until <= now) return null;
   return { name: modeName(v.name), until: Math.min(until, now + 31 * 86400000), allowApps: pkgList(v.allowApps, 50), noInternet: v.noInternet === true };
 }
+/** What can be chosen for the way LockGuard itself looks on a phone (the same names as Look.java); the first of each is the usual one. */
+export const LOOK = {
+  base: ["auto", "light", "tint", "dark", "black"],
+  top: ["full", "quiet"],
+  chart: ["bars", "clock", "none"],
+  icons: ["one", "colored"],
+  corners: ["soft", "round", "square"],
+  letters: ["app", "phone", "serif", "typewriter", "hand"],
+  parts: ["most", "next", "ask", "asked"],
+  colors: ["#0A6847", "#0F766E", "#0C7C9C", "#1A4796", "#2563EB", "#5B37BF", "#8A2BA8", "#A8174F", "#C2263A", "#B3401F", "#FF7F61", "#F5A524", "#FFC233", "#C6F24E", "#7FDDB4", "#9CD2FF", "#17181B", "#5B6472"],
+  // id, name, page, color, top, icons
+  ready: [
+    ["forest", "Forest", "auto", "#0A6847", "full", "one"], ["ocean", "Ocean", "auto", "#1A4796", "full", "one"], ["carbon", "Carbon", "black", "#F5A524", "quiet", "one"],
+    ["sunny", "Sunny", "light", "#FFC233", "full", "colored"], ["berry", "Berry", "auto", "#A8174F", "full", "one"], ["sky", "Sky", "tint", "#9CD2FF", "full", "colored"],
+    ["grape", "Grape", "dark", "#5B37BF", "full", "one"], ["coral", "Coral", "tint", "#FF7F61", "full", "one"], ["ink", "Ink", "light", "#17181B", "full", "one"],
+    ["lime", "Lime", "black", "#C6F24E", "full", "one"], ["paper", "Paper", "light", "#1F4FD8", "quiet", "one"], ["brick", "Brick", "dark", "#B3401F", "full", "one"],
+  ],
+};
+export const isHexColor = (v) => /^#[0-9a-f]{6}$/i.test(String(v || ""));
+const emojiOnly = (v, n) => { const s = String(v || "").trim(); return s && [...s].length <= n && !/[A-Za-z0-9<>&"'\\]/.test(s) ? s : ""; };
+
+/** The look the parent chose for LockGuard on this phone, or null: then it looks the way it was chosen on the phone. lock = it cannot be changed there. */
+export function normalizeAppLook(v) {
+  if (!v || typeof v !== "object" || Array.isArray(v) || v.on === false) return null;
+  const one = (k) => (LOOK[k].includes(v[k]) ? v[k] : LOOK[k][0]);
+  return {
+    id: LOOK.ready.some((r) => r[0] === v.id) ? v.id : "own",
+    base: one("base"),
+    color: isHexColor(v.color) ? String(v.color).toUpperCase() : LOOK.colors[0],
+    top: one("top"), chart: one("chart"), icons: one("icons"), corners: one("corners"), letters: one("letters"),
+    text: Math.min(130, Math.max(85, Math.round(Number(v.text)) || 100)),
+    name: [...String(v.name || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim()].slice(0, 24).join("").trim(),
+    sign: emojiOnly(v.sign, 8),
+    home: Array.isArray(v.home) ? [...new Set(v.home.filter((p) => LOOK.parts.includes(p)))] : [...LOOK.parts],
+    lock: v.lock === true,
+  };
+}
+
 /** How an app's block page looks: {"*" or package: {title, color, icon, noAsk, noCode}}. Its words are in blockMessages. */
 export function normalizeBlockLooks(v) {
   const out = {};
@@ -447,7 +485,7 @@ export function normalizeBlockLooks(v) {
     const e = {};
     const title = String(raw.title || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim().slice(0, 60);
     if (title) e.title = title;
-    if (BLOCK_PAGE_COLORS.includes(raw.color)) e.color = raw.color;
+    if (isHexColor(raw.color)) e.color = raw.color.toUpperCase();
     const icon = String(raw.icon || "").trim();
     if (icon === "none" || (icon && [...icon].length <= 4 && !/[A-Za-z0-9<>&"']/.test(icon))) e.icon = icon;
     if (raw.noAsk === true) e.noAsk = true;
@@ -1227,6 +1265,7 @@ export function normalizeConfig(input) {
     modes: normalizeModes(c.modes),
     modeNow: normalizeModeNow(c.modeNow),
     blockLooks: normalizeBlockLooks(c.blockLooks),
+    appLook: normalizeAppLook(c.appLook),
     plans: normalizePlans(c.plans),
     dataLimits: normalizeDataLimits(c.dataLimits),
     // The "not allowed" page: your own words under the title, and its colour.
@@ -1535,6 +1574,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
   const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: cfg.youtubeOnlyApps && cfg.youtubeOnlyApps.on ? cfg.youtubeOnlyApps.allow || [] : null, reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: cfg.store, blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: cfg.phoneAdminLocked, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  // The held apps these rules know of: the phone lets one go only when it is in "allowed", or named here and shown all the same.
+  if (heldNew.size) out.heldSeen = [...heldNew].sort();
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
   out.filterExtras = cfg.browserFilter === "custom"
     ? cfg.filterKinds
@@ -1592,6 +1633,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.focusTimes = cfg.focusTimes || [];
   out.modeNow = cfg.modeNow || null;
   out.blockLooks = cfg.blockLooks || {};
+  if (cfg.appLook) out.appLook = cfg.appLook; // LockGuard's own look, when the parent chose one
   out.plans = (cfg.plans || []).filter((p) => p.on && p.type !== "setting"); // scheduled settings are applied here, in the rules themselves
   // Only the saved places a Focus time uses go to the phone (it checks where it is against them itself).
   const usedPlaces = new Set(out.focusTimes.filter((f) => f.on && f.place).map((f) => f.place));
@@ -1713,6 +1755,10 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);
   if (JSON.stringify(before.modes || []) !== JSON.stringify(after.modes || [])) lines.push("Modes changed: " + (after.modes || []).map((m) => m.name).join(", "));
   if (JSON.stringify(before.blockLooks || {}) !== JSON.stringify(after.blockLooks || {})) lines.push("The look of the block page changed");
+  if (JSON.stringify(normalizeAppLook(before.appLook)) !== JSON.stringify(normalizeAppLook(after.appLook))) {
+    const l = normalizeAppLook(after.appLook), r = l && LOOK.ready.find((x) => x[0] === l.id);
+    lines.push("LockGuard's look on the phone: " + (!l ? "chosen on the phone" : (r ? r[1] : "your own, " + l.color) + (l.lock ? ", cannot be changed there" : "")));
+  }
   if (JSON.stringify(before.focusTimes || []) !== JSON.stringify(after.focusTimes || [])) lines.push("Focus times: " + ((after.focusTimes || []).filter((f) => f.on).map((f) => f.name).join(", ") || "none"));
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))

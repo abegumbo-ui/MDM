@@ -9,18 +9,15 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
-import android.view.Gravity;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * "LockGuard needs Accessibility": shown by AccessGate when LockGuard's accessibility service is off and LockGuard cannot switch
  * it on itself. Runs in lock-task mode (only LockGuard, the Settings screens with the switch, and the phone app), and closes by
  * itself the moment the service is on.
  */
-public class AccessGateActivity extends Activity {
+public class AccessGateActivity extends Screen {
     static volatile boolean alive;
 
     private final Handler handler = new Handler(Looper.getMainLooper());
@@ -46,47 +43,29 @@ public class AccessGateActivity extends Activity {
         alive = true;
         setShowWhenLocked(false);
 
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        int pad = Ui.dp(this, 32);
-        root.setPadding(pad, pad, pad, pad);
-        root.setBackgroundColor(Ui.color(this, R.color.m3_surface));
-
-        android.widget.ImageView logo = Ui.logoView(this);
-        if (logo != null) Ui.add(root, logo, 0);
-
-        TextView title = Ui.headline(this, "LockGuard needs Accessibility");
-        title.setGravity(Gravity.CENTER);
-        Ui.add(root, title, 12);
-
-        TextView why = Ui.body(this, "LockGuard keeps this phone safe with its Accessibility switch, and it is off. "
-                + "The phone can be used again as soon as it is on.", false);
-        why.setGravity(Gravity.CENTER);
-        Ui.add(root, why, 12);
-
-        TextView how = Ui.body(this, "Tap the button, open LockGuard in the list (under Installed apps on Samsung), and switch it on. "
-                + "If Android says \"Restricted setting\", tap App info, then the ⋮ menu at the top, then \"Allow restricted settings\", and try again.", true);
-        how.setGravity(Gravity.CENTER);
-        Ui.add(root, how, 12);
-
-        Ui.add(root, Ui.button(this, "Turn on Accessibility", Ui.FILLED, v -> openSwitch()), 24);
-        Ui.add(root, Ui.button(this, "App info", Ui.TONAL, v -> {
+        Stage s = Stage.plain(this).icon(R.drawable.ic_shield_line);
+        s.title("Turn LockGuard back on");
+        s.text("LockGuard keeps this phone safe with its Accessibility switch, and that is off. The phone can be used again as soon as it is on.");
+        TextView how = s.text("Press the button, open LockGuard in the list (under Installed apps on a Samsung) and switch it on. If Android says \"Restricted setting\": App info, the three dots at the top, \"Allow restricted settings\", and try again.");
+        how.setTextSize(14);
+        how.setTextColor(s.soft(0.76f));
+        s.main("Turn it on", v -> openSwitch());
+        s.other("App info", v -> {
             try {
                 startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + getPackageName())));
             } catch (Exception e) {
                 Say.it(this, "Could not open App info.", true);
             }
-        }), 8);
-        Ui.add(root, Ui.button(this, "Emergency call", Ui.OUTLINED, v -> {
+        });
+        s.other("Emergency call", v -> {
             try {
                 startActivity(new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             } catch (Exception e) {
                 Say.it(this, "No phone app available.", true);
             }
-        }), 8);
-        Ui.add(root, Ui.button(this, "Administrator", Ui.OUTLINED, v -> promptMaster()), 8);
-        setContentView(root);
+        });
+        s.quiet("Parent code", v -> promptMaster());
+        s.show();
     }
 
     /** LockGuard's own page in Accessibility where the phone has one, otherwise the Accessibility list. */
@@ -138,13 +117,14 @@ public class AccessGateActivity extends Activity {
     }
 
     private void promptMaster() {
-        final EditText input = Ui.field(this, "Master code");
+        final EditText input = Ui.field(this, "Code");
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         Ui.alertDialog(this)
-                .setTitle("Administrator")
+                .setTitle("Parent code")
+                .setMessage("Leaves the phone open for an hour without it.")
                 .setView(input)
                 .setNegativeButton("Cancel", null)
-                .setPositiveButton("Leave for an hour", (d, w) -> {
+                .setPositiveButton("Leave it", (d, w) -> {
                     final String code = input.getText().toString();
                     new Thread(() -> {
                         final String err = Master.check(this, code);

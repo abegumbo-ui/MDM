@@ -12,10 +12,8 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
-import android.view.Gravity;
 import android.view.WindowManager;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
@@ -23,7 +21,7 @@ import android.widget.TextView;
  * open and over the lock screen, with a box to answer; and "ring", which plays the alarm sound at full volume, also when the phone is
  * silent, until someone presses Stop or a minute has passed. The volume goes back to what it was.
  */
-public class ParentCallActivity extends Activity {
+public class ParentCallActivity extends Screen {
     private static final int NOTE = 7719;
     private static final int RING_SECONDS = 60;
     private static MediaPlayer player;
@@ -132,49 +130,48 @@ public class ParentCallActivity extends Activity {
     private void build() {
         final boolean ringing = getIntent().getBooleanExtra("ring", false);
         final String text = getIntent().getStringExtra("text");
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setGravity(Gravity.CENTER);
-        int pad = Ui.dp(this, 28);
-        root.setPadding(pad, pad, pad, pad);
-        TextView small = Ui.body(this, ringing ? "Your parent is looking for this phone" : "Message from your parent", true);
-        small.setGravity(Gravity.CENTER);
-        root.addView(small);
-        TextView big = Ui.headline(this, ringing ? "Here I am" : text == null ? "" : text);
-        big.setGravity(Gravity.CENTER);
-        Ui.add(root, big, 12);
         if (ringing) {
-            Ui.add(root, Ui.button(this, "Stop", Ui.FILLED, v -> {
+            Stage s = Stage.plain(this).icon(R.drawable.ic_bell_tile);
+            s.title("Here I am");
+            s.text("Your parent is looking for this phone.");
+            s.main("Stop", v -> {
                 stopRing(getApplicationContext());
                 Agent.addEvent(this, "app", "Someone stopped the ringing: the phone was found");
                 AgentService.requestSync();
                 finish();
-            }), 32);
-        } else {
-            final boolean canAnswer = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
-            final EditText answer = Ui.field(this, "Answer (optional)");
-            if (canAnswer) Ui.add(root, answer, 28);
-            Ui.add(root, Ui.button(this, "OK", Ui.FILLED, v -> {
-                String a = canAnswer ? answer.getText().toString().trim() : "";
-                if (!a.isEmpty()) {
-                    AdminMessages.add(this, a, null);
-                    Agent.addMessage(this, a);
-                    Say.it(this, "Sent to your parent.", false);
-                } else {
-                    Agent.addEvent(this, "app", "Your message was read: " + text);
-                }
-                AgentService.requestSync();
-                try {
-                    getSystemService(NotificationManager.class).cancel(NOTE);
-                } catch (Exception ignored) {
-                }
-                finish();
-            }), 12);
+            });
+            s.show();
+            return;
         }
-        android.widget.ScrollView scroll = new android.widget.ScrollView(this);
-        scroll.setFillViewport(true);
-        scroll.addView(root);
-        scroll.setBackgroundColor(Ui.th(this).bg);
-        setContentView(scroll);
+        final boolean canAnswer = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
+        Stage s = Stage.plain(this).icon(R.drawable.ic_message_tile);
+        TextView from = s.text("From your parent");
+        from.setTextSize(15);
+        s.title(text == null ? "" : text);
+        final EditText answer = canAnswer ? s.field("Write back") : null;
+        final android.widget.Button ok = s.main("OK", v -> {
+            String a = answer == null ? "" : answer.getText().toString().trim();
+            if (!a.isEmpty()) {
+                AdminMessages.add(this, a, null);
+                Agent.addMessage(this, a);
+                Say.it(this, "Sent to your parent.", false);
+            } else {
+                Agent.addEvent(this, "app", "Your message was read: " + text);
+            }
+            AgentService.requestSync();
+            try {
+                getSystemService(NotificationManager.class).cancel(NOTE);
+            } catch (Exception ignored) {
+            }
+            finish();
+        });
+        if (answer != null) answer.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence x, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable x) {
+                ok.setText(x.toString().trim().isEmpty() ? "OK" : "Send");
+            }
+        });
+        s.show();
     }
 }

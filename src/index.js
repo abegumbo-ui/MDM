@@ -6,6 +6,7 @@ import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
+import { freshRequests, askedUntil } from "./requests.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
 import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
@@ -489,7 +490,7 @@ const publicDevice = (d) => ({
   adminPin: d.adminPin ? { pin: d.adminPin.pin, ok: !!d.adminPin.ok } : null,
   siteRequests: freshRequests(d.siteRequests),
   abeApproved: (d.abeApproved || []).filter((a) => Date.now() - a.at < 7 * 86400e3),
-  appRequests: freshRequests(d.appRequests),
+  appRequests: freshRequests(d.appRequests, Date.now(), d.info && d.info.tz),
   usage: d.usage || {},
   messages: d.messages || [],
   msgAlerts: (d.msgAlerts || []).slice(-100),
@@ -2462,6 +2463,15 @@ async function agentApi(request, env, url, ctx) {
       d.siteHistory = addSiteHistory(d.siteHistory, body.trafficLog.slice(0, 60), now);
       dirty = true;
     }
+    // Taken back on the phone: "time", "app:com.game", "site:https://...". Neither shown any more nor sent to the parent as something new.
+    const cancelled = new Set((Array.isArray(body.cancelRequests) ? body.cancelRequests : []).slice(0, 40).map((k) => String(k).slice(0, 505)));
+    if (cancelled.size) {
+      const had = (d.appRequests || []).length + (d.siteRequests || []).length;
+      d.appRequests = (d.appRequests || []).filter((r) => !cancelled.has(r.key));
+      d.siteRequests = (d.siteRequests || []).filter((r) => !cancelled.has("site:" + r.url));
+      if (d.appRequests.length + d.siteRequests.length !== had) dirty = true;
+    }
+    for (const k of ["appRequests", "siteRequests"]) if (Array.isArray(body[k])) body[k] = body[k].filter((r) => r && r.cancelled !== true); // taken back before it was sent
     if (Array.isArray(body.siteRequests) && body.siteRequests.length) {
       // Pages the person tried to open that weren't on the allowlist (with the child's own message,
       // if any); shown on the dashboard to approve or deny.
@@ -2503,10 +2513,13 @@ async function agentApi(request, env, url, ctx) {
     }
     if (Array.isArray(body.appRequests) && body.appRequests.length) {
       // Asked for from the phone's own User screen: "open the Play Store", or one particular blocked app.
-      const existing = freshRequests(d.appRequests);
+      const existing = freshRequests(d.appRequests, now, d.info && d.info.tz);
       const keys = new Set(existing.map((r) => r.key));
       const added = [];
       for (const r of body.appRequests.slice(0, 20)) {
+        const end = askedUntil(r, now);
+        if (!end) continue; // what it was about is over already (the phone was offline)
+        const add = (x) => added.push({ ...x, ...end });
         const kind = r && (r.kind === "store" || r.kind === "time") ? r.kind : r && r.kind === "app" && PKG_RE.test(r.pkg || "") ? "app" : null;
         // "I did a chore": only a chore on the administrator's own list counts, and its minutes come from that list, never from the phone.
         const chore = r && r.kind === "chore" ? ((d.config && d.config.chores) || []).find((ch) => ch.id === r.pkg) : null;
@@ -2515,7 +2528,7 @@ async function agentApi(request, env, url, ctx) {
           const reqKey = "selfinstall:" + r.pkg;
           if (keys.has(reqKey)) continue;
           keys.add(reqKey);
-          added.push({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          add({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
           continue;
         }
         // An app asked for in LockGuard's own store (outside the open categories, or the parent checks each one).
@@ -2523,7 +2536,7 @@ async function agentApi(request, env, url, ctx) {
           const reqKey = "storeapp:" + r.pkg;
           if (keys.has(reqKey)) continue;
           keys.add(reqKey);
-          added.push({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          add({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
           continue;
         }
         // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
@@ -2531,14 +2544,14 @@ async function agentApi(request, env, url, ctx) {
           const reqKey = "install:" + r.pkg;
           if (keys.has(reqKey)) continue;
           keys.add(reqKey);
-          added.push({ key: reqKey, kind: "install", pkg: r.pkg, label: String(r.label || "An app").slice(0, 160), at: now });
+          add({ key: reqKey, kind: "install", pkg: r.pkg, label: String(r.label || "An app").slice(0, 160), at: now });
           continue;
         }
         if (chore) {
           const reqKey = "chore:" + chore.id;
           if (keys.has(reqKey)) continue;
           keys.add(reqKey);
-          added.push({ key: reqKey, kind: "chore", pkg: chore.id, label: chore.name, minutes: chore.minutes, at: now });
+          add({ key: reqKey, kind: "chore", pkg: chore.id, label: chore.name, minutes: chore.minutes, at: now });
           continue;
         }
         if (!kind) continue;
@@ -2546,11 +2559,11 @@ async function agentApi(request, env, url, ctx) {
         if (keys.has(reqKey)) continue;
         keys.add(reqKey);
         const mins = askedMinutes(r);
-        added.push(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}) } : kind !== "app" ? { key: reqKey, kind, at: now } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
+        add(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}) } : kind !== "app" ? { key: reqKey, kind, at: now, ...(mins ? { minutes: mins } : {}) } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
         dirty = true;
       }
     }
@@ -2634,9 +2647,6 @@ async function agentApi(request, env, url, ctx) {
 
 // ---- standalone Browser API (per-device bearer token, no agent/MDM involved) ----
 /** Requests sent from a phone or a Browser: the address and the child's own message (if any). */
-/** Requests (websites, apps, Play Store, more time) that nobody answered within a week go away by themselves,
- * so the list never piles up; the child can simply ask again. */
-const REQUEST_KEEP_MS = 7 * 24 * 3600 * 1000;
 /**
  * A check-in read the record at its start (atStart); latest is what is stored now. Takes over what only the
  * dashboard changes (the codes, a newer administrator code, settings the check-in itself left alone, commands
@@ -2696,16 +2706,12 @@ export function abeApproves(d, added, now) {
   return done;
 }
 
-function freshRequests(list, now = Date.now()) {
-  return (Array.isArray(list) ? list : []).filter((r) => r && (!r.at || now - r.at < REQUEST_KEEP_MS));
-}
-
 function siteRequestsFrom(list, seen, now) {
   return list
     .slice(0, 20)
-    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300), minutes: askedMinutes(r), abe: abeVerdict(r && r.abe) }))
-    .filter((r) => r.url && !seen.has(r.url) && (seen.add(r.url), true))
-    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}), ...(r.minutes ? { minutes: r.minutes } : {}), ...(r.abe ? { abe: r.abe } : {}) }));
+    .map((r) => ({ url: String((r && r.url) || "").slice(0, 500), note: String((r && r.note) || "").trim().slice(0, 300), minutes: askedMinutes(r), abe: abeVerdict(r && r.abe), end: askedUntil(r, now) }))
+    .filter((r) => r.url && r.end && !seen.has(r.url) && (seen.add(r.url), true))
+    .map((r) => ({ url: r.url, at: now, ...(r.note ? { note: r.note } : {}), ...(r.minutes ? { minutes: r.minutes } : {}), ...(r.abe ? { abe: r.abe } : {}), ...r.end }));
 }
 
 /** What Abe on the phone made of a requested page: {v: "safe" | "unsure" | "unsafe", k: kind, w: why, t: title}, or null. */

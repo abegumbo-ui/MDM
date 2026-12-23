@@ -84,6 +84,7 @@
             android:exported="false" />
 
         <activity
+            android:windowSoftInputMode="adjustResize"
             android:name=".CodeEntryActivity"
             android:exported="false" />
 
@@ -104,9 +105,17 @@
         </activity>
 
         <activity
+            android:windowSoftInputMode="adjustResize"
             android:name=".UserActivity"
             android:exported="false" />
 
+        <activity
+            android:name=".UpdatesActivity"
+            android:exported="false" />
+        <activity
+            android:name=".LookActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
         <activity
             android:name=".MyAppsActivity"
             android:exported="false" />
