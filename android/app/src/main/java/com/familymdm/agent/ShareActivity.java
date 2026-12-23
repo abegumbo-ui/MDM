@@ -44,18 +44,32 @@ public class ShareActivity extends Activity {
     }
 
     private void askApp(final String pkg, String text, String link) {
-        // "Check out Chess on Google Play!" is what the Play Store writes; its title is in the subject on some phones.
-        Matcher n = Pattern.compile("(?i)check out \"?(.{2,60}?)\"?(?: on google play|!|$)").matcher(text);
-        final String name = n.find() ? n.group(1) : pkg;
-        done(Ui.alertDialog(this).setTitle("Ask for " + name + "?").setMessage("Your parent gets your request, and you get a notification with the answer.")
-                .setPositiveButton("Ask", (d, w) -> sent(() -> Agent.addAppRequest(this, "storeapp", pkg, name), name)));
+        // "Check out "Chess"" is what the Play Store writes. Without that: the longest part of the app's address (com.duolingo: Duolingo).
+        Matcher n = Pattern.compile("(?i)check out \"?(.{2,60}?)\"?(?: on google play|!|$|\\s+https?:)").matcher(text.replace('\n', ' '));
+        String name = n.find() ? n.group(1).trim() : "";
+        if (name.isEmpty()) {
+            for (String part : pkg.split("\\.")) if (part.length() > name.length() && !part.matches("(?i)android|google|mobile")) name = part;
+            name = name.isEmpty() ? pkg : name.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + name.substring(1);
+        }
+        done(AskBox.store(this, pkg, name, this::close));
     }
 
     private void askLink(final String link, Uri u) {
-        String host = u.getHost() == null ? link : u.getHost().replaceFirst("^(www|m)\\.", "");
-        final int[] minutes = {60};
-        done(Ui.alertDialog(this).setTitle("Ask to open this?").setMessage(host + (u.getPath() == null || u.getPath().length() < 2 ? "" : u.getPath())).setView(Requests.timeChips(this, minutes))
-                .setPositiveButton("Ask", (d, w) -> sent(() -> Agent.addSiteRequest(this, link, null, Requests.minutesOf(minutes[0])), host)));
+        done(AskBox.site(this, link, null, this::close));
+    }
+
+    private Sheet sheet;
+
+    private void close() {
+        if (sheet != null) sheet.dismiss();
+    }
+
+    private void done(AskBox b) {
+        sheet = Ui.alertDialog(this).setView(b).setKeyboard(false).setOnDismissListener(d -> {
+            finish();
+            overridePendingTransition(0, 0);
+        }).create();
+        sheet.show();
     }
 
     private void message(String text) {

@@ -124,6 +124,11 @@
             android:name=".SchedulesActivity"
             android:exported="false" />
 
+        <!-- The locked apps, or the ones waiting for the parent: one list each, opened from Apps. -->
+        <activity
+            android:name=".AppListActivity"
+            android:exported="false" />
+
         <!-- A message from the parent, or "ring" to find the phone: over whatever is open and over the lock screen. -->
         <activity
             android:name=".ParentCallActivity"

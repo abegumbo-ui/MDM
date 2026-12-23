@@ -25,14 +25,22 @@ public final class SiteCategoryCheck {
         check(SiteCategory.MISC.equals(SiteCategory.labelFor("https://some-small-site.example/page")), "an unknown site is Miscellaneous");
         check(SiteCategory.MISC.equals(SiteCategory.labelFor(null)), "no address is Miscellaneous");
 
-        String page = BlockedPage.notAllowed("https://www.foxnews.com/politics/x", "Only the sites that were approved open on this phone.", null);
-        check(page.contains("This site is not allowed") && page.contains(">News<"), "the blocked page shows the category");
-        check(page.contains("Only the sites that were approved open on this phone.") && page.contains("https://www.foxnews.com/politics/x"), "and still the reason and the address");
-        check(page.contains(BlockedPage.CONTACT), "and still the contact line");
-        String misc = BlockedPage.notAllowed("https://some-small-site.example/", null, "<a class=b href='x'>Ask for this site</a>");
-        check(!misc.contains("Miscellaneous") && misc.contains("Ask for this site"), "an unknown site shows no kind label (Miscellaneous read like the reason) and keeps the buttons it was given");
-        String none = BlockedPage.notAllowed("not-an-address", "why", null);
-        check(!none.contains("Miscellaneous"), "no category label when there is no web address");
+        String form = BlockedPage.ask("https://ask.example/ask", null, null, "https://www.foxnews.com/politics/x", false);
+        String page = BlockedPage.notAllowed("https://www.foxnews.com/politics/x", "Only the sites that were approved open on this phone.", form);
+        check(page.contains(">foxnews.com is blocked<") && page.contains("Ask to open it"), "the blocked page says which site it is, and can be asked for");
+        check(!page.contains("Only the sites that were approved") && !page.contains("<p>"), "a reason that only says it is blocked is left out");
+        check(page.contains("Just this page") && page.contains("Why do you need it?") && page.contains("method=post"), "the panel: which part, why, for how long");
+        check(!BlockedPage.ask("https://ask.example/ask", null, null, "https://foxnews.com/", false).contains("Just this page"), "a front page: only the whole site");
+        check(BlockedPage.ask("https://ask.example/ask", null, null, "https://foxnews.com/", true).contains("Asked<"), "asked for already: the button says so");
+        String code = BlockedPage.ask(null, "https://ask.example/unlock", "<option value='60'>1 hour</option>", "https://foxnews.com/", false);
+        check(code.contains("I have a code") && !code.contains("Why do you need it?"), "only a code");
+        check(BlockedPage.notAllowed("https://game.example/", "Closed right now. It opens at 3:00 PM.", null).contains("It opens at 3:00 PM."), "when it opens is said");
+        BlockedPage.setLook("Not in our home.", "#FFE066");
+        String own = BlockedPage.notAllowed("https://game.example/", "Closed right now.", null);
+        check(own.contains("Not in our home.") && own.contains("--p:#FFE066") && own.contains("--i:#17181A"), "the parent's own words and color, with words that can be read on it");
+        BlockedPage.setLook("", "");
+        check(BlockedPage.notAllowed("not-an-address", "why", null).contains(BlockedPage.NOT_ALLOWED), "no web address: a plain title");
+        check(BlockedPage.notAllowed("https://x.example/?a='><script>", null, BlockedPage.ask("https://ask.example/ask", null, null, "https://x.example/?a='><script>", false)).indexOf("<script") < 0, "an address cannot put anything on the page");
         System.out.println("SiteCategoryCheck OK");
     }
 }

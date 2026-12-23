@@ -146,7 +146,7 @@ function renderAppStore(m,dv){
  const save=async function(msg){c.store=st;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'App store'),
   h('div',{class:'mute'},'LockGuard’s own app store on the phone. They search and install with no Google account, within these rules. Anything else they can ask for.'));
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone.')),
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'App store on this phone'),h('div',{class:'mute'},'Off: the store is hidden on the phone. That is how a new phone starts.')),
   sw(st.on,function(on){st.on=on;save(on?'The app store is on.':'The app store is off on this phone.')})));
  {// Open it for a while: the store is off, and a plan turns it on for that long (the phone closes it again by itself).
   const plans=(c.plans||[]).filter(function(p){return p&&p.type==='setting'&&p.set&&p.set.storeOn});

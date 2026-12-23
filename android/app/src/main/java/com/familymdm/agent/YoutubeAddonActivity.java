@@ -766,14 +766,14 @@ public class YoutubeAddonActivity extends Activity {
         boolean mu = music();
         String field = known
                 ? "<p>" + esc(url) + "</p><input type=hidden name=w value='x'>"
-                : "<input name=w autocomplete=off placeholder='" + (mu ? "The name of a song, album or artist, or a link" : "A link, or the name of a channel or video") + "' style='font-size:17px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px'>";
+                : "<input name=w autocomplete=off placeholder='" + (mu ? "The name of a song, album or artist, or a link" : "A link, or the name of a channel or video") + "'>";
         String searchBase = mu ? "https://music.youtube.com/search?q=" : "https://www.youtube.com/results?search_query=";
         return page(known ? "Ask your parent" : (mu ? "Ask for a song, album or artist" : "Ask for a channel or video"), known ? "Your parent gets this on the dashboard." : "Paste a link, or write what you are looking for.",
                 "<form onsubmit=\"var v=this.w.value.trim();if(!v)return false;var u=this.u.value||(/youtu\\.?be|youtube\\.com|^https?:/i.test(v)?(v.indexOf('://')<0?'https://'+v:v):'" + searchBase + "'+encodeURIComponent(v));"
                         + "location.href='" + SCHEME + "://request?u='+encodeURIComponent(u)+'&note='+encodeURIComponent(this.n.value.trim());return false\">"
                         + "<input type=hidden name=u value='" + (known ? esc(url) : "") + "'>" + field
-                        + "<textarea name=n rows=3 placeholder='Message to your parent (optional)' style='margin-top:12px;font-size:16px;padding:12px;width:100%;box-sizing:border-box;border:1px solid #999;border-radius:12px'></textarea>"
-                        + "<button class=b style='border:0;width:100%'>Send</button></form>" + homeButton());
+                        + "<textarea name=n rows=3 placeholder='Message to your parent (optional)'></textarea>"
+                        + "<button class=b>Send</button></form>" + homeButton());
     }
 
     private static String askButton(String url, String label) {
@@ -786,12 +786,12 @@ public class YoutubeAddonActivity extends Activity {
 
     private String notAllowed(String url, String reason, String buttons) {
         buttons = "<a class=b href='" + SCHEME + "://back'>Go back</a>" + buttons.replace("class=b href='" + SCHEME + "://ask", "class='b o' href='" + SCHEME + "://ask");
-        return com.familymdm.agent.sitepolicy.BlockedPage.raw(com.familymdm.agent.sitepolicy.BlockedPage.titleFor(url),
-                "<p>" + esc(com.familymdm.agent.sitepolicy.BlockedPage.CONTACT) + "</p>" + (reason != null ? "<p>" + esc(reason) + "</p>" : "")
-                        + "<p style='font-size:13px'>" + esc(url) + "</p>", buttons);
+        SitePages.look(this);
+        return com.familymdm.agent.sitepolicy.BlockedPage.raw(com.familymdm.agent.sitepolicy.BlockedPage.titleFor(url), reason == null ? "" : "<p>" + esc(reason) + "</p>", buttons);
     }
 
-    private static String page(String title, String body, String buttons) {
+    private String page(String title, String body, String buttons) {
+        SitePages.look(this);
         return com.familymdm.agent.sitepolicy.BlockedPage.raw(title, body == null || body.isEmpty() ? "" : "<p>" + body + "</p>", buttons);
     }
 

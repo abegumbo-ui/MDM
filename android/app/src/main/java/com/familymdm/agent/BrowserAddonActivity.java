@@ -42,7 +42,7 @@ public class BrowserAddonActivity extends Activity {
 
     private WebView webView;
     private FrameLayout contentHost;
-    private LinearLayout overlay;
+    private FrameLayout overlay;
     private EditText addressBar;
     private final java.util.Set<String> reportedHostsThisSession = new java.util.HashSet<>();
 
@@ -157,7 +157,7 @@ public class BrowserAddonActivity extends Activity {
                     SiteTime.add(BrowserAddonActivity.this, h, 5000);
                     String closed = SiteSchedules.closedNow(BrowserAddonActivity.this, h);
                     if (closed != null) {
-                        showClosed(closed);
+                        showClosed(h, closed);
                         webView.loadUrl("about:blank");
                     } else if (SiteTime.exhausted(BrowserAddonActivity.this, h)) {
                         showTimeUp(h);
@@ -172,30 +172,44 @@ public class BrowserAddonActivity extends Activity {
     };
 
     /** Website hours: this site is closed at this hour. */
-    private void showClosed(String why) {
-        webView.setVisibility(View.GONE);
-        ensureOverlay();
-        overlay.removeAllViews();
-        overlay.addView(Ui.titleText(this, "Closed right now"));
-        overlay.addView(Ui.body(this, why, true));
+    private void showClosed(String host, String why) {
+        Stage s = Stage.plain(this).site(host);
+        s.title(host.replaceFirst("^(www|m)\\.", "") + " is closed right now");
+        s.text(why);
+        s.main("Go to the start page", v -> load(HOME_URL));
+        overlay(s);
     }
 
     private void showTimeUp(String host) {
-        webView.setVisibility(View.GONE);
-        ensureOverlay();
-        overlay.removeAllViews();
-        overlay.addView(Ui.titleText(this, "Time is up for today"));
-        overlay.addView(Ui.body(this, SiteTime.message(this, host), true));
-        overlay.addView(Ui.button(this, "Ask for more time", Ui.TONAL, v -> {
-            Agent.addAppRequest(this, "time", null, null);
-            AgentService.requestSync();
-            toast("Your parent was asked for more time.");
-        }));
-        overlay.addView(Ui.button(this, "Go to the start page", Ui.OUTLINED, v -> load(HOME_URL)));
+        Stage s = Stage.state(this, Ui.th(this).heroWarn).icon(R.drawable.ic_hourglass);
+        s.title("Time's up for " + host.replaceFirst("^(www|m)\\.", ""));
+        if (!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null) {
+            final android.widget.Button[] ask = new android.widget.Button[1];
+            Runnable paint = () -> {
+                if (AskLog.waitingFor(this, "time") != null) s.rest(ask[0], "Asked", R.drawable.ic_check);
+                else s.wake(ask[0], "Ask for more time");
+            };
+            s.panel(AskBox.time(this, () -> {
+                s.pushUp();
+                paint.run();
+            }));
+            ask[0] = s.mainOrClose("Ask for more time", v -> s.pull(), v -> load(HOME_URL));
+            paint.run();
+        } else s.main("Go to the start page", v -> load(HOME_URL));
+        overlay(s);
+    }
+
+    /** Something that never opens here, with nothing to ask for. */
+    private void showNo(String title) {
+        Stage s = Stage.plain(this).icon(R.drawable.ic_lock_tile);
+        s.title(title);
+        s.main("Go to the start page", v -> load(HOME_URL));
+        overlay(s);
     }
 
     @Override
     public void onBackPressed() {
+        if (stopped != null && stopped.pushUp()) return;
         if (webView.canGoBack()) webView.goBack();
         else super.onBackPressed();
     }
@@ -323,7 +337,7 @@ public class BrowserAddonActivity extends Activity {
         String hostNow = SitePolicy.hostOf(url);
         String closedNow = hostNow == null ? null : SiteSchedules.closedNow(this, hostNow);
         if (closedNow != null) { // website hours: closed at this hour
-            showClosed(closedNow);
+            showClosed(hostNow, closedNow);
             return true;
         }
         if (hostNow != null && SiteTime.exhausted(this, hostNow)) { // the day's allowance for this site is used up
@@ -332,12 +346,7 @@ public class BrowserAddonActivity extends Activity {
         }
         boolean imageSearch = Protection.blocksImageSearch(this, url);
         if (imageSearch || com.familymdm.agent.sitepolicy.WordFilter.match(url, BlockedWords.list(this)) != null) {
-            webView.setVisibility(View.GONE);
-            ensureOverlay();
-            overlay.removeAllViews();
-            overlay.addView(Ui.titleText(this, "Not available"));
-            overlay.addView(Ui.body(this, imageSearch ? "Image search is turned off on this phone." : "This page or search has a blocked word in it.", true));
-            overlay.addView(Ui.button(this, "Go to the start page", Ui.TONAL, v -> load(HOME_URL)));
+            showNo(imageSearch ? "Image search is off" : "That has a blocked word in it");
             return true;
         }
         if (WebFilter.youtubeRestricted(this) && isYoutubeAddress(url)) {
@@ -351,12 +360,7 @@ public class BrowserAddonActivity extends Activity {
                 hideOverlay();
                 return false;
             }
-            webView.setVisibility(View.GONE);
-            ensureOverlay();
-            overlay.removeAllViews();
-            overlay.addView(Ui.titleText(this, "Not available"));
-            overlay.addView(Ui.body(this, "This part of YouTube isn't available.", true));
-            overlay.addView(Ui.button(this, "Go to the start page", Ui.TONAL, v -> load(HOME_URL)));
+            showNo("This part of YouTube is blocked");
             return true;
         }
         List<SitePolicy.Site> sites = currentSites();
@@ -412,11 +416,9 @@ public class BrowserAddonActivity extends Activity {
             YoutubeLookup.start(this, video, () -> runOnUiThread(() -> {
                 if (!isFinishing()) load(url); // now the channel is known, so this decides for real
             }));
-            webView.setVisibility(View.GONE);
-            ensureOverlay();
-            overlay.removeAllViews();
-            overlay.addView(Ui.titleText(this, "Checking this video…"));
-            overlay.addView(Ui.body(this, "Making sure it is from an allowed channel.", true));
+            Stage s = Stage.plain(this).icon(R.drawable.ic_hourglass);
+            s.title("Checking this video");
+            overlay(s);
             return YT_PENDING;
         }
         return SitePolicy.youtubeChannelAllowed(known, sites) ? YT_ALLOW : YT_NO;
@@ -464,71 +466,64 @@ public class BrowserAddonActivity extends Activity {
 
     // ---------- blocked pages ----------
 
+    /** The page in the middle of the browser when a site does not open; its panel closes with Back. */
+    private Stage stopped;
+
     private void showAdultBlocked() {
-        webView.setVisibility(View.GONE);
-        ensureOverlay();
-        overlay.removeAllViews();
-        overlay.addView(Ui.titleText(this, "Not available"));
-        overlay.addView(Ui.body(this, "This kind of site isn't available in this browser.", true));
-        overlay.addView(Ui.button(this, "Go to the start page", Ui.TONAL, v -> load(HOME_URL)));
+        showNo("Not in this browser");
     }
 
     private void showBlocked(final String url) {
-        webView.setVisibility(View.GONE);
-        ensureOverlay();
-        overlay.removeAllViews();
-        overlay.addView(Ui.titleText(this, "This page isn't allowed"));
-        String kindOfSite = com.familymdm.agent.sitepolicy.SiteCategory.labelFor(url);
-        if (!com.familymdm.agent.sitepolicy.SiteCategory.MISC.equals(kindOfSite)) overlay.addView(Ui.body(this, "Kind of site: " + kindOfSite, true));
-        overlay.addView(Ui.body(this, url, true));
-        overlay.addView(Ui.button(this, "Ask for just this page", Ui.TONAL, v -> {
-            Requests.pickTime(this, url, minutes -> {
-                Agent.addSiteRequest(this, url, null, minutes);
-                AgentService.requestSync();
-                toast("Sent. You get a notification when your parent answers.");
-            });
-        }));
         final String siteHost = SitePolicy.hostOf(url);
-        if (siteHost != null && !SitePolicy.isYoutubeHost(siteHost)) {
-            overlay.addView(Ui.button(this, "Ask for the whole site (" + siteHost + ")", Ui.TONAL, v -> {
-                Requests.pickTime(this, siteHost, minutes -> {
-                    Agent.addSiteRequest(this, "https://" + siteHost + "/", "Wants the whole site.", minutes);
-                    AgentService.requestSync();
-                    toast("Sent. You get a notification when your parent answers.");
-                });
-            }));
-        }
-        // The user code (not the administrator's): opens the whole site (or, on YouTube, this page) for a while, if the parent allows it.
-        if (UnlockCode.siteCodesPossible(this)) {
-            final String codeType = siteHost != null && !SitePolicy.isYoutubeHost(siteHost) ? "domain" : "exact";
-            overlay.addView(Ui.button(this, "I have a code", Ui.TONAL, v -> {
-                String why = UnlockCode.adultRefusal(this, url);
-                if (why != null) {
-                    toast(why);
-                    return;
-                }
-                UnlockCode.ask(this, "Open " + ("domain".equals(codeType) ? siteHost : "this page"), (code, minutes) -> UnlockCode.openSite(this, code, url, codeType, minutes), () -> load(url));
-            }));
-        }        if (UserActivity.menuOn(this, "codes")) {
-            overlay.addView(Ui.button(this, "Allow this page (master code)", Ui.OUTLINED, v -> promptApprove(url, "exact")));
-            overlay.addView(Ui.button(this, "Allow the whole site (master code)", Ui.OUTLINED, v -> promptApprove(url, "domain")));
-        }
-        overlay.addView(Ui.button(this, "Go to the start page", Ui.OUTLINED, v -> load(HOME_URL)));
+        final boolean youtube = siteHost != null && SitePolicy.isYoutubeHost(siteHost);
+        Stage s = Stage.plain(this).site(siteHost);
+        s.title(com.familymdm.agent.sitepolicy.BlockedPage.titleFor(url));
+        boolean code = UnlockCode.siteCodesPossible(this), master = UserActivity.menuOn(this, "codes");
+        final String codeType = siteHost != null && !youtube ? "domain" : "exact";
+        final android.widget.Button[] ask = new android.widget.Button[1];
+        Runnable paint = () -> {
+            if (AskBox.siteWaiting(this, url) != null) s.rest(ask[0], "Asked", R.drawable.ic_check);
+            else s.wake(ask[0], "Ask to open it");
+        };
+        s.panel(AskBox.site(this, url, code || master ? () -> {
+            if (!code) { // only the administrator's code: this page, or its whole site
+                promptApprove(url, codeType);
+                return;
+            }
+            // The user code (not the administrator's): opens the whole site (or, on YouTube, this page) for a while, if the parent allows it.
+            String why = UnlockCode.adultRefusal(this, url);
+            if (why != null) {
+                toast(why);
+                return;
+            }
+            UnlockCode.ask(this, "Open " + ("domain".equals(codeType) ? siteHost : "this page"), (c, minutes) -> UnlockCode.openSite(this, c, url, codeType, minutes), () -> load(url));
+        } : null, () -> {
+            s.pushUp();
+            paint.run();
+        }));
+        ask[0] = s.mainOrClose("Ask to open it", v -> s.pull(), v -> {
+            if (webView.canGoBack()) webView.goBack();
+            else load(HOME_URL);
+        });
+        paint.run();
+        overlay(s);
     }
 
-    private void ensureOverlay() {
+    private void overlay(Stage s) {
+        stopped = s;
+        webView.setVisibility(View.GONE);
         if (overlay == null) {
-            overlay = new LinearLayout(this);
-            overlay.setOrientation(LinearLayout.VERTICAL);
-            int pad = Ui.dp(this, 20);
-            overlay.setPadding(pad, pad, pad, pad);
+            overlay = new FrameLayout(this);
             contentHost.addView(overlay, new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         }
+        overlay.removeAllViews();
+        overlay.addView(s.view(false), new FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.MATCH_PARENT));
         overlay.setVisibility(View.VISIBLE);
     }
 
     private void hideOverlay() {
         webView.setVisibility(View.VISIBLE);
+        stopped = null;
         if (overlay != null) overlay.setVisibility(View.GONE);
     }
 

@@ -22,7 +22,7 @@ import android.widget.ScrollView;
  */
 final class PullDown extends FrameLayout {
     private final Activity a;
-    private final View page, shade;
+    private final View page, scrolls, shade;
     private final LinearLayout panel;
     private final ScrollView scroll;
     private final int pageColor, panelColor, slop;
@@ -34,10 +34,12 @@ final class PullDown extends FrameLayout {
     private ValueAnimator run;
     private int tallest, wide;
 
-    PullDown(Activity a, View page, View content, int pageColor, boolean bars) {
+    /** scrolls: the part of the page that scrolls, when it does not all fit. */
+    PullDown(Activity a, View page, View scrolls, View content, int pageColor, boolean bars) {
         super(a);
         this.a = a;
         this.page = page;
+        this.scrolls = scrolls;
         this.pageColor = pageColor;
         this.bars = bars;
         Theme t = Theme.get(a);
@@ -116,12 +118,6 @@ final class PullDown extends FrameLayout {
         if (bars) Theme.bars(a, Ui.mix(panelColor, pageColor, open), Ui.mix(Color.BLACK, pageColor, open * 0.5f));
     }
 
-    boolean isOpen() {
-        return open > 0f && (run == null || !run.isRunning() || (float) run.getAnimatedValue() > 0f && opening);
-    }
-
-    private boolean opening;
-
     void open() {
         settle(true);
     }
@@ -134,7 +130,6 @@ final class PullDown extends FrameLayout {
     }
 
     private void settle(boolean to) {
-        opening = to;
         if (run != null) run.cancel();
         if (!to) {
             InputMethodManager im = (InputMethodManager) a.getSystemService(Activity.INPUT_METHOD_SERVICE);
@@ -154,7 +149,7 @@ final class PullDown extends FrameLayout {
     private boolean startsDrag(MotionEvent e) {
         float dx = e.getX() - downX, dy = e.getY() - downY;
         if (Math.abs(dy) < slop || Math.abs(dy) < Math.abs(dx) * 1.2f) return false;
-        if (open < 1f) return dy > 0 ? !page.canScrollVertically(-1) : open > 0f;
+        if (open < 1f) return dy > 0 ? !scrolls.canScrollVertically(-1) : open > 0f;
         // Down already: up again with a swipe up, unless that scrolls what is in it.
         boolean inPanel = downY < panel.getHeight();
         return dy < 0 && (!inPanel || !scroll.canScrollVertically(1));

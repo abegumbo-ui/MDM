@@ -124,7 +124,7 @@ final class TlsInspection {
             if (hostRule != null) {
                 String d0 = r.headers.get("Sec-Fetch-Dest"), a0 = r.headers.get("Accept");
                 boolean page0 = d0 != null ? d0.equals("document") : a0 != null && a0.startsWith("text/html");
-                if (page0) return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), hostRule, null));
+                if (page0) return InspectProxy.Response.html(403, blocked(c, r.url(), hostRule));
                 return new InspectProxy.Response(403, "text/plain", "Closed on this phone.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             String why = c == null ? null : BrowserCategoryFilter.refusalViaProxy(c, r.host);
@@ -137,7 +137,7 @@ final class TlsInspection {
                 else if (!page && BrowserCategoryFilter.approvedReferer(c, r.headers.get("Referer"))) why = null;
             }
             if (why != null) {
-                if (page) return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), why, askLinks(r.url())));
+                if (page) return InspectProxy.Response.html(403, blocked(c, r.url(), why));
                 return new InspectProxy.Response(403, "text/plain", "Closed on this phone.".getBytes(java.nio.charset.StandardCharsets.UTF_8));
             }
             return rules.onRequest(r);
@@ -185,58 +185,38 @@ final class TlsInspection {
     /** A made-up web address the blocked page's buttons point at (https): the filter answers it itself, nothing leaves the phone. */
     private static final String ASK_HOST = "ask.mdm.invalid";
 
-    /** "Ask for this site" under a blocked page: just this page, or the whole site (never offered for YouTube, which is asked for one channel or video at a time). */
-    private static String askLinks(String url) {
-        try {
-            String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url);
-            if (host == null || url == null || !url.startsWith("http") || com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host)) return null;
-            // https, not http: the browser engine inside apps refuses plain http links (ERR_CLEARTEXT_NOT_PERMITTED, seen on the A16); the filter
-            // inspects https and answers this made-up address itself, so it works the same in Chrome and in our Browser.
-            // A plain form (no script): "For how long?" goes with the request as m (minutes, or "today").
-            String esc = com.familymdm.agent.sitepolicy.BlockedPage.esc(url);
-            return "<form action='https://" + ASK_HOST + "/ask' method='get' style='margin-top:14px'>"
-                    + "<input type='hidden' name='u' value='" + esc + "'>"
-                    + "<p style='margin:4px 0'>For how long?</p>"
-                    + "<select name='m' style='font:inherit;font-size:16px;padding:10px;width:100%;border-radius:12px;border:1px solid #999;background:transparent;color:inherit'>"
-                    + "<option value='0'>Always</option><option value='15'>15 minutes</option><option value='30'>30 minutes</option>"
-                    + "<option value='60'>1 hour</option><option value='120'>2 hours</option><option value='today'>Rest of today</option></select>"
-                    + "<button class='b o' type='submit' name='s' value='page'>Ask for just this page</button>"
-                    + "<button class='b o' type='submit' name='s' value='site'>Ask for the whole site (" + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + ")</button>"
-                    + "</form>" + codeForm(url, host);
-        } catch (RuntimeException e) {
-            return null;
-        }
+    /** The page for a site that does not open, in LockGuard's look, with asking for it (never for YouTube, which is asked for one channel or video at a time) and a code when they may use one. */
+    private static String blocked(Context c, String url, String why) {
+        SitePages.look(c);
+        String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url);
+        boolean web = host != null && url.startsWith("http");
+        boolean ask = web && !com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) && UserActivity.menuOn(c, "site") && !Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null;
+        // The user code (not the administrator's) opens the whole site for a while, if the parent allows it and the site may be opened with it.
+        boolean code = web && UnlockCode.siteCodesPossible(c) && UnlockCode.adultRefusal(c, url) == null;
+        // https, not http: the browser engine inside apps refuses plain http links (seen on the A16); the filter inspects https and answers this
+        // made-up address itself. Both go with POST, so neither a reason nor a code shows in the address or the browser's history.
+        return com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, why, ask || code
+                ? com.familymdm.agent.sitepolicy.BlockedPage.ask(ask ? "https://" + ASK_HOST + "/ask" : null, code ? "https://" + ASK_HOST + "/unlock" : null, code ? codeTimes(c) : null, url, ask && AskBox.siteWaiting(c, url) != null)
+                : null);
     }
 
-    /**
-     * "I have a code" on a blocked page: the user code (not the administrator's) opens the whole site for a while, if the parent allows it
-     * and the site may be opened with it. Sent with POST so the code never shows in the address or the browser's history.
-     */
-    private static String codeForm(String url, String host) {
-        Context c = appContext;
-        if (c == null || !UnlockCode.siteCodesPossible(c) || UnlockCode.adultRefusal(c, url) != null) return "";
-        String esc = com.familymdm.agent.sitepolicy.BlockedPage.esc(url);
+    /** How long a code may open a site for. */
+    private static String codeTimes(Context c) {
         int max = UnlockCode.isSet(c) ? UnlockCode.maxMinutes(c) : 240;
         StringBuilder opts = new StringBuilder();
         for (int m : new int[]{15, 30, 60, 120, 240, 1440}) {
             if (m > max) break;
             opts.append("<option value='").append(m).append("'").append(m == Math.min(60, max) ? " selected" : "").append(">").append(m == 1440 ? "A whole day" : Requests.words(m)).append("</option>");
         }
-        String field = "font:inherit;font-size:16px;padding:10px;width:100%;box-sizing:border-box;border-radius:12px;border:1px solid #999;background:transparent;color:inherit;margin-top:8px";
-        return "<form action='https://" + ASK_HOST + "/unlock' method='post' style='margin-top:22px'>"
-                + "<p style='margin:4px 0;font-weight:600'>I have a code</p>"
-                + "<input type='hidden' name='u' value='" + esc + "'>"
-                + "<select name='m' style='" + field + "'>" + opts + "</select>"
-                + "<input type='password' name='code' placeholder='Code' autocomplete='off' style='" + field + "'>"
-                + "<button class='b' type='submit'>Open " + com.familymdm.agent.sitepolicy.BlockedPage.esc(host) + "</button>"
-                + "</form>";
+        return opts.toString();
     }
 
-    /** The answer to "I have a code": opened (with a link to go on), or why not. */
-    private static InspectProxy.Response unlockAnswer(Context c, InspectProxy.Request r) {
+    /** What a form on one of these pages sent: in the body (POST), or in the address. */
+    private static java.util.Map<String, String> sent(InspectProxy.Request r) {
         java.util.Map<String, String> f = new java.util.HashMap<>();
-        String body = r.body == null ? "" : new String(r.body, java.nio.charset.StandardCharsets.UTF_8);
-        for (String pair : body.split("&")) {
+        int q = r.path.indexOf('?');
+        String all = (q < 0 ? "" : r.path.substring(q + 1)) + "&" + (r.body == null ? "" : new String(r.body, java.nio.charset.StandardCharsets.UTF_8));
+        for (String pair : all.split("&")) {
             int eq = pair.indexOf('=');
             if (eq <= 0) continue;
             try {
@@ -244,6 +224,12 @@ final class TlsInspection {
             } catch (Exception ignored) {
             }
         }
+        return f;
+    }
+
+    /** The answer to "I have a code": opened (with a link to go on), or why not. */
+    private static InspectProxy.Response unlockAnswer(Context c, InspectProxy.Request r) {
+        java.util.Map<String, String> f = sent(r);
         String target = f.get("u");
         String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(target);
         if (c == null || host == null || !(target.startsWith("http://") || target.startsWith("https://")) || !"POST".equals(r.method))
@@ -265,27 +251,27 @@ final class TlsInspection {
     /** The page after a button on a blocked page was pressed: the request goes to the dashboard like any other. */
     private static InspectProxy.Response askAnswer(InspectProxy.Request r) {
         Context c = appContext;
+        if (c != null) SitePages.look(c);
         if (r.path.startsWith("/nudity")) return nudityAnswer(c, r);
         if (r.path.startsWith("/unlock")) return unlockAnswer(c, r);
         try {
-            android.net.Uri u = android.net.Uri.parse("http://" + ASK_HOST + r.path);
-            String target = u.getQueryParameter("u");
+            java.util.Map<String, String> f = sent(r);
+            String target = f.get("u");
             String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(target);
             if (c == null || host == null || !(target.startsWith("http://") || target.startsWith("https://")))
                 return InspectProxy.Response.html(400, com.familymdm.agent.sitepolicy.BlockedPage.html("Not sent", new String[]{"That did not work. Go back and try again."}, null));
-            String note = "Asked from a blocked page.";
-            if ("site".equals(u.getQueryParameter("s"))) {
+            String note = f.getOrDefault("n", "").trim(), page = target;
+            if ("site".equals(f.get("s"))) {
                 target = "https://" + host + "/";
-                note = "Wants the whole site.";
+                if (!page.replaceFirst("^https?://[^/?#]+/?", "").isEmpty()) note = ("Wants the whole site. " + note).trim();
             }
-            String m = u.getQueryParameter("m");
+            String m = f.get("m");
             int minutes = 0;
             if ("today".equals(m)) minutes = Requests.restOfToday();
             else if (m != null && m.matches("\\d{1,5}")) minutes = Math.min(Integer.parseInt(m), 43200);
             Agent.addSiteRequest(c, target, note, minutes);
             AgentService.requestSync();
-            return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.html("Sent to your parent", new String[]{"They will see " + target
-                    + (minutes > 0 ? " (for " + Requests.words(minutes) + ")" : "") + " on the dashboard.", "You get a notification when they answer."}, null));
+            return InspectProxy.Response.html(200, com.familymdm.agent.sitepolicy.BlockedPage.asked(page));
         } catch (RuntimeException e) {
             return InspectProxy.Response.html(400, com.familymdm.agent.sitepolicy.BlockedPage.html("Not sent", new String[]{"That did not work. Go back and try again."}, null));
         }

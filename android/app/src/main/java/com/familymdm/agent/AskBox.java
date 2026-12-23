@@ -53,10 +53,9 @@ final class AskBox extends LinearLayout {
         removeAllViews();
         ImageView icon = Ui.appIcon(a, MyAppsActivity.iconOf(a.getPackageManager(), pkg), false);
         if (canAsk && !again && MyAppsActivity.asked(a, pkg)) {
-            waiting(icon, label, Agent.prefs(a).getLong("askedApp." + pkg, 0), () -> {
-                Requests.cancel(a, Agent.requestKey(StoreAccess.PKG.equals(pkg) ? "store" : "app", StoreAccess.PKG.equals(pkg) ? null : pkg), label);
-                app(pkg, label, true, opened, false);
-            }, () -> app(pkg, label, true, opened, true));
+            waiting(icon, label, Agent.prefs(a).getLong("askedApp." + pkg, 0),
+                    () -> Requests.cancel(a, Agent.requestKey(StoreAccess.PKG.equals(pkg) ? "store" : "app", StoreAccess.PKG.equals(pkg) ? null : pkg), label),
+                    () -> app(pkg, label, true, opened, false), () -> app(pkg, label, true, opened, true));
             return;
         }
         head(icon, (canAsk ? "Ask for " : "Open ") + label);
@@ -68,11 +67,33 @@ final class AskBox extends LinearLayout {
                 int m = Requests.minutesOf(minutes[0]);
                 MyAppsActivity.request(a, pkg, label, m, why.getText().toString().trim());
                 MyAppsActivity.noteAsked(a, pkg);
-                sent();
-                app(pkg, label, true, opened, false);
+                sent(() -> app(pkg, label, true, opened, false));
             });
         }
         if (opened != null) code(() -> MyAppsActivity.code(a, pkg, label, opened), !canAsk);
+    }
+
+    /** An app that is not on the phone yet, shared from the Play Store. */
+    static AskBox store(Activity a, String pkg, String name, Runnable changed) {
+        AskBox b = new AskBox(a, changed);
+        b.store(pkg, name, false);
+        return b;
+    }
+
+    private void store(String pkg, String name, boolean again) {
+        removeAllViews();
+        View icon = letter(a, name, t.surface, t.text);
+        JSONObject open = again ? null : AskLog.waitingFor(a, Agent.requestKey("storeapp", pkg));
+        if (open != null) {
+            waiting(icon, name, open.optLong("at"), () -> Requests.cancel(a, Agent.requestKey("storeapp", pkg), name), () -> store(pkg, name, false), () -> store(pkg, name, true));
+            return;
+        }
+        head(icon, "Ask for " + name);
+        final EditText why = why();
+        send("Send", () -> {
+            Agent.addAppRequest(a, "storeapp", pkg, name, 0, why.getText().toString().trim());
+            sent(() -> store(pkg, name, false));
+        });
     }
 
     /* ---------------- more time ---------------- */
@@ -89,10 +110,7 @@ final class AskBox extends LinearLayout {
         ImageView icon = Ui.badge(a, R.drawable.ic_hourglass, "time");
         JSONObject open = again ? null : AskLog.waitingFor(a, "time");
         if (open != null) {
-            waiting(icon, "more time", open.optLong("at"), () -> {
-                Requests.cancel(a, "time", "more time");
-                time(false);
-            }, () -> time(true));
+            waiting(icon, "more time", open.optLong("at"), () -> Requests.cancel(a, "time", "more time"), () -> time(false), () -> time(true));
             return;
         }
         head(icon, "Ask for more time");
@@ -101,8 +119,7 @@ final class AskBox extends LinearLayout {
         Ui.add(this, Requests.chips(a, new String[]{"15 min", "30 min", "1 hour", "2 hours"}, new int[]{15, 30, 60, 120}, minutes), 14);
         send("Send", () -> {
             Agent.addAppRequest(a, "time", null, null, minutes[0], why.getText().toString().trim());
-            sent();
-            time(false);
+            sent(() -> time(false));
         });
         JSONArray chores = Chores.list(a);
         if (chores.length() == 0) return;
@@ -142,10 +159,7 @@ final class AskBox extends LinearLayout {
         View icon = letter(a, host, t.surface, t.text);
         JSONObject open = again ? null : siteWaiting(a, url);
         if (open != null) {
-            waiting(icon, host, open.optLong("at"), () -> {
-                Requests.cancel(a, open.optString("k"), host);
-                site(url, opened, false);
-            }, () -> site(url, opened, true));
+            waiting(icon, host, open.optLong("at"), () -> Requests.cancel(a, open.optString("k"), host), () -> site(url, opened, false), () -> site(url, opened, true));
             return;
         }
         head(icon, "Ask for " + host);
@@ -161,8 +175,7 @@ final class AskBox extends LinearLayout {
             String words = why.getText().toString().trim();
             boolean all = whole[0] == 1;
             Agent.addSiteRequest(a, all ? "https://" + SitePolicy.hostOf(url) + "/" : url, all && !front ? ("Wants the whole site. " + words).trim() : words, Requests.minutesOf(minutes[0]));
-            sent();
-            site(url, opened, false);
+            sent(() -> site(url, opened, false));
         });
         if (opened != null) code(opened, false);
     }
@@ -201,10 +214,16 @@ final class AskBox extends LinearLayout {
         Ui.add(this, b, 18);
     }
 
-    private void sent() {
+    private void sent(Runnable next) {
         AgentService.requestSync();
         Say.it(a, "Sent. You get a notification with the answer.", true);
+        done(next);
+    }
+
+    /** It slides away first; what it says next time is put in when it is out of sight. */
+    private void done(Runnable next) {
         if (changed != null) changed.run();
+        postDelayed(next, 450);
     }
 
     private void code(Runnable l, boolean only) {
@@ -212,13 +231,13 @@ final class AskBox extends LinearLayout {
     }
 
     /** Asked for already. */
-    private void waiting(View icon, String what, long at, Runnable cancel, Runnable again) {
+    private void waiting(View icon, String what, long at, Runnable cancel, Runnable next, Runnable again) {
         head(icon, "You asked for " + what);
         Ui.add(this, Ui.note(a, "Sent " + AskLog.when(at) + ". You get a notification with the answer."), 12);
         Ui.add(this, Ui.button(a, "Ask again", Ui.TONAL, v -> again.run()), 20);
         Ui.add(this, Ui.button(a, "Cancel the request", Ui.TONAL, v -> {
             cancel.run();
-            if (changed != null) changed.run();
+            done(next);
         }), 10);
     }
 

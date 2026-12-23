@@ -355,6 +355,7 @@ final class PolicyApplier {
         SelfUpdates.start(c); // apps installing by themselves: allowed ones get through, others are reported
         SelfUpdates.prepare(c); // "Install unknown apps" switched on once for apps that may update themselves
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
+        SitePages.look(c);
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
         Monitor.apply(c, policy); // message alerts (the child is told)
@@ -489,7 +490,7 @@ final class PolicyApplier {
             allowedSet.add(StoreAccess.PKG);
         }
 
-        // "Keep it working in the background": the closed Play Store is frozen instead of hidden (StoreAccess.frozen).
+        // "Keep it working in the background": the closed Play Store stays on the phone, covered by the block page (StoreAccess.frozen).
         boolean quietStore = policy.optBoolean("storeBackground", false) && hideSet.contains(StoreAccess.PKG);
         if (quietStore) {
             hideSet.remove(StoreAccess.PKG);
@@ -576,6 +577,7 @@ final class PolicyApplier {
             if (!ALLOWED_RESTRICTIONS.contains(k)) continue;
             if (pendingR.optBoolean(k)) wanted.add(k); else wanted.remove(k);
         }
+        if (StoreAccess.frozen(c)) wanted.add("no_install_apps"); // closed, but there: nothing can be installed from it
         // While the agent itself is installing or uninstalling something (an update, an uploaded APK, the
         // Uninstall button), those restrictions are paused for a couple of minutes, then restored.
         boolean window = System.currentTimeMillis() < Agent.prefs(c).getLong("installWindowUntil", 0) || StoreAccess.open(c)

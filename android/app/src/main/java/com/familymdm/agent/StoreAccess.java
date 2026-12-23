@@ -86,8 +86,9 @@ final class StoreAccess {
     }
 
     /**
-     * Closed, but still working in the background (policy storeBackground): frozen instead of hidden. Apps that ask it something when they open (a
-     * licence, "is this phone all right?") get their answer; its own screen shows LockGuard's block page.
+     * Closed, but still working in the background (policy storeBackground): on the phone instead of hidden. Apps that ask it something when they
+     * open (a licence, "is this phone all right?") get their answer. Its own screen is covered by LockGuard's block page, and Android lets nothing
+     * be installed meanwhile (no_install_apps, PolicyApplier). Android refuses to freeze the Play Store: it is what checks installs.
      */
     static boolean frozen(Context c) {
         return Agent.prefs(c).getBoolean("storeFrozen", false) && !open(c);

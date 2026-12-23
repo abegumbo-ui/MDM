@@ -24,9 +24,8 @@ import java.util.Set;
 import java.util.TreeMap;
 
 /**
- * Apps: the app store and the updates, and then every app that is not simply open: new ones waiting for the parent's OK, the ones with time left
- * today, the ones that open at set hours, and the locked ones. A closed app can be asked for (the parent answers on the dashboard) or opened
- * with a code.
+ * Apps: a short page of rows, each opening a page of its own: the app store, the updates, the apps with a time limit, the new ones waiting for the
+ * parent's OK, and the locked ones (AppListActivity), where a closed app can be asked for or opened with a code.
  */
 public class MyAppsActivity extends Screen {
     static Intent open(Context c) {
@@ -62,168 +61,81 @@ public class MyAppsActivity extends Screen {
         return !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
     }
 
+    /** The apps of this phone that do not simply open, each {package, name}, by name. */
+    static final class Lists {
+        final List<String[]> waiting = new ArrayList<>(), locked = new ArrayList<>();
+        /** How many apps have a daily limit, set hours, or are open only for a while. */
+        final Set<String> timed = new java.util.LinkedHashSet<>();
+
+        static Lists of(Context c) {
+            Lists l = new Lists();
+            JSONObject policy = DayView.policy(c);
+            Set<String> pending = set(policy.optJSONArray("pending"));
+            pending.addAll(Agent.getSet(c, "storeHeld"));
+            PackageManager pm = c.getPackageManager();
+            TreeMap<String, String> waiting = new TreeMap<>(String.CASE_INSENSITIVE_ORDER), locked = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
+            JSONObject sched = policy.optJSONObject("schedules");
+            for (Iterator<String> it = sched == null ? new ArrayList<String>().iterator() : sched.keys(); it.hasNext(); ) {
+                String pkg = it.next();
+                if (labelOf(pm, pkg) != null && sched.optJSONObject(pkg) != null) l.timed.add(pkg);
+            }
+            for (String pkg : Agent.getSet(c, "hidden")) {
+                String label = labelOf(pm, pkg);
+                if (label == null || pkg.equals(StoreAccess.PKG)) continue; // a nameless system part, or the Play Store (Ask has it)
+                (pending.contains(pkg) ? waiting : locked).put(label + "\u0000" + pkg, pkg);
+            }
+            // Locked: taken off the phone, or still there but not opening.
+            for (String pkg : Agent.getSet(c, "heldSuspend")) {
+                String label = labelOf(pm, pkg);
+                if (label != null && !pkg.equals(StoreAccess.PKG) && !l.timed.contains(pkg) && Protection.crashes(c, pkg) && !Protection.scheduleLocked(c, pkg)) locked.put(label + "\u0000" + pkg, pkg);
+            }
+            for (java.util.Map.Entry<String, String> e : waiting.entrySet()) l.waiting.add(new String[]{e.getValue(), e.getKey().substring(0, e.getKey().indexOf('\u0000'))});
+            for (java.util.Map.Entry<String, String> e : locked.entrySet()) l.locked.add(new String[]{e.getValue(), e.getKey().substring(0, e.getKey().indexOf('\u0000'))});
+            JSONObject st = policy.optJSONObject("screenTime");
+            int dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1;
+            for (String key : new String[]{"appLimits", "appDayLimits"}) {
+                JSONObject o = st == null ? null : st.optJSONObject(key);
+                for (Iterator<String> it = o == null ? new ArrayList<String>().iterator() : o.keys(); it.hasNext(); ) {
+                    String pkg = it.next();
+                    if (SchedulesActivity.limitToday(st, pkg, dow) > 0 && labelOf(pm, pkg) != null) l.timed.add(pkg);
+                }
+            }
+            for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {
+                try {
+                    JSONObject u = new JSONObject(Agent.prefs(c).getString(key, "{}"));
+                    for (Iterator<String> it = u.keys(); it.hasNext(); ) {
+                        String pkg = it.next();
+                        if (u.optLong(pkg) > System.currentTimeMillis() && labelOf(pm, pkg) != null) l.timed.add(pkg);
+                    }
+                } catch (Exception ignored) {
+                }
+            }
+            return l;
+        }
+    }
+
+    /** A short page: each kind of app is one row that opens a page of its own. */
     private void build() {
         Page page = new Page(this).title("Apps");
-        List<View> top = new ArrayList<>();
-        if (StoreRules.on(this)) top.add(Ui.tile(this, "App store", R.drawable.ic_bag_tile, null, v -> Page.open(this, new Intent(this, StoreActivity.class))));
-        int updates = (SelfUpdate.ready() ? 1 : 0) + (UserActivity.menuOn(this, "updates") ? AppUpdates.waiting(this) : 0);
-        top.add(Ui.tile(this, "Updates", R.drawable.ic_update_tile, updates > 0 ? String.valueOf(updates) : null, v -> Page.open(this, new Intent(this, UpdatesActivity.class))));
-        page.put(Ui.tiles(this, top), 6);
         installing = new Ui.Col(this);
         page.put(installing, 0);
         UpdateWatch.fill(this, installing);
-
-        JSONObject policy = DayView.policy(this);
-        Set<String> pending = set(policy.optJSONArray("pending"));
-        pending.addAll(Agent.getSet(this, "storeHeld"));
-        PackageManager pm = getPackageManager();
-        TreeMap<String, String> waiting = new TreeMap<>(String.CASE_INSENSITIVE_ORDER), locked = new TreeMap<>(String.CASE_INSENSITIVE_ORDER), hours = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (String pkg : Agent.getSet(this, "hidden")) {
-            String label = labelOf(pm, pkg);
-            if (label == null || pkg.equals(StoreAccess.PKG)) continue; // a nameless system part, or the Play Store (Ask has it)
-            (pending.contains(pkg) ? waiting : locked).put(label + "\u0000" + pkg, pkg);
-        }
-        JSONObject sched = policy.optJSONObject("schedules");
-        for (Iterator<String> it = sched == null ? new ArrayList<String>().iterator() : sched.keys(); it.hasNext(); ) {
-            String pkg = it.next(), label = labelOf(pm, pkg);
-            if (label != null && sched.optJSONObject(pkg) != null) hours.put(label + "\u0000" + pkg, pkg);
-        }
-        // Locked: taken off the phone, or still there but not opening.
-        for (String pkg : Agent.getSet(this, "heldSuspend")) {
-            String label = labelOf(pm, pkg);
-            if (label != null && !pkg.equals(StoreAccess.PKG) && !hours.containsValue(pkg) && Protection.crashes(this, pkg) && !Protection.scheduleLocked(this, pkg)) locked.put(label + "\u0000" + pkg, pkg);
-        }
-
-        if (!waiting.isEmpty()) {
-            page.put(Ui.section(this, "Waiting for your parent"), 18);
-            for (String pkg : waiting.values()) page.put(closed(pm, pkg), 0);
-        }
-        // Time left: it is what changes during the day.
-        List<View> timed = timeLimited(policy, pm);
-        if (!timed.isEmpty()) {
-            page.put(Ui.section(this, "Time left", "All times", v -> Page.open(this, SchedulesActivity.open(this))), 18);
-            for (View v : timed) page.put(v, 0);
-        }
-        if (!hours.isEmpty()) {
-            page.put(Ui.section(this, "Open at set hours"), 18);
-            for (String pkg : hours.values()) {
-                JSONObject w = sched.optJSONObject(pkg);
-                boolean open = PolicyApplier.withinSchedule(w);
-                page.put(Ui.item(this, Ui.appIcon(this, iconOf(pm, pkg), !open), labelOf(pm, pkg),
-                        open ? "Open until " + Ui.clock(this, w.optString("to")) : "Opens at " + Ui.clock(this, w.optString("from")), null, null), 0);
-            }
-        }
-        if (!locked.isEmpty()) {
-            page.put(Ui.section(this, "Locked"), 18);
-            for (String pkg : locked.values()) page.put(closed(pm, pkg), 0);
-        }
-        if (timed.isEmpty() && hours.isEmpty() && waiting.isEmpty() && locked.isEmpty()) {
-            page.put(Ui.item(this, tint(Ui.lead(this, R.drawable.ic_check, ""), Ui.th(this).good), "Every app is open", "No app on this phone is locked or has a limit.", null, null), 14);
-        }
+        if (StoreRules.on(this)) page.put(Ui.door(this, R.drawable.ic_bag_tile, "App store", null, 0, false, v -> Page.open(this, new Intent(this, StoreActivity.class))), 0);
+        int updates = (SelfUpdate.ready() ? 1 : 0) + (UserActivity.menuOn(this, "updates") ? AppUpdates.waiting(this) : 0);
+        page.put(Ui.door(this, R.drawable.ic_update_tile, "Updates", null, updates, true, v -> Page.open(this, new Intent(this, UpdatesActivity.class))), 0);
+        Lists l = Lists.of(this);
+        List<String> timed = new ArrayList<>(l.timed), waiting = new ArrayList<>(), locked = new ArrayList<>();
+        for (String[] x : l.waiting) waiting.add(x[0]);
+        for (String[] x : l.locked) locked.add(x[0]);
+        page.put(Ui.door(this, R.drawable.ic_schedule_tile, timed.isEmpty() ? "Screen time" : "Time limits", timed, timed.size(), false, v -> Page.open(this, SchedulesActivity.open(this))), 0);
+        if (!waiting.isEmpty()) page.put(Ui.door(this, R.drawable.ic_hourglass, "Waiting", waiting, waiting.size(), false, v -> Page.open(this, AppListActivity.open(this, AppListActivity.WAITING))), 0);
+        if (!locked.isEmpty()) page.put(Ui.door(this, R.drawable.ic_lock_tile, "Locked", locked, locked.size(), false, v -> Page.open(this, AppListActivity.open(this, AppListActivity.LOCKED))), 0);
         if (UserActivity.menuOn(this, "codes")) {
-            List<View> codes = new ArrayList<>();
-            if (UserActivity.menuOn(this, "install")) codes.add(Ui.tile(this, "Install from a file", R.drawable.ic_key, null, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "file"))));
+            if (UserActivity.menuOn(this, "install")) page.put(Ui.door(this, R.drawable.ic_key, "Install from a file", null, 0, false, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "file"))), 0);
             int held = HeldInstalls.list(this).length();
-            if (held > 0) codes.add(Ui.tile(this, held == 1 ? "A waiting app" : held + " waiting apps", R.drawable.ic_key, null, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "held"))));
-            if (!codes.isEmpty()) {
-                page.put(Ui.section(this, "With a code"), 18);
-                page.put(Ui.tiles(this, codes), 6);
-            }
+            if (held > 0) page.put(Ui.door(this, R.drawable.ic_key, "Install with a code", null, held, false, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "held"))), 0);
         }
         page.nav(Ui.NAV_APPS).show();
-    }
-
-    private static ImageView tint(ImageView i, int color) {
-        i.setColorFilter(color);
-        return i;
-    }
-
-    /** An app that does not open: gray, with "Ask" (and a key, for a code) at the end, or when it was asked for. */
-    private View closed(PackageManager pm, String pkg) {
-        String l0 = labelOf(pm, pkg);
-        final String label = l0 == null ? pkg : l0;
-        boolean codes = UserActivity.menuOn(this, "codes"), online = online(), asked = asked(this, pkg);
-        LinearLayout end = new LinearLayout(this);
-        end.setGravity(Gravity.CENTER_VERTICAL);
-        if (codes) {
-            ImageView key = Ui.icon(this, R.drawable.ic_key, Ui.th(this).muted);
-            int p = Ui.dp(this, 10);
-            key.setPadding(p, p, p, p);
-            key.setContentDescription("Open " + label + " with a code");
-            key.setBackground(Ui.press(this, 0, 21));
-            key.setOnClickListener(v -> code(this, pkg, label, this::build));
-            end.addView(key, new LinearLayout.LayoutParams(Ui.dp(this, 42), Ui.dp(this, 42)));
-        }
-        if (online && !asked) {
-            TextView b = Ui.small(this, "Ask", false, v -> ask(this, pkg, label, this::build));
-            b.setContentDescription("Ask for " + label);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = Ui.dp(this, 4);
-            end.addView(b, lp);
-        }
-        if (online && asked) { // they do not need it any more
-            TextView no = Ui.small(this, "Cancel", false, v -> {
-                Requests.cancel(this, Agent.requestKey("app", pkg), label);
-                build();
-            });
-            no.setContentDescription("Cancel the request for " + label);
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.leftMargin = Ui.dp(this, 4);
-            end.addView(no, lp);
-        }
-        String sub = asked ? "Asked " + AskLog.when(Agent.prefs(this).getLong("askedApp." + pkg, 0)) : null;
-        return Ui.item(this, Ui.appIcon(this, iconOf(pm, pkg), true), label, sub, end.getChildCount() == 0 ? null : end, null);
-    }
-
-    /** The apps with a daily limit and what is left of it, and the ones open until a set time. */
-    private List<View> timeLimited(JSONObject policy, PackageManager pm) {
-        List<View> out = new ArrayList<>();
-        Set<String> seen = new HashSet<>();
-        JSONObject st = policy.optJSONObject("screenTime");
-        JSONObject limits = st == null ? null : st.optJSONObject("appLimits"), dayLimits = st == null ? null : st.optJSONObject("appDayLimits");
-        int dow = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1;
-        JSONObject used = SchedulesActivity.usedByApp(this);
-        TreeMap<String, String> named = new TreeMap<>(String.CASE_INSENSITIVE_ORDER);
-        for (JSONObject o : new JSONObject[]{limits, dayLimits}) {
-            for (Iterator<String> it = o == null ? new ArrayList<String>().iterator() : o.keys(); it.hasNext(); ) {
-                String pkg = it.next(), label = labelOf(pm, pkg);
-                if (label != null) named.put(label + "\u0000" + pkg, pkg);
-            }
-        }
-        for (String pkg : named.values()) {
-            int lim = limits == null ? 0 : limits.optInt(pkg, 0), v = ScreenTime.dayValue(dayLimits == null ? null : dayLimits.optJSONArray(pkg), dow);
-            if (v >= 0) lim = v;
-            if (lim <= 0) continue;
-            out.add(SchedulesActivity.limitRow(this, Ui.appIcon(this, iconOf(pm, pkg), false), labelOf(pm, pkg), used.optInt(pkg, 0), lim, null));
-            seen.add(pkg);
-        }
-        for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {
-            try {
-                JSONObject u = new JSONObject(Agent.prefs(this).getString(key, "{}"));
-                for (Iterator<String> it = u.keys(); it.hasNext(); ) {
-                    String pkg = it.next();
-                    if (u.optLong(pkg) <= System.currentTimeMillis() || labelOf(pm, pkg) == null || !seen.add(pkg)) continue;
-                    out.add(Ui.item(this, Ui.appIcon(this, iconOf(pm, pkg), false), labelOf(pm, pkg), "Open until " + Ui.time(this, u.optLong(pkg)), null, null));
-                }
-            } catch (Exception ignored) {
-            }
-        }
-        return out;
-    }
-
-    /** Ask the parent (with how long); the answer comes back as a notification. */
-    static void ask(Activity a, String pkg, String label, Runnable done) {
-        if (asked(a, pkg)) {
-            Say.it(a, "You already asked for " + label + ". Waiting for your parent's answer.", true);
-            return;
-        }
-        Requests.pickTime(a, label, minutes -> {
-            request(a, pkg, label, minutes);
-            AgentService.requestSync();
-            noteAsked(a, pkg);
-            Say.it(a, "Asked for " + label + (minutes > 0 ? " for " + Requests.words(minutes) : "") + ". You get a notification with the answer.", true);
-            if (done != null) done.run();
-        });
     }
 
     /** Asked for this app, and no answer yet: not again until there is one, or until the request is gone (AskLog.until). */
@@ -232,9 +144,9 @@ public class MyAppsActivity extends Screen {
         return at > 0 && System.currentTimeMillis() < Agent.prefs(c).getLong("askedEnd." + pkg, at + AskLog.DAY);
     }
 
-    static void request(Context c, String pkg, String label, int minutes) {
+    static void request(Context c, String pkg, String label, int minutes, String why) {
         boolean store = StoreAccess.PKG.equals(pkg);
-        Agent.addAppRequest(c, store ? "store" : "app", store ? null : pkg, store ? null : label, minutes);
+        Agent.addAppRequest(c, store ? "store" : "app", store ? null : pkg, store ? null : label, minutes, why);
     }
 
     static void noteAsked(Context c, String pkg) {

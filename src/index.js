@@ -404,6 +404,8 @@ async function configOf(env, d) {
   if (d.config) return { cfg: normalizeConfig(d.config), seeded: false };
   // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with nothing on; older records keep the old defaults.
   const cfg = normalizeConfig(d.seedAutoUpdate ? cleanStartConfig() : {});
+  // LockGuard's own app store starts off on a phone enrolled since 2026-12-23. One that had it keeps it.
+  if (d.seedStoreOff) cfg.store = { ...cfg.store, on: false };
   d.config = cfg;
   return { cfg, seeded: true };
 }
@@ -1965,6 +1967,7 @@ async function agentApi(request, env, url, ctx) {
       name: [info.manufacturer, info.model].filter(Boolean).join(" ") || id,
       // A phone enrolled from now on starts with automatic updates on. Phones enrolled before keep exactly what they have (this flag is never set on them).
       seedAutoUpdate: true,
+      seedStoreOff: true,
       tokenHash: await sha256(secret),
       lastSeen: Date.now(),
       info,
@@ -2536,7 +2539,7 @@ async function agentApi(request, env, url, ctx) {
           const reqKey = "storeapp:" + r.pkg;
           if (keys.has(reqKey)) continue;
           keys.add(reqKey);
-          add({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
+          add({ key: reqKey, kind: "storeapp", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(askedNote(r) ? { note: askedNote(r) } : {}) });
           continue;
         }
         // An app file another app tried to install, held on the phone until approved (pkg = the held file's id).
@@ -2556,14 +2559,19 @@ async function agentApi(request, env, url, ctx) {
         }
         if (!kind) continue;
         const reqKey = kind === "app" ? "app:" + r.pkg : kind === "store" && PKG_RE.test(r.pkg || "") ? "store:" + r.pkg : kind;
-        if (keys.has(reqKey)) continue;
+        const mins = askedMinutes(r), note = askedNote(r), why = note ? { note } : {};
+        if (keys.has(reqKey)) {
+          // Asked again: for another length of time, or with a reason. It takes the place of the first one (the same one sent twice changes nothing).
+          const at = existing.findIndex((x) => x.key === reqKey);
+          if (at < 0 || ((existing[at].minutes || 0) === (mins || 0) && (existing[at].note || "") === note)) continue;
+          existing.splice(at, 1);
+        }
         keys.add(reqKey);
-        const mins = askedMinutes(r);
-        add(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}) } : kind !== "app" ? { key: reqKey, kind, at: now, ...(mins ? { minutes: mins } : {}) } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}) });
+        add(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}), ...why } : kind !== "app" ? { key: reqKey, kind, at: now, ...(mins ? { minutes: mins } : {}), ...why } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...why });
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}` });
+        for (const r of added) toAlert.push({ kind: "requests", text: (r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}`) + (r.note ? `: "${r.note}"` : "") });
         dirty = true;
       }
     }
@@ -2640,7 +2648,7 @@ async function agentApi(request, env, url, ctx) {
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
-    return json({ policy, config, cfgAt: d.cfgAt || 0, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
+    return json({ policy, config, cfgAt: d.cfgAt || 0, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], askNotes: true, unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
   }
   return json({ error: "Not found" }, 404);
 }
@@ -2733,6 +2741,11 @@ function shownCode(v) {
 }
 
 /** How long the child asked to have it for, in minutes (0 = no end asked, at most 30 days). */
+/** Why they ask, in their own words: one line, at most 300 letters. */
+function askedNote(r) {
+  return String((r && r.note) || "").replace(/\s+/g, " ").trim().slice(0, 300);
+}
+
 function askedMinutes(r) {
   const m = Math.floor(Number(r && r.minutes));
   return Number.isFinite(m) && m > 0 ? Math.min(m, 43200) : 0;

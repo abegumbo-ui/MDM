@@ -451,6 +451,50 @@ final class Ui {
         return r;
     }
 
+    /**
+     * A row that opens a page of its own: an icon, a name, the first few apps in it, how many there are, and an arrow. strong: the number is
+     * something to do (updates), not just a number.
+     */
+    static Row door(Context c, int icon, String title, java.util.List<String> pkgs, int count, boolean strong, View.OnClickListener l) {
+        Theme t = th(c);
+        LinearLayout end = new LinearLayout(c);
+        end.setGravity(Gravity.CENTER_VERTICAL);
+        int shown = pkgs == null ? 0 : Math.min(3, pkgs.size());
+        for (int i = 0; i < shown; i++) {
+            ImageView a = new ImageView(c);
+            int p = dp(c, 2);
+            a.setPadding(p, p, p, p);
+            a.setBackground(shape(t.bg, dp(c, 11), 0, 0));
+            Icons.into(a, pkgs.get(i), false);
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32));
+            if (i > 0) lp.leftMargin = -dp(c, 6);
+            end.addView(a, lp);
+        }
+        if (count > 0) {
+            TextView n = text(c, String.valueOf(count), strong ? 13 : 16, strong, strong ? t.onAccent : t.muted);
+            n.setGravity(Gravity.CENTER);
+            if (strong) {
+                n.setMinWidth(dp(c, 26));
+                n.setMinHeight(dp(c, 26));
+                n.setPadding(dp(c, 8), 0, dp(c, 8), 0);
+                n.setBackground(shape(t.accent, dp(c, Math.min(13, t.pill)), 0, 0));
+            }
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.leftMargin = dp(c, shown == 0 ? 0 : 10);
+            end.addView(n, lp);
+        }
+        LinearLayout.LayoutParams al = new LinearLayout.LayoutParams(dp(c, 18), dp(c, 18));
+        al.leftMargin = dp(c, 8);
+        end.addView(icon(c, R.drawable.ic_chevron, t.muted), al);
+        Row r = item(c, lead(c, icon, title), title, null, end, l);
+        r.setMinimumHeight(dp(c, 72));
+        TextView name = (TextView) ((LinearLayout) r.getChildAt(1)).getChildAt(0);
+        name.setTextSize(18);
+        name.setTypeface(BOLD);
+        r.setContentDescription(title + (count > 0 ? ", " + count : ""));
+        return r;
+    }
+
     /** The same row for a list inside a pop-up. */
     static Row boxItem(Context c, View lead, CharSequence title, CharSequence sub, View end, View.OnClickListener l) {
         Row r = item(c, lead, title, sub, end, l);
@@ -675,10 +719,12 @@ final class Ui {
         name.setEllipsize(TextUtils.TruncateAt.END);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         lp.leftMargin = dp(c, 11);
-        fitWord(name, (c.getResources().getDisplayMetrics().widthPixels - 2 * gutter(c) - dp(c, 8)) / 2f - dp(c, 14 + 22 + 11 + 12 + (count == null ? 0 : 30)));
+        TextView n = count == null ? null : text(c, count, 12, true, t.onAccent);
+        // As wide as the number really is: with "63" the name got less room than was counted on, and broke in the middle of the word.
+        float number = n == null ? 0 : dp(c, 6) + Math.max(dp(c, 22), n.getPaint().measureText(count) + 2 * dp(c, 6));
+        fitWord(name, (c.getResources().getDisplayMetrics().widthPixels - 2 * gutter(c) - dp(c, 8)) / 2f - dp(c, 14 + 22 + 11 + 12) - number - dp(c, 2));
         r.addView(name, lp);
-        if (count != null) {
-            TextView n = text(c, count, 12, true, t.onAccent);
+        if (n != null) {
             n.setGravity(Gravity.CENTER);
             n.setMinWidth(dp(c, 22));
             n.setMinHeight(dp(c, 22));

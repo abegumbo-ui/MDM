@@ -67,9 +67,28 @@ final class Stage {
 
     /** An app's icon with a small lock on its corner. */
     Stage app(Drawable d) {
-        FrameLayout box = new FrameLayout(a);
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
+        return locked(icon);
+    }
+
+    /** A site: its first letter on a tile, with the same small lock. */
+    Stage site(String host) {
+        TextView v = AskBox.letter(a, host, soft(0.15f), ink);
+        v.setTextSize(38);
+        v.setBackground(Ui.shape(soft(0.15f), Ui.dp(a, 24), 0, 0));
+        return locked(v);
+    }
+
+    /** The app is open again: its icon without the lock. */
+    Stage openApp(Drawable d) {
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(d);
+        return picture(icon, 84);
+    }
+
+    private Stage locked(View icon) {
+        FrameLayout box = new FrameLayout(a);
         box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(a, 84), Ui.dp(a, 84)));
         ImageView lock = Ui.icon(a, R.drawable.ic_lock_tile, color);
         int p = Ui.dp(a, 8);
@@ -143,13 +162,117 @@ final class Stage {
 
     private Button button(String label, int words, int fill, View.OnClickListener l) {
         Button b = Ui.plainButton(a, label, words, l);
-        b.setBackground(new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.bright(fill == Color.TRANSPARENT ? color : fill) ? 0x1C000000 : 0x2CFFFFFF),
-                Ui.shape(fill, Ui.dp(a, Theme.get(a).buttonRadius), 0, 0), Ui.shape(Color.WHITE, Ui.dp(a, Theme.get(a).buttonRadius), 0, 0)));
+        b.setBackground(ground(fill));
         Ui.add(bottom, b, bottom.getChildCount() == 0 ? 0 : fill == Color.TRANSPARENT ? 4 : 10);
         return b;
     }
 
+    private Drawable ground(int fill) {
+        return new android.graphics.drawable.RippleDrawable(android.content.res.ColorStateList.valueOf(Theme.bright(fill == Color.TRANSPARENT ? color : fill) ? 0x1C000000 : 0x2CFFFFFF),
+                Ui.shape(fill, Ui.dp(a, Theme.get(a).buttonRadius), 0, 0), Ui.shape(Color.WHITE, Ui.dp(a, Theme.get(a).buttonRadius), 0, 0));
+    }
+
+    /** The one thing to do here, and next to it a cross to leave it at that. */
+    Button mainOrClose(String label, View.OnClickListener l, View.OnClickListener close) {
+        LinearLayout row = new LinearLayout(a);
+        row.setClipChildren(false);
+        Button b = Ui.plainButton(a, label, color, l);
+        b.setBackground(ground(ink));
+        row.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView x = Ui.icon(a, R.drawable.ic_close, ink);
+        int p = Ui.dp(a, 16);
+        x.setPadding(p, p, p, p);
+        x.setContentDescription("Close");
+        x.setBackground(ground(soft(0.13f)));
+        x.setOnClickListener(close);
+        Ui.springy(x);
+        LinearLayout.LayoutParams xl = new LinearLayout.LayoutParams(Ui.dp(a, 56), ViewGroup.LayoutParams.MATCH_PARENT);
+        xl.leftMargin = Ui.dp(a, 10);
+        row.addView(x, xl);
+        Ui.add(bottom, row, bottom.getChildCount() == 0 ? 0 : 10);
+        return b;
+    }
+
+    /** That button, when there is nothing more to do with it for now ("Asked"): not so strong any more. */
+    void rest(Button b, String label, int icon) {
+        b.setText(label);
+        b.setTextColor(ink);
+        b.setBackground(ground(soft(0.13f)));
+        Drawable d = a.getDrawable(icon).mutate();
+        d.setTint(ink);
+        int s = Ui.dp(a, 20);
+        d.setBounds(0, 0, s, s);
+        android.text.SpannableString words = new android.text.SpannableString("   " + label);
+        words.setSpan(new android.text.style.ImageSpan(d, android.os.Build.VERSION.SDK_INT >= 29 ? android.text.style.ImageSpan.ALIGN_CENTER : android.text.style.ImageSpan.ALIGN_BOTTOM), 0, 1, 0);
+        b.setText(words);
+        b.setContentDescription(label);
+    }
+
+    /** ...and strong again. */
+    void wake(Button b, String label) {
+        b.setText(label);
+        b.setContentDescription(null);
+        b.setTextColor(color);
+        b.setBackground(ground(ink));
+    }
+
+    /** A round button with a small name under it, for a row of them (rounds()). */
+    View round(int icon, String name, String what, View.OnClickListener l) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setContentDescription(what);
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(l);
+        ImageView i = Ui.icon(a, icon, ink);
+        int p = Ui.dp(a, 17);
+        i.setPadding(p, p, p, p);
+        i.setBackground(Ui.shape(soft(0.13f), Ui.dp(a, 29), 0, 0));
+        box.addView(i, new LinearLayout.LayoutParams(Ui.dp(a, 58), Ui.dp(a, 58)));
+        TextView n = Ui.oneLine(Ui.text(a, name, 13, false, soft(0.86f)));
+        n.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = Ui.dp(a, 8);
+        box.addView(n, nl);
+        return Ui.springy(box);
+    }
+
+    void rounds(java.util.List<View> all) {
+        LinearLayout row = new LinearLayout(a);
+        row.setClipChildren(false);
+        for (View v : all) row.addView(v, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Ui.add(bottom, row, bottom.getChildCount() == 0 ? 0 : 20);
+    }
+
+    /* ---------------- the panel over it ---------------- */
+
+    private View panel;
+    private PullDown pull;
+
+    /** What can be pulled down over this page: with a button (pull()), or by swiping the page down. */
+    Stage panel(View content) {
+        panel = content;
+        return this;
+    }
+
+    void pull() {
+        if (pull != null) pull.open();
+    }
+
+    /** True when the panel was down and goes up now. */
+    boolean pushUp() {
+        return pull != null && pull.close();
+    }
+
     void show() {
+        a.setContentView(view(true));
+        a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+        Theme.bars(a, color, color);
+    }
+
+    /** whole: it is the whole screen, not a part of a page of its own. */
+    View view(boolean whole) {
         LinearLayout root = new LinearLayout(a);
         root.setOrientation(LinearLayout.VERTICAL);
         int side = Ui.gutter(a);
@@ -158,6 +281,8 @@ final class Stage {
         root.setClipToPadding(false);
         root.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1f));
         middle.setPadding(Ui.dp(a, 8), 0, Ui.dp(a, 8), 0);
+        middle.setClipToPadding(false); // an icon is moved a little to the left there
+        middle.setClipChildren(false);
         root.addView(middle, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
         root.addView(new View(a), new LinearLayout.LayoutParams(0, 0, 1f));
         LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -170,8 +295,19 @@ final class Stage {
         scroll.setDefaultFocusHighlightEnabled(false);
         scroll.setBackgroundColor(color);
         scroll.addView(root);
-        a.setContentView(scroll);
-        a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
-        Theme.bars(a, color, color);
+        if (panel == null) return scroll;
+        FrameLayout page = new FrameLayout(a);
+        page.addView(scroll, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        FrameLayout grip = new FrameLayout(a); // a small handle at the top says that something can be pulled down
+        View bar = new View(a);
+        bar.setBackground(Ui.shape(soft(0.38f), Ui.dp(a, 3), 0, 0));
+        FrameLayout.LayoutParams bl2 = new FrameLayout.LayoutParams(Ui.dp(a, 36), Ui.dp(a, 5), Gravity.CENTER_HORIZONTAL);
+        bl2.topMargin = Ui.dp(a, 12);
+        grip.addView(bar, bl2);
+        grip.setContentDescription("Pull down to ask");
+        grip.setOnClickListener(v -> pull());
+        page.addView(grip, new FrameLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 44), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        pull = new PullDown(a, page, scroll, panel, color, whole);
+        return pull;
     }
 }

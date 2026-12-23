@@ -31,20 +31,29 @@ public class TimeUpActivity extends Screen {
         final String what = youtube ? "YouTube" : key != null ? key : "this site";
         Stage s = Stage.state(this, Ui.th(this).heroWarn).icon(R.drawable.ic_hourglass);
         s.title("Time's up for " + what);
-        s.text((minutes > 0 ? "Today's " + SiteTime.words(minutes) + " are used up." : "Today's time is used up.") + " It opens again tomorrow, or when your parent gives more time.");
+        if (minutes > 0) s.text(SiteTime.words(minutes) + " today, used up.");
+        page = s;
         if (!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null) {
-            s.main("Ask for more time", v -> {
-                if (Chores.any(this)) { // "I did a chore" or a plain ask
-                    Chores.ask(this, true);
-                    return;
-                }
-                Agent.addAppRequest(this, "time", null, null);
-                AgentService.requestSync();
-                Say.it(this, "Sent. It opens again if your parent gives more time.", true);
-                finish();
-            });
-            s.quiet("Close", v -> finish());
+            s.panel(AskBox.time(this, () -> {
+                page.pushUp();
+                paintAsk();
+            }));
+            ask = s.mainOrClose("Ask for more time", v -> page.pull(), v -> finish());
+            paintAsk();
         } else s.main("OK", v -> finish());
         s.show();
+    }
+
+    private Stage page;
+    private android.widget.Button ask;
+
+    private void paintAsk() {
+        if (AskLog.waitingFor(this, "time") != null) page.rest(ask, "Asked", R.drawable.ic_check);
+        else page.wake(ask, "Ask for more time");
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (page == null || !page.pushUp()) super.onBackPressed();
     }
 }

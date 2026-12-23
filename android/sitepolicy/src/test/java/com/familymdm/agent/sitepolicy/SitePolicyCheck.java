@@ -133,7 +133,8 @@ public class SitePolicyCheck {
         check(!SitePolicy.isYoutubeSignIn("https://example.com/accounts"), "another site's /accounts is not ours");
         check(BlockedPage.YOUTUBE_NOT_ALLOWED.equals(BlockedPage.titleFor("https://accounts.google.com/ServiceLogin")), "the sign-in page says it is a part of YouTube");
         check(BlockedPage.YOUTUBE_NOT_ALLOWED.equals(BlockedPage.titleFor("https://m.youtube.com/feed/library")), "a YouTube page says it is a part of YouTube");
-        check(BlockedPage.NOT_ALLOWED.equals(BlockedPage.titleFor("https://example.com/")), "another site says it is a site");
+        check("example.com is blocked".equals(BlockedPage.titleFor("https://www.example.com/a")), "another site says its name");
+        check(BlockedPage.NOT_ALLOWED.equals(BlockedPage.titleFor(null)), "no address: a plain title");
 
         // ---- allowed for a while ("1 hour", "Rest of today") ----
         long soon = System.currentTimeMillis() + 3_600_000L, past = System.currentTimeMillis() - 1000L;

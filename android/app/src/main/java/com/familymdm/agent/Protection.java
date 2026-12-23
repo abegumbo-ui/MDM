@@ -95,7 +95,7 @@ final class Protection {
                 }
                 want.add(p);
             }
-            if (StoreAccess.frozen(c)) want.add(StoreAccess.PKG);
+            if (StoreAccess.frozen(c)) want.add(StoreAccess.PKG); // most phones refuse (it checks installs for Android): then its page covers it, see crashes()
             if (EmergencyUnlock.isActive(c)) want.clear();
             Set<String> had = Agent.getSet(c, "heldSuspend");
             Set<String> off = new HashSet<>(had);

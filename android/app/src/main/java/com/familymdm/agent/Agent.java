@@ -380,8 +380,15 @@ final class Agent {
         addAppRequest(c, kind, pkg, label, 0);
     }
 
-    /** minutes = how long the child asks to have the app for (0 = no end asked). */
     static synchronized void addAppRequest(Context c, String kind, String pkg, String label, int minutes) {
+        addAppRequest(c, kind, pkg, label, minutes, null);
+    }
+
+    /** minutes = how long the child asks to have the app for (0 = no end asked); note = why, in their own words (optional). */
+    static synchronized void addAppRequest(Context c, String kind, String pkg, String label, int minutes, String note) {
+        String why = note == null ? "" : note.trim();
+        // A dashboard from before requests had a reason in them gets it as a message.
+        if (!why.isEmpty() && !prefs(c).getBoolean("askNotes", false)) addMessage(c, ("time".equals(kind) ? "About more time: " : "About " + (label == null ? "the Play Store" : label) + ": ") + why);
         try {
             JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
             for (int i = 0; i < arr.length(); i++) {
@@ -397,6 +404,7 @@ final class Agent {
             if (pkg != null) r.put("pkg", pkg);
             if (label != null) r.put("label", label);
             if (minutes > 0) r.put("minutes", minutes);
+            if (!why.isEmpty()) r.put("note", why.length() > 300 ? why.substring(0, 300) : why);
             arr.put(r);
             JSONArray keep = new JSONArray();
             for (int i = Math.max(0, arr.length() - 20); i < arr.length(); i++) keep.put(arr.get(i));
