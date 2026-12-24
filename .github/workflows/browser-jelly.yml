@@ -29,6 +29,15 @@ jobs:
         run: |
           if [ -z "$RELEASE_KEYSTORE_B64" ]; then echo "::error::RELEASE_KEYSTORE_B64 is not set"; exit 1; fi
           echo "$RELEASE_KEYSTORE_B64" | base64 -d > android/app/release.keystore
+      - name: Keep the downloaded build and test tools from one build to the next
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.m2/repository
+          key: jelly-tools-${{ hashFiles('android-jelly/**/*.kts', 'android-jelly/gradle/libs.versions.toml', 'android-jelly/gradle/wrapper/gradle-wrapper.properties') }}
+          restore-keys: jelly-tools-
       - name: Get the photo checker model
         env:
           GH_TOKEN: ${{ github.token }}
@@ -45,7 +54,13 @@ jobs:
         run: |
           chmod +x gradlew
           # Every dashboard rule, checked without a phone (GuardTest).
-          ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace
+          # The site the test tools come from sometimes answers "too many requests": wait and try again, only then.
+          for try in 1 2 3 4; do
+            if ./gradlew :app:testDebugUnitTest --no-daemon --stacktrace > test.log 2>&1; then cat test.log; break; fi
+            if [ $try = 4 ] || ! { grep -qE "status code (429|5[0-9][0-9])" test.log || grep -rqs "MavenArtifactFetcher" test.log; }; then cat test.log; exit 1; fi
+            echo "::warning::The test tools could not be downloaded (try $try). Trying again in $((try * 45)) seconds."
+            sleep $((try * 45))
+          done
           ./gradlew :app:assembleRelease --no-daemon --stacktrace
           ls -la app/build/outputs/apk/release/
           cp app/build/outputs/apk/release/*.apk ../mdm-browser-new.apk
