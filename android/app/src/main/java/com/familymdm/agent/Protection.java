@@ -77,8 +77,8 @@ final class Protection {
             // Every locked app is frozen, so none of them can open even if the accessibility service is off. The ones set to "just
             // not allowed" keep Android's box; for the others the service covers that box at once and shows LockGuard's own screen.
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || never.contains(p) || closedOnly(c, p)) continue;
-                // "Android not allowed" freezes the app, Google included (as it did before #568): the Gemini app still opens, but empty.
+                if (p.isEmpty() || never.contains(p) || closedOnly(c, p) || (GOOGLE.equals(p) && GeminiPass.on())) continue;
+                // Google too: it is woken only while Gemini, which lives inside it, is on the screen (GeminiPass).
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
@@ -89,7 +89,7 @@ final class Protection {
             // Apps locked by a schedule (open hours not open now) or by their daily time limit are frozen the same way, so a
             // time lock can't be dodged by switching the accessibility service off. Tapping one shows LockGuard's page.
             for (String p : Agent.prefs(c).getString("scheduleLocked", "").split(",")) {
-                if (p.isEmpty() || never.contains(p)) continue;
+                if (p.isEmpty() || never.contains(p) || (GOOGLE.equals(p) && GeminiPass.on())) continue;
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {

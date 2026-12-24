@@ -62,7 +62,10 @@ public final class InspectProxy implements Closeable {
             return bypassTunnel(host, port, connectRequest) ? TUNNEL_PASS : TUNNEL_INSPECT;
         }
 
-        /** A browser took the certificate made for this site, or turned it down (then nothing of the site opens in it). */
+        /**
+         * An app opened a page of this site through the certificate made for it, or turned that certificate down. (Only a page counts as taking it: an
+         * app may accept it for its own background traffic, and still not for the pages it shows. Firefox Focus does.)
+         */
         default void certificate(String host, java.net.InetSocketAddress client, boolean took) {
         }
 
@@ -335,8 +338,7 @@ public final class InspectProxy implements Closeable {
                 if (turnedDown(e)) inspector.certificate(host, end(client), false);
                 throw e;
             }
-            inspector.certificate(host, end(client), true);
-            serveRequests(new BufferedInputStream(tls.getInputStream()), tls.getOutputStream(), host, port, true, null);
+            serveRequests(new BufferedInputStream(tls.getInputStream()), tls.getOutputStream(), host, port, true, new Object[] {null, null, client});
             return;
         }
         // A plain-HTTP request sent to the proxy in absolute form: "GET http://site/path HTTP/1.1".
@@ -362,10 +364,16 @@ public final class InspectProxy implements Closeable {
 
     private static final java.util.regex.Pattern HOST = java.util.regex.Pattern.compile("([A-Za-z0-9._-]{1,253})(?::(\\d{1,5}))?");
 
-    /** Handles requests on one connection until it ends. `first` carries an already-read plain-HTTP request. */
+    /** Did somebody open this, as a page? (Not a picture or a script of one.) */
+    static boolean aPage(Headers h) {
+        String dest = h.get("Sec-Fetch-Dest"), accept = h.get("Accept");
+        return dest != null ? dest.equals("document") : accept != null && accept.startsWith("text/html");
+    }
+
+    /** Handles requests on one connection until it ends. `first` = {an already-read plain-HTTP request line, its headers (both null for https), the browser's socket}. */
     private void serveRequests(InputStream in, OutputStream out, String tlsHost, int port, boolean tls, Object[] first) throws Exception {
-        boolean firstPending = first != null;
-        final Socket plainClient = first == null ? null : (Socket) first[2];
+        boolean firstPending = first[0] != null, pageSeen = false;
+        final Socket client = (Socket) first[2];
         while (true) {
             String[] parts;
             Headers headers;
@@ -402,7 +410,7 @@ public final class InspectProxy implements Closeable {
             }
             if (host == null) return;
             // An app without internet has none through here either (an https connection is asked about when it opens, see serve).
-            if (!tls && inspector.tunnel(host, p, headers, end(plainClient), end2(plainClient)) == TUNNEL_REFUSE) {
+            if (!tls && inspector.tunnel(host, p, headers, end(client), end2(client)) == TUNNEL_REFUSE) {
                 writeSimple(out, 403, "Closed on this phone.", true);
                 return;
             }
@@ -414,6 +422,10 @@ public final class InspectProxy implements Closeable {
             boolean clientClose = "close".equalsIgnoreCase(headers.get("Connection")) || "HTTP/1.0".equals(parts[2]);
             boolean upgrade = headers.get("Upgrade") != null;
             Request req = new Request(method, host, p, tls, path, headers, body);
+            if (tls && !pageSeen && aPage(headers)) {
+                pageSeen = true;
+                inspector.certificate(host, end(client), true);
+            }
 
             Response answer = inspector.onRequest(req);
             if (answer != null) {

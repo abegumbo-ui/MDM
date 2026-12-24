@@ -149,7 +149,8 @@ final class TlsInspection {
                     Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua, DnsFilterVpnService.filterRunning);
             android.util.Log.d("MdmInspect", host + " from " + pkg + ": " + (route == 0 ? "inspected" : route == 1 ? "name only" : "not filtered"));
             if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) {
-                if (pkg != null) ASKING.put(client.getPort(), pkg);
+                // Whether this browser takes the certificate is judged by its engine, not by what else is in the app (its own statistics, a news feed).
+                if (pkg != null && (hand != null || com.familymdm.agent.sitepolicy.ProxyRoute.browserEngine(ua))) ASKING.put(client.getPort(), pkg);
                 else ASKING.remove(client.getPort());
                 // A site closed in this very browser gets our page when the browser can be told by the name it gives itself (see askingApp). Otherwise here.
                 if (AppSiteBlocks.blocks(ctx, pkg, host) && !pkg.equals(PictureLevel.packageForUserAgent(ua))) return InspectProxy.TUNNEL_REFUSE;
@@ -168,7 +169,9 @@ final class TlsInspection {
         public void certificate(String host, java.net.InetSocketAddress client, boolean took) {
             Context c = appContext;
             String pkg = ASKING.remove(client.getPort());
-            if (c != null && pkg != null) BrowserCheck.shake(c, pkg, host, took);
+            if (c == null || pkg == null) return;
+            android.util.Log.d("MdmInspect", host + ": certificate " + (took ? "taken" : "refused") + " by " + pkg);
+            BrowserCheck.shake(c, pkg, host, took);
         }
 
         public boolean refuses(String host) {

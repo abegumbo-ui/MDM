@@ -314,7 +314,9 @@ public class ProxyCheck {
         };
         InspectProxy p = new InspectProxy(proxyCa, rules, (host, port, tls) -> new Socket("127.0.0.1", web.getLocalPort()));
         int port = p.start();
-        String ok = rawTunnel(port, trusting(proxyCa.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0");
+        String quiet = rawTunnel(port, trusting(proxyCa.caCertificate()), "stats.test", 443, "/a", "Mozilla/5.0");
+        check(quiet.contains("seen stats.test/a") && said.isEmpty(), "background traffic that takes the certificate says nothing about the browser's pages");
+        String ok = rawTunnel(port, trusting(proxyCa.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0", "Accept: text/html,application/xhtml+xml\r\n");
         check(ok.contains("seen good.test/a"), "a browser that takes the certificate is looked inside");
         try {
             rawTunnel(port, trusting(other.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0");
@@ -329,7 +331,7 @@ public class ProxyCheck {
         for (int i = 0; i < 50 && said.size() < 2; i++) Thread.sleep(50);
         Thread.sleep(300);
         check(said.contains("good.test took") && said.contains("good.test refused"), "the filter hears which browser took it and which did not: " + said);
-        check(!said.toString().contains("gone.test"), "a connection that was only dropped says nothing about the certificate");
+        check(!said.toString().contains("gone.test") && !said.toString().contains("stats.test"), "a connection that was only dropped says nothing about the certificate");
         check(plain(port, "GET http://old.test/page HTTP/1.1\r\nHost: old.test\r\nConnection: close\r\n\r\n").contains("seen old.test/page"), "an http page through the proxy");
         check(plain(port, "GET /page?x=1 HTTP/1.1\r\nHost: old.test:8080\r\nConnection: close\r\n\r\n").contains("seen old.test/page?x=1") && asked.contains("old.test:8080"),
                 "an http page from a browser that knows nothing of the proxy (the phone's filter handed it over)");
