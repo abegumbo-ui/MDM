@@ -81,7 +81,7 @@ final class SkinModel {
         try {
             int w = picture.getWidth(), h = picture.getHeight();
             SkinShape shape = new SkinShape(w, h);
-            return look(c, picture, shape, new int[]{0, 0, w, h}) ? shape : null;
+            return look(c, picture, shape, new int[]{0, 0, w, h}, false) ? shape : null;
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
             return null;
@@ -92,18 +92,22 @@ final class SkinModel {
      * Covers the skin in px (the picture's own pixels) in place, after the first look. Returns how much was covered
      * (0..1), or -1 when the first look failed or a closer one did: the caller then covers by colour.
      */
-    static float cover(Context c, Bitmap picture, SkinShape shape, int[] px, List<NudeDetect.Det> dets, NudeDetect.People people, String who) {
+    static float cover(Context c, Bitmap picture, SkinShape shape, int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who) {
         if (shape == null) return -1;
         try {
-            for (int[] part : shape.closer()) if (!look(c, picture, shape, part)) return -1;
-            return shape.paint(px, dets, people, who);
+            // A picture of one tone is looked at once as it is and then in warm tones: closer if there is something closer to see.
+            boolean grey = SkinShape.oneTone(px);
+            int[][] parts = shape.closer();
+            if (grey && parts.length == 0) parts = new int[][]{{0, 0, picture.getWidth(), picture.getHeight()}};
+            for (int[] part : parts) if (!look(c, picture, shape, part, grey)) return -1;
+            return shape.paint(px, dets, faces, people, who);
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
             return -1;
         }
     }
 
-    private static boolean look(Context c, Bitmap picture, SkinShape shape, int[] part) throws InterruptedException {
+    private static boolean look(Context c, Bitmap picture, SkinShape shape, int[] part, boolean warm) throws InterruptedException {
         int side = SkinShape.SIDE;
         Bitmap small = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         Bitmap from = picture;
@@ -120,8 +124,7 @@ final class SkinModel {
         small.getPixels(px, 0, side, 0, 0, side, side);
         small.recycle();
         if (from != picture) from.recycle();
-        if (!run(c, shape, px, part)) return false;
-        return !SkinShape.oneTone(px) || run(c, shape, SkinShape.warm(px), part);
+        return run(c, shape, warm ? SkinShape.warm(px) : px, part);
     }
 
     /** One look of the model at 256 x 256 pixels; what it says about them goes into the shape. */
