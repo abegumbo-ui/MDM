@@ -60,6 +60,7 @@ const PAGES={
  'apps/updates':function(m,d){renderUpdatesSection(m,d)},
  'apps/appstore':function(m,d){renderAppStore(m,d)},
  'apps/blocking':function(m,d){
+ if(!d.isWindows&&!d.isBrowser)renderAskRules(m,d);
   renderBlockedScreens(m,d);renderBlockedParts(m,d);
   fold(m,'sysapps','Hidden system apps (advanced)',function(x){renderSystemApps(x,d)})},
  'apps/kiosk':function(m,d){renderKiosk(m,d)},

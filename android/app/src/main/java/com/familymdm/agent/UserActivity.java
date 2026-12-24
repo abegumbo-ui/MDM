@@ -86,8 +86,8 @@ public class UserActivity extends Screen {
         java.util.List<android.view.View> tiles = new java.util.ArrayList<>();
         // Only what there is to ask for: a button for more time where nothing limits it only gets in the way.
         if (online && TimeRules.any(this)) tiles.add(Ui.tile(this, "More time", R.drawable.ic_schedule_tile, null, v -> askTime()));
-        if (online && menuOn("app") && MyAppsActivity.Lists.of(this).closed()) tiles.add(Ui.tile(this, "An app", R.drawable.ic_apps_tile, null, v -> promptAppRequest()));
-        if (online && menuOn("site")) tiles.add(Ui.tile(this, "A website", R.drawable.ic_browser_tile, null, v -> promptSiteRequest()));
+        if (AskRules.someApp(this)) tiles.add(Ui.tile(this, "An app", R.drawable.ic_apps_tile, null, v -> promptAppRequest()));
+        if (AskRules.sites(this)) tiles.add(Ui.tile(this, "A website", R.drawable.ic_browser_tile, null, v -> promptSiteRequest()));
         if (menuOn("store") && (StoreAccess.hidden(this) || StoreAccess.open(this))) { // open all the time: it has its own icon
             int left = StoreAccess.open(this) ? StoreAccess.minutesLeft(this) : 0;
             tiles.add(Ui.tile(this, !StoreAccess.open(this) ? "Play Store" : left < 0 ? "Play Store, open" : "Play Store, " + Ui.span(left), R.drawable.ic_bag_tile, null, v -> openStore(online)));
@@ -224,7 +224,7 @@ public class UserActivity extends Screen {
         String low = text.toLowerCase(java.util.Locale.ROOT);
         java.util.regex.Matcher site = java.util.regex.Pattern.compile("(?:https?://)?((?:[a-z0-9-]+\\.)+[a-z]{2,24}(?:/\\S*)?)", java.util.regex.Pattern.CASE_INSENSITIVE).matcher(text);
         String what = null;
-        if (menuOn("site") && site.find()) {
+        if (site.find() && AskRules.site(this, "https://" + site.group(1))) {
             Agent.addSiteRequest(this, "https://" + site.group(1), text.length() > site.group().length() + 3 ? text : null, 0);
             what = site.group(1);
         }
@@ -232,7 +232,7 @@ public class UserActivity extends Screen {
             String best = null, bestPkg = null;
             for (String pkg : Agent.getSet(this, "hidden")) {
                 String l = MyAppsActivity.labelOf(getPackageManager(), pkg);
-                if (l == null || l.length() < 3 || (best != null && l.length() <= best.length())) continue;
+                if (l == null || l.length() < 3 || !AskRules.app(this, pkg) || (best != null && l.length() <= best.length())) continue;
                 if (java.util.regex.Pattern.compile("(?<![a-z0-9])" + java.util.regex.Pattern.quote(l.toLowerCase(java.util.Locale.ROOT)) + "(?![a-z0-9])").matcher(low).find()) {
                     best = l;
                     bestPkg = pkg;
@@ -361,6 +361,11 @@ public class UserActivity extends Screen {
                         error.setVisibility(android.view.View.VISIBLE);
                         return;
                     }
+                    if (!AskRules.site(this, site.contains("://") ? site : "https://" + site)) {
+                        error.setText("This website can't be asked for.");
+                        error.setVisibility(android.view.View.VISIBLE);
+                        return;
+                    }
                     int minutes = Requests.minutesOf(chosen[0]);
                     Agent.addSiteRequest(this, site.contains("://") ? site : "https://" + site, null, minutes);
                     AgentService.requestSync();
@@ -380,6 +385,7 @@ public class UserActivity extends Screen {
         java.util.Set<String> all = new java.util.TreeSet<>(Agent.getSet(this, "hidden"));
         for (String[] x : MyAppsActivity.Lists.of(this).locked) all.add(x[0]); // also those that stay on the phone and do not open
         for (String pkg : all) {
+            if (!AskRules.app(this, pkg)) continue;
             String label = pkg;
             android.graphics.drawable.Drawable icon = null;
             try {
@@ -394,7 +400,7 @@ public class UserActivity extends Screen {
             icons.add(icon);
         }
         if (pkgs.isEmpty()) {
-            toast("No apps are blocked on this phone.");
+            toast("There is no app to ask for.");
             return;
         }
         final Sheet[] dialog = new Sheet[1];

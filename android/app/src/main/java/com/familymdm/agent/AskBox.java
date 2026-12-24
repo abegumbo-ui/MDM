@@ -141,8 +141,18 @@ final class AskBox extends LinearLayout {
     /* ---------------- a website ---------------- */
 
     static AskBox site(Activity a, String url, Runnable opened, Runnable changed) {
+        return site(a, url, true, opened, changed);
+    }
+
+    /** canAsk: false for a kind of website that can't be asked for; then there is only the code. */
+    static AskBox site(Activity a, String url, boolean canAsk, Runnable opened, Runnable changed) {
         AskBox b = new AskBox(a, changed);
-        b.site(url, opened, false);
+        if (canAsk) b.site(url, opened, false);
+        else {
+            String host = SitePolicy.hostOf(url) == null ? url : SitePolicy.hostOf(url).replaceFirst("^(www|m)\\.", "");
+            b.head(letter(a, host, b.t.surface, b.t.text), "Open " + host);
+            if (opened != null) b.code(opened, true);
+        }
         return b;
     }
 

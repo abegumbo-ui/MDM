@@ -218,9 +218,10 @@ function renderBlockMessages(m,dv,only){
   prev.append(h('div',{style:'font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.02em;margin-top:14px'},(v.title||'{app} is blocked').split('{app}').join(app)),
    h('div',{style:'margin-top:8px;opacity:.86'},text.value.trim()||(who==='*'?'':msgs['*']||'')||'Your parent closed this app. If you need it, ask them.'),h('div',{style:'flex:1;min-height:36px'}));
   const press=function(t,strong){return h('div',{class:'bp',style:strong?'background:'+ink+';color:'+fill:'background:'+lookMix(ink,fill,0.13)},t)};
-  if(!v.noAsk)prev.append(press('Ask to open it',true));
+  const askOk=!v.noAsk&&c.blockAppeal!==false&&(who==='*'||askNow(dv).apps.indexOf(((dv.packages||[]).find(function(x){return x.p===who})||{}).kind)<0);
+  if(askOk)prev.append(press('Ask to open it',true));
   if(!v.noCode)prev.append(press('I have a code'));
-  prev.append(h('div',{class:'bp'},v.noAsk?'OK':'Close'));
+  prev.append(h('div',{class:'bp'},askOk?'Close':'OK'));
   for(const x of picBtns)x[1].className='btn '+((L.icon||'')===x[0]?'':'tonal')};
  for(const x of PIC){const b=h('button',{type:'button',class:'btn tonal'},x[1]);picBtns.push([x[0],b]);b.onclick=function(){if(x[0])L.icon=x[0];else delete L.icon;own.value='';paint()};pics.append(b)}
  own.oninput=function(){const v=own.value.trim();if(v)L.icon=v;else delete L.icon;paint()};pics.append(own);
@@ -230,7 +231,7 @@ function renderBlockMessages(m,dv,only){
  const cols=h('div',null,swb,h('div',{class:'row',style:'margin-top:10px;gap:10px'},anyCol,h('span',{class:'mute'},'Any other color'),btn('Same as LockGuard\'s look','outline',function(){pickCol('')})));
  title.oninput=function(){const v=title.value.trim();if(v)L.title=v;else delete L.title;paint()};text.oninput=paint;
  card.append(field('Headline ({app} becomes the name of the app)',title),field('Your words on the blocked screen',text),field('Picture',pics),field('Color of the page',cols),
-  simpleSwitch('Show the "Ask to open it" button','They can ask you, and say why.',!L.noAsk,function(on){if(on)delete L.noAsk;else L.noAsk=true;paint()}),
+  simpleSwitch('Show the "Ask to open it" button','They can ask you, and say why. Kinds that can’t be asked for never show it (see What they can ask for).',!L.noAsk,function(on){if(on)delete L.noAsk;else L.noAsk=true;paint()}),
   simpleSwitch('Show the "I have a code" button','They can type a code you gave them. Only shows when codes are switched on under Phone settings, Phone menu.',!L.noCode,function(on){if(on)delete L.noCode;else L.noCode=true;paint()}),prev);
  const save=async function(note){c.blockMessages=msgs;c.blockLooks=looks;try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
  card.append(h('div',{class:'row',style:'margin-top:12px'},btn('Save','',function(){const w=text.value.trim();if(w)msgs[who]=w;else delete msgs[who];if(Object.keys(L).length)looks[who]=L;else delete looks[who];return save('Saved. '+(who==='*'?'Blocked apps show':label(who)+' shows')+' your block page '+pickup()+'.')}),

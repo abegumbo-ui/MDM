@@ -32,6 +32,8 @@ public final class SiteCategoryCheck {
         check(page.contains("Just this page") && page.contains("Why do you need it?") && page.contains("method=post"), "the panel: which part, why, for how long");
         check(!BlockedPage.ask("https://ask.example/ask", null, null, "https://foxnews.com/", false).contains("Just this page"), "a front page: only the whole site");
         check(BlockedPage.ask("https://ask.example/ask", null, null, "https://foxnews.com/", true).contains("Asked<"), "asked for already: the button says so");
+        String neither = BlockedPage.ask(null, null, null, "https://foxnews.com/", false);
+        check(!neither.contains("Ask") && !neither.contains("code") && neither.contains(">Back<"), "what can't be asked for: only the way back");
         String code = BlockedPage.ask(null, "https://ask.example/unlock", "<option value='60'>1 hour</option>", "https://foxnews.com/", false);
         check(code.contains("I have a code") && !code.contains("Why do you need it?"), "only a code");
         check(BlockedPage.notAllowed("https://game.example/", "Closed right now. It opens at 3:00 PM.", null).contains("It opens at 3:00 PM."), "when it opens is said");

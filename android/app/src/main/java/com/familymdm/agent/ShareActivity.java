@@ -34,8 +34,8 @@ public class ShareActivity extends Activity {
         final String link = m.find() ? m.group() : null;
         final Uri u = link == null ? null : Uri.parse(link);
         final String app = u != null && "play.google.com".equals(u.getHost()) && "/store/apps/details".equals(u.getPath()) ? u.getQueryParameter("id") : null;
-        if (app != null && UserActivity.menuOn(this, "app")) askApp(app, text, link);
-        else if (link != null && UserActivity.menuOn(this, "site")) askLink(link, u);
+        if (app != null && AskRules.any(this) && UserActivity.menuOn(this, "app")) askApp(app, text, link);
+        else if (link != null && app == null && AskRules.site(this, link)) askLink(link, u);
         else if (UserActivity.menuOn(this, "message")) message(text.trim());
         else {
             Say.it(this, "Your parent doesn't take requests from here.", true);

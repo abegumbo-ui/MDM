@@ -135,7 +135,7 @@ function appRank(q,a){q=String(q||'').trim().toLowerCase();if(!q)return 0;const 
  if(n===q)return 0;if(n.indexOf(q)===0)return 1;if(n.split(/[^a-z0-9]+/).some(function(w){return w.indexOf(q)===0}))return 2;if(n.indexOf(q)>=0)return 3;if(p.indexOf(q)>=0)return 4;return 5}
 /** A heads-up on the Google app's own page: Gemini, “Hey Google”, the home search bar and the voice in Android Auto all run through it. */
 function googleNote(p){if(p!=='com.google.android.googlequicksearchbox')return null;
- return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Gemini, “Hey Google” and the voice in Android Auto run inside the Google app. “Our block page” and “Android not allowed” freeze it: Android Auto still works, but without voice, and Gemini opens empty. “Closed, stays on for the car” only closes Google when somebody opens it, so voice and Gemini should keep working; it is a weaker lock. “Block” hides Google, and Android Auto and Gemini stop.')}
+ return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Gemini, “Hey Google” and the voice in Android Auto run inside the Google app. “Our block page” freezes it: Android Auto still works, but without voice, and Gemini opens empty. “Closed, stays on for the car” only closes Google when somebody opens it, so voice and Gemini should keep working; it is a weaker lock. “Block” hides Google, and Android Auto and Gemini stop.')}
 function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
 let sheetTop=0,sheetBack=0; // sheetBack: where the page was scrolled to when the sheet opened (the page's saved spot is keyed by the open app, so it is kept here)
 /** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
@@ -153,7 +153,7 @@ let gridOpen=null;
 function appRow(a,dv,opts){
  opts=opts||{};
  const saved=cur(dv,a.p);const d=draft[a.p]||(draft[a.p]={mode:saved.mode,schedule:saved.schedule,onTap:saved.onTap});
- const tapDefault=dv.config.blockAppeal===false?'plain':'screen';
+ const tapDefault='screen';
  const dirty=function(){return JSON.stringify({mode:d.mode,schedule:d.schedule,onTap:d.mode==='broken'?(d.onTap||tapDefault):undefined})!==JSON.stringify({mode:saved.mode,schedule:saved.schedule,onTap:saved.mode==='broken'?(saved.onTap||tapDefault):undefined})};
  const row=h('div',{class:'app'});
  const img=h('img',{src:'/api/icon/'+a.p+'?v='+(iconVer[a.p]||0),alt:'',loading:'lazy'});img.onerror=function(){img.replaceWith(h('div',{class:'ph'}))};
@@ -183,7 +183,6 @@ function appRow(a,dv,opts){
  const options=[['','Default',''],['allow','Allow','']];
  if(dv.config.homeScreen)options.push(['soft','Soft block','']); // only means anything while this phone's Home screen mode is on
  options.push(['broken:screen','Our block page','']);
- options.push(['broken:plain','Android “not allowed”','']);
  if(a.p==='com.google.android.googlequicksearchbox')options.push(['broken:close','Closed, stays on for the car','']);
  options.push(['block','Block','block']);
  for(const o of options){

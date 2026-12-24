@@ -101,7 +101,7 @@ function appFacts(dv,a){
  // What the phone itself reports first: an app hidden there is never shown as just "allowed".
  if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(closedByKind(dv,a))out.push(['Closed: '+closedByKind(dv,a),'bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
- else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':mode.onTap==='close'?'Closed, stays on for the car':'Locked: our block page','bad']);
+ else if(mode.mode==='broken')out.push([mode.onTap==='close'?'Closed, stays on for the car':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
  if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
@@ -111,7 +111,7 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
+ if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” below.')}
  if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
@@ -162,17 +162,21 @@ function appDetailCard(dv,a,save){
   else c.apps[a.p]={mode:v,label:name};
   save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': locked now (the icon stays, it can’t be opened).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
- const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
- const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken:screen','Our block page','']);modes.push(['broken:plain','Android “not allowed”','']);if(a.p==='com.google.android.googlequicksearchbox')modes.push(['broken:close','Closed, stays on for the car','']);modes.push(['block','Blocked','block']);
+ const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||'screen';
+ const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken:screen','Our block page','']);if(a.p==='com.google.android.googlequicksearchbox')modes.push(['broken:close','Closed, stays on for the car','']);modes.push(['block','Blocked','block']);
  for(const o of modes){
   const lock=o[0].indexOf('broken:')===0,way=lock?o[0].slice(7):'';
   const on=lock?(mode==='broken'&&tapNow===way):mode===o[0];
   const b=h('button',{type:'button',class:(on?'on ':'')+o[2]},o[1]);
   b.onclick=function(){if(on)return;
-   if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='close'?': closed when somebody opens it, and it keeps running for Android Auto and Gemini. This is a weaker lock than the other two.':way==='screen'?': locked. Tapping it shows LockGuard’s own block page (they can ask you, say why, or use a code).':': locked. Tapping it only shows Android’s “not allowed” box. Our page never shows.'))}
+   if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='close'?': closed when somebody opens it, and it keeps running for Android Auto and Gemini. This is a weaker lock than the other two.':': locked. Tapping it shows LockGuard’s own block page.'))}
    else setMode(o[0])};
   seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it shows LockGuard’s page. Android “not allowed”: it stays, but only Android’s own box shows. Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it always shows LockGuard’s page. Default: whatever your general rules say.')),seg));
+ // Asking for this one app: its kind may already rule it out.
+ if(mode==='broken'||mode==='block'){const kindOff=askNow(dv).apps.indexOf(a.kind)>=0,L=(c.blockLooks||{})[a.p]||{};
+  if(c.blockAppeal===false||kindOff)card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'They can’t ask for it'),h('div',{class:'mute'},c.blockAppeal===false?'Asking is off on this phone.':'No app of this kind can be asked for ('+kindName(a.kind)+').')),btn('Change','tonal',function(){appSel=null;sheetTop=0;goTo('apps','blocking')})));
+  else card.append(simpleSwitch('They can ask for it','Off: its block page has no “Ask” button.',!L.noAsk,function(on){const all=JSON.parse(JSON.stringify(c.blockLooks||{})),x=all[a.p]||{};if(on)delete x.noAsk;else x.noAsk=true;if(Object.keys(x).length)all[a.p]=x;else delete all[a.p];c.blockLooks=all;save(name+(on?': they can ask for it.':': they can’t ask for it.'))}))}
  if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goTo('apps','blocking')})));
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
@@ -425,7 +429,7 @@ function renderDevicesNew(m){
   const st=(d.config||{}).screenTime||{},usage=d.usage||{},days=Object.keys(usage).sort().reverse();
   const today=days.length?usage[days[0]].total:null;
   grid.append(deviceCardNew('device',d.name,[((d.info&&[d.info.manufacturer,d.info.model].filter(Boolean).join(' '))||'Android phone'),(state.session.role==='admin'&&d.ownerId)?d.ownerId:''].filter(Boolean).join(' · '),'device/'+d.id,[
-   d.syncPaused?h('span',{class:'chip warn'},'Paused'):h('span',{class:'chip '+(isOnline(d)?'ok':'bad')},h('span',{class:'dot'}),isOnline(d)?'Online':'Offline'),
+   d.syncPaused?h('span',{class:'chip warn'},'Paused'):onlineChip(d),
    bat?h('span',{class:'chip '+(bat.pct<=15&&!bat.charging?'bad':'')},bat.pct+'%'+(bat.charging?' · charging':'')):null,
    lockedNow(d)?h('span',{class:'chip warn'},'Locked'):null,
    reqs?h('span',{class:'chip warn'},reqs+(reqs===1?' request':' requests')):null,
@@ -433,7 +437,7 @@ function renderDevicesNew(m){
    needsUpdate(d)?h('span',{class:'chip warn'},'Update'):null,
    viaChip(d)],[
    today!=null?'Screen time today: '+fmtMin(today)+(st.dailyLimit?' of '+fmtMin(st.dailyLimit):''):null,
-   'Last seen '+ago(d.lastSeen)]))}
+   (withPi(d)?'Copied here ':'Last seen ')+ago(d.lastSeen)]))}
  for(const b of browsers)grid.append(deviceCardNew('globe','Browser',b.name+' · no LockGuard app on this phone','browser/'+b.id,[h('span',{class:'chip'},'Browser')],[b.lastSeen?'Last seen '+ago(b.lastSeen):null]));
  for(const w of windevices)grid.append(deviceCardNew('device',w.name,(w.info.hostname||'LockGuard')+' · Windows','win/'+w.id,[h('span',{class:'chip '+(w.filterOn||w.enabled?'ok':'')},w.filterOn?'Filter on':w.enabled?'Locked down':'No filter')],[w.lastSeen?'Last seen '+ago(w.lastSeen):null]));
  // Search: by name, owner or model; hides cards in place so typing never loses its place.

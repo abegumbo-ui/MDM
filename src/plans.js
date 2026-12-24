@@ -143,19 +143,25 @@ export function appKinds(packages) {
 const WEB = { safeSearch: true, safeSearchOff: false, blockImageSearch: true, openWeb: false, adultListOff: false, networkFilterOff: false };
 const NO_WEB = { ...WEB, browserFilter: "off", inAppBrowsers: "all", youtubeMode: "blocked", browserAddonEnabled: false };
 /** unknown: what happens to an app nobody knows: "ask" (waits for the parent), "open" or "close". only: everything is closed except what the parent picks. */
+/**
+ * What can't be asked for: such an app or website shows the block page without "Ask to open it". These hold for a phone without a plan too; a plan can
+ * say more (what it closes is not up for discussion), and the parent changes any kind (askOff in the settings). sites "*" = no website at all.
+ */
+const ASK_NEVER = { apps: ["around", "dating"], sites: ["adult", "gambling", "drugs", "scams", "piracy", "dating"] };
 export const PLANS = [
   {
     id: "calls", name: "Calls only", text: "Calls and texts. No internet.", unknown: "ask",
-    closed: ["browsers", "around", "social", "dating", "ai", "video", "games", "news", "shopping", "music", "messaging", "email", "stores"],
+    closed: ["browsers", "around", "social", "dating", "ai", "video", "games", "news", "shopping", "music", "messaging", "email", "stores"], noAsk: { sites: ["*"] },
     set: { ...NO_WEB, internetOnlyApps: true, blockUnlisted: false },
   },
   {
     id: "chosen", name: "Chosen apps", text: "Only the apps you pick.", unknown: "close", only: true, closed: KIND_IDS,
+    noAsk: { apps: ["browsers", "around", "social", "dating", "ai", "video"], sites: ["*"] }, // everything is closed here: only what does not belong on such a phone
     set: { ...NO_WEB, internetOnlyApps: false, blockUnlisted: true },
   },
   {
     id: "apps", name: "Apps, no browser", text: "Apps you say yes to. No websites.", unknown: "ask",
-    closed: ["browsers", "around", "social", "dating", "ai", "video"],
+    closed: ["browsers", "around", "social", "dating", "ai", "video"], noAsk: { sites: ["*"] },
     set: { ...NO_WEB, internetOnlyApps: false, blockUnlisted: false },
   },
   {
@@ -163,6 +169,24 @@ export const PLANS = [
     set: { ...WEB, browserFilter: "custom", filterKinds: ["adult", "gambling", "drugs", "scams", "piracy", "dating"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "moderate", internetOnlyApps: false, blockUnlisted: false },
   },
 ];
+/** The kinds that can't be asked for as the plan has it (no plan: the usual ones): {apps, sites}. */
+export function planNoAsk(plan) {
+  const own = (plan && plan.noAsk) || {};
+  return { apps: own.apps || (plan ? KIND_IDS.filter((k) => plan.closed.includes(k) || ASK_NEVER.apps.includes(k)) : ASK_NEVER.apps), sites: own.sites || ASK_NEVER.sites };
+}
+/** What really can't be asked for on this phone: the parent's own choice, or else the plan's. */
+export function noAskOf(cfg) {
+  const base = planNoAsk(cfg.phonePlan && planOf(cfg.phonePlan.id)), own = cfg.askOff || {};
+  return { apps: own.apps || base.apps, sites: own.sites || base.sites };
+}
+/** {apps: [kinds], sites: [kinds, or "*" for every website]}, each only when the parent changed it; null: as the plan has it. */
+export function normalizeAskOff(v) {
+  if (!v || typeof v !== "object") return null;
+  const out = {};
+  if (Array.isArray(v.apps)) out.apps = KIND_IDS.filter((k) => v.apps.includes(k));
+  if (Array.isArray(v.sites)) out.sites = v.sites.includes("*") ? ["*"] : SITE_KINDS.map((k) => k[0]).filter((k) => v.sites.includes(k));
+  return Object.keys(out).length ? out : null;
+}
 export const planOf = (id) => PLANS.find((p) => p.id === id) || null;
 
 /** Kinds of websites the filtered plan can close, as the parent reads them. */

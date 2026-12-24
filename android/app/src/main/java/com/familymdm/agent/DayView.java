@@ -341,8 +341,8 @@ final class DayView {
         if (online) {
             // Only what there is to ask for: no "More time" where nothing limits it, no "An app" where none is closed.
             if (TimeRules.any(a)) tiles.add(Ui.tile(a, "More time", R.drawable.ic_schedule_tile, null, v -> openAsk(a, "time")));
-            if (UserActivity.menuOn(a, "app") && MyAppsActivity.Lists.of(a).closed()) tiles.add(Ui.tile(a, "An app", R.drawable.ic_apps_tile, null, v -> openAsk(a, "app")));
-            if (UserActivity.menuOn(a, "site")) tiles.add(Ui.tile(a, "A website", R.drawable.ic_browser_tile, null, v -> openAsk(a, "site")));
+            if (AskRules.someApp(a)) tiles.add(Ui.tile(a, "An app", R.drawable.ic_apps_tile, null, v -> openAsk(a, "app")));
+            if (AskRules.sites(a)) tiles.add(Ui.tile(a, "A website", R.drawable.ic_browser_tile, null, v -> openAsk(a, "site")));
             tiles.add(Ui.tile(a, "Message", R.drawable.ic_message_tile, null, v -> openAsk(a, "write")));
         }
         if (UserActivity.menuOn(a, "codes") && (UnlockCode.isSet(a) || UnlockCode.siteCodesPossible(a)))

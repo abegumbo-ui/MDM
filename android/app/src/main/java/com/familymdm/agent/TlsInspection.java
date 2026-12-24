@@ -191,12 +191,12 @@ final class TlsInspection {
         SitePages.look(c);
         String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url);
         boolean web = host != null && url.startsWith("http");
-        boolean ask = web && !com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) && UserActivity.menuOn(c, "site") && !Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null;
+        boolean ask = web && !com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) && AskRules.site(c, url);
         // The user code (not the administrator's) opens the whole site for a while, if the parent allows it and the site may be opened with it.
         boolean code = web && UnlockCode.siteCodesPossible(c) && UnlockCode.adultRefusal(c, url) == null;
         // https, not http: the browser engine inside apps refuses plain http links (seen on the A16); the filter inspects https and answers this
         // made-up address itself. Both go with POST, so neither a reason nor a code shows in the address or the browser's history.
-        return com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, why, ask || code
+        return com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, why, web
                 ? com.familymdm.agent.sitepolicy.BlockedPage.ask(ask ? "https://" + ASK_HOST + "/ask" : null, code ? "https://" + ASK_HOST + "/unlock" : null, code ? codeTimes(c) : null, url, ask && AskBox.siteWaiting(c, url) != null)
                 : null);
     }
@@ -262,6 +262,7 @@ final class TlsInspection {
             String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(target);
             if (c == null || host == null || !(target.startsWith("http://") || target.startsWith("https://")))
                 return InspectProxy.Response.html(400, com.familymdm.agent.sitepolicy.BlockedPage.html("Not sent", new String[]{"That did not work. Go back and try again."}, null));
+            if (!com.familymdm.agent.sitepolicy.SitePolicy.isYoutubeHost(host) && !AskRules.site(c, target) || !AskRules.any(c)) return InspectProxy.Response.html(403, blocked(c, target, null)); // an old page still had the button
             String note = f.getOrDefault("n", "").trim(), page = target;
             if ("site".equals(f.get("s"))) {
                 target = "https://" + host + "/";
@@ -436,7 +437,7 @@ final class TlsInspection {
         rules.setYoutubeAdBlock(Protection.youtubeAdsOff(policy) ? com.familymdm.agent.sitepolicy.YoutubeScripts.adBlock() : null);
         // Kinds of videos the parent closed (Music, Sports...): they do not play. The page asks for one through this filter's own address (askAnswer).
         SitePages.look(c);
-        boolean asks = UserActivity.menuOn(c, "site") && !Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null;
+        boolean asks = AskRules.sites(c);
         rules.setYoutubeKinds(com.familymdm.agent.sitepolicy.YoutubeKinds.script(policy.optJSONArray("youtubeKinds"), policy.optString("youtubeMode", "channels"), policy.optJSONArray("sites"), asks ? "form" : ""));
         Set<String> noPics = new HashSet<>();
         JSONArray np = policy.optJSONArray("noPictureSites");

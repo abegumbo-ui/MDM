@@ -781,7 +781,8 @@ public class YoutubeAddonActivity extends Activity {
                         + "<button class=b>Send</button></form>" + homeButton());
     }
 
-    private static String askButton(String url, String label) {
+    private String askButton(String url, String label) {
+        if (!AskRules.any(this) || "blocked".equals(mode()) && !AskRules.sites(this)) return "";
         return "<a class=b href='" + SCHEME + "://ask?u=" + Uri.encode(url) + "'>" + esc(label) + "</a>";
     }
 

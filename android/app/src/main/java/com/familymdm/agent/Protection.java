@@ -39,7 +39,7 @@ final class Protection {
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
-                .putString("crashPlain", join(policy.optJSONArray("crashPlain")))
+                .remove("crashPlain") // until 2026-12-24: apps that showed only Android's box
                 .putString("crashClose", join(policy.optJSONArray("crashClose")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
@@ -227,12 +227,6 @@ final class Protection {
     static boolean isOverlayPackage(String pkg) {
         if (pkg == null) return false;
         return pkg.equals("com.android.systemui") || pkg.contains("inputmethod") || pkg.contains("keyboard") || pkg.contains("honeyboard");
-    }
-
-    static boolean plainFrozen(Context c, String pkg) {
-        if (pkg == null) return false;
-        String s = Agent.prefs(c).getString("crashPlain", "");
-        return !s.isEmpty() && java.util.Arrays.asList(s.split(",")).contains(pkg);
     }
 
     /**
