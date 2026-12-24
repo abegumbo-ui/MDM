@@ -61,6 +61,7 @@ final class PictureCheck {
         b.getPixels(px, 0, w, 0, 0, w, h);
         float covered = SkinModel.cover(c, b, shape, px, dets, FaceFinder.find(c, b), people, who);
         Log.d("PictureCheck", w + "x" + h + ": " + (quick - start) + " + " + (SystemClock.elapsedRealtime() - quick) + " ms"); // the quick checks, then the skin
+        if (covered < 0 && SkinModel.whole()) return GONE; // no model, no outline
         if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who); // no model: by colour, in squares
         if (covered <= 0) return AS_IS;
         b.setPixels(px, 0, w, 0, 0, w, h);

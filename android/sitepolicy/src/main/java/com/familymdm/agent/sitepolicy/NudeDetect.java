@@ -131,6 +131,9 @@ public final class NudeDetect {
      */
     public static final class People {
         final List<Area> women = new ArrayList<>(), men = new ArrayList<>();
+        /** Every face looked at, with who it is (FaceKind.WOMAN, MAN or UNSURE), for coverWhole. */
+        private final List<Det> all = new ArrayList<>();
+        private int[] kind = new int[0];
         /** How many faces could not be told apart (small ones, mostly). */
         private int unsure;
 
@@ -139,6 +142,8 @@ public final class NudeDetect {
          * detector's own idea of who is a man is not used here: it calls most men in ordinary clothes women.
          */
         public People(List<Det> faces, int[] kinds) {
+            all.addAll(faces);
+            kind = kinds.clone();
             for (int i = 0; i < faces.size(); i++) {
                 Det d = faces.get(i);
                 if (kinds[i] == FaceKind.UNSURE) { unsure++; continue; }
@@ -175,6 +180,23 @@ public final class NudeDetect {
                         : new Area(d.x - 0.3f * d.w, d.y - 0.3f * d.h, d.x + 1.3f * d.w, d.y + 1.3f * d.h);
                 (female ? women : men).add(a);
             }
+        }
+
+        /**
+         * The same for the whole outline of a person, clothes and all: (x, y) belongs to whoever's face is nearest, mostly to the side, for a body
+         * hangs under its face. Left alone only when that is for certain the other kind of person; far from every face it is covered.
+         */
+        public boolean coverWhole(float x, float y, String who) {
+            if (!"women".equals(who) && !"men".equals(who)) return true;
+            int best = -1;
+            float near = 6; // face widths
+            for (int i = 0; i < all.size(); i++) {
+                Det d = all.get(i);
+                float dx = Math.abs(x - d.x - d.w / 2) / d.w, up = Math.max(0, d.y - 0.6f * d.h - y) / d.h, down = Math.max(0, y - d.y - 8.5f * d.h) / d.h;
+                float far = dx + 3 * up + down;
+                if (far < near) { near = far; best = i; }
+            }
+            return best < 0 || kind[best] != ("women".equals(who) ? FaceKind.MAN : FaceKind.WOMAN);
         }
 
         /**

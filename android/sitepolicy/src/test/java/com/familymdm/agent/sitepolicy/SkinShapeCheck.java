@@ -127,6 +127,29 @@ public final class SkinShapeCheck {
         check(!s.missed(java.util.Arrays.asList(new NudeDetect.Det("FACE", 0.9f, w * 0.45f, h * 0.45f, w * 0.1f, h * 0.1f))) && !s.missed(null), "a face the model saw too");
         check(s.missed(java.util.Arrays.asList(new NudeDetect.Det("FACE", 0.9f, 4, 4, w * 0.1f, h * 0.1f))), "a face the model missed");
 
+        // "The whole person": clothes and hair too, only the outline is left.
+        s = new SkinShape(w, h);
+        float[] dressed = circle(0.5f, 0.6f, 0.28f, 4), head = circle(0.5f, 0.25f, 0.1f, 3);
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) if (head[(y * S + x) * K + 3] > head[(y * S + x) * K]) System.arraycopy(head, (y * S + x) * K, dressed, (y * S + x) * K, K);
+        s.add(dressed, all);
+        px = plain(w, h, wood);
+        s.paint(px, null, null, null, "all", true);
+        check(px[(int) (h * 0.6) * w + w / 2] == SkinMask.GREY && px[(int) (h * 0.25) * w + w / 2] == SkinMask.GREY && px[(int) (h * 0.6) * w + 4] == wood, "the whole person is covered, what is around them stays");
+        px = plain(w, h, wood);
+        s.paint(px, null, null, "all");
+        check(px[(int) (h * 0.6) * w + w / 2] == wood, "without it the clothes stay");
+        // In a group photo the model sees nobody; the face finder does.
+        s = new SkinShape(w, h);
+        s.add(circle(0.5f, 0.5f, 0.001f, 0), all);
+        px = plain(w, h, wood);
+        s.paint(px, null, java.util.Arrays.asList(new NudeDetect.Det("FACE", 0.9f, w * 0.5f, h * 0.2f, 10, 12)), null, "all", true);
+        check(px[(int) (h * 0.2f + 45) * w + w / 2 + 5] == SkinMask.GREY && px[(int) (h * 0.2f + 45) * w + w / 2 + 60] == wood, "the body under a small face");
+        // Only women: he stays, clothes and all, she does not. When it cannot be told, it is covered.
+        java.util.List<NudeDetect.Det> two2 = java.util.Arrays.asList(new NudeDetect.Det("FACE_FEMALE", 0.9f, 100, 50, 40, 50), new NudeDetect.Det("FACE_FEMALE", 0.9f, 260, 50, 40, 50), new NudeDetect.Det("FACE_FEMALE", 0.9f, 420, 50, 40, 50));
+        NudeDetect.People who = new NudeDetect.People(two2, new int[]{FaceKind.WOMAN, FaceKind.MAN, FaceKind.UNSURE});
+        check(who.coverWhole(120, 300, "women") && !who.coverWhole(280, 300, "women") && who.coverWhole(440, 300, "women") && who.coverWhole(900, 300, "women"), "women only");
+        check(!who.coverWhole(120, 300, "men") && who.coverWhole(280, 300, "men") && who.coverWhole(440, 300, "men") && who.coverWhole(120, 300, "all"), "men only");
+
         // Two answers compared (the processor's and the graphics chip's).
         float[] one = circle(0.5f, 0.5f, 0.2f, 3), two = one.clone();
         check(SkinShape.different(one, two) == 0, "the same answer");

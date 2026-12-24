@@ -311,6 +311,11 @@ const PICTURE_CHOICES=[['off','Show all pictures',''],['nudity','Remove nudity',
 const pictureChoice=function(c){return c.blockImages?'none':(c.pictureGuard||'off')==='off'?'off':(c.pictureRemove||'nudity')};
 const setPictureChoice=function(c,v){c.blockImages=v==='none';if(v==='none')return;if(v==='off'){c.pictureGuard='off';return}c.pictureRemove=v;if((c.pictureGuard||'off')==='off')c.pictureGuard='nudity'};
 /** "Cover skin in the pictures that stay" is its own switch: it can go with any choice. */
+/** What is covered in the pictures that stay. */
+const COVER_CHOICES=[['off','Nothing',''],['skin','Skin','One smooth grey shape over faces, arms and legs.'],['whole','The whole person','Hair and clothes too: only the outline is left.']];
+const COVER_WHO=[['all','Everyone'],['women','Women only'],['men','Men only']];
+const coverChoice=function(c){return c.pictureGuard!=='skin'?'off':c.coverWhole?'whole':'skin'};
+const setCoverChoice=function(c,v){setCoverSkin(c,v!=='off');c.coverWhole=v==='whole'};
 const setCoverSkin=function(c,on){if(on&&(c.pictureGuard||'off')==='off')c.pictureRemove='nudity';c.pictureGuard=on?'skin':'nudity'};
 
 /** Pictures → how strict the check is, for the whole phone and for single browsers. */
@@ -700,11 +705,12 @@ function renderSearchPictures(m,dv){
   sw(c.blockVideos,function(v){c.blockVideos=v;save()})));
  if(!c.blockImages){
   const pg=h('select',null);for(const o of PICTURE_CHOICES)if(o[0]!=='none')pg.append(new Option(o[1],o[0]));
-  const skinRow=pictureChoice(c)==='people'?null:h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin in the pictures that stay'),h('div',{class:'mute'},'One smooth grey shape over people’s skin, faces and hands too.')),sw(c.pictureGuard==='skin',function(v){setCoverSkin(c,v);save('Saved. From the next check-in.')}));
+  const cv=h('select',null);for(const o of COVER_CHOICES)cv.append(new Option(o[1],o[0]));cv.value=coverChoice(c);cv.onchange=function(){setCoverChoice(c,cv.value);save('Saved. From the next check-in.')};
+  const skinRow=pictureChoice(c)==='people'?null:h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover in the pictures that stay'),h('div',{class:'mute'},(COVER_CHOICES.find(function(o){return o[0]===coverChoice(c)})||['','',''])[2]||'Skin, or the whole person with hair and clothes.')),cv);
   if((c.pictureGuard||'off')==='skin'&&skinRow){
-   const wh=h('select',null);for(const [v,l] of [['all','Everyone'],['women','Women only'],['men','Men only']])wh.append(new Option(l,v));
+   const wh=h('select',null);for(const [v,l] of COVER_WHO)wh.append(new Option(l,v));
    wh.value=c.skinWho||'all';wh.onchange=function(){c.skinWho=wh.value;save('Saved. From the next check-in.')};
-   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),
+   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover whom'),
     h('div',{class:'mute'},'The phone tells men and women apart by their faces. When it cannot tell, it covers. Pictures only; videos are always covered for everyone.')),wh))}
   pg.value=pictureChoice(c);pg.onchange=function(){setPictureChoice(c,pg.value);save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages (every browser)'),

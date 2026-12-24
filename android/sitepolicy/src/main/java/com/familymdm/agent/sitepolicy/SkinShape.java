@@ -136,6 +136,12 @@ public final class SkinShape {
         return out;
     }
 
+    /** Did the model see a person where this face is? */
+    private boolean there(NudeDetect.Det f) {
+        int x = Math.max(0, Math.min(gw - 1, (int) ((f.x + f.w / 2) * gw / w))), y = Math.max(0, Math.min(gh - 1, (int) ((f.y + f.h / 2) * gh / h)));
+        return back[y * gw + x] < 0.5f;
+    }
+
     /** Is there a face where the model, after all its looks, saw hardly any skin? */
     public boolean missed(List<NudeDetect.Det> faces) {
         if (faces == null) return false;
@@ -300,6 +306,11 @@ public final class SkinShape {
 
     /** faces: where FaceSpots found a face, or null. They are covered too, also the ones too small for the model here. */
     public float paint(int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who) {
+        return paint(px, dets, faces, people, who, false);
+    }
+
+    /** whole: the whole person, hair and clothes too, so that only the outline is left. Stockings, lace or tight clothes make no difference then. */
+    public float paint(int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who, boolean whole) {
         int n = gw * gh;
         float[] light = new float[n], sure = new float[n], blue = new float[n], red = new float[n];
         boolean everyone = people == null || !("women".equals(who) || "men".equals(who));
@@ -320,18 +331,27 @@ public final class SkinShape {
                 light[i] = (0.299f * r + 0.587f * g + 0.114f * b) / (255f * m);
                 blue[i] = b / (255f * m) - light[i];
                 red[i] = r / (255f * m) - light[i];
+                if (whole) {
+                    // Rather a little too wide than an edge of somebody left: it begins where the model is only a third sure of a person.
+                    sure[i] = Math.max(0, Math.min(1, 1 - back[i] - 0.11f));
+                    continue;
+                }
                 float v = skin[i];
                 // Second opinion: skin-coloured, on a person, and not hair, clothes or a thing (a ball, a bag).
                 if (v < 0.6f && back[i] < 0.35f && other[i] < 0.45f && SkinMask.isSkin(((a / m) << 24) | ((r / m) << 16) | ((g / m) << 8) | (b / m))) v = 0.6f;
                 sure[i] = v;
             }
         }
-        ownColour(light, blue, red, sure);
+        if (!whole) ownColour(light, blue, red, sure);
         if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d, 0.68f, 0.68f);
-        if (faces != null) for (NudeDetect.Det d : faces) oval(sure, d, 0.54f, 0.58f);
+        if (faces != null) for (NudeDetect.Det d : faces) {
+            // Someone too small for the model (a group photo): the body is where a body is, under the face.
+            if (whole && !there(d)) oval(sure, new NudeDetect.Det("BODY", 1, d.x - d.w, d.y - 0.4f * d.h, 3 * d.w, 7.6f * d.h), 0.5f, 0.5f);
+            oval(sure, d, 0.54f, 0.58f);
+        }
         if (!everyone) {
             for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++)
-                if (sure[y * gw + x] > 0 && !people.cover((x + 0.5f) * w / gw, (y + 0.5f) * h / gh, who)) sure[y * gw + x] = 0;
+                if (sure[y * gw + x] > 0 && !(whole ? people.coverWhole((x + 0.5f) * w / gw, (y + 0.5f) * h / gh, who) : people.cover((x + 0.5f) * w / gw, (y + 0.5f) * h / gh, who))) sure[y * gw + x] = 0;
         }
         float most = 0;
         for (float v : sure) most = Math.max(most, v);

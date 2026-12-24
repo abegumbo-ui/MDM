@@ -54,6 +54,8 @@ test("what was already stricter is never loosened", () => {
 test("web safety in plain words", () => {
   assert.deepEqual(patch(say("i dont want him to see pictures of women online")), { pictureGuard: "nudity", pictureRemove: "women" });
   assert.deepEqual(patch(say("cover the skin of women in pictures")), { pictureGuard: "skin", skinWho: "women" });
+  for (const [t, who] of [["black out the whole person in pictures", "all"], ["just black the whole woman out including all the clothes", "women"], ["cover women completely in pictures", "women"], ["cover the men completely with their clothes", "men"], ["cover men and women completely", "all"]])
+    assert.deepEqual(patch(say(t)), { pictureGuard: "skin", coverWhole: true, skinWho: who }, t);
   assert.deepEqual(patch(say("stop videos from playing on websites")), { blockVideos: true });
   assert.deepEqual(patch(say("he keeps getting ads")), { blockAds: true });
   assert.deepEqual(patch(say("dont let him use incognito")), { "chromePolicy/noIncognito": true });

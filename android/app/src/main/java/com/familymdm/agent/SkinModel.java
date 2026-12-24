@@ -83,6 +83,17 @@ final class SkinModel {
         chipWanted = on;
     }
 
+    /** "The whole person": clothes and hair are covered too, only the outline is left. For every picture from now on. */
+    private static volatile boolean whole;
+
+    static void coverWhole(boolean on) {
+        whole = on;
+    }
+
+    static boolean whole() {
+        return whole;
+    }
+
     /** A copy of the model on the graphics chip. It has to be made, used and closed on one and the same thread. */
     private static final class Chip extends Runner {
         final GpuDelegate gpu;
@@ -312,7 +323,7 @@ final class SkinModel {
             if (grey && parts.length == 0) parts = new int[][]{{0, 0, picture.getWidth(), picture.getHeight()}};
             for (int[] part : parts) if (!look(c, picture, shape, part, grey ? WARM : AS_IS)) return -1;
             if (grey && shape.missed(faces) && !look(c, picture, shape, new int[]{0, 0, picture.getWidth(), picture.getHeight()}, EVEN)) return -1;
-            return shape.paint(px, dets, faces, people, who);
+            return shape.paint(px, dets, faces, people, who, whole);
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
             return -1;

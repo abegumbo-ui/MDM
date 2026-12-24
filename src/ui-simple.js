@@ -90,18 +90,21 @@ function simpleWebPage(box,d){
  simpleMore(box,'Blocked words, history, ads',function(){goTo('browser','main')})}
 
 /* ----- pictures ----- */
-const SIMPLE_PICS=[['all','All pictures',''],['nudity','Nudity removed',''],['skin','Skin covered','A smooth grey shape over it. Nudity is removed.'],['swim','Skin covered, swimwear removed',''],['people','No pictures of people','Food, places and things stay.'],['none','No pictures','Text only.']];
+const SIMPLE_PICS=[['all','All pictures',''],['nudity','Nudity removed',''],['skin','Skin covered','A smooth grey shape over it. Nudity is removed.'],['swim','Skin covered, swimwear removed',''],['whole','People covered completely','Hair and clothes too: only the outline is left.'],['people','No pictures of people','Food, places and things stay.'],['none','No pictures','Text only.']];
 function simplePicsNow(c){const p=pictureChoice(c),s=c.pictureGuard==='skin';
- return p==='none'?'none':p==='off'?'all':p==='people'?'people':p==='nudity'?(s?'skin':'nudity'):p==='swim'&&s?'swim':'other'}
+ return p==='none'?'none':p==='off'?'all':p==='people'?'people':s&&c.coverWhole?(p==='nudity'?'whole':'other'):p==='nudity'?(s?'skin':'nudity'):p==='swim'&&s?'swim':'other'}
 function setSimplePics(c,v){
  if(v==='none'||v==='people'){setPictureChoice(c,v);return}
  setPictureChoice(c,v==='all'?'off':v==='swim'?'swim':'nudity');
- if(v!=='all')setCoverSkin(c,v!=='nudity')}
+ if(v!=='all')setCoverChoice(c,v==='nudity'?'off':v==='whole'?'whole':'skin')}
 function simplePicsPage(box,d){
  const c=d.config,cur=simplePicsNow(c),opts=SIMPLE_PICS.slice();
  if(cur==='other')opts.unshift(['other',picturesLine(c),'Chosen under All settings.']);
  box.append(h('div',{class:'card'},choiceList(opts,cur,function(v){setSimplePics(c,v);simpleSave(d,'Saved. Pictures already open change when the page loads again.')},'Pictures on web pages'),
   h('div',{class:'mute small',style:'margin-top:10px'},'The phone checks every picture itself before it shows.')));
+ if(c.pictureGuard==='skin'&&cur!=='none'&&cur!=='people'){
+  const wh=h('div',{class:'seg'});for(const o of COVER_WHO){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];simpleSave(d,'Saved.')}};wh.append(b)}
+  box.append(h('div',{class:'card'},h('h2',null,'Cover whom'),wh,h('div',{class:'mute small',style:'margin-top:10px'},'It goes by the face. When the phone cannot tell, it covers.')))}
  if(cur!=='all'&&cur!=='none'&&!c.tlsInspection)box.append(h('div',{class:'card warnline'},h('div',null,'This works in our own browser. For Chrome and the others, Inspection has to be on too.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open Inspection','tonal',function(){goTo('browser','advanced')}))));
  simpleMore(box,'Whose skin, videos, single sites',function(){goTo('pictures')})}
 

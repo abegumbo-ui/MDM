@@ -128,18 +128,20 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
     for (const w of ["Websites blocked in this app", "chess-chat.com", "Block in this app"]) assert.ok(appPage.includes(w), "the app's page shows: " + w);
     vm.runInContext("appSel=null;__d.config.appSiteBlocks={}", ctx);
     const pics = tryRender("pictures page with a level", "__d.config.blockImages=false;goTo('pictures')");
-    for (const w of ["What goes away", "Nudity and swimwear", "Any picture with a woman", "Any picture with a person", "Cover skin in the pictures that stay", "How sure the nudity check has to be", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
+    for (const w of ["What goes away", "Nudity and swimwear", "Any picture with a woman", "Any picture with a person", "Cover in the pictures that stay", "How sure the nudity check has to be", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
     // The choices and the skin switch each keep the other: covering skin goes with any of them.
     const pick = (code) => JSON.parse(vm.runInContext("(function(){var c={};" + code + ";return JSON.stringify([pictureChoice(c),c.pictureGuard||'off',c.pictureRemove||'',!!c.blockImages,picturesLine(c)])})()", ctx));
     assert.deepEqual(pick("setPictureChoice(c,'swim')"), ["swim", "nudity", "swim", false, "Nudity and swimwear removed"]);
     assert.deepEqual(pick("setPictureChoice(c,'swim');setCoverSkin(c,true)"), ["swim", "skin", "swim", false, "Nudity and swimwear removed, skin covered"]);
     assert.deepEqual(pick("setCoverSkin(c,true);setPictureChoice(c,'short')"), ["short", "skin", "short", false, "Short clothing removed too, skin covered"]);
-    assert.deepEqual(pick("c.pictureGuard='skin'"), ["nudity", "skin", "", false, "Nudity removed, skin covered"], "a phone set before this keeps what it had");
+    assert.deepEqual(pick("c.pictureRemove='nudity';setCoverChoice(c,'whole');c.skinWho='women'").slice(4), ["Nudity removed, whole people covered (women)"], "the whole person, only women");
+  assert.deepEqual(pick("setCoverChoice(c,'whole');setCoverChoice(c,'skin')").slice(4), ["Nudity removed, skin covered"], "and back to skin");
+  assert.deepEqual(pick("c.pictureGuard='skin'"), ["nudity", "skin", "", false, "Nudity removed, skin covered"], "a phone set before this keeps what it had");
     assert.deepEqual(pick("setPictureChoice(c,'people');setPictureChoice(c,'none')").slice(0, 4), ["none", "nudity", "people", true]);
     assert.deepEqual(pick("setPictureChoice(c,'people');setPictureChoice(c,'off');setCoverSkin(c,true)").slice(0, 3), ["nudity", "skin", "nudity"], "from all shown, covering skin starts at the lightest");
     vm.runInContext("uiMode='legacy'", ctx);
     const legacyPics = tryRender("legacy pictures", "__d.config.pictureGuard='nudity';__d.config.pictureRemove='swim';goTo('browser','pictures')");
-    for (const w of ["Nudity, swimwear and short clothing", "Cover skin in the pictures that stay", "Underwear and no shirt too."]) assert.ok(legacyPics.includes(w), "the Legacy pictures tab shows: " + w);
+    for (const w of ["Nudity, swimwear and short clothing", "Cover in the pictures that stay", "Underwear and no shirt too."]) assert.ok(legacyPics.includes(w), "the Legacy pictures tab shows: " + w);
     vm.runInContext("__d.config.pictureGuard='off';__d.config.pictureRemove='nudity';__d.config.blockImages=true", ctx);
     const legacy = tryRender("legacy limits tab", "goTo('time','limits')");
     for (const w of ["Shared time for app groups", "Limits for each day of the week"]) assert.ok(legacy.includes(w), "the Legacy limits tab shows: " + w);
