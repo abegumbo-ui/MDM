@@ -110,6 +110,7 @@ final class Protection {
             if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);
             want.removeAll(failed);
             if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
+            AssistKey.set(c, want.contains(GOOGLE) || GeminiPass.on()); // the side button is Google's: with Google locked it opens Gemini
         } catch (Exception ignored) {
         }
     }
@@ -199,7 +200,7 @@ final class Protection {
     static Set<String> outside(Context c) {
         Set<String> out = new java.util.TreeSet<>();
         for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
-            if (p.isEmpty() || p.equals(c.getPackageName()) || mustFilter(c, p) || NetworkBlocklist.isBlocked(c, p) || AppOrigin.closed(c, p)
+            if (p.isEmpty() || p.equals(c.getPackageName()) || mustFilter(c, p) || NetworkBlocklist.listed(c, p) || AppOrigin.closed(c, p)
                     || AppSiteBlocks.has(c, p) || appInternet(c).has(p) || DataLimits.has(c, p)) continue;
             out.add(p);
         }

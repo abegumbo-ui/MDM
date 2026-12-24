@@ -143,6 +143,14 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
+        <!-- The assistant button while Google is locked. Named outright in the phone's setting (AssistKey), so it is not offered as an assistant anywhere. -->
+        <activity
+            android:name=".AssistActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.NoDisplay" />
         <activity
             android:name=".AppBlockedActivity"
             android:excludeFromRecents="true"

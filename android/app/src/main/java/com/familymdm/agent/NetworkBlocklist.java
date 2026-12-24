@@ -41,6 +41,13 @@ final class NetworkBlocklist {
 
     /** Whether this package's network is currently cut off -- listed, and not paused. */
     static boolean isBlocked(Context c, String pkg) {
+        // Google is only awake for Gemini, which lives inside it and may be used: it is Gemini that goes online, not Google. (With this rule on the S25
+        // Gemini opened and could not reach its server.) Google itself is locked, so it is offline the rest of the time anyway.
+        return listed(c, pkg) && !(Protection.GOOGLE.equals(pkg) && GeminiPass.on());
+    }
+
+    /** Is there a "No internet" rule for this app, whatever goes on right now? */
+    static boolean listed(Context c, String pkg) {
         return pkg != null && list(c).contains(pkg) && !isPaused(c, pkg);
     }
 
