@@ -101,7 +101,7 @@ function appFacts(dv,a){
  // What the phone itself reports first: an app hidden there is never shown as just "allowed".
  if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(closedByKind(dv,a))out.push(['Closed: '+closedByKind(dv,a),'bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
- else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':'Locked: our block page','bad']);
+ else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':mode.onTap==='close'?'Closed, stays on for the car':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
  if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
@@ -111,7 +111,7 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
+ if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” or “Android not allowed” below.')}
  if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
@@ -156,20 +156,20 @@ function appDetailCard(dv,a,save){
  const gnote=googleNote(a.p);if(gnote)card.append(gnote);
  // 1. Can they open it?
  const setMode=function(v){
-  if(v==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google and keep Gemini and Android Auto, choose “Our block page” or “Android not allowed” instead.)"))return;
+  if(v==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;
   if(v==='')delete c.apps[a.p];
   else if(v==='allow')c.apps[a.p]={mode:'allow',label:name,schedule:sched||undefined};
   else c.apps[a.p]={mode:v,label:name};
   save(name+(v===''?': back to the default.':v==='allow'?': allowed.':v==='block'?': blocked.':v==='broken'?': locked now (the icon stays, it can’t be opened).':': soft blocked.'))};
  const seg=h('div',{class:'seg'});
  const tapNow=(c.apps[a.p]&&c.apps[a.p].onTap)||(c.blockAppeal===false?'plain':'screen');
- const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken:screen','Our block page','']);modes.push(['broken:plain','Android “not allowed”','']);modes.push(['block','Blocked','block']);
+ const modes=[['','Default',''],['allow','Allowed','']];if(c.homeScreen)modes.push(['soft','Soft block','']);modes.push(['broken:screen','Our block page','']);modes.push(['broken:plain','Android “not allowed”','']);if(a.p==='com.google.android.googlequicksearchbox')modes.push(['broken:close','Closed, stays on for the car','']);modes.push(['block','Blocked','block']);
  for(const o of modes){
   const lock=o[0].indexOf('broken:')===0,way=lock?o[0].slice(7):'';
   const on=lock?(mode==='broken'&&tapNow===way):mode===o[0];
   const b=h('button',{type:'button',class:(on?'on ':'')+o[2]},o[1]);
   b.onclick=function(){if(on)return;
-   if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='screen'?': locked. Tapping it shows LockGuard’s own block page (they can ask you, say why, or use a code).':': locked. Tapping it only shows Android’s “not allowed” box. Our page never shows.'))}
+   if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='close'?': closed when somebody opens it, and it keeps running for Android Auto and Gemini. This is a weaker lock than the other two.':way==='screen'?': locked. Tapping it shows LockGuard’s own block page (they can ask you, say why, or use a code).':': locked. Tapping it only shows Android’s “not allowed” box. Our page never shows.'))}
    else setMode(o[0])};
   seg.append(b)}
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it shows LockGuard’s page. Android “not allowed”: it stays, but only Android’s own box shows. Default: whatever your general rules say.')),seg));

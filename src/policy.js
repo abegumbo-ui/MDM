@@ -1138,7 +1138,8 @@ export function normalizeConfig(input) {
       if (schedule && a.mode !== "block" && a.mode !== "soft" && a.mode !== "broken") entry.schedule = schedule;
       // A locked app (icon stays, can't be opened): what the child sees on tapping it. "screen" = LockGuard's own screen,
       // "plain" = only Android's "Action not allowed" box (nothing of ours shows).
-      if (a.mode === "broken" && (a.onTap === "screen" || a.onTap === "plain")) entry.onTap = a.onTap;
+      // "close" (the Google app only) = not frozen: it keeps running, for the voice in Android Auto, and its screens are closed as they open.
+      if (a.mode === "broken" && (a.onTap === "screen" || a.onTap === "plain" || (a.onTap === "close" && pkg === GOOGLE_APP))) entry.onTap = a.onTap;
       // "Allow for a while" (1 hour, the time the child asked for...): after this time the app is blocked again.
       const until = Number(a.until);
       if (a.mode === "allow" && Number.isFinite(until) && until > 0) {
@@ -1532,6 +1533,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const pending = [];
   const allowed = new Set();
   const crash = new Set(); // shown, but opening it shows "keeps stopping" and goes home (the app keeps running in the background)
+  const crashClose = new Set(); // of those: only closed, not frozen (the Google app, for Android Auto)
   const crashPlain = new Set(); // of those: the ones frozen so Android's own "not allowed" box is all that shows (no LockGuard screen)
   // Explicit blocks, soft-blocks and allows apply even to packages the device didn't report (or
   // didn't report on this particular sync) -- otherwise an app an admin explicitly allowed could
@@ -1552,7 +1554,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       show.add(pkg);
       allowed.add(pkg);
       crash.add(pkg);
-      if (a.onTap === "plain" || (a.onTap !== "screen" && cfg.blockAppeal === false)) crashPlain.add(pkg);
+      if (a.onTap === "close" && pkg === GOOGLE_APP) crashClose.add(pkg);
+      else if (a.onTap === "plain" || (a.onTap !== "screen" && cfg.blockAppeal === false)) crashPlain.add(pkg);
     }
     if (a.mode === "block") hide.add(pkg);
     if (a.mode === "soft") show.add(pkg);
@@ -1627,6 +1630,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   if (cfg.lockSettings) crash.add("com.android.settings");
   out.crashApps = [...crash];
   out.crashPlain = [...crashPlain];
+  if (crashClose.size) out.crashClose = [...crashClose];
   out.userMenu = cfg.userMenu;
   out.screenTime = cfg.screenTime;
   out.chromePolicy = cfg.chromePolicy;

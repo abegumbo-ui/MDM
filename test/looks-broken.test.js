@@ -33,3 +33,20 @@ test("Locked, two ways: 'Show our screen' (default) is covered by LockGuard; 'Ju
   const q = buildAgentPolicy({ ...cfg, blockAppeal: false }, [A, B, C]);
   assert.deepEqual(q.crashPlain.sort(), [A, B]);
 });
+
+test("the Google app may be closed without freezing it, so Android Auto keeps its voice; no other app", async () => {
+  const G = "com.google.android.googlequicksearchbox", O = "com.other.app";
+  const cfg = normalizeConfig({ apps: { [G]: { mode: "broken", onTap: "close" }, [O]: { mode: "broken", onTap: "close" } } });
+  assert.equal(cfg.apps[G].onTap, "close");
+  assert.equal(cfg.apps[O].onTap, undefined, "any other app is frozen, as before");
+  const p = buildAgentPolicy(cfg, [G, O]);
+  assert.deepEqual(p.crashClose, [G]);
+  assert.deepEqual(p.crashApps.sort(), [G, O]);
+  assert.deepEqual(p.crashPlain, []);
+  assert.ok(!("crashClose" in buildAgentPolicy(normalizeConfig({ apps: { [G]: { mode: "broken" } } }), [G])), "nothing new for the phones that do not use it");
+  const { assistantReply } = await import("../src/assistant.js");
+  const say = (text, config = {}) => assistantReply(text, { apps: [{ p: G, l: "Google" }, { p: "com.google.android.apps.maps", l: "Google Maps" }], plans: [], config, now: Date.now() });
+  for (const text of ["close google but keep it on for the car", "block google but keep android auto voice working", "lock google and leave it running in the background"]) assert.deepEqual(say(text).actions, [{ type: "app", pkg: G, label: "Google", mode: "broken", onTap: "close" }], text);
+  assert.deepEqual(say("close google but keep it on for the car", { apps: { [G]: { mode: "broken", onTap: "close" } } }).actions, []);
+  assert.ok(!JSON.stringify(say("lock google").actions).includes("close"), "just locking it is still the strong lock");
+});

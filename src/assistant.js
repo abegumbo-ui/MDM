@@ -53,7 +53,7 @@ export function assistantReply(input0, ctx0) {
         if (l.length >= 3 && new RegExp("\\b" + l.replace(/[.*+?^${}()|[\]\\]/g, "\\$&") + "\\b").test(g)) { tg = { kind: "app", pkg: a.p, label: a.l }; break; }
       }
       if (!tg && ctxO.last && ctxO.last.target && ctxO.last.target.kind === "app") tg = ctxO.last.target;
-      if (tg) return { say: tg.label + " is locked: its icon stays, it can’t be opened, and our own screen shows when it’s tried." + (tg.pkg === "com.google.android.googlequicksearchbox" ? " Gemini and Android Auto keep working." : ""), actions: [{ type: "app", pkg: tg.pkg, label: tg.label, mode: "broken" }], last: { target: tg },
+      if (tg) return { say: tg.label + " is locked: its icon stays, it can’t be opened, and our own screen shows when it’s tried." + (tg.pkg === "com.google.android.googlequicksearchbox" ? " Android Auto keeps working, but without voice. If you want the voice too, say “close Google but keep it on for the car”." : ""), actions: [{ type: "app", pkg: tg.pkg, label: tg.label, mode: "broken" }], last: { target: tg },
         why: "you said lock it with our screen → the app is locked (not the phone)" };
     }
   }
@@ -597,6 +597,12 @@ export function assistantReply(input0, ctx0) {
       if (named && /\b(?:put|start|turn on|switch|set|go|use|enable|activate|do)\b/.test(g) && !/\bevery\b|\bset up\b/.test(g)) { const n = lengthOf(g); return n ? start(named, n) : askLen(named); }
       if (/^(?:only|just|nothing but|allow only|let (?:him|her|them) only)\s+(?:(?:make |take )?(?:phone )?calls?|call)\b/.test(g) && !appIn(g) && !/\b(?:from|to|with|mom|dad|contacts?|numbers?|family)\b/.test(g)) { const x = { name: "Calls only", allowApps: [] }, n = lengthOf(g); return n ? start(x, n) : askLen(x); }
       if (/\bmusic\b/.test(g) && /\b(?:nothing else|only|just)\b/.test(g) && !/\byoutube music\b/.test(g)) { const m = appsWith(/spotify|24 ?six|music|zing|naki|pandora|deezer|tidal/i).filter((p) => !/youtube(?!.*music)/.test(p)); if (m.length) { const x = { name: "Music only", allowApps: m.slice(0, 8) }, n = lengthOf(g); return n ? start(x, n) : askLen(x); } }
+    }
+    // "Close Google but keep it running for the car": closed when it is opened, not frozen, so Android Auto keeps its voice.
+    if (!many && /\bgoogle\b/.test(g) && !/\bgoogle (?:maps?|play|phone|photos|drive|docs|voice|pay|wallet|calendar|chrome|meet|messages|home|earth|translate|keep|news)\b/.test(g) && /\b(?:close|lock|block|shut|stop)\b/.test(g) && /\b(?:keep|keeps|keeping|leave|leaving|still|stays?|without breaking|not break)\b/.test(g) && /\b(?:background|running|car|android auto|auto|voice|gemini|hey google|assistant)\b/.test(g)) {
+      const G = "com.google.android.googlequicksearchbox", was = (cfg.apps || {})[G] || {};
+      if (was.mode === "broken" && was.onTap === "close") return say("The Google app is already set that way: it’s closed when somebody opens it, and it keeps running for Android Auto and Gemini.");
+      return say("The Google app is closed the moment somebody opens it, and it keeps running, so the voice in Android Auto and Gemini should keep working. It’s a weaker lock than freezing it: it depends on LockGuard’s screen watcher.", [{ type: "app", pkg: G, label: "Google", mode: "broken", onTap: "close" }], { last: { target: { kind: "app", pkg: G, label: "Google" } } });
     }
     // "Make Facebook unusable but leave the icon."
     if (/\b(?:leave|keep|with)\b.{0,14}\bicon\b/.test(g) && /\b(?:unusable|not (?:work|open|usable)|locked?|cant|stop(?:s|ped)? working|block)\b/.test(g)) { const a = appIn(g); if (a) return again("make " + a.l + " look broken"); }
@@ -2425,16 +2431,16 @@ export function assistantReply(input0, ctx0) {
   // The Google app runs Android Auto, “Hey Google”/Gemini and the search bar: blocking it is checked with the parent first.
   {
     const G = "com.google.android.googlequicksearchbox";
-    const ga = r.actions.find((a) => a.type === "app" && a.pkg === G && a.mode && a.mode !== "allow" && a.mode !== "broken"); // locking Google is harmless (Gemini and Android Auto keep working); hiding it is what breaks them
+    const ga = r.actions.find((a) => a.type === "app" && a.pkg === G && a.mode && a.mode !== "allow" && a.mode !== "broken"); // locking Google leaves Android Auto working (without voice); hiding it breaks it
     const sure = /\b(?:yes|yeah|yep|sure|anyway|i'?m sure|confirm|go ahead|do it)\b/.test(String(input0 || "").toLowerCase());
     const autoSetup = r.actions.some((a) => a.pkg === "com.google.android.projection.gearhead" && a.mode === "allow"); // Android Auto's own setup
     if (ga && !sure && !r.ask && !autoSetup) {
       const acts = r.actions;
       const broken = acts.map((a) => (a === ga ? { ...a, mode: "broken" } : a));
       const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
-      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. Gemini and Android Auto keep working, because Google keeps running in the background.", actions: broken } });
+      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. Android Auto keeps working, but without voice, and Gemini opens empty.", actions: broken } });
       opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
-      r = { say: "Are you sure? Blocking the Google app completely hides it, and Gemini, “Hey Google” and Android Auto need it, so they stop too. Locking it stops only Google and keeps those working.",
+      r = { say: "Are you sure? Blocking the Google app completely hides it, and Gemini, “Hey Google” and Android Auto need it, so they stop too. Locking it keeps Android Auto working (without voice).",
         actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
         why: "the Google app runs Android Auto, Gemini and the search bar, so I check first" };
     }
@@ -3270,7 +3276,7 @@ export function assistantReply(input0, ctx0) {
   const KNOW = [
     {
       re: /\b(android ?auto|the car|car ?play|car screen)\b/, pkg: "com.google.android.projection.gearhead", label: "Android Auto",
-      say: "Android Auto needs:\n• Google Play services: must stay on (almost every app needs it).\n• The Google app: Android Auto won’t start without it. It doesn’t have to be usable, though: keep it locked (it can’t be opened) and block its internet (no searching). The only loss: voice commands (“Hey Google”) in the car stop working.\n• Google Maps or Waze: for directions. Allow one of them.\n• Speech Services by Google: reads messages aloud in the car. Harmless; keep it.",
+      say: "Android Auto needs:\n• Google Play services: must stay on (almost every app needs it).\n• The Google app: Android Auto won’t start without it. It doesn’t have to be usable, though: keep it locked (it can’t be opened) and block its internet (no searching). The only loss: voice commands (“Hey Google”) in the car stop working. To keep them, say “close Google but keep it on for the car”: then it’s only closed when somebody opens it, which is a weaker lock.\n• Google Maps or Waze: for directions. Allow one of them.\n• Speech Services by Google: reads messages aloud in the car. Harmless; keep it.",
       setup: (has) => {
         const acts = [{ type: "app", pkg: "com.google.android.projection.gearhead", label: "Android Auto", mode: "allow" },
           { type: "app", pkg: "com.google.android.gms", label: "Google Play services", mode: "allow" },

@@ -90,7 +90,9 @@ public class MyAppsActivity extends Screen {
                 (pending.contains(pkg) ? waiting : locked).put(label + "\u0000" + pkg, pkg);
             }
             // Locked: taken off the phone, or still there but not opening.
-            for (String pkg : Agent.getSet(c, "heldSuspend")) {
+            Set<String> shut = Agent.getSet(c, "heldSuspend");
+            for (String pkg : Agent.prefs(c).getString("crashClose", "").split(",")) if (!pkg.isEmpty()) shut.add(pkg);
+            for (String pkg : shut) {
                 String label = labelOf(pm, pkg);
                 if (label != null && !pkg.equals(StoreAccess.PKG) && !l.timed.contains(pkg) && Protection.crashes(c, pkg) && !Protection.scheduleLocked(c, pkg)) locked.put(label + "\u0000" + pkg, pkg);
             }
