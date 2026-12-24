@@ -58,7 +58,8 @@ final class PictureGuard {
     };
     private static volatile ByteBuffer modelBytes;
     private static volatile boolean noModel;
-    private static final ThreadLocal<Interpreter> interp = new ThreadLocal<>();
+    /** One copy for every picture (score() is synchronized): not one for each connection. */
+    private static Interpreter interp;
 
     static boolean isPicture(WebResourceRequest r) {
         if (!"GET".equalsIgnoreCase(r.getMethod())) return false;
@@ -184,16 +185,16 @@ final class PictureGuard {
         return modelBytes;
     }
 
-    private static float score(Context c, Bitmap picture) {
-        Interpreter it = interp.get();
+    private static synchronized float score(Context c, Bitmap picture) {
+        Interpreter it = interp;
         if (it == null) {
             ByteBuffer m = model(c);
             if (m == null) return -1;
             try {
                 Interpreter.Options opt = new Interpreter.Options();
-                opt.setNumThreads(1);
+                opt.setNumThreads(2);
                 it = new Interpreter(m.duplicate().order(ByteOrder.nativeOrder()), opt);
-                interp.set(it);
+                interp = it;
             } catch (Throwable e) {
                 return -1;
             }
