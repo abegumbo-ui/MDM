@@ -97,6 +97,7 @@ public final class Guard {
             FilterStore.setSkinWho(c, b.getString("skinWho", "all"));
             FilterStore.setPictureRemove(c, b.getString("pictureRemove", "nudity"));
             FilterStore.setPictureChipOff(c, b.getBoolean("pictureChipOff", false));
+            FilterStore.setCoverWhole(c, b.getBoolean("coverWhole", false));
             FilterStore.setBlockAds(c, b.getBoolean("blockAds", false));
             FilterStore.setCoveredFromDashboard(c, b.getStringArray("adsCoveredSites"));
             FilterStore.setAdsAutoCover(c, b.getBoolean("adsAutoCover", true));
@@ -305,6 +306,7 @@ public final class Guard {
                 FilterStore.setSkinWho(c, f == null ? "all" : f.optString("skinWho", "all"));
                 FilterStore.setPictureRemove(c, f == null ? "nudity" : f.optString("pictureRemove", "nudity"));
         FilterStore.setPictureChipOff(c, f != null && f.optBoolean("pictureChipOff", false));
+        FilterStore.setCoverWhole(c, f != null && f.optBoolean("coverWhole", false));
                 FilterStore.setBlockAds(c, f != null && f.optBoolean("blockAds", false));
                 JSONArray ac = f == null ? null : f.optJSONArray("adsCoveredSites");
                 String[] acSites = new String[ac == null ? 0 : ac.length()];

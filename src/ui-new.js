@@ -225,7 +225,7 @@ function renderRightNow(col,d){
  col.append(card)}
 
 /** One line saying what Pictures is set to (home tile, Websites page). */
-function picturesLine(c){return ({none:'No pictures',off:'All pictures shown',nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Short clothing removed too',women:'Pictures with women removed',people:'Pictures with people removed'}[pictureChoice(c)]+(c.pictureGuard==='skin'&&!c.blockImages&&pictureChoice(c)!=='people'?', skin covered':''))+(c.blockVideos?' · videos blocked':'')}
+function picturesLine(c){return ({none:'No pictures',off:'All pictures shown',nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Short clothing removed too',women:'Pictures with women removed',people:'Pictures with people removed'}[pictureChoice(c)]+(c.pictureGuard==='skin'&&!c.blockImages&&pictureChoice(c)!=='people'?', '+(c.coverWhole?'whole people':'skin')+' covered'+({women:' (women)',men:' (men)'}[c.skinWho]||''):''))+(c.blockVideos?' · videos blocked':'')}
 /** The home rows that are big tiles at the top instead (Pictures has no row: it is a tile only). */
 const CORE_ROWS=['apps','browser','time'];
 /** The four main controls of a phone as big tiles on its home: apps, websites, pictures, time. Each says in a few words what it is set to. */
@@ -248,11 +248,11 @@ function essPictures(box,dv){
  card.append(h('div',{style:'font-weight:500;margin-bottom:4px'},'What goes away'),choiceList(PICTURE_CHOICES,cur,function(v){
   setPictureChoice(c,v);
   save(v==='off'?'All pictures shown.':v==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')},'Pictures on web pages'));
- if(cur!=='none'&&cur!=='people')card.append(simpleSwitch('Cover skin in the pictures that stay','One smooth grey shape over people’s skin, faces and hands too. In videos as well.',c.pictureGuard==='skin',function(v){setCoverSkin(c,v);save('Saved. From the next check-in.')}));
+ if(cur!=='none'&&cur!=='people')card.append(h('div',{style:'font-weight:500;margin:16px 0 4px'},'Cover in the pictures that stay'),choiceList(COVER_CHOICES,coverChoice(c),function(v){setCoverChoice(c,v);save('Saved. From the next check-in.')},'Cover in the pictures that stay'));
  if(c.pictureGuard==='skin'&&cur!=='none'&&cur!=='people'){
   const wh=h('div',{class:'seg'});
-  for(const o of [['all','Everyone'],['women','Women only'],['men','Men only']]){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];save('Saved. From the next check-in.')}};wh.append(b)}
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),h('div',{class:'mute'},'When the phone cannot tell, it covers. Videos are covered for everyone.')),wh))}
+  for(const o of COVER_WHO){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];save('Saved. From the next check-in.')}};wh.append(b)}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover whom'),h('div',{class:'mute'},'When the phone cannot tell, it covers. Videos are covered for everyone.')),wh))}
  box.append(card);
  renderPictureLevel(box,dv);
  const vc=h('div',{class:'card'},h('h2',null,'Videos on web pages'));

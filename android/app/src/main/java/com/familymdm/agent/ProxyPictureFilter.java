@@ -53,7 +53,7 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
     /** Changes with every setting that changes what comes out, and with a new version of the app (better checkers). */
     @Override
     public String settings(String userAgent) {
-        return installed(c) + "|" + skin + "|" + who + "|" + remove + "|" + PictureLevel.threshold(c, PictureLevel.packageForUserAgent(userAgent));
+        return installed(c) + "|" + skin + "|" + SkinModel.whole() + "|" + who + "|" + remove + "|" + PictureLevel.threshold(c, PictureLevel.packageForUserAgent(userAgent));
     }
 
     /** userAgent tells which browser asked: each can have its own picture level (PictureLevel). */

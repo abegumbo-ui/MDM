@@ -601,6 +601,13 @@ export function assistantReply(input0, ctx0) {
         return say("From the next check-in, " + ({ swim: "pictures with swimwear, underwear or no shirt are removed from web pages, along with nudity.", short: "pictures with shorts, short skirts or bare shoulders are removed from web pages, along with swimwear and nudity. Some pictures that are fine will go with them.", women: "any picture with a woman is removed from web pages, along with swimwear and nudity. Pictures of men stay when their faces are clear; when the phone can’t tell, the picture goes.", people: "any picture with a person in it is removed from web pages. Food, places and things stay." })[level] + " It works on web pages, not inside apps.", [{ type: "config", patch: { ...(on ? {} : { pictureGuard: "nudity" }), pictureRemove: level } }], link);
       }
     }
+    // "Black out the whole person, clothes and all": the outline is all that is left.
+    if (!many && /\b(?:cover|black(?:en)?|blank|grey|gray|block|hide|blur)\b/.test(g) && /\b(?:whole|entire|full|complete(?:ly)?|total(?:ly)?|outline|clothes and all|(?:with|including|and) (?:the |their |her |his )?clothes|head to toe)\b/.test(g) && /\b(?:person|people|persons|body|bodies|women|woman|girls?|ladies|lady|females?|men|man|males?|guys?|everyone|everybody|outline)\b/.test(g) && !/\b(?:phone|app|site|website|screen)\b/.test(g)) {
+      const who = /\b(?:women|woman|girls?|ladies|lady|females?)\b/.test(g) ? (/\b(?:men|man|males?|guys?)\b/.test(g) ? "all" : "women") : /\b(?:men|man|males?|guys?)\b/.test(g) ? "men" : "all", link = { links: [place("Pictures", "browser", "pictures")] };
+      if (cfg.blockImages) return say("Pictures are already hidden on every web page, so there’s nothing to see.", [], link);
+      if (cfg.pictureGuard === "skin" && cfg.coverWhole && ["all", who].includes(cfg.skinWho || "all")) return say("That’s already on: " + ({ all: "everyone is", women: "women are", men: "men are" })[cfg.skinWho || "all"] + " covered completely in pictures on web pages.", [], link);
+      return say("From the next check-in, " + ({ all: "everyone is", women: "women are", men: "men are" })[who] + " covered completely in pictures on web pages, hair and clothes too. Only the outline is left." + (who === "all" ? "" : " It goes by the face; when the phone can’t tell, it covers."), [{ type: "config", patch: { pictureGuard: "skin", coverWhole: true, skinWho: who } }], link);
+    }
     // Pictures and videos.
     if (!many && /\b(?:pictures?|pics?|images?|photos?)\b/.test(g) && /\b(?:women|woman|girls|ladies|females?|men|immodest|not (?:dressed|modest)|inappropriate|skin)\b/.test(g) && /\b(?:dont|do not|no|hide|block|stop|cover|filter|without)\b/.test(g)) {
       if (cfg.blockImages) return say("Pictures are already hidden on every web page, so there’s nothing to see. That’s stricter than covering them.", [], { links: [place("Pictures", "browser", "pictures")] });
@@ -2903,7 +2910,7 @@ export function assistantReply(input0, ctx0) {
     return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
-  const WEAK = { freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneDashboard: true, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
+  const WEAK = { coverWhole: false, freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneDashboard: true, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
   const weakens = (k, v) => k in WEAK && (v === null || v === undefined ? false : v) === WEAK[k]; // "taken away" counts as off
   function setSwitch(hit, on, name) {
     const patch = on ? hit.on : hit.off;

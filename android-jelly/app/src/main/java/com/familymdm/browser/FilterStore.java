@@ -207,6 +207,15 @@ final class FilterStore {
         prefs(c).edit().putBoolean("pictureChipOff", off).apply();
     }
 
+    /** Cover the whole person, clothes too, instead of only skin. */
+    static void setCoverWhole(Context c, boolean on) {
+        prefs(c).edit().putBoolean("coverWhole", on).apply();
+    }
+
+    static boolean coverWhole(Context c) {
+        return prefs(c).getBoolean("coverWhole", false);
+    }
+
     static boolean pictureChipOff(Context c) {
         return prefs(c).getBoolean("pictureChipOff", false);
     }

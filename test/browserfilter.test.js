@@ -140,11 +140,12 @@ test("a Browser connects only with a dashboard code, and every switch reaches it
   assert.deepEqual([f.tier, f.safeSearch, f.adultBlock, f.allowSearch, f.pictureGuard], ["off", true, true, true, "off"], "safe by default");
   const id = reg.token.split(".")[0];
   await req(`/api/browsers/${id}/config`, { method: "PUT", headers: { cookie, "content-type": "application/json" },
-    body: JSON.stringify({ openWeb: true, safeSearchOff: true, adultListOff: true, searchOff: true, pictureGuard: "skin", pictureRemove: "short", browserLook: "chrome", skinWho: "women" }) });
+    body: JSON.stringify({ openWeb: true, safeSearchOff: true, adultListOff: true, searchOff: true, pictureGuard: "skin", pictureRemove: "short", browserLook: "chrome", skinWho: "women", coverWhole: true }) });
   f = (await sync()).filter;
   assert.deepEqual([f.tier, f.safeSearch, f.adultBlock, f.allowSearch, f.pictureGuard], ["open", false, false, false, "skin"], "every switch can be turned off, and the picture setting is kept");
   assert.equal(f.look, "chrome", "the look is set on the dashboard");
   assert.equal(f.skinWho, "women", "cover skin of: women only");
+  assert.equal(f.coverWhole, true, "the whole person");
   assert.equal(f.pictureRemove, "short", "what goes away reaches our Browser too");
 });
 

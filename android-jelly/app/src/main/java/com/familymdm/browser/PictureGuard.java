@@ -85,7 +85,7 @@ final class PictureGuard {
         String url = r.getUrl().toString();
         ensureHttpCache(c);
         final String who = FilterStore.skinWho(c);
-        final String key = mode + "|" + remove + "|" + who + "|" + url;
+        final String key = mode + "|" + remove + "|" + who + "|" + FilterStore.coverWhole(c) + "|" + url;
         byte[] done = cache.get(key);
         if (done != null) return image(done);
         byte[] raw;
@@ -124,6 +124,7 @@ final class PictureGuard {
         final String who = FilterStore.skinWho(c);
         if (type.contains("svg")) return null;
         SkinModel.useChip(!FilterStore.pictureChipOff(c));
+        SkinModel.coverWhole(FilterStore.coverWhole(c));
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
