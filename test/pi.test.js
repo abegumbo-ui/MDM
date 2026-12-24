@@ -587,3 +587,35 @@ test("the Pi warns when it does not announce itself to the phones (empty PRIMARY
   assert.equal(configProblems({ ROLE: "backup", BACKUP_URL: "https://cf.example" }).length, 0, "the backup role has no such problem");
   assert.match(configProblems(readEnv({ ROLE: "main", BACKUP_URL: "https://cf.example", PRIMARY_URL: "" }))[0], /PRIMARY_URL/, "an empty value in the environment counts as missing");
 });
+
+test("the Pi packs what it sends, and says so when nothing changed", async () => {
+  const pi = await createApp({ dataDir: tmp(), vars: { ADMIN_PASSWORD: "pw" }, replication: false, scheduleMs: 0 });
+  const port = await listen(pi), at = "http://127.0.0.1:" + port;
+  const { default: http } = await import("node:http"), { default: zlib } = await import("node:zlib");
+  const raw = (path, headers = {}, method = "GET", body) => new Promise((done, fail) => { const r = http.request(at + path, { method, headers }, (res) => { const c = []; res.on("data", (x) => c.push(x)); res.on("end", () => done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c) })); }); r.on("error", fail); if (body) r.write(body); r.end(); });
+  const login = await raw("/login", { "content-type": "application/x-www-form-urlencoded" }, "POST", "password=pw");
+  const cookie = login.headers["set-cookie"][0].split(";")[0];
+  const plain = await raw("/", { cookie }), small = await raw("/", { cookie, "accept-encoding": "gzip, deflate, br" });
+  assert.equal(plain.headers["content-encoding"], undefined, "plain for whoever does not ask for it");
+  assert.equal(small.headers["content-encoding"], "gzip");
+  assert.equal(Number(small.headers["content-length"]), small.body.length);
+  assert.ok(small.body.length < plain.body.length / 3, small.body.length + " instead of " + plain.body.length);
+  assert.equal(zlib.gunzipSync(small.body).toString(), plain.body.toString());
+  assert.equal(small.headers["cache-control"], "private, no-cache");
+  const again = await raw("/", { cookie, "accept-encoding": "gzip", "if-none-match": small.headers.etag });
+  assert.equal(again.status, 304); assert.equal(again.body.length, 0);
+  const out = await raw("/", { "if-none-match": small.headers.etag });
+  assert.equal(out.status, 200, "signed out: the sign-in page, not the kept one"); assert.ok(out.body.length < 200000);
+  const J = { "content-type": "application/json", cookie };
+  const { code } = JSON.parse((await raw("/api/codes", J, "POST", JSON.stringify({ type: "enroll" }))).body);
+  await raw("/agent/enroll", { "content-type": "application/json" }, "POST", JSON.stringify({ code, info: { model: "One" } }));
+  const list = await raw("/api/devices", { cookie });
+  assert.equal(list.headers["cache-control"], "no-store", "the list of phones is never kept by a browser");
+  assert.equal((await raw("/api/devices", { cookie, "if-none-match": list.headers.etag })).status, 304);
+  const id = JSON.parse(list.body)[0].id;
+  await raw("/api/devices/" + id + "/name", J, "PUT", JSON.stringify({ name: "Other" }));
+  const changed = await raw("/api/devices", { cookie, "if-none-match": list.headers.etag });
+  assert.equal(changed.status, 200); assert.notEqual(changed.headers.etag, list.headers.etag);
+  assert.equal((await raw("/api/devices", { "if-none-match": changed.headers.etag })).status, 401, "nobody without a sign-in is told anything");
+  pi.server.close();
+});

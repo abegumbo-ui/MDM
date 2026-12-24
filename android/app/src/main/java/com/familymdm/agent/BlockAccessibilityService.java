@@ -264,13 +264,13 @@ public class BlockAccessibilityService extends AccessibilityService {
      * The icon of an app that is only closed, not frozen, was tapped on the home screen: it does open, so the screen is covered before its first
      * page can show. Its name has to be all there is (a folder says that it is one).
      */
-    private boolean closedOnlyIcon(AccessibilityEvent event, String pkg) {
+    private String closedOnlyIcon(AccessibilityEvent event, String pkg) {
         String all = Agent.prefs(this).getString("crashClose", "");
-        if (all.isEmpty() || EmergencyUnlock.isActive(this)) return false;
+        if (all.isEmpty() || EmergencyUnlock.isActive(this)) return null;
         try {
             android.content.pm.PackageManager pm = getPackageManager();
             android.content.pm.ResolveInfo home = pm.resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
-            if (home == null || home.activityInfo == null || !pkg.equals(home.activityInfo.packageName)) return false;
+            if (home == null || home.activityInfo == null || !pkg.equals(home.activityInfo.packageName)) return null;
             java.util.List<CharSequence> said = new java.util.ArrayList<>(event.getText());
             if (event.getContentDescription() != null) said.add(event.getContentDescription());
             for (String p : all.split(",")) {
@@ -278,15 +278,30 @@ public class BlockAccessibilityService extends AccessibilityService {
                 String label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
                 boolean only = !said.isEmpty();
                 for (CharSequence cs : said) only &= label.contentEquals(cs);
-                if (only) return true;
+                if (only) return p;
             }
         } catch (Exception ignored) {
         }
-        return false;
+        return null;
     }
 
     /** A black sheet over the whole screen, added at once; it lifts by itself once the home screen is up. */
     private void coverNow() {
+        coverNow(0xFF000000);
+    }
+
+    /** The color of the block page that comes next for this app, so that the cover looks like that page opening; black when none of ours comes. */
+    private int pageColor(String pkg) {
+        try {
+            if (!AppBlockedActivity.appealOn(this) || Protection.plainFrozen(this, pkg)) return 0xFF000000;
+            String own = AppBlockedActivity.look(this, pkg).optString("color");
+            return own.isEmpty() ? Theme.get(this).hero : android.graphics.Color.parseColor(own);
+        } catch (Exception e) {
+            return 0xFF000000;
+        }
+    }
+
+    private void coverNow(int color) {
         try {
             if (cover == null) {
                 android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
@@ -296,8 +311,8 @@ public class BlockAccessibilityService extends AccessibilityService {
                                 | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                         android.graphics.PixelFormat.OPAQUE);
                 android.view.View v = new android.view.View(this);
-                v.setBackgroundColor(0xFF000000);
-                v.setClickable(true); // every tap lands on the black sheet, never on the app under it
+                v.setBackgroundColor(color);
+                v.setClickable(true); // every tap lands on the sheet, never on the app under it
                 v.setOnTouchListener((view, e) -> true);
                 ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, lp);
                 cover = v;
@@ -577,9 +592,10 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickText = cl.toString();
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
-            if (closedOnlyIcon(event, pkg)) {
+            String closedOnly = closedOnlyIcon(event, pkg);
+            if (closedOnly != null) {
                 coveredAt = lastClickAt;
-                coverNow();
+                coverNow(pageColor(closedOnly));
                 main.removeCallbacks(uncover);
                 main.postDelayed(uncover, 900); // it was something else after all: the block page lifts it otherwise
             }
@@ -957,7 +973,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         // the exception, its feed panel really draws pictures.
         if (!fromIconTap && (Protection.GOOGLE.equals(pkg) || !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg))) {
             coveredAt = now;
-            coverNow();
+            coverNow(pageColor(owner));
         }
         boolean homed = false;
         // An icon tap on a frozen app: Android's box is in front and nothing of the app ever ran, so our page just goes straight over it

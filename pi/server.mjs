@@ -6,6 +6,8 @@ import fs from 'node:fs';
 import path from 'node:path';
 import crypto from 'node:crypto';
 import { Readable } from 'node:stream';
+import zlib from 'node:zlib';
+import { promisify } from 'node:util';
 import { pathToFileURL } from 'node:url';
 import worker, { waitingPhones } from '../src/index.js';
 import { KvStore } from './kv.mjs';
@@ -26,6 +28,27 @@ const freeBytes = (dir) => {
   try { const s = fs.statfsSync(dir); return Number(s.bavail) * Number(s.bsize); } catch { return Infinity; } // older Node: not checked
 };
 const mb = (n) => Math.round(n / 1048576) + ' MB';
+// The Pi itself is quick; the way out of the house is not (about 60 KB a second through Tailscale's public address). The list of phones was 447 KB
+// and took ten seconds, over and over. Text is sent packed, about a tenth of the size; a phone or browser that does not ask for that gets it plain.
+const gzip = promisify(zlib.gzip);
+const TEXT = /^(?:text\/|application\/(?:json|javascript|manifest\+json|xml)|image\/svg)/;
+/** The answer packed, when the other side can unpack it and it is worth it; out: the headers, changed to match. */
+let page = { etag: '', bytes: null }; // the dashboard's own page (1.3 MB) is the same for everybody until the next version: packed once
+export async function pack(req, out, bytes) {
+  if (bytes.length < 1400 || out['content-encoding'] || !TEXT.test(out['content-type'] || '')) return bytes;
+  out.vary = out.vary ? out.vary + ', Accept-Encoding' : 'Accept-Encoding';
+  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return bytes;
+  let small;
+  if (out.etag && page.etag === out.etag) small = page.bytes;
+  else {
+    const whole = bytes.length > 500000 && /html/.test(out['content-type']);
+    small = await gzip(bytes, { level: whole ? 9 : 5 }); // on a thread of its own: nobody else waits for it
+    if (whole && out.etag) page = { etag: out.etag, bytes: small };
+  }
+  out['content-encoding'] = 'gzip';
+  out['content-length'] = String(small.length);
+  return small;
+}
 const DROP_REQUEST_HEADERS = new Set(['connection', 'content-length', 'transfer-encoding', 'keep-alive', 'upgrade', 'proxy-connection', 'te', 'expect']);
 
 /** Everything the Worker reads from its environment, taken from the process environment. */
@@ -226,8 +249,22 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
         log('phone ' + req.method + ' ' + url.pathname + ' answered ' + response.status + ' in ' + ms + ' ms (' + body.length + ' B in, ' + bytes.length + ' B out)' + (response.status >= 400 ? ': ' + bytes.toString('utf8').slice(0, 160) : ''));
       }
     }
+    // The dashboard asks for the same lists every few seconds, and a browser for the same page every time it is opened: when nothing changed since its
+    // last answer, only that is said. The page (no word about anybody in it) may be kept by the browser, the lists may not.
+    const list = url.pathname.startsWith('/api/') && /json/.test(out['content-type'] || ''), front = url.pathname === '/' && /html/.test(out['content-type'] || '');
+    if (req.method === 'GET' && response.status === 200 && (list || front)) {
+      if (!out['cache-control']) out['cache-control'] = front ? 'private, no-cache' : 'no-store';
+      out.etag = '"' + crypto.createHash('sha1').update(bytes).digest('base64url') + '"';
+      if (req.headers['if-none-match'] === out.etag) {
+        delete out['content-length'];
+        res.writeHead(304, out);
+        res.end();
+        return;
+      }
+    }
+    const sent = await pack(req, out, bytes);
     res.writeHead(response.status, out);
-    res.end(req.method === 'HEAD' ? undefined : bytes);
+    res.end(req.method === 'HEAD' ? undefined : sent);
   }
 
   const server = http.createServer((req, res) => {
