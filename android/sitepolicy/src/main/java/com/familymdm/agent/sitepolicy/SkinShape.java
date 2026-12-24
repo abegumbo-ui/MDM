@@ -17,15 +17,17 @@ public final class SkinShape {
     /** The model looks at 256 x 256 points and gives six numbers for each. */
     public static final int SIDE = 256, KINDS = 6;
     private static final int BACKGROUND = 0, BODY = 2, FACE = 3;
-    /** The outline is worked out on a picture of at most this size, then laid over the real one. */
-    private static final int WORK = 512;
+    /** The outline is worked out on a picture of at most this size (a small picture is worked out a little larger than it is), then laid over the real one. */
+    private static final int WORK = 512, SMALL = 420;
     /** From this much certainty the cover starts, and from this much it is solid (a soft edge in between). */
-    private static final float FROM = 0.28f, SOLID = 0.42f;
+    private static final float FROM = 0.24f, SOLID = 0.38f;
 
     private final int w, h, gw, gh;
     private final float[] skin, back, other;
     /** How much of the picture is people (0..1), as far as seen. */
     private float people;
+    /** Where the people are, as far as the first look saw: left, top, right, bottom, as shares of the picture. */
+    private float[] where;
     private Seen seen;
 
     /** What the first look at the whole picture saw: how much of it is hair, body skin, face, clothes and things worn (0..1 each). */
@@ -57,7 +59,7 @@ public final class SkinShape {
     public SkinShape(int w, int h) {
         this.w = w;
         this.h = h;
-        float k = Math.min(1f, WORK / (float) Math.max(w, h));
+        float k = Math.max(w, h) >= SMALL ? Math.min(1f, WORK / (float) Math.max(w, h)) : Math.min(3f, SMALL / (float) Math.max(w, h));
         gw = Math.max(1, Math.round(w * k));
         gh = Math.max(1, Math.round(h * k));
         skin = new float[gw * gh];
@@ -79,24 +81,38 @@ public final class SkinShape {
     }
 
     /**
-     * After the first look at the whole picture: which parts deserve a closer look ({x, y, width, height} each).
-     * Only a bigger picture with people in it who do not already fill it: two overlapping halves, so that smaller
-     * people are seen too.
+     * After the first look at the whole picture: which parts deserve a closer look ({x, y, width, height} each). The
+     * model looks at squares, so a tall or wide picture was squashed for it, and someone small in a corner got few
+     * points. Here only the people are looked at again, in one to three squares that keep their shape.
      */
     public int[][] closer() {
-        if (people < 0.0025f || people > 0.4f || Math.max(w, h) < 420) return new int[0][];
-        if (w >= h) {
-            int part = Math.min(w, Math.max(h, Math.round(w * 0.58f)));
-            return new int[][]{{0, 0, part, h}, {w - part, 0, part, h}};
+        if (people < 0.0025f || where == null || Math.max(w, h) < 90) return new int[0][];
+        float x = where[0] * w, y = where[1] * h, pw = (where[2] - where[0]) * w, ph = (where[3] - where[1]) * h;
+        x -= pw * 0.08f;
+        y -= ph * 0.08f;
+        pw *= 1.16f;
+        ph *= 1.16f;
+        if (Math.max(pw, ph) < 16) return new int[0][];
+        boolean tall = ph > pw * 1.2f, wide = pw > ph * 1.2f;
+        int n = tall ? Math.min(3, (int) Math.ceil(ph / pw - 0.15f)) : wide ? Math.min(3, (int) Math.ceil(pw / ph - 0.15f)) : 1;
+        float side = tall ? Math.max(pw, ph / n * 1.12f) : wide ? Math.max(ph, pw / n * 1.12f) : Math.max(pw, ph);
+        // The people already fill a picture that is about square: the first look saw it all.
+        if (n == 1 && side > Math.min(w, h) * 0.8f && Math.max(w, h) < Math.min(w, h) * 1.25f) return new int[0][];
+        java.util.List<int[]> parts = new java.util.ArrayList<>();
+        for (int i = 0; i < n; i++) {
+            float at = n == 1 ? 0.5f : i / (float) (n - 1);
+            float left = tall ? x + pw / 2 - side / 2 : x + (pw - side) * at, top = tall ? y + (ph - side) * at : wide ? y + ph / 2 - side / 2 : y + (ph - side) * at;
+            int x1 = Math.max(0, Math.round(left)), y1 = Math.max(0, Math.round(top)), x2 = Math.min(w, Math.round(left + side)), y2 = Math.min(h, Math.round(top + side));
+            if (x2 - x1 >= 16 && y2 - y1 >= 16) parts.add(new int[]{x1, y1, x2 - x1, y2 - y1});
         }
-        int part = Math.min(h, Math.max(w, Math.round(h * 0.58f)));
-        return new int[][]{{0, 0, w, part}, {0, h - part, w, part}};
+        return parts.toArray(new int[0][]);
     }
 
     /** Adds what the model said (SIDE x SIDE x KINDS numbers) about the part {x, y, width, height} of the picture. */
     public void add(float[] out, int[] part) {
         float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE];
         int person = 0, marked = 0, very = 0;
+        int[] rows = new int[SIDE], cols = new int[SIDE];
         int[] count = new int[KINDS];
         double sure = 0;
         for (int i = 0; i < SIDE * SIDE; i++) {
@@ -114,6 +130,8 @@ public final class SkinShape {
             count[top]++;
             if (top != BACKGROUND) { // the highest score is e^0 = 1 here, so its share is 1 / sum
                 marked++;
+                rows[i / SIDE]++;
+                cols[i % SIDE]++;
                 sure += 1 / sum;
                 if (1 / sum > 0.9) very++;
             }
@@ -121,6 +139,7 @@ public final class SkinShape {
         people = Math.max(people, person / (float) (SIDE * SIDE));
         if (seen == null) {
             float n = SIDE * SIDE;
+            if (marked > 0) where = new float[]{edge(cols, marked, false), edge(rows, marked, false), edge(cols, marked, true), edge(rows, marked, true)};
             int kinds = 0;
             for (int k = 1; k <= 4; k++) if (count[k] / n > 0.002f) kinds++;
             seen = new Seen(count[1] / n, count[BODY] / n, count[FACE] / n, count[4] / n, count[5] / n, marked == 0 ? 0 : (float) (sure / marked), marked == 0 ? 0 : very / (float) marked, kinds);
@@ -138,6 +157,17 @@ public final class SkinShape {
                 other[i] = Math.max(other[i], at(c, SIDE, SIDE, u, v));
             }
         }
+    }
+
+    /** Where the marked points begin or end along one side (0..1), leaving out the outermost hundredth: stray points. */
+    private static float edge(int[] count, int all, boolean end) {
+        int sum = 0;
+        for (int k = 0; k < SIDE; k++) {
+            int i = end ? SIDE - 1 - k : k;
+            sum += count[i];
+            if (sum * 100L >= all) return (end ? i + 1 : i) / (float) SIDE;
+        }
+        return end ? 1 : 0;
     }
 
     /** The value between four neighbouring points. */
