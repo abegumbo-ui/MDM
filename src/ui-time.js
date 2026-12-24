@@ -43,10 +43,18 @@ function withCustomTime(sel){
 if(typeof MutationObserver!=='undefined'&&typeof document!=='undefined'&&document.documentElement)new MutationObserver(function(list){for(const r of list)for(const n of r.addedNodes){if(n.nodeType!==1)continue;if(n.tagName==='SELECT')withCustomTime(n);else if(n.querySelectorAll)n.querySelectorAll('select').forEach(withCustomTime)}}).observe(document.documentElement,{childList:true,subtree:true});
 function fmtMin(n){n=Math.max(0,Math.round(n||0));const dd=Math.floor(n/1440),hh=Math.floor((n%1440)/60),mm=n%60;if(dd)return dd+(dd===1?' day':' days')+(hh?' '+hh+' h':'')+(mm?' '+mm+' min':'');return hh?(hh+' h'+(mm?' '+mm+' min':'')):mm+' min'}
 function dayName(key){const p=key.split('-');const d=new Date(+p[0],+p[1]-1,+p[2]);return d.toLocaleDateString([],{weekday:'long',month:'short',day:'numeric'})}
+/** r.w: when it was used, [[minute of the day, minutes], ...]; then the name can be pressed to see it. */
+let usageOpen='';
 function usageRows(box,rows,max){
  for(const r of rows){
-  const bar=h('div',{class:'bar',style:'width:'+Math.max(1,Math.round(100*r.m/(max||1)))+'%'});
-  box.append(h('div',{class:'nm',title:r.title||r.name},r.name),h('div',{class:'track',title:r.name+': '+fmtMin(r.m)},bar),h('div',{class:'val'},fmtMin(r.m)+(r.extra||'')))}}
+  const bar=h('div',{class:'bar',style:'width:'+Math.max(1,Math.round(100*r.m/(max||1)))+'%'}),has=(r.w||[]).length>0;
+  const nm=has?h('button',{class:'nm whenbtn',title:'When was it used?','aria-expanded':String(usageOpen===r.title)},r.name):h('div',{class:'nm',title:r.title||r.name},r.name);
+  box.append(nm,h('div',{class:'track',title:r.name+': '+fmtMin(r.m)},bar),h('div',{class:'val'},fmtMin(r.m)+(r.extra||'')));
+  if(!has)continue;
+  const at=function(n){return new Date(2000,0,1,Math.floor(n/60),n%60).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'})};
+  const line=h('div',{class:'whenline',style:usageOpen===r.title?'':'display:none'},r.w.map(function(x){return h('span',{class:'chip'},at(x[0])+' · '+fmtMin(x[1]))}));
+  nm.onclick=function(){const show=line.style.display==='none';line.style.display=show?'':'none';nm.setAttribute('aria-expanded',String(show));usageOpen=show?r.title:''};
+  box.append(line)}}
 /** The seven days before today: the average, against the week before, each day, and where the time went. */
 function renderWeek(m,usage,days){
  const past=days.slice(1,8);if(!past.length)return;
@@ -76,8 +84,8 @@ function renderUsage(m,dv){
   const apps=today.apps||[];
   if(apps.length){
    const box=h('div',{class:'usage'});
-   usageRows(box,apps.map(function(a){const lim=(st.appLimits||{})[a.p];return{name:a.l||a.p,title:a.p,m:a.m,extra:lim?' of '+fmtMin(lim):''}}),apps[0].m);
-   card.append(box)}
+   usageRows(box,apps.map(function(a){const lim=(st.appLimits||{})[a.p];return{name:a.l||a.p,title:a.p,m:a.m,w:a.w,extra:lim?' of '+fmtMin(lim):''}}),apps[0].m);
+   card.append(box);if(apps.some(function(a){return (a.w||[]).length}))card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Press an app to see when it was used.'))}
   else card.append(h('div',{class:'mute small',style:'margin-top:10px'},'No app has been used for a full minute yet today.'));
   m.append(card);
   renderWeek(m,usage,days);
@@ -232,7 +240,7 @@ function renderAppRequests(m,dv){
    row.append(btn('Approve: install it','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'installHeld',args:{id:r.pkg}});snack('Approved. The phone installs it '+pickupNext()+'.');await dismiss()}),
     btn('Say no','outline',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'dropHeld',args:{id:r.pkg}});snack('Refused. The file is deleted from the phone.');await dismiss()}));
   }else if(r.kind==='storeapp'){
-   const allow=function(install){return btn(install?'Allow and install it now':'Allow it',install?'':'tonal',async function(){const st=Object.assign({on:true,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},dv.config.store||{});st.allowApps=[...new Set([...(st.allowApps||[]),r.pkg])];dv.config.store=st;
+   const allow=function(install){return btn(install?'Allow and install it now':'Allow it',install?'':'tonal',async function(){const st=Object.assign({v:2,on:false,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},dv.config.store||{});st.allowApps=[...new Set([...(st.allowApps||[]),r.pkg])];dv.config.store=st;
     await saveConfigFor(dv,(r.label||r.pkg)+' is allowed in the store.');if(install){await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});snack('Allowed. The phone installs it '+pickupNext()+'.')}await dismiss('yes')})};
    row.append(allow(true),allow(false));
   }else if(r.kind==='chore'){

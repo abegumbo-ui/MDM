@@ -84,10 +84,11 @@ public class UserActivity extends Screen {
         }
 
         java.util.List<android.view.View> tiles = new java.util.ArrayList<>();
-        if (online) tiles.add(Ui.tile(this, "More time", R.drawable.ic_schedule_tile, null, v -> askTime()));
-        if (online && menuOn("app")) tiles.add(Ui.tile(this, "An app", R.drawable.ic_apps_tile, null, v -> promptAppRequest()));
+        // Only what there is to ask for: a button for more time where nothing limits it only gets in the way.
+        if (online && TimeRules.any(this)) tiles.add(Ui.tile(this, "More time", R.drawable.ic_schedule_tile, null, v -> askTime()));
+        if (online && menuOn("app") && MyAppsActivity.Lists.of(this).closed()) tiles.add(Ui.tile(this, "An app", R.drawable.ic_apps_tile, null, v -> promptAppRequest()));
         if (online && menuOn("site")) tiles.add(Ui.tile(this, "A website", R.drawable.ic_browser_tile, null, v -> promptSiteRequest()));
-        if (menuOn("store")) {
+        if (menuOn("store") && (StoreAccess.hidden(this) || StoreAccess.open(this))) { // open all the time: it has its own icon
             int left = StoreAccess.open(this) ? StoreAccess.minutesLeft(this) : 0;
             tiles.add(Ui.tile(this, !StoreAccess.open(this) ? "Play Store" : left < 0 ? "Play Store, open" : "Play Store, " + Ui.span(left), R.drawable.ic_bag_tile, null, v -> openStore(online)));
         }
@@ -245,8 +246,10 @@ public class UserActivity extends Screen {
         }
         if (what == null && java.util.regex.Pattern.compile("\\b(more|extra|another)\\b.{0,20}\\b(time|min|minutes|hour|hours)\\b|\\bplay store\\b").matcher(low).find()) {
             boolean store = low.contains("play store");
-            Agent.addAppRequest(this, store ? "store" : "time", null, null);
-            what = store ? "the Play Store" : "more time";
+            if (store || TimeRules.any(this)) { // no limit on this phone: it goes as a message
+                Agent.addAppRequest(this, store ? "store" : "time", null, null);
+                what = store ? "the Play Store" : "more time";
+            }
         }
         // Their own words go along, unless the request already says it all.
         if (what == null || text.split("\\s+").length > 4) {
@@ -374,7 +377,9 @@ public class UserActivity extends Screen {
         final java.util.List<String> labels = new java.util.ArrayList<>();
         final java.util.List<android.graphics.drawable.Drawable> icons = new java.util.ArrayList<>();
         android.content.pm.PackageManager pm = getPackageManager();
-        for (String pkg : new java.util.TreeSet<>(Agent.getSet(this, "hidden"))) {
+        java.util.Set<String> all = new java.util.TreeSet<>(Agent.getSet(this, "hidden"));
+        for (String[] x : MyAppsActivity.Lists.of(this).locked) all.add(x[0]); // also those that stay on the phone and do not open
+        for (String pkg : all) {
             String label = pkg;
             android.graphics.drawable.Drawable icon = null;
             try {

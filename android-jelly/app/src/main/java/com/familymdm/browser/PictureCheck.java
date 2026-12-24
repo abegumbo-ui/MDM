@@ -73,6 +73,11 @@ final class PictureCheck {
         return COVERED;
     }
 
+    /** Whoever does not want people to be seen at all does not see photos either that are too small to check. */
+    static boolean tooSmall(int w, int h, boolean skin, String remove) {
+        return w < PictureKind.TOO_SMALL && h < PictureKind.TOO_SMALL && (skin && SkinModel.whole() || "people".equals(remove) || "women".equals(remove));
+    }
+
     /**
      * A very small picture (a round one on a button): too small for the other checkers, but the face finder sees the faces
      * in it, so only those count. Whose face it is cannot be told at this size, so it counts as anybody's.
@@ -80,12 +85,13 @@ final class PictureCheck {
     static int tiny(Context c, Bitmap b, boolean skin, String remove) {
         boolean levels = "people".equals(remove) || "women".equals(remove);
         if (!skin && !levels) return AS_IS;
-        List<NudeDetect.Det> found = FaceFinder.find(c, b);
-        if (found == null || found.isEmpty()) return AS_IS;
-        if (levels) return GONE;
         int w = b.getWidth(), h = b.getHeight();
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
+        if (tooSmall(w, h, skin, remove) && PictureKind.photo(px, w, h)) return GONE;
+        List<NudeDetect.Det> found = FaceFinder.find(c, b);
+        if (found == null || found.isEmpty()) return AS_IS;
+        if (levels) return GONE;
         float covered = SkinModel.cover(c, b, SkinModel.first(c, b), px, null, found, null, null, "all");
         if (covered < 0) return GONE; // no skin model here
         if (covered == 0) return AS_IS;

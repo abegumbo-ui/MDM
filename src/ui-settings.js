@@ -142,7 +142,7 @@ function renderNetworkSection(m,dv){
 /** LockGuard's own app store: what the person may find and install on the phone. */
 const STORE_CATS=[['COMMUNICATION','Messaging'],['EDUCATION','Education'],['BOOKS_AND_REFERENCE','Books'],['PRODUCTIVITY','Productivity'],['TOOLS','Tools'],['MAPS_AND_NAVIGATION','Maps'],['TRAVEL_AND_LOCAL','Travel'],['WEATHER','Weather'],['FINANCE','Finance'],['BUSINESS','Business'],['HEALTH_AND_FITNESS','Health'],['MEDICAL','Medical'],['FOOD_AND_DRINK','Food'],['SHOPPING','Shopping'],['MUSIC_AND_AUDIO','Music'],['PHOTOGRAPHY','Photos'],['NEWS_AND_MAGAZINES','News'],['SPORTS','Sports'],['LIFESTYLE','Lifestyle'],['HOUSE_AND_HOME','Home'],['PARENTING','Parenting'],['AUTO_AND_VEHICLES','Cars'],['ART_AND_DESIGN','Art'],['BEAUTY','Beauty'],['EVENTS','Events'],['PERSONALIZATION','Personalization'],['LIBRARIES_AND_DEMO','Libraries'],['SOCIAL','Social media'],['ENTERTAINMENT','Entertainment'],['VIDEO_PLAYERS','Video'],['COMICS','Comics'],['DATING','Dating'],['GAME','Games']];
 function renderAppStore(m,dv){
- const c=dv.config,st=Object.assign({on:true,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},c.store||{});
+ const c=dv.config,st=Object.assign({v:2,on:false,mode:'all',cats:['DATING'],maxAge:13,allowApps:[],blockApps:[],ask:false},c.store||{});
  const save=async function(msg){c.store=st;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'App store'),
   h('div',{class:'mute'},'LockGuard’s own app store on the phone. They search and install with no Google account, within these rules. Anything else they can ask for.'));

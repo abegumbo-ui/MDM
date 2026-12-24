@@ -30,6 +30,29 @@ public final class PictureKind {
         return "swim".equals(level) || "short".equals(level) || "women".equals(level) || "people".equals(level);
     }
 
+    /** Below this many points on both sides no checker can be trusted: they miss more than half of the people in a photo of 56 points. */
+    public static final int TOO_SMALL = 72;
+
+    /**
+     * A photo, and not a logo or a drawing: hardly any flat areas, and many colours (or, in black and white, nearly every shade of grey).
+     * Worked out on 163 photos made 45 to 72 points small (all of them seen as photos) and the signs of 40 well-known sites (1 taken for a photo).
+     */
+    public static boolean photo(int[] px, int w, int h) {
+        java.util.BitSet colours = new java.util.BitSet(4096), greys = new java.util.BitSet(16);
+        int flat = 0, pairs = 0, clear = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int p = px[y * w + x], r = p >> 16 & 255, g = p >> 8 & 255, b = p & 255;
+            if (p >>> 24 < 250) clear++;
+            colours.set((r >> 4) << 8 | (g >> 4) << 4 | b >> 4);
+            greys.set((r + g + b) / 3 >> 4);
+            if (x == 0) continue;
+            int q = px[y * w + x - 1];
+            pairs++;
+            if (Math.abs((q >> 16 & 255) - r) <= 2 && Math.abs((q >> 8 & 255) - g) <= 2 && Math.abs((q & 255) - b) <= 2) flat++;
+        }
+        return clear < 0.02f * w * h && flat <= 0.6f * pairs && (colours.cardinality() >= 1.5 * Math.sqrt(w * (double) h) || greys.cardinality() >= 11);
+    }
+
     /** From this much on, the person finder says someone is there; below NOBODY it is sure that no one is. */
     public static final float SOMEBODY = 0.25f, NOBODY = 0.15f;
     private static final float[] SWIM = {4.750f, 1.372f, 0.770f, 2.529f, 3.166f, 0.884f, -0.542f, -4.093f};

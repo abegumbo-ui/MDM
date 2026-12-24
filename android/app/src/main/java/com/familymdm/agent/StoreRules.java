@@ -41,17 +41,17 @@ final class StoreRules {
         }
     }
 
-    /** Before the dashboard has sent any store settings: on, everything but dating, rated Teen at most. */
+    /** Before the dashboard has sent any store settings: no store at all. (Once it is on: everything but dating, rated Teen at most.) */
     private static JSONObject defaults() {
         try {
-            return new JSONObject().put("on", true).put("mode", "all").put("cats", new JSONArray().put("DATING")).put("maxAge", 13);
+            return new JSONObject().put("on", false).put("mode", "all").put("cats", new JSONArray().put("DATING")).put("maxAge", 13);
         } catch (Exception e) {
             return new JSONObject();
         }
     }
 
     static boolean on(Context c) {
-        return cfg(c).optBoolean("on", true);
+        return cfg(c).optBoolean("on", false);
     }
 
     private static Set<String> set(JSONArray a) {
@@ -80,7 +80,7 @@ final class StoreRules {
 
     static Verdict check(Context c, PlayAnon.StoreApp a) {
         JSONObject s = cfg(c);
-        if (!s.optBoolean("on", true)) return new Verdict(Kind.HIDE, "The app store is off on this phone.");
+        if (!s.optBoolean("on", false)) return new Verdict(Kind.HIDE, "The app store is off on this phone.");
         if (set(s.optJSONArray("blockApps")).contains(a.pkg)) return new Verdict(Kind.NO, "Your parent blocked this app.");
         if (blockedOnPhone(c, a.pkg)) return new Verdict(Kind.NO, "This app is blocked on this phone.");
         boolean allowed = set(s.optJSONArray("allowApps")).contains(a.pkg);

@@ -51,7 +51,7 @@ final class HourChart extends View implements DayView.Hours {
     static String inWords(Context c, int[] m) {
         int most = 0;
         for (int i = 0; i < 24; i++) if (m[i] > m[most]) most = i;
-        return m[most] == 0 ? "No screen time yet today" : "Screen time by the hour. The most at " + hour(c, most) + ": " + m[most] + " minutes.";
+        return m[most] == 0 ? "Nothing by the hour yet" : "Screen time by the hour. The most at " + hour(c, most) + ": " + m[most] + " minutes.";
     }
 
     @Override
@@ -115,7 +115,7 @@ final class HourChart extends View implements DayView.Hours {
                 continue;
             }
             float high = Math.max(wide, room * Math.min(60, minutes[h]) / top) * grown;
-            boolean strong = touched >= 0 ? h == touched : h == nowHour;
+            boolean strong = touched >= 0 ? h == touched : nowHour > 23 || h == nowHour; // a day that is over: all alike
             paint.setColor(bar);
             paint.setAlpha(strong ? 255 : 128);
             g.drawRoundRect(x, base - Math.max(wide, high), x + wide, base, r, r, paint);

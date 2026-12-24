@@ -150,7 +150,8 @@ test("a request carries its reason; asking again takes its place; the phone is t
 
 test("a phone that had the app store on keeps it", async () => {
   const { normalizeConfig } = await import("../src/policy.js");
-  assert.equal(normalizeConfig({}).store.on, true, "settings from before that never named it");
-  assert.equal(normalizeConfig({ store: { on: true } }).store.on, true);
+  assert.equal(normalizeConfig({}).store.on, false, "settings from before that never named it");
+  assert.equal(normalizeConfig({ store: { on: true, v: 2 } }).store.on, true, "switched on by the parent");
+  assert.equal(normalizeConfig({ store: { on: true } }).store.on, false, "on from the time when it was on everywhere");
   assert.equal(normalizeConfig({ store: { on: false } }).store.on, false);
 });

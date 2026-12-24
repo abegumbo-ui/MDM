@@ -175,6 +175,10 @@ test("screen time by the calendar: yesterday is yesterday, and a week is compare
   assert.match(say("how many hours a week is he on"), /2 h a day on average.*1 h more a day than the week before/s);
   assert.match(say("how much alpha this week"), /Alpha: 50 min a day/);
   assert.match(say("how much was he on this week", {}), /don’t have a full day/);
+  const at = { [key(0)]: { total: 63, apps: [{ p: "com.a", l: "Alpha", m: 63, w: [[600, 25], [912, 38]] }] }, [key(1)]: { total: 10, apps: [{ p: "com.a", l: "Alpha", m: 10 }] } };
+  assert.match(say("when did he use alpha today", at), /Alpha, 1 h 3 min today:.*10(:00)? AM, for 25 min.*3:12 PM, for 38 min/s);
+  assert.match(say("what time was he on alpha", at), /for 38 min/);
+  assert.match(say("when was alpha used yesterday", at), /10 min yesterday.*exact times/);
   const w = assistantReply("give him 2 hours a week", { apps: [], plans: [], config: {}, now });
   assert.deepEqual(w.actions, []); assert.match(w.say, /counted by the day/);
 });

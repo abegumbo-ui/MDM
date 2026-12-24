@@ -416,7 +416,7 @@ public class AgentService extends Service {
         body.put("events", events);
         JSONArray siteRequests = Agent.peekSiteRequests(this);
         body.put("siteRequests", siteRequests);
-        JSONObject usage = ScreenTime.report(this);
+        JSONObject usage = AppTimes.add(this, ScreenTime.report(this));
         if (usage != null) body.put("usage", usage);
         JSONArray appRequests = Agent.peekAppRequests(this);
         body.put("appRequests", appRequests);

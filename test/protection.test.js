@@ -230,9 +230,11 @@ test("daily time per site: tidied, sent to the phone with the screen-time rules,
   const { token } = await (await req("/agent/enroll", { method: "POST", headers: J, body: JSON.stringify({ code, info: { model: "Sl" } }) })).json();
   const sync = (body) => req("/agent/sync", { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: JSON.stringify(body) });
   await sync({});
+  await sync({ usage: { day: "2026-11-14", total: 63, ok: true, apps: [{ p: "com.a.b", l: "Alpha", m: 63, w: [[600, 25], [9999, 1], "x", [912, 38]] }] } });
   await sync({ usage: { day: "2026-11-13", total: 5, ok: true, apps: [], sites: [{ h: "youtube.com", m: 30, l: 120 }, { h: "bad host", m: 1, l: 1 }, "nope", { h: "music.youtube.com", m: 99999, l: 60 }] } });
   const d = (await (await req("/api/devices", { headers: { cookie } })).json()).find((x) => x.name.endsWith("Sl"));
   assert.deepEqual(d.usage["2026-11-13"].sites, [{ h: "youtube.com", m: 30, l: 120 }, { h: "music.youtube.com", m: 1440, l: 60 }], "broken entries are dropped and minutes are capped");
+  assert.deepEqual(d.usage["2026-11-14"].apps, [{ p: "com.a.b", l: "Alpha", m: 63, w: [[600, 25], [912, 38]] }], "and when each app was used");
 });
 
 test("screens blocked on the phone (by the name of the screen) are kept in the settings, so the dashboard lists them and can remove them", () => {

@@ -338,12 +338,19 @@ const PKG_NAME = /^[A-Za-z0-9_.]{1,200}$/;
 /** Play's app categories the store knows (GAME = every kind of game). */
 export const STORE_CATEGORIES = ["COMMUNICATION", "EDUCATION", "BOOKS_AND_REFERENCE", "PRODUCTIVITY", "TOOLS", "MAPS_AND_NAVIGATION", "TRAVEL_AND_LOCAL", "WEATHER", "FINANCE", "BUSINESS", "HEALTH_AND_FITNESS", "MEDICAL", "FOOD_AND_DRINK", "SHOPPING", "MUSIC_AND_AUDIO", "PHOTOGRAPHY", "NEWS_AND_MAGAZINES", "SPORTS", "LIFESTYLE", "HOUSE_AND_HOME", "PARENTING", "AUTO_AND_VEHICLES", "ART_AND_DESIGN", "BEAUTY", "EVENTS", "PERSONALIZATION", "LIBRARIES_AND_DEMO", "SOCIAL", "ENTERTAINMENT", "VIDEO_PLAYERS", "COMICS", "DATING", "GAME"];
 
-/** {on, mode: 'all'|'chosen', cats, maxAge, allowApps, blockApps, ask}; by default on, everything but dating, rated Teen at most. */
+/**
+ * {on, mode: 'all'|'chosen', cats, maxAge, allowApps, blockApps, ask}; off until the parent switches it on. Then: everything but dating, rated Teen at most.
+ * v 2: "on" was chosen by the parent. Before that (2026-12-24) the store was simply on everywhere, so an "on" from then only counts where the
+ * parent also set something in the store.
+ */
 export function normalizeStore(v) {
   const o = v && typeof v === "object" ? v : {};
   const ages = [0, 3, 7, 10, 12, 13, 16, 17, 18];
+  const setUp = o.mode === "chosen" || o.ask === true || o.anyHeld === true || o.details === true || (Array.isArray(o.allowApps) && o.allowApps.length > 0) || (Array.isArray(o.blockApps) && o.blockApps.length > 0)
+    || (ages.includes(o.maxAge) && o.maxAge !== 13) || (Array.isArray(o.cats) && o.cats.join() !== "DATING");
   return {
-    on: o.on !== false,
+    v: 2,
+    on: o.on === true && (o.v === 2 || setUp),
     mode: o.mode === "chosen" ? "chosen" : "all",
     cats: Array.isArray(o.cats) ? [...new Set(o.cats.filter((x) => STORE_CATEGORIES.includes(x)))] : ["DATING"],
     maxAge: ages.includes(o.maxAge) ? o.maxAge : 13,

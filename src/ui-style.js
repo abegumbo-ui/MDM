@@ -146,6 +146,8 @@ pre.cmd{background:var(--surface-3);border-radius:10px;padding:12px;white-space:
 .bulk b{font-weight:600;margin-right:auto}
 .usage{display:grid;grid-template-columns:minmax(90px,180px) minmax(60px,1fr) auto;gap:8px 12px;align-items:center;margin-top:12px}
 .usage .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.usage .whenbtn{font:inherit;color:inherit;background:none;border:0;padding:4px 0;margin:-4px 0;text-align:left;cursor:pointer;text-decoration:underline;text-decoration-style:dotted;text-underline-offset:4px;text-decoration-color:var(--on-surface-variant)}
+.usage .whenline{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:6px;margin:-2px 0 6px}
 .usage .track{height:8px;position:relative}
 .usage .bar{height:8px;min-width:2px;background:var(--primary);border-radius:0 4px 4px 0}
 .usage .val{font-variant-numeric:tabular-nums;color:var(--on-surface-variant);font-size:13px;text-align:right;white-space:nowrap}

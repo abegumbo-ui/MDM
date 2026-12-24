@@ -124,6 +124,11 @@
             android:name=".SchedulesActivity"
             android:exported="false" />
 
+        <!-- One app: when it was used, and its limits. Opened by pressing an app on Home or on Screen time. -->
+        <activity
+            android:name=".AppUseActivity"
+            android:exported="false" />
+
         <!-- The locked apps, or the ones waiting for the parent: one list each, opened from Apps. -->
         <activity
             android:name=".AppListActivity"

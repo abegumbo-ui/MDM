@@ -137,7 +137,7 @@ final class PictureGuard {
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return HiddenPicture.of(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
-        if (bounds.outWidth < TINY && bounds.outHeight < TINY) {
+        if (bounds.outWidth < TINY && bounds.outHeight < TINY || PictureCheck.tooSmall(bounds.outWidth, bounds.outHeight, "skin".equals(mode), remove)) {
             int tiny = PictureCheck.tiny(c, b, "skin".equals(mode), remove);
             return tiny == PictureCheck.AS_IS ? null : tiny == PictureCheck.GONE ? HiddenPicture.of(w, h) : encode(b, w, h);
         }
