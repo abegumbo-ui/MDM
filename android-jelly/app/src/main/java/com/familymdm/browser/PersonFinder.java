@@ -8,18 +8,23 @@ import android.graphics.Paint;
 import android.graphics.Rect;
 import android.util.Log;
 
+import com.familymdm.agent.sitepolicy.NudeDetect;
+import com.familymdm.agent.sitepolicy.PersonSpots;
+
 import org.tensorflow.lite.Interpreter;
 
 import java.io.FileInputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 
 /**
- * Is there a person in the picture? Google's EfficientDet-Lite0 (assets/person.tflite, Apache-2.0), on the phone. Only its
- * strongest "person" answer is used, not where the person is. The picture is never sent anywhere.
+ * Is there a person in the picture, and where? Google's EfficientDet-Lite0 (assets/person.tflite, Apache-2.0), on the phone.
+ * PersonSpots reads its answers. The picture is never sent anywhere.
  */
 final class PersonFinder {
     private PersonFinder() {}
@@ -28,7 +33,7 @@ final class PersonFinder {
     private static final int SIDE = 320;
     private static Interpreter interp;
     private static boolean missing;
-    private static ByteBuffer in, scores;
+    private static ByteBuffer in, scores, where;
     private static int spots, kinds;
     private static final Map<Integer, Object> outs = new HashMap<>();
 
@@ -45,13 +50,14 @@ final class PersonFinder {
                 int[] shape = it.getOutputTensor(i).shape(); // [1, spots, 4] where, [1, spots, 90] what
                 ByteBuffer b = ByteBuffer.allocateDirect(it.getOutputTensor(i).numBytes()).order(ByteOrder.nativeOrder());
                 outs.put(i, b);
+                if (shape.length == 3 && shape[2] == 4) where = b;
                 if (shape.length == 3 && shape[2] > 4) {
                     scores = b;
                     spots = shape[1];
                     kinds = shape[2];
                 }
             }
-            if (scores == null) throw new IllegalStateException("no answers in the model");
+            if (scores == null || where == null) throw new IllegalStateException("no answers in the model");
             interp = it;
             return true;
         } catch (Throwable e) {
@@ -61,12 +67,34 @@ final class PersonFinder {
         }
     }
 
-    /** 0..1: how sure it is that somebody is in the picture; -1 when it could not look. */
-    static synchronized float score(Context c, Bitmap picture) {
+    /** Everybody it sees, the surest first (also when it is not sure: look at the scores); null when it could not look. */
+    static List<NudeDetect.Det> find(Context c, Bitmap picture) {
+        return find(c, picture, new int[]{0, 0, picture.getWidth(), picture.getHeight()});
+    }
+
+    /** The same in smaller squares of the picture: for people far away, when nobody was found in the whole of it. */
+    static List<NudeDetect.Det> findFar(Context c, Bitmap picture) {
+        List<NudeDetect.Det> all = new ArrayList<>();
+        for (int[] part : PersonSpots.corners(picture.getWidth(), picture.getHeight())) {
+            List<NudeDetect.Det> l = find(c, picture, part);
+            if (l != null) for (NudeDetect.Det d : l) if (d.score >= PersonSpots.SURE && !PersonSpots.known(all, d)) all.add(d);
+        }
+        return all;
+    }
+
+    /** How sure it is that somebody is there (0..1); -1 when it could not look. */
+    static float best(List<NudeDetect.Det> people) {
+        if (people == null) return -1;
+        float best = 0;
+        for (NudeDetect.Det d : people) best = Math.max(best, d.score);
+        return best;
+    }
+
+    private static synchronized List<NudeDetect.Det> find(Context c, Bitmap picture, int[] part) {
         try {
-            if (!ready(c)) return -1;
+            if (!ready(c)) return null;
             Bitmap small = Bitmap.createBitmap(SIDE, SIDE, Bitmap.Config.ARGB_8888);
-            new Canvas(small).drawBitmap(picture, null, new Rect(0, 0, SIDE, SIDE), new Paint(Paint.FILTER_BITMAP_FLAG));
+            new Canvas(small).drawBitmap(picture, new Rect(part[0], part[1], part[0] + part[2], part[1] + part[3]), new Rect(0, 0, SIDE, SIDE), new Paint(Paint.FILTER_BITMAP_FLAG));
             int[] px = new int[SIDE * SIDE];
             small.getPixels(px, 0, SIDE, 0, 0, SIDE, SIDE);
             small.recycle();
@@ -75,12 +103,14 @@ final class PersonFinder {
             in.rewind();
             for (Object b : outs.values()) ((ByteBuffer) b).rewind();
             interp.runForMultipleInputsOutputs(new Object[]{in}, outs);
-            float best = 0;
-            for (int i = 0; i < spots; i++) best = Math.max(best, scores.getFloat(i * kinds * 4)); // the first kind is "person"
-            return best;
+            float[] at = new float[spots * 4], sure = new float[spots];
+            for (int i = 0; i < spots; i++) sure[i] = scores.getFloat(i * kinds * 4); // the first kind is "person"
+            where.rewind();
+            where.asFloatBuffer().get(at);
+            return PersonSpots.read(at, sure, part, 0.05f);
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
-            return -1;
+            return null;
         }
     }
 }

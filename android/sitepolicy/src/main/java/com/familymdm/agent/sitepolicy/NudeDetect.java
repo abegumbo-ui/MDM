@@ -189,7 +189,7 @@ public final class NudeDetect {
         public boolean coverWhole(float x, float y, String who) {
             if (!"women".equals(who) && !"men".equals(who)) return true;
             int best = -1;
-            float near = 6; // face widths
+            float near = 3.6f; // face widths: further away than an arm reaches, it is not his any more
             for (int i = 0; i < all.size(); i++) {
                 Det d = all.get(i);
                 float dx = Math.abs(x - d.x - d.w / 2) / d.w, up = Math.max(0, d.y - 0.6f * d.h - y) / d.h, down = Math.max(0, y - d.y - 8.5f * d.h) / d.h;

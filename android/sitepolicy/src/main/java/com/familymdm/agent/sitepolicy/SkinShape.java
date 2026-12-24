@@ -136,6 +136,31 @@ public final class SkinShape {
         return out;
     }
 
+    /** Somebody the person finder saw and this model did not, not even from close by: far away, a few points high. */
+    private final java.util.List<NudeDetect.Det> unseen = new java.util.ArrayList<>();
+
+    public void unseen(NudeDetect.Det person) {
+        unseen.add(person);
+    }
+
+    /** How much of this part of the picture the model takes for people (0..1). */
+    public float inside(NudeDetect.Det d) {
+        int x1 = Math.max(0, (int) (d.x * gw / w)), y1 = Math.max(0, (int) (d.y * gh / h)), x2 = Math.min(gw, (int) Math.ceil((d.x + d.w) * gw / w)), y2 = Math.min(gh, (int) Math.ceil((d.y + d.h) * gh / h));
+        int n = 0, in = 0;
+        for (int y = y1; y < y2; y++) for (int x = x1; x < x2; x++) {
+            n++;
+            if (back[y * gw + x] < 0.5f) in++;
+        }
+        return n == 0 ? 1 : in / (float) n;
+    }
+
+    /** A square around this part, a little larger than it: {x, y, width, height}. */
+    public int[] around(NudeDetect.Det d) {
+        float side = Math.max(48, Math.max(d.w, d.h) * 1.3f), x = d.x + d.w / 2 - side / 2, y = d.y + d.h / 2 - side / 2;
+        int x1 = Math.max(0, Math.round(x)), y1 = Math.max(0, Math.round(y)), x2 = Math.min(w, Math.round(x + side)), y2 = Math.min(h, Math.round(y + side));
+        return new int[]{x1, y1, Math.max(1, x2 - x1), Math.max(1, y2 - y1)};
+    }
+
     /** Did the model see a person where this face is? */
     private boolean there(NudeDetect.Det f) {
         int x = Math.max(0, Math.min(gw - 1, (int) ((f.x + f.w / 2) * gw / w))), y = Math.max(0, Math.min(gh - 1, (int) ((f.y + f.h / 2) * gh / h)));
@@ -344,6 +369,7 @@ public final class SkinShape {
         }
         if (!whole) ownColour(light, blue, red, sure);
         if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d, 0.68f, 0.68f);
+        if (whole) for (NudeDetect.Det d : unseen) oval(sure, d, 0.56f, 0.54f);
         if (faces != null) for (NudeDetect.Det d : faces) {
             // Someone too small for the model (a group photo): the body is where a body is, under the face.
             if (whole && !there(d)) oval(sure, new NudeDetect.Det("BODY", 1, d.x - d.w, d.y - 0.4f * d.h, 3 * d.w, 7.6f * d.h), 0.5f, 0.5f);

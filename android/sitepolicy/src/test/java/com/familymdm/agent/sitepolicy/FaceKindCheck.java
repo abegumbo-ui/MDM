@@ -52,6 +52,8 @@ public final class FaceKindCheck {
         check(refused, "another file is refused");
         check(FaceKind.of(0.2f, 100) == FaceKind.WOMAN && FaceKind.of(0.2f, 20) == FaceKind.WOMAN && FaceKind.of(0.9f, 80) == FaceKind.MAN
                 && FaceKind.of(0.9f, 40) == FaceKind.UNSURE && FaceKind.of(0.55f, 80) == FaceKind.UNSURE, "a small face is never called a man's");
+        check(FaceKind.of(new float[]{0.95f, 0.9f, 0.8f, 0.85f}, 100) == FaceKind.MAN && FaceKind.of(new float[]{0.62f, 0.02f, 0.58f, 0.6f}, 127) == FaceKind.UNSURE
+                && FaceKind.of(new float[]{0.3f, 0.9f, 0.9f, 0.9f}, 127) == FaceKind.WOMAN && FaceKind.of(new float[]{0.95f, 0.9f, 0.8f, 0.85f}, 50) == FaceKind.UNSURE, "a man only when every look says so");
         if (a.length > 0 && new File(a[0]).exists()) {
             int[] face = new int[red.length];
             for (int y = 0; y < FaceKind.SIDE; y++) for (int x = 0; x < FaceKind.SIDE; x++) face[y * FaceKind.SIDE + x] = 0xFF000000 | (x * 4) << 16 | (y * 4) << 8 | ((x + y) * 2);

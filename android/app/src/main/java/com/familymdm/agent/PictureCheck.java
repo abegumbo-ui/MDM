@@ -12,6 +12,7 @@ import android.util.Log;
 
 import com.familymdm.agent.sitepolicy.FaceKind;
 import com.familymdm.agent.sitepolicy.NudeDetect;
+import com.familymdm.agent.sitepolicy.PersonSpots;
 import com.familymdm.agent.sitepolicy.PictureKind;
 import com.familymdm.agent.sitepolicy.SkinMask;
 import com.familymdm.agent.sitepolicy.SkinShape;
@@ -43,7 +44,10 @@ final class PictureCheck {
         if (!skin && !levels) return AS_IS;
         long start = SystemClock.elapsedRealtime();
         List<NudeDetect.Det> dets = NudeNetRunner.detect(c, b);
-        float person = PersonFinder.score(c, b);
+        List<NudeDetect.Det> persons = PersonFinder.find(c, b);
+        // Whoever wants people gone completely also wants the two far away in a landscape gone.
+        if (persons != null && PersonFinder.best(persons) < PictureKind.SOMEBODY && (skin && SkinModel.whole() || "people".equals(remove) || "women".equals(remove))) persons.addAll(PersonFinder.findFar(c, b));
+        float person = PersonFinder.best(persons);
         long quick = SystemClock.elapsedRealtime();
         // A level that cannot be checked on this phone removes the picture instead of letting it through.
         if (levels && (dets == null || person < 0)) return GONE;
@@ -52,14 +56,15 @@ final class PictureCheck {
         // Clearly bare private parts: covering is not enough, whatever was chosen.
         if (dets != null) for (NudeDetect.Det d : dets) if (SkinMask.isPrivateExposed(d)) return GONE;
         boolean tell = "women".equals(remove) || skin && !"all".equals(who);
-        NudeDetect.People people = tell && dets != null ? people(c, b, dets) : null;
+        List<NudeDetect.Det> small = tell || skin ? FaceFinder.find(c, b) : null;
         SkinShape shape = SkinModel.first(c, b);
+        NudeDetect.People people = tell && dets != null && shape != null ? people(c, b, dets, small, persons, shape.seen().hair) : null;
         if (levels && (shape == null || PictureKind.remove(remove, nudity, dets, shape.seen(), person, people))) return GONE;
         if (!skin) return AS_IS;
         int w = b.getWidth(), h = b.getHeight();
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
-        float covered = SkinModel.cover(c, b, shape, px, dets, FaceFinder.find(c, b), people, who);
+        float covered = SkinModel.cover(c, b, shape, px, dets, small, persons, people, who);
         Log.d("PictureCheck", w + "x" + h + ": " + (quick - start) + " + " + (SystemClock.elapsedRealtime() - quick) + " ms"); // the quick checks, then the skin
         if (covered < 0 && SkinModel.whole()) return GONE; // no model, no outline
         if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who); // no model: by colour, in squares
@@ -81,7 +86,7 @@ final class PictureCheck {
         int w = b.getWidth(), h = b.getHeight();
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
-        float covered = SkinModel.cover(c, b, SkinModel.first(c, b), px, null, found, null, "all");
+        float covered = SkinModel.cover(c, b, SkinModel.first(c, b), px, null, found, null, null, "all");
         if (covered < 0) return GONE; // no skin model here
         if (covered == 0) return AS_IS;
         b.setPixels(px, 0, w, 0, 0, w, h);
@@ -100,34 +105,53 @@ final class PictureCheck {
         return faces;
     }
 
-    /** Whose faces are in the picture; null when that cannot be told at all (then everyone counts). */
-    private static NudeDetect.People people(Context c, Bitmap b, List<NudeDetect.Det> dets) {
+    /**
+     * Whose faces are in the picture; null when that cannot be told, or when somebody may be there whose face was not found (a bride looking down in
+     * front of the groom): then everyone counts. small: the face finder's own faces, or null; hair: how much of the picture is hair.
+     */
+    private static NudeDetect.People people(Context c, Bitmap b, List<NudeDetect.Det> dets, List<NudeDetect.Det> small, List<NudeDetect.Det> persons, float hair) {
         FaceKind f = faces(c);
         if (f == null) return null;
         try {
-            List<NudeDetect.Det> found = NudeDetect.People.faces(dets, MOST_FACES);
+            List<NudeDetect.Det> found = NudeDetect.People.faces(dets, 40);
+            // Each finder misses some: somebody only one of them sees must not count as part of the man next to her.
+            if (small != null) next:
+            for (NudeDetect.Det s : small) {
+                for (NudeDetect.Det d : found) if (Math.abs(s.x + s.w / 2 - d.x - d.w / 2) < 0.6f * d.w && Math.abs(s.y + s.h / 2 - d.y - d.h / 2) < 0.6f * d.h) continue next;
+                found.add(s);
+            }
             int[] kinds = new int[found.size()];
             for (int i = 0; i < kinds.length; i++) {
                 NudeDetect.Det d = found.get(i);
-                float size = Math.max(d.w, d.h), side = size * FaceKind.GROW, k = FaceKind.SIDE / side;
-                Matrix m = new Matrix();
-                m.setTranslate(-(d.x + d.w / 2 - side / 2), -(d.y + d.h / 2 - side / 2));
-                m.postScale(k, k);
-                BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
-                s.setLocalMatrix(m);
-                Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
-                p.setShader(s);
-                Bitmap face = Bitmap.createBitmap(FaceKind.SIDE, FaceKind.SIDE, Bitmap.Config.ARGB_8888);
-                new Canvas(face).drawPaint(p);
-                int[] px = new int[FaceKind.SIDE * FaceKind.SIDE];
-                face.getPixels(px, 0, FaceKind.SIDE, 0, 0, FaceKind.SIDE, FaceKind.SIDE);
-                face.recycle();
-                kinds[i] = FaceKind.of(f.man(px), size);
+                float size = Math.max(d.w, d.h), one = size < FaceKind.SIDE * 0.5f || i >= MOST_FACES ? -1 : f.man(face(b, d, FaceKind.GROW, false));
+                if (one < 0) kinds[i] = FaceKind.UNSURE;
+                else if (FaceKind.of(one, size) != FaceKind.MAN) kinds[i] = FaceKind.of(one, size);
+                else kinds[i] = FaceKind.of(new float[]{one, f.man(face(b, d, FaceKind.GROW, true)), f.man(face(b, d, 1.35f, false)), f.man(face(b, d, 1.35f, true))}, size);
             }
+            if (persons == null || PersonSpots.somebodyElse(persons, dets, found, kinds, hair, b.getWidth(), b.getHeight())) return null;
             return new NudeDetect.People(found, kinds);
         } catch (Throwable e) {
             Log.w("PictureCheck", "faces could not be told apart", e);
             return null;
         }
+    }
+
+    /** A face cut out of the picture, with some of what is around it (grow), as the man/woman checker wants it. */
+    private static int[] face(Bitmap b, NudeDetect.Det d, float grow, boolean mirrored) {
+        float side = Math.max(d.w, d.h) * grow, k = FaceKind.SIDE / side;
+        Matrix m = new Matrix();
+        m.setTranslate(-(d.x + d.w / 2 - side / 2), -(d.y + d.h / 2 - side / 2));
+        m.postScale(k, k);
+        if (mirrored) m.postScale(-1, 1, FaceKind.SIDE / 2f, 0);
+        BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+        s.setLocalMatrix(m);
+        Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+        p.setShader(s);
+        Bitmap face = Bitmap.createBitmap(FaceKind.SIDE, FaceKind.SIDE, Bitmap.Config.ARGB_8888);
+        new Canvas(face).drawPaint(p);
+        int[] px = new int[FaceKind.SIDE * FaceKind.SIDE];
+        face.getPixels(px, 0, FaceKind.SIDE, 0, 0, FaceKind.SIDE, FaceKind.SIDE);
+        face.recycle();
+        return px;
     }
 }
