@@ -67,6 +67,7 @@ internal class WebClient(
             ext?.shownFor = null
         }
         ext?.syncAdBlock()
+        ext?.syncPictures()
         // One of our pages (not allowed...): show the address that was tried.
         urlBarLayout.onPageLoadStarted(ext?.shownFor?.takeIf { url == "about:blank" } ?: url)
         if (view.settings.javaScriptEnabled) {
@@ -102,6 +103,8 @@ internal class WebClient(
         super.onPageCommitVisible(view, url)
         // Also here, for phones that cannot run it before the page's own scripts (it only runs once per page).
         if (Uri.parse(url).host?.endsWith("youtube.com") == true) Guard.adBlockScript(context)?.let { view.evaluateJavascript(it, null) }
+        // Pictures inside the page: also here, for phones that cannot run it before the page's own scripts (it only runs once per page).
+        Guard.inlineScript(context, Uri.parse(url).host)?.let { view.evaluateJavascript(it, null) }
         // As early as possible, so YouTube's feed never shows before it is emptied.
         Guard.afterLoadScript(context, url)?.let { view.evaluateJavascript(it, null) }
     }

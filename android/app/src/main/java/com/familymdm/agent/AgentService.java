@@ -94,6 +94,7 @@ public class AgentService extends Service {
         AppBlocklist.start(this);
         ScreenTime.start(this);
         SelfSetup.watch(this); // the accessibility switch cannot be left off
+        SelfSetup.connectSoon(this); // and on has to mean connected, also after an update
         FilterGuard.start(this); // the website filter cannot stay down (it did after an update, on the S25)
         if (thread == null || !thread.isAlive()) {
             running = true;
@@ -341,7 +342,7 @@ public class AgentService extends Service {
         JSONObject battery = Telemetry.battery(this);
         if (battery != null) o.put("battery", battery);
         o.put("callControl", Calls.status(this));
-        o.put("accessibility", Agent.accessibilityServiceOn(this));
+        o.put("accessibility", Agent.accessibilityWorks(this));
         JSONObject upd = AppUpdatePolicy.report(this);
         if (upd != null) o.put("appUpdates", upd);
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));

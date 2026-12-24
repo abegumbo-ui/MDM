@@ -54,6 +54,7 @@ final class AccessGate {
 
     /** Called every 30 s (FilterGuard's timer): tries to switch the service on, then shows the gate if still needed. */
     static void check(Context c) {
+        SelfSetup.connect(c); // switched on, but Android never connected it
         if (Agent.accessibilityServiceOn(c)) {
             offSince = 0;
             return;

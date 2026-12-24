@@ -221,7 +221,7 @@ final class SelfSetup {
                 try {
                     DevicePolicyManager dpm = Agent.dpm(app);
                     if (!dpm.isDeviceOwnerApp(app.getPackageName())) return;
-                    if (EmergencyUnlock.isActive(app)) return; // an emergency unlock leaves the phone alone
+                    if (EmergencyUnlock.isActive(app) || reconnecting) return; // an emergency unlock leaves the phone alone
                     if (app.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) return;
                     if (!Agent.accessibilityServiceOn(app)) {
                         enableAccessibility(app);
@@ -253,7 +253,7 @@ final class SelfSetup {
             @Override
             public void run() {
                 try {
-                    if (released || EmergencyUnlock.isActive(app)) return;
+                    if (released || reconnecting || EmergencyUnlock.isActive(app)) return;
                     if (!Agent.dpm(app).isDeviceOwnerApp(app.getPackageName())) return;
                     if (app.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) return;
                     if (Agent.accessibilityServiceOn(app)) return;
@@ -265,6 +265,70 @@ final class SelfSetup {
         go.run();
         h.postDelayed(go, 250);
         h.postDelayed(go, 1000);
+    }
+
+    /** While connect() has the switch off for a moment itself: nobody else switched it off. */
+    private static volatile boolean reconnecting;
+    private static long stuckSince, lastConnect;
+    private static int connects;
+
+    /** After LockGuard starts (an update restarts it): looks a few times whether the service really got connected. */
+    static void connectSoon(final Context c) {
+        final Context app = c.getApplicationContext();
+        Handler h = new Handler(Looper.getMainLooper());
+        for (long at : new long[]{8_000, 20_000, 45_000}) h.postDelayed(() -> connect(app), at);
+    }
+
+    /**
+     * The switch is on but the service is not connected: Android forgot to finish connecting it, and would leave it so until
+     * the phone restarts (nothing that needs accessibility works then: our block page, closing screens, screen time).
+     * Switching it off and on again connects it. Tried again with longer and longer pauses while it does not help.
+     */
+    static synchronized void connect(final Context c) {
+        if (BlockAccessibilityService.instance != null) {
+            if (connects > 0) Agent.addEvent(c, "restriction", "LockGuard's screen watcher was switched on but not connected (this can happen after an update): connected again");
+            stuckSince = 0;
+            connects = 0;
+            return;
+        }
+        if (released || reconnecting || EmergencyUnlock.isActive(c) || !Agent.isOwner(c) || !Agent.accessibilityServiceOn(c)) return;
+        final Context app = c.getApplicationContext();
+        android.os.UserManager um = (android.os.UserManager) app.getSystemService(Context.USER_SERVICE);
+        if (um != null && !um.isUserUnlocked()) return; // after a restart Android connects it once the phone is unlocked
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (stuckSince == 0) {
+            stuckSince = now;
+            return; // Android gets a little time first
+        }
+        if (now - stuckSince < 10_000 || connects > 0 && now - lastConnect < Math.min(600_000L, 25_000L << Math.min(connects, 5))) return;
+        lastConnect = now;
+        connects++;
+        if (app.checkSelfPermission(PERM) != PackageManager.PERMISSION_GRANTED) {
+            if (connects == 1) Agent.addEvent(app, "error", "LockGuard's screen watcher is switched on but Android did not connect it. Restart the phone, or switch it off and on in Settings, Accessibility");
+            return;
+        }
+        final String all = Settings.Secure.getString(app.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        StringBuilder others = new StringBuilder();
+        for (String s : (all == null ? "" : all).split(":")) if (!s.isEmpty() && !s.startsWith(app.getPackageName() + "/")) others.append(others.length() > 0 ? ":" : "").append(s);
+        Log.i(TAG, "accessibility is on but not connected: switching it off and on (" + connects + ")");
+        reconnecting = true;
+        try {
+            Settings.Secure.putString(app.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES, others.toString());
+        } catch (SecurityException e) {
+            reconnecting = false;
+            return;
+        }
+        final Handler h = new Handler(Looper.getMainLooper());
+        h.postDelayed(() -> {
+            enableAccessibility(app);
+            reconnecting = false;
+        }, 900);
+        // Whatever happens to the step above, the switch does not stay off.
+        h.postDelayed(() -> {
+            reconnecting = false;
+            enableAccessibility(app);
+            connect(app); // writes down that it worked
+        }, 4_000);
     }
 
     static void stopWatching(Context c) {

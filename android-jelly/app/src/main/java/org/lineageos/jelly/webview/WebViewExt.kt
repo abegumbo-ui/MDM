@@ -122,6 +122,38 @@ class WebViewExt @JvmOverloads constructor(
         }
     }
 
+    /** Pictures written into the page itself are checked by the app (inline_pictures.js asks, the page is answered when it is done). */
+    inner class PicturesBridge {
+        @android.webkit.JavascriptInterface
+        fun check(id: String?, data: String?) {
+            if (id == null || data == null || !id.all { it.isDigit() }) return
+            pictureChecks.execute {
+                val answer = try {
+                    val out = if (trustedPage) "" else Guard.inlinePicture(context, pageHost, data)
+                    "window.__mdmPicture&&__mdmPicture('$id','$out',false)"
+                } catch (e: Throwable) {
+                    "window.__mdmPicture&&__mdmPicture('$id','',true)"
+                }
+                post { evaluateJavascript(answer, null) }
+            }
+        }
+    }
+
+    private var pictureScriptHandler: androidx.webkit.ScriptHandler? = null
+    private var pictureScriptOn = false
+
+    /** The script goes in before the page's own ones where the phone supports it, so that no picture shows first. */
+    fun syncPictures() {
+        val js = Guard.inlineScript(context, pageHost)
+        if ((js != null) == pictureScriptOn) return
+        pictureScriptHandler?.remove()
+        pictureScriptHandler = null
+        pictureScriptOn = js != null
+        if (js != null && androidx.webkit.WebViewFeature.isFeatureSupported(androidx.webkit.WebViewFeature.DOCUMENT_START_SCRIPT)) {
+            pictureScriptHandler = androidx.webkit.WebViewCompat.addDocumentStartJavaScript(this, js, setOf("*"))
+        }
+    }
+
     /** The page is an allowed YouTube channel or video: its pictures and videos show as they are. */
     @Volatile
     var trustedPage = false
@@ -237,6 +269,8 @@ class WebViewExt @JvmOverloads constructor(
         }
 
         addJavascriptInterface(AdsBridge(), "MdmAds")
+        addJavascriptInterface(PicturesBridge(), "MdmPics")
+        syncPictures()
         if (settings.javaScriptEnabled) {
             addJavascriptInterface(
                 JsSyncUrl(urlBarLayout, activity),
@@ -318,6 +352,7 @@ class WebViewExt @JvmOverloads constructor(
 
     companion object {
         private const val TAG = "WebViewExt"
+        private val pictureChecks = java.util.concurrent.Executors.newFixedThreadPool(2)
         private const val DESKTOP_DEVICE = "X11; Linux x86_64"
         private const val DESKTOP_USER_AGENT_FALLBACK =
             "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
