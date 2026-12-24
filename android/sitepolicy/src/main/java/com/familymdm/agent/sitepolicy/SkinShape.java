@@ -68,6 +68,44 @@ public final class SkinShape {
         java.util.Arrays.fill(back, 1f);
     }
 
+    /**
+     * A picture of one tone: black-and-white, or an old brown or blue one. Then red and blue follow the brightness in a
+     * straight line, whatever is in the picture; in a colour photo they do not.
+     */
+    public static boolean oneTone(int[] px) {
+        double n = px.length, sl = 0, sr = 0, sb = 0, ll = 0, lr = 0, lb = 0, rr = 0, bb = 0;
+        for (int p : px) {
+            double r = (p >> 16) & 0xFF, g = (p >> 8) & 0xFF, b = p & 0xFF, l = (r + g + b) / 3;
+            sl += l;
+            sr += r;
+            sb += b;
+            ll += l * l;
+            lr += l * r;
+            lb += l * b;
+            rr += r * r;
+            bb += b * b;
+        }
+        double vl = ll - sl * sl / n, vr = rr - sr * sr / n, vb = bb - sb * sb / n, cr = lr - sl * sr / n, cb = lb - sl * sb / n;
+        if (vl <= n) return Math.abs(sr - sb) < n * 3; // hardly any light and dark in it: grey, or one plain colour
+        // What is left of red and blue once the line is taken away, in steps of 0..255.
+        double left = Math.sqrt(Math.max(0, vr - cr * cr / vl) / n) + Math.sqrt(Math.max(0, vb - cb * cb / vl) / n);
+        return left < 9;
+    }
+
+    /**
+     * A picture of one tone in warm colours, only for the model to look at. It learned from colour photos and takes a
+     * grey hand for cloth; the same hand in warm tones it knows. Looked at both ways, more is found and cloth stays cloth.
+     */
+    public static int[] warm(int[] px) {
+        int[] out = new int[px.length];
+        for (int i = 0; i < px.length; i++) {
+            int p = px[i];
+            float v = (((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)) / 3f;
+            out[i] = (p & 0xFF000000) | Math.min(255, (int) (v * 1.18f)) << 16 | (int) (v * 0.92f) << 8 | (int) (v * 0.76f);
+        }
+        return out;
+    }
+
     /** 256 x 256 pixels, as the model wants them: red, green, blue from -1 to 1. */
     public static float[] input(int[] px) {
         float[] in = new float[SIDE * SIDE * 3];
