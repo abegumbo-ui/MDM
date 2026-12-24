@@ -70,7 +70,7 @@ async function runAssistant(d,actions){
    save=true;
    if(a.req&&a.req.url)await call('DELETE','/api/devices/'+d.id+'/site-requests?url='+encodeURIComponent(a.req.url)+'&answer=yes')}
   else if(a.type==='config'){for(const k of Object.keys(a.patch||{})){const ps=k.split('/'),v=a.patch[k];let o=c;for(let i=0;i<ps.length-1;i++){if(!o[ps[i]]||typeof o[ps[i]]!=='object')o[ps[i]]={};o=o[ps[i]]}if(v===null)delete o[ps[ps.length-1]];else o[ps[ps.length-1]]=v}save=true}
-  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):{mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label};save=true}
+  else if(a.type==='app'){c.apps=c.apps||{};c.apps[a.pkg]=a.mode==='allow'?(a.until?{mode:'allow',label:a.label,until:a.until}:{mode:'allow',label:a.label}):Object.assign({mode:a.mode==='broken'||a.mode==='soft'?a.mode:'block',label:a.label},a.mode==='broken'&&a.onTap?{onTap:a.onTap}:{});save=true}
   else if(a.type==='appLimit'){c.screenTime=c.screenTime||{};c.screenTime.appLimits=c.screenTime.appLimits||{};if(a.minutes)c.screenTime.appLimits[a.pkg]=a.minutes;else delete c.screenTime.appLimits[a.pkg];save=true}
   else if(a.type==='dailyLimit'){c.screenTime=c.screenTime||{};c.screenTime.dailyLimit=a.minutes||0;save=true}
   else if(a.type==='bedtime'){c.screenTime=c.screenTime||{};if(a.schedule)c.screenTime.bedtime=a.schedule;else delete c.screenTime.bedtime;save=true}

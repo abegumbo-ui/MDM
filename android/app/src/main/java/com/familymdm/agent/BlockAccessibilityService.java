@@ -299,6 +299,7 @@ public class BlockAccessibilityService extends AccessibilityService {
      * is left alone.
      */
     private void closeApp(final String pkg, final boolean musicBefore) {
+        if (Protection.closedOnly(this, pkg)) return; // sent home is enough: it is meant to keep running
         final android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
         // Its screens close at once: Android finishes every screen of a suspended app (checked on the A16), so nothing in
         // it can be tapped. Lifted again 1.5 s later so the icon works (and "keeps stopping" shows) the next time.
@@ -505,6 +506,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         for (int i = 0; i < n.getChildCount(); i++) collectText(n.getChild(i), sb, depth + 1);
     }
 
+    /** Google on the car's screen (Android Auto's voice) is not on the phone's: closing it would silence the car. On the phone itself it is still closed. */
+    private boolean onCarScreen(String owner, String pkg) {
+        return Protection.closedOnly(this, owner) && InCar.now(this) && !inFront(pkg) && !panelOpen();
+    }
+
     private boolean inFront(String pkg) {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
@@ -619,7 +625,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && Protection.GOOGLE.equals(pkg)))
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
-                && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg) || feedShowing(pkg, event))) {
+                && (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || inFront(pkg) || feedShowing(pkg, event)) && !onCarScreen(owner, pkg)) {
             // The first Google window of a Gemini launch calls itself just "FrameLayout" (no Gemini name): wait a moment for the
             // real screen name before deciding, when Gemini is allowed. Google's own screens name themselves at once and are
             // blocked straight away.
@@ -884,9 +890,9 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private void blockNow(String pkg, String owner, long now, boolean fromIconTap) {
-        // Google frozen, and not from its icon: only its feed panel can be what is on the screen.
+        // Google frozen, and not from its icon: only its feed panel can be what is on the screen. When it is only closed, its own screens open too.
         if (!fromIconTap && Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner)
-                && Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) {
+                && (Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg) || Protection.closedOnly(this, pkg) && !inFront(pkg) && panelOpen())) {
             bounceFeed(now);
             return;
         }

@@ -40,6 +40,7 @@ final class Protection {
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
                 .putString("crashPlain", join(policy.optJSONArray("crashPlain")))
+                .putString("crashClose", join(policy.optJSONArray("crashClose")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
                 .putBoolean("filterLockdown", policy.optBoolean("filterLockdown", false))
@@ -75,7 +76,7 @@ final class Protection {
             // Every locked app is frozen, so none of them can open even if the accessibility service is off. The ones set to "just
             // not allowed" keep Android's box; for the others the service covers that box at once and shows LockGuard's own screen.
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || never.contains(p)) continue;
+                if (p.isEmpty() || never.contains(p) || closedOnly(c, p)) continue;
                 // "Android not allowed" freezes the app, Google included (as it did before #568): the Gemini app still opens, but empty.
                 try {
                     pm.getApplicationInfo(p, 0);
@@ -232,6 +233,15 @@ final class Protection {
         if (pkg == null) return false;
         String s = Agent.prefs(c).getString("crashPlain", "");
         return !s.isEmpty() && java.util.Arrays.asList(s.split(",")).contains(pkg);
+    }
+
+    /**
+     * Closed, but not frozen (the parent's choice, for the Google app): it keeps running in the background, so its voice works in Android Auto,
+     * and its screens are closed the moment they open. A weaker lock: it hangs on the accessibility service alone.
+     */
+    static boolean closedOnly(Context c, String pkg) {
+        String s = Agent.prefs(c).getString("crashClose", "");
+        return pkg != null && !s.isEmpty() && java.util.Arrays.asList(s.split(",")).contains(pkg);
     }
 
     private static String cachedSchedFrom;
