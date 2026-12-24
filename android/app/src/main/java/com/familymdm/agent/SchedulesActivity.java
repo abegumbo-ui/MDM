@@ -69,7 +69,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
                 b.set((float) total / daily, false);
                 page.put(b, 14);
                 page.put(Ui.note(this, total >= daily ? "The " + Ui.span(daily) + " for today are used up. It starts again tomorrow." : Ui.span(daily - total) + " left of " + Ui.span(daily) + "."), 10);
-            } else page.put(Ui.note(this, "There is no daily limit on this phone" + (dailyAnyDay(cfg) ? " today." : ".")), 6);
+            }
         }
 
         // ---- school and bedtime ----
@@ -101,7 +101,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         }
         if (!limited.isEmpty()) {
             page.put(Ui.section(this, "Apps with a limit"), 22);
-            for (String[] e : limited.values()) page.put(limitRow(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, e[0]), false), MyAppsActivity.labelOf(pm, e[0]), used.optInt(e[0], 0), Integer.parseInt(e[1]), null), 0);
+            for (String[] e : limited.values()) page.put(limitRow(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, e[0]), false), MyAppsActivity.labelOf(pm, e[0]), used.optInt(e[0], 0), Integer.parseInt(e[1]), null, app(e[0])), 0);
         }
 
         // ---- apps that share one allowance ----
@@ -124,7 +124,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
             if (named > 4) names.append(" and ").append(named - 4).append(" more");
             if (first) page.put(Ui.section(this, "Apps that share time"), 22);
             first = false;
-            page.put(limitRow(this, Ui.badge(this, R.drawable.ic_apps_tile, "apps"), g.optString("name", "Group"), sum, lim, names.toString()), 0);
+            page.put(limitRow(this, Ui.badge(this, R.drawable.ic_apps_tile, "apps"), g.optString("name", "Group"), sum, lim, names.toString(), null), 0);
         }
 
         // ---- apps that only open during set hours ----
@@ -143,7 +143,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
                 boolean open = PolicyApplier.withinSchedule(w);
                 page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), !open), MyAppsActivity.labelOf(pm, pkg),
                         Ui.clock(this, w.optString("from")) + " to " + Ui.clock(this, w.optString("to")) + ", " + daysText(w.optJSONArray("days")),
-                        Ui.state(this, open ? "Open" : "Locked", open ? R.drawable.ic_check : R.drawable.ic_lock_tile, open ? t.good : t.muted), null), 0);
+                        Ui.state(this, open ? "Open" : "Locked", open ? R.drawable.ic_check : R.drawable.ic_lock_tile, open ? t.good : t.muted), app(pkg)), 0);
             }
         }
 
@@ -156,7 +156,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
                     String pkg = it.next();
                     if (u.optLong(pkg) <= System.currentTimeMillis() || MyAppsActivity.labelOf(pm, pkg) == null || !seen.add(pkg)) continue;
                     if (seen.size() == 1) page.put(Ui.section(this, "Open for a while"), 22);
-                    page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), false), MyAppsActivity.labelOf(pm, pkg), "Until " + Ui.time(this, u.optLong(pkg)) + ", then locked again", null, null), 0);
+                    page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), false), MyAppsActivity.labelOf(pm, pkg), "Until " + Ui.time(this, u.optLong(pkg)) + ", then locked again", null, app(pkg)), 0);
                 }
             } catch (Exception ignored) {
             }
@@ -171,9 +171,14 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
             String pkg = o.optString("p"), label = MyAppsActivity.labelOf(pm, pkg);
             if (first) page.put(Ui.section(this, "Used today"), 22);
             first = false;
-            page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), false), label == null ? o.optString("l") : label, null, Ui.end(this, Ui.span(o.optInt("m"))), null), 0);
+            page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), false), label == null ? o.optString("l") : label, null, Ui.end(this, Ui.span(o.optInt("m"))), app(pkg)), 0);
         }
         page.nav(Ui.NAV_APPS).show();
+    }
+
+    /** Opens that app's own page: when it was used. */
+    private View.OnClickListener app(String pkg) {
+        return v -> Page.open(this, AppUseActivity.open(this, pkg));
     }
 
     /** Minutes used today by app. */
@@ -191,9 +196,9 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
     }
 
     /** An app (or a group of them) with a limit: what is left of it, and a bar for what is used. */
-    static View limitRow(Activity a, View lead, String name, int used, int limit, String who) {
+    static View limitRow(Activity a, View lead, String name, int used, int limit, String who, View.OnClickListener press) {
         String line = used >= limit ? "Time's up, opens again tomorrow" : Ui.span(limit - used) + " left of " + Ui.span(limit);
-        Ui.Row r = Ui.item(a, lead, name, who == null || who.isEmpty() ? line : line + "\n" + who, null, null);
+        Ui.Row r = Ui.item(a, lead, name, who == null || who.isEmpty() ? line : line + "\n" + who, null, press);
         LinearLayout words = (LinearLayout) r.getChildAt(r.getChildCount() - 1);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.topMargin = Ui.dp(a, 8);
@@ -216,11 +221,6 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         for (int i = 0; weekend > 0 && wd != null && i < wd.length(); i++) if (wd.optInt(i, -1) == dow) limit = weekend;
         int today = ScreenTime.dayValue(cfg.optJSONArray("dayLimits"), dow);
         return today >= 0 ? today : limit;
-    }
-
-    private static boolean dailyAnyDay(JSONObject cfg) {
-        for (int d = 0; d < 7; d++) if (dailyLimitToday(cfg, d) > 0) return true;
-        return false;
     }
 
     static int minutesOf(String hhmm) {

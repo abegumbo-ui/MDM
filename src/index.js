@@ -405,8 +405,6 @@ async function configOf(env, d) {
   if (d.config) return { cfg: normalizeConfig(d.config), seeded: false };
   // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with nothing on; older records keep the old defaults.
   const cfg = normalizeConfig(d.seedAutoUpdate ? cleanStartConfig() : {});
-  // LockGuard's own app store starts off on a phone enrolled since 2026-12-23. One that had it keeps it.
-  if (d.seedStoreOff) cfg.store = { ...cfg.store, on: false };
   d.config = cfg;
   return { cfg, seeded: true };
 }
@@ -2001,9 +1999,7 @@ async function agentApi(request, env, url, ctx) {
       id,
       name: [info.manufacturer, info.model].filter(Boolean).join(" ") || id,
       // A phone enrolled from now on starts with automatic updates on. Phones enrolled before keep exactly what they have (this flag is never set on them).
-      seedAutoUpdate: true,
-      seedStoreOff: true,
-      tokenHash: await sha256(secret),
+      seedAutoUpdate: true,      tokenHash: await sha256(secret),
       lastSeen: Date.now(),
       info,
       packages: [],
@@ -2541,13 +2537,19 @@ async function agentApi(request, env, url, ctx) {
           .map((s) => ({ h: s.h, m: Number.isInteger(s.m) ? Math.min(Math.max(s.m, 0), 1440) : 0, l: Number.isInteger(s.l) ? Math.min(Math.max(s.l, 0), 1440) : 0 })),
         apps: (Array.isArray(u.apps) ? u.apps : []).slice(0, 15)
           .filter((a) => a && PKG_RE.test(a.p || ""))
-          .map((a) => ({ p: a.p, l: String(a.l || a.p).slice(0, 60), m: Number.isInteger(a.m) ? Math.min(Math.max(a.m, 0), 1440) : 0 })),
+          .map((a) => {
+            // w: when it was used, [[minute of the day it began, minutes], ...].
+            const w = (Array.isArray(a.w) ? a.w : []).slice(0, 40).filter((x) => Array.isArray(x) && Number.isInteger(x[0]) && x[0] >= 0 && x[0] < 1440 && Number.isInteger(x[1]) && x[1] > 0 && x[1] <= 1440).map((x) => [x[0], x[1]]);
+            return { p: a.p, l: String(a.l || a.p).slice(0, 60), m: Number.isInteger(a.m) ? Math.min(Math.max(a.m, 0), 1440) : 0, ...(w.length && { w }) };
+          }),
         ...(Number(u.extraUntil) > now && { extraUntil: Number(u.extraUntil) }),
       };
       const all = { ...(d.usage || {}) };
       if (!all[u.day]) dirty = true;
       all[u.day] = entry;
-      d.usage = Object.fromEntries(Object.entries(all).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 14));
+      // The exact times only for the last three days: the record is written often and should stay small.
+      d.usage = Object.fromEntries(Object.entries(all).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 14)
+        .map(([k, x], i) => [k, i > 2 && (x.apps || []).some((a) => a.w) ? { ...x, apps: x.apps.map(({ w, ...a }) => a) } : x]));
     }
     if (Array.isArray(body.appRequests) && body.appRequests.length) {
       // Asked for from the phone's own User screen: "open the Play Store", or one particular blocked app.

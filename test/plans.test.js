@@ -205,7 +205,7 @@ test("closed apps can keep their icon and show our block page; an app with inter
 });
 
 test("LockGuard's own app store follows the plan: a closed kind is not offered there either", () => {
-  const cfg = plan("apps", { apps: { "com.instagram.android": "open" }, kinds: { games: "close" } }, { store: { on: true } }), s = rules(cfg).store;
+  const cfg = plan("apps", { apps: { "com.instagram.android": "open" }, kinds: { games: "close" } }, { store: { on: true, v: 2 } }), s = rules(cfg).store;
   assert.equal(s.on, true, "a store that was on stays on");
   assert.equal(s.ask, true, "apps you say yes to: every app is asked for");
   for (const c of ["SOCIAL", "DATING", "GAME", "VIDEO_PLAYERS", "ENTERTAINMENT", "COMMUNICATION"]) assert.ok(s.cats.includes(c), c);

@@ -72,7 +72,7 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return grey(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
-        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return after(PictureCheck.tiny(c, b, skin, remove), b, w, h);
+        if (bounds.outWidth < TINY && bounds.outHeight < TINY || PictureCheck.tooSmall(bounds.outWidth, bounds.outHeight, skin, remove)) return after(PictureCheck.tiny(c, b, skin, remove), b, w, h);
         float nudity = NudityCheck.score(c, b);
         if (nudity >= cutOff) return HiddenPicture.of(w, h);
         return after(PictureCheck.look(c, b, nudity, skin, who, remove), b, w, h);

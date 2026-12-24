@@ -27,13 +27,16 @@ test("an app installed while the Play Store was open with a code waits for the p
   assert.ok(stale.show.includes("com.new.game"), "no rule about it, so it is on the show list");
   assert.ok(!stale.allowed.includes("com.new.game") && stale.heldSeen === undefined, "but nothing in it is a yes");
 });test("app store rules: on by default, dating needs an OK, Teen at most; bad values dropped", () => {
-  assert.deepEqual(normalizeStore(undefined), { on: true, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false, anyHeld: false, details: false });
+  assert.deepEqual(normalizeStore(undefined), { v: 2, on: false, mode: "all", cats: ["DATING"], maxAge: 13, allowApps: [], blockApps: [], ask: false, anyHeld: false, details: false }, "no store until the parent switches it on");
+  assert.equal(normalizeStore({ on: true }).on, false, "on only because everything was on before");
+  for (const chosen of [{ v: 2 }, { mode: "chosen" }, { ask: true }, { maxAge: 7 }, { cats: ["DATING", "GAME"] }, { allowApps: ["com.whatsapp"] }]) assert.equal(normalizeStore({ on: true, ...chosen }).on, true, JSON.stringify(chosen));
+  assert.equal(normalizeStore(normalizeStore({ on: true, ask: true })).on, true, "stays the same when it is read again");
   const s = normalizeStore({ on: false, mode: "chosen", cats: ["COMMUNICATION", "NOT_A_CAT"], maxAge: 99, allowApps: ["com.whatsapp", "not a package"], ask: true });
   assert.equal(s.on, false);
   assert.deepEqual(s.cats, ["COMMUNICATION"]);
   assert.equal(s.maxAge, 13);
   assert.deepEqual(s.allowApps, ["com.whatsapp"]);
-  assert.equal(normalizeConfig({}).store.on, true);
+  assert.equal(normalizeConfig({}).store.on, false);
 });
 
 test("an app installed from our store under the rules is not held as new, even in approval mode", () => {

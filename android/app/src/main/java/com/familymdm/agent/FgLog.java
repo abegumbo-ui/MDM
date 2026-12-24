@@ -99,6 +99,27 @@ final class FgLog {
         }
     }
 
+    /** When this app was in front today, from the log. */
+    static synchronized java.util.List<long[]> parts(Context c, String pkg, long now, boolean screenOn) {
+        try {
+            JSONObject o = new JSONObject(Agent.prefs(c).getString(PREF, "{}"));
+            if (!today().equals(o.optString("day"))) return new java.util.ArrayList<>();
+            JSONArray t = o.getJSONArray("t"), p = o.getJSONArray("p");
+            int n = Math.min(t.length(), p.length());
+            long[] ts = new long[n];
+            String[] ps = new String[n];
+            int[] ty = new int[n];
+            for (int i = 0; i < n; i++) {
+                ts[i] = t.getLong(i);
+                ps[i] = p.getString(i);
+                ty[i] = "#off".equals(ps[i]) ? ScreenTimeRules.SCREEN_OFF : ScreenTimeRules.FOREGROUND;
+            }
+            return com.familymdm.agent.sitepolicy.UseTimes.parts(ts, ps, ty, pkg, now, screenOn);
+        } catch (Exception e) {
+            return new java.util.ArrayList<>();
+        }
+    }
+
     static Map<String, Long> empty() {
         return new HashMap<>();
     }

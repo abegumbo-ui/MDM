@@ -50,6 +50,8 @@ jobs:
           java -cp out com.familymdm.agent.sitepolicy.FaceKindCheck
           javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/PersonSpots.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/PersonSpotsCheck.java
           java -cp out com.familymdm.agent.sitepolicy.PersonSpotsCheck
+          javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/ScreenTimeRules.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/UseTimes.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/UseTimesCheck.java
+          java -cp out com.familymdm.agent.sitepolicy.UseTimesCheck
           javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/PictureKind.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/PictureKindCheck.java
           java -cp out com.familymdm.agent.sitepolicy.PictureKindCheck
           javac -cp json.jar -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/BadSearch.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/BlockedPage.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SiteCategory.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SitePolicy.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/BadSearchCheck.java

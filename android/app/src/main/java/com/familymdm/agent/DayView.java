@@ -272,8 +272,9 @@ final class DayView {
             JSONObject o = apps.optJSONObject(i);
             if (o == null || o.optInt("m") <= 0) continue;
             View.OnClickListener open = v -> Page.open(a, SchedulesActivity.open(a));
+            final String pkg = o.optString("p");
             if (n++ == 0) page.put(Ui.section(a, "Most used", "See all", open), 14);
-            page.put(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, o.optString("p")), false), label(a, o), null, Ui.end(a, Ui.span(o.optInt("m"))), open), 0);
+            page.put(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, o.optString("p")), false), label(a, o), null, Ui.end(a, Ui.span(o.optInt("m"))), v -> Page.open(a, AppUseActivity.open(a, pkg).putExtra("home", true))), 0);
         }
     }
 
@@ -314,8 +315,9 @@ final class DayView {
             bestOf = lim;
             bestLeft = Math.max(0, lim - o.optInt("m"));
         }
+        final String soon = best;
         if (best != null) rows.add(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, best), bestLeft == 0), MyAppsActivity.labelOf(pm, best),
-                bestLeft == 0 ? "Time's up for today" : Ui.span(bestLeft) + " left of " + Ui.span(bestOf), null, open));
+                bestLeft == 0 ? "Time's up for today" : Ui.span(bestLeft) + " left of " + Ui.span(bestOf), null, v -> Page.open(a, AppUseActivity.open(a, soon).putExtra("home", true))));
         Set<String> seen = new HashSet<>();
         for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {
             try {
@@ -337,8 +339,9 @@ final class DayView {
     static void ask(MainActivity a, Page page, boolean online) {
         List<View> tiles = new ArrayList<>();
         if (online) {
-            tiles.add(Ui.tile(a, "More time", R.drawable.ic_schedule_tile, null, v -> openAsk(a, "time")));
-            if (UserActivity.menuOn(a, "app")) tiles.add(Ui.tile(a, "An app", R.drawable.ic_apps_tile, null, v -> openAsk(a, "app")));
+            // Only what there is to ask for: no "More time" where nothing limits it, no "An app" where none is closed.
+            if (TimeRules.any(a)) tiles.add(Ui.tile(a, "More time", R.drawable.ic_schedule_tile, null, v -> openAsk(a, "time")));
+            if (UserActivity.menuOn(a, "app") && MyAppsActivity.Lists.of(a).closed()) tiles.add(Ui.tile(a, "An app", R.drawable.ic_apps_tile, null, v -> openAsk(a, "app")));
             if (UserActivity.menuOn(a, "site")) tiles.add(Ui.tile(a, "A website", R.drawable.ic_browser_tile, null, v -> openAsk(a, "site")));
             tiles.add(Ui.tile(a, "Message", R.drawable.ic_message_tile, null, v -> openAsk(a, "write")));
         }

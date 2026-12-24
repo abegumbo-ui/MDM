@@ -42,6 +42,17 @@ public final class PictureKindCheck {
     }
 
     public static void main(String[] a) {
+        java.util.Random any = new java.util.Random(7);
+        int n = 54;
+        int[] photo = new int[n * n], grey = new int[n * n], logo = new int[n * n], cut = new int[n * n];
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            int v = (int) (110 + 90 * Math.sin(x / 7.0) * Math.cos(y / 9.0)) + any.nextInt(24), k = y * n + x;
+            photo[k] = 0xFF000000 | v << 16 | Math.min(255, v / 2 + y) << 8 | Math.min(255, 40 + x * 2 + any.nextInt(20));
+            grey[k] = 0xFF000000 | Math.min(255, 4 * Math.abs(x - y) + any.nextInt(12)) * 0x10101;
+            logo[k] = (x - 27) * (x - 27) + (y - 27) * (y - 27) < 400 ? 0xFFE53935 : 0xFFFFFFFF;
+            cut[k] = x < 8 ? 0 : photo[k];
+        }
+        check(PictureKind.photo(photo, n, n) && PictureKind.photo(grey, n, n) && !PictureKind.photo(logo, n, n) && !PictureKind.photo(cut, n, n), "a tiny photo is told from a logo");
         List<NudeDetect.Det> builder = dets("FACE_MALE", 0.65, "MALE_BREAST_EXPOSED", 0.46, "ARMPITS_EXPOSED", 0.24, "BELLY_EXPOSED", 0.62, "FEMALE_GENITALIA_COVERED", 0.25, "FEET_EXPOSED", 0.46);
         SkinShape.Seen builderSeen = seen(0.0006, 0.1521, 0.0093, 0.0032, 0, 0.794, 0.242, 3), suit = seen(0.1219, 0.0367, 0.3997, 0.1475, 0.0173, 0.866, 0.708, 4), nothing = seen(0, 0, 0, 0, 0, 0, 0, 0);
         photo("a bodybuilder on stage", "swim short women people", 0.535, 0.9, MEN, builder, builderSeen);

@@ -561,6 +561,20 @@ export function assistantReply(input0, ctx0) {
         const top = Object.entries(sum).sort((x, y) => y[1] - x[1]).slice(0, 4);
         return say((a ? a.l + ": " : "") + mm(n) + " a day on average over the last " + (wk.length === 1 ? "day" : wk.length + " days") + " (" + mm(wk.reduce((s, k) => s + of(k), 0)) + " in all)" + (diff === null ? "." : Math.abs(diff) < 5 ? ", about the same as the week before." : ", " + mm(Math.abs(diff)) + (diff > 0 ? " more" : " less") + " a day than the week before.") + (!a && top.length ? "\nMost of it:\n" + top.map(([l, x]) => "• " + l + ": " + mm(x)).join("\n") : ""), [], { links: [place("Open Screen time", "time", "main")] });
       }
+    // "When did he use Chrome today?"
+    if (!many && /\b(?:when|what times?)\b/.test(g) && /\b(?:did|was|were|has)\b/.test(g) && /\b(?:used?|using|play(?:ed)?|on|open(?:ed)?|watch(?:ed)?)\b/.test(g) && !/\b(?:block|lock|install|update|add|approve|ask|request|blocked|locked|installed|updated|added|approved|asked)\b/.test(g)) {
+      const a = appIn(g) || (/\b(?:it|that)\b/.test(g) && ctxO.last && ctxO.last.target && ctxO.last.target.kind === "app" ? { p: ctxO.last.target.pkg, l: ctxO.last.target.label } : null);
+      if (a) {
+        const yes = /yesterday/.test(g), word = yes ? "yesterday" : "today", x0 = new Date(nowO - (yes ? 86400000 : 0)), day = x0.getFullYear() + "-" + String(x0.getMonth() + 1).padStart(2, "0") + "-" + String(x0.getDate()).padStart(2, "0");
+        const u = ((ctxO.phone && ctxO.phone.usage) || {})[day], x = u && (u.apps || []).find((y) => y.p === a.p), links = { links: [place("Open Screen time", "time", "main")], last: { target: { kind: "app", pkg: a.p, label: a.l } } };
+        const mw = (n) => (n >= 60 ? Math.floor(n / 60) + " h " + (n % 60 ? (n % 60) + " min" : "") : n + " min").trim();
+        if (!u) return say("The phone hasn’t sent its screen time for " + word + " yet.", [], links);
+        if (!x || !x.m) return say(a.l + " wasn’t used " + word + ", or for less than a minute.", [], links);
+        if (!(x.w || []).length) return say(a.l + ": " + mw(x.m) + " " + word + ". The phone hasn’t sent the exact times yet.", [], links);
+        const all = x.w.slice(-12);
+        return say(a.l + ", " + mw(x.m) + " " + word + ":\n" + all.map((p) => "• " + clk(p[0]) + ", for " + mw(p[1])).join("\n") + (x.w.length > all.length ? "\nThese are the last " + all.length + "." : ""), [], links);
+      }
+    }
     // How much was he on it?
     if (!many && /^(?:how (?:much|long)|what did (?:he|she|they)|what(?:s| is| was) (?:his|her|their) (?:screen time|usage) (?:today|yesterday)|screen time (?:today|yesterday)|what has (?:he|she|they))\b/.test(g) && /\b(?:today|yesterday|on|use|used|using|play|played|do|did|doing|screen time|usage|spend|spent)\b/.test(g) && !/\b(?:extra|left|more|allowed|get|limit|bonus|site|website|search|call)/.test(g)) {
       const us = (ctxO.phone && ctxO.phone.usage) || {}, days = Object.keys(us).sort();
@@ -2165,7 +2179,7 @@ export function assistantReply(input0, ctx0) {
   const dayList = (s) => { const out = []; for (const w of s.split(/[^a-z]+/)) { const k = w.replace(/s$/, ""); if (k in DAYW && !out.includes(DAYW[k])) out.push(DAYW[k]); } return out; };
   const dayNames = (ds) => { const x = ds.slice().sort((a, b) => a - b); return x.length === 7 ? "Every day" : x.join() === "1,2,3,4,5" ? "Weekdays" : x.join() === "0,6" ? "Weekends" : x.map((d) => DNAME[d]).join(", "); };
   const cfgO = ctxO.config || {};
-  const storeNow = () => { const st = cfgO.store && typeof cfgO.store === "object" ? cfgO.store : {}; return { on: st.on !== false, mode: st.mode === "chosen" ? "chosen" : "all", cats: Array.isArray(st.cats) ? st.cats : ["DATING"], maxAge: typeof st.maxAge === "number" ? st.maxAge : 13, allowApps: st.allowApps || [], blockApps: st.blockApps || [], ask: st.ask === true, anyHeld: st.anyHeld === true, details: st.details === true }; };
+  const storeNow = () => { const st = cfgO.store && typeof cfgO.store === "object" ? cfgO.store : {}; return { v: 2, on: st.on === true, mode: st.mode === "chosen" ? "chosen" : "all", cats: Array.isArray(st.cats) ? st.cats : ["DATING"], maxAge: typeof st.maxAge === "number" ? st.maxAge : 13, allowApps: st.allowApps || [], blockApps: st.blockApps || [], ask: st.ask === true, anyHeld: st.anyHeld === true, details: st.details === true }; };
   const OUR_STORE = /\b(?:our|lock ?guard'?s?|the lock ?guard|lockgard|own|the safe)\s+(?:own\s+)?(?:app\s*)?(?:store|stor|shop)\b|\b(?:app )?(?:store|stor) (?:in|inside) (?:lock ?guard|the app|our app)\b|\bour (?:app )?stor\b/;
   const PLAY = /\b(?:google )?play ?(?:store|stor)\b|\bgoogle play\b|\bpgay\b/;
   const planId = () => Math.random().toString(36).slice(2, 10);

@@ -67,6 +67,11 @@ public class MyAppsActivity extends Screen {
         /** How many apps have a daily limit, set hours, or are open only for a while. */
         final Set<String> timed = new java.util.LinkedHashSet<>();
 
+        /** Is there an app to ask for? */
+        boolean closed() {
+            return !waiting.isEmpty() || !locked.isEmpty();
+        }
+
         static Lists of(Context c) {
             Lists l = new Lists();
             JSONObject policy = DayView.policy(c);
