@@ -640,6 +640,11 @@ public class YoutubeAddonActivity extends Activity {
         StringBuilder js = new StringBuilder("window.__mdmTrusted=" + trusted + ";");
         if (adsOff(p)) { String a = YoutubeScripts.adBlock(); if (a != null) js.append(a); }
         String m = mode();
+        if (!music()) { // videos of the kinds the parent closed do not play
+            SitePages.look(this);
+            String kinds = com.familymdm.agent.sitepolicy.YoutubeKinds.script(p.optJSONArray("youtubeKinds"), m, p.optJSONArray("sites"), p.optBoolean("youtubeSearch", true) ? "app" : "");
+            if (kinds != null) js.append(kinds);
+        }
         if ("restricted".equals(m) || "channels".equals(m)) {
             if (!music()) js.append(YoutubeRestricted.HIDE_SCRIPT);
             String shelf = shelf("channels".equals(m));

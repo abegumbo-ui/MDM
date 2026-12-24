@@ -1069,6 +1069,14 @@ function normalizeUserMenu(m) {
 // = follow the browser filter level: Moderate -> restricted, Strict or Off -> channels.
 export const YOUTUBE_MODES = ["auto", "open", "restricted", "channels", "blocked"];
 
+/** YouTube's own kinds of videos: [id, the parent's word, YouTube's name for it]. The name stands in every video's data, in English in every language. */
+export const VIDEO_KINDS = [
+  ["music", "Music", "Music"], ["sports", "Sports", "Sports"], ["gaming", "Gaming", "Gaming"], ["entertainment", "Entertainment", "Entertainment"], ["comedy", "Comedy", "Comedy"],
+  ["film", "Film and animation", "Film & Animation"], ["people", "People and blogs", "People & Blogs"], ["news", "News and politics", "News & Politics"], ["howto", "How-to and style", "Howto & Style"],
+  ["education", "Education", "Education"], ["science", "Science and technology", "Science & Technology"], ["autos", "Cars", "Autos & Vehicles"], ["pets", "Pets and animals", "Pets & Animals"],
+  ["travel", "Travel and events", "Travel & Events"], ["causes", "Good causes", "Nonprofits & Activism"],
+];
+
 /** The YouTube mode actually applied: "channels" or "restricted", whatever the setting is. */
 export function effectiveYoutubeMode(cfg) {
   const m = cfg && cfg.youtubeMode;
@@ -1076,6 +1084,12 @@ export function effectiveYoutubeMode(cfg) {
   if (cfg && cfg.openWeb) return "open"; // a Browser on "Open: no filter": YouTube as it is
   if (cfg && cfg.browserFilter === "custom") return "open"; // "Open: close only what I choose": YouTube is not one of the closed kinds
   return cfg && cfg.browserFilter === "moderate" ? "restricted" : "channels";
+}
+
+/** [[YouTube's name, the parent's word], ...] of the kinds that do not play; none when YouTube is off or only plays what the parent allowed anyway. */
+export function closedVideoKinds(cfg) {
+  const m = effectiveYoutubeMode(cfg);
+  return m === "open" || m === "restricted" ? VIDEO_KINDS.filter((k) => (cfg.youtubeKindsOff || []).includes(k[0])).map((k) => [k[2], k[1]]) : [];
 }
 
 /**
@@ -1186,6 +1200,8 @@ export function normalizeConfig(input) {
     screenTime: normalizeScreenTime(c.screenTime),
     chromePolicy: normalizeChromePolicy(c.chromePolicy),
     blockedWords: normalizeBlockedWords(c.blockedWords),
+    // Kinds of YouTube videos that do not play (see VIDEO_KINDS): in our YouTube and in browsers. The channels and videos the parent allowed always play.
+    youtubeKindsOff: VIDEO_KINDS.map((k) => k[0]).filter((k) => Array.isArray(c.youtubeKindsOff) && c.youtubeKindsOff.includes(k)),
     // Forces SafeSearch on Google, Bing and DuckDuckGo for every browser and app (see SafeSearchDns.java).
     safeSearch: c.safeSearch === true,
     // Forces YouTube's own Restricted Mode everywhere, the YouTube app included: "off", "moderate" or "strict".
@@ -1662,6 +1678,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.downloads = !cfg.downloadsOff;
   out.youtubeSearch = !cfg.youtubeSearchOff;
   out.youtubeSearchPictures = cfg.youtubeSearchPictures;
+  if (closedVideoKinds(cfg).length) out.youtubeKinds = closedVideoKinds(cfg);
   out.youtubeSignIn = cfg.youtubeSignIn;
   out.protectScreens = cfg.protectScreens;
   out.blockedScreens = cfg.blockedScreens;
@@ -1895,6 +1912,7 @@ export function summarizeConfigChange(before, after) {
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   if (!!before.inspectSkipGoogle !== !!after.inspectSkipGoogle) lines.push("Inspecting Google: " + (after.inspectSkipGoogle ? "skipped" : "on"));
   if ((before.youtubeMode || "auto") !== (after.youtubeMode || "auto")) lines.push("YouTube in the browsers: " + (after.youtubeMode || "auto"));
+  if (JSON.stringify(before.youtubeKindsOff || []) !== JSON.stringify(after.youtubeKindsOff || [])) lines.push("YouTube, closed kinds of videos: " + (VIDEO_KINDS.filter((k) => (after.youtubeKindsOff || []).includes(k[0])).map((k) => k[1]).join(", ") || "none"));
   if ((before.musicMode || "auto") !== (after.musicMode || "auto")) lines.push("Our YouTube Music: " + (after.musicMode || "auto"));
   if (JSON.stringify(before.frpAccounts) !== JSON.stringify(after.frpAccounts)) lines.push("Factory Reset Protection accounts changed");
   if (JSON.stringify(Object.keys(before.sites || {})) !== JSON.stringify(Object.keys(after.sites || {}))) lines.push("Sites list changed");

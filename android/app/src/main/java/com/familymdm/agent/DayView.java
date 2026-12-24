@@ -212,7 +212,7 @@ final class DayView {
     }
 
     /** The hours of school and bedtime today, behind the bars. */
-    private static void bands(JSONObject cfg, int dow, Hours chart) {
+    static void bands(JSONObject cfg, int dow, Hours chart) {
         for (String[] k : new String[][]{{"schoolTime", "School"}, {"bedtime", "Bedtime"}}) {
             JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
             int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));

@@ -514,6 +514,7 @@ function renderYoutube(m,dv){
   const msg=h('input',{type:'text',class:'grow',maxlength:'200',placeholder:'Sorry, YouTube is not available right now.',value:c.youtubeOffMessage||''});
   card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'What they see instead'),h('div',{class:'row',style:'margin-top:8px'},msg,btn('Save','tonal',function(){c.youtubeOffMessage=msg.value.trim();save('Saved.')}))))}
  m.append(card);
+ if(eff==='open'||eff==='restricted')renderVideoKinds(m,dv);
  if(eff!=='blocked'){renderYoutubeSearch(m,dv);renderYtAllowed(m,dv)}
  const sw2=h('div',{class:'card'},h('h2',null,'Our YouTube'));
  sw2.append(simpleSwitch('Icon on the phone','Opens inside LockGuard, so it works even when browsers are blocked.',!!c.youtubeAddon,function(on){c.youtubeAddon=on;save(on?'The YouTube icon appears at the next check-in.':'The YouTube icon is removed at the next check-in.')}));
@@ -526,6 +527,21 @@ function renderYoutube(m,dv){
  sw2.append(simpleSwitch('They can sign in','Only if they may use their own account.',c.youtubeSignIn===true,function(on){c.youtubeSignIn=on;save(on?'Signing in to YouTube is allowed.':'Signing in to YouTube is not allowed.')}));
  m.append(sw2);
  renderDownloadedCard(m,dv,false)}
+/** YouTube's own kinds of videos (Music, Sports, Education...), closed or open with one tap. YouTube writes the kind into every video, so the phone reads it itself. */
+function renderVideoKinds(m,dv){
+ const c=dv.config,all=state.videoKinds||[],off=new Set(c.youtubeKindsOff||[]);if(!all.length)return;
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Kinds of videos'),h('div',{class:'mute',style:'margin-bottom:12px'},'Tap a kind to close or open it. The channels and videos you allow below always play.'));
+ card.append(kindChips(all.map(function(k){return {id:k[0],name:k[1],n:0,closed:off.has(k[0])}}),true,null,function(k){
+  if(k.closed)off.delete(k.id);else off.add(k.id);
+  c.youtubeKindsOff=all.map(function(x){return x[0]}).filter(function(x){return off.has(x)});
+  save(k.name+' videos: '+(k.closed?'open again.':'closed.')+' Phones pick it up '+pickup()+'.')},'YouTube videos: '));
+ // Where it does not reach, said only when it matters, with the way to fix it.
+ if(off.size&&!dv.isBrowser){
+  const line=function(text,label,go){card.append(h('div',{class:'setting'},h('div',{class:'grow'},text),btn(label,'tonal',go)))};
+  if(ytPkgs(dv,'yt').some(function(p){const mode=((c.apps||{})[p]||{}).mode;return mode!=='block'&&mode!=='broken'&&(dv.packages||[]).some(function(x){return x.p===p&&!x.h})})&&ytWhich(c,'yt')!=='off')line('The YouTube app itself plays every kind.','Use our YouTube',function(){if(!confirm('Switch this phone to our YouTube? The YouTube app closes, and our YouTube icon takes its place.'))return;setYtWhich(c,'yt','ours',ytPkgs(dv,'yt'));return save('Our YouTube takes the place of the YouTube app. Phones pick it up '+pickup()+'.')});
+  if(c.tlsInspectionOff)line('Chrome and other browsers need Inspection for this.','Show me',function(){goTo('browser','advanced');window.scrollTo(0,0)})}
+ m.append(card)}
 /** YouTube's own filter, forced on the whole phone. */
 function renderRestrictedMode(m,dv){
  const c=dv.config,rm=c.youtubeDns||'off',sel=h('select',null,new Option('Off','off'),new Option('Moderate','moderate'),new Option('Strict','strict'));sel.value=rm;
@@ -577,6 +593,7 @@ function renderYoutubeBrowser(m,dv){
  const msg=h('input',{type:'text',class:'grow',maxlength:'200',placeholder:'Sorry, YouTube is not available right now. Ask your administrator to open it.',value:c.youtubeOffMessage||''});
  m.append(h('div',{class:'card'},h('h2',null,'When YouTube is off'),h('div',{class:'mute'},'What the child sees instead of YouTube. Leave empty for the standard message.'),
   h('div',{class:'row',style:'margin-top:8px'},msg,btn('Save','tonal',function(){c.youtubeOffMessage=msg.value.trim();save('Saved.')}))));
+ if(['open','restricted'].indexOf(ytModeOf(dv))>=0)renderVideoKinds(m,dv);
  renderYoutubeSearch(m,dv);
  renderYtAllowed(m,dv)}
 /** YouTube Music: approve songs, whole artists and albums; see what the phone asked for; whether song pictures show. */

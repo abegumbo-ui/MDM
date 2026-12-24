@@ -298,6 +298,20 @@ final class FilterStore {
         return prefs(c).getString("youtubeMode", "channels");
     }
 
+    /** Kinds of YouTube videos that do not play: [[YouTube's name, the parent's word], ...] as text, "" = none. */
+    static void setYoutubeKinds(Context c, String json) {
+        prefs(c).edit().putString("youtubeKinds", json == null ? "" : json).apply();
+    }
+
+    static org.json.JSONArray youtubeKinds(Context c) {
+        try {
+            String s = prefs(c).getString("youtubeKinds", "");
+            return s.isEmpty() ? null : new org.json.JSONArray(s);
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
     static boolean youtubeRestricted(Context c) {
         return "restricted".equals(prefs(c).getString("youtubeMode", "channels"));
     }

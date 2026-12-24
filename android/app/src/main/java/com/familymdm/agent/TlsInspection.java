@@ -434,6 +434,10 @@ final class TlsInspection {
         youtubeChannels(policy);
         rules.setStrictSearch("strict".equals(policy.optString("browserFilter", "off")));
         rules.setYoutubeAdBlock(Protection.youtubeAdsOff(policy) ? com.familymdm.agent.sitepolicy.YoutubeScripts.adBlock() : null);
+        // Kinds of videos the parent closed (Music, Sports...): they do not play. The page asks for one through this filter's own address (askAnswer).
+        SitePages.look(c);
+        boolean asks = UserActivity.menuOn(c, "site") && !Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null;
+        rules.setYoutubeKinds(com.familymdm.agent.sitepolicy.YoutubeKinds.script(policy.optJSONArray("youtubeKinds"), policy.optString("youtubeMode", "channels"), policy.optJSONArray("sites"), asks ? "form" : ""));
         Set<String> noPics = new HashSet<>();
         JSONArray np = policy.optJSONArray("noPictureSites");
         for (int i = 0; np != null && i < np.length(); i++) {

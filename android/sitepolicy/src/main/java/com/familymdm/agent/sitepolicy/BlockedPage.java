@@ -57,6 +57,12 @@ public final class BlockedPage {
         corner = Math.max(0, Math.min(28, radius));
     }
 
+    /** The colors of these pages, for a script that draws such a page over another one (JSON): p = page, i = what is written on it, f = its soft tone, r = corners. */
+    public static String look() {
+        int p = customColor.isEmpty() ? page : Integer.parseInt(customColor.substring(1), 16), i = customColor.isEmpty() ? ink : readable(p);
+        return "{\"p\":\"" + hex(p) + "\",\"i\":\"" + hex(i) + "\",\"f\":\"" + hex(mix(i, p, 0.14f)) + "\",\"r\":" + corner + "}";
+    }
+
     /** A complete page. title and lines are plain text; extraHtml (buttons, a form) is trusted HTML. */
     public static String html(String title, String[] lines, String extraHtml) {
         StringBuilder p = new StringBuilder();

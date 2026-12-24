@@ -528,6 +528,15 @@ final class ScreenTime {
         }
     }
 
+    /** What the day's total leaves out: the home screen, the system, LockGuard, and the apps the parent marked as not counting. */
+    static Set<String> notCounted(Context c) {
+        Set<String> out = new HashSet<>(PolicyApplier.neverHide(c));
+        JSONObject cfg = config(c);
+        JSONArray ex = cfg == null ? null : cfg.optJSONArray("exempt");
+        for (int i = 0; ex != null && i < ex.length(); i++) out.add(ex.optString(i));
+        return out;
+    }
+
     private static String labelOf(Context c, String pkg) {
         try {
             PackageManager pm = c.getPackageManager();

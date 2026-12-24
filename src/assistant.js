@@ -267,6 +267,21 @@ export function assistantReply(input0, ctx0) {
       if (g.length < 120) {
       // ---- Round 24 ----
       const linkTo = (s, l) => say(s, [], { links: [l] });
+      // ---- Kinds of YouTube videos ---- "no music videos on youtube", "only educational videos on youtube", "open sports on youtube again".
+      if (/\byoutube\b/.test(g) && !/\byoutube music\b|\bchannels?\b|\b(?:for|until|till|after|before|at|every|today|tonight|tomorrow|minutes?|hours?)\b/.test(g) && (ctxO.videoKinds || []).length) {
+        const WORDS = { music: /\bmusic\b|\bsongs?\b/, sports: /\bsports?\b/, gaming: /\bgam(?:ing|es?)\b|\bgameplay\b/, entertainment: /\bentertainment\b/, comedy: /\bcomed(?:y|ies)\b|\bfunny\b/, film: /\bfilms?\b|\bmovies?\b|\banimations?\b|\bcartoons?\b/, people: /\bv?logs?\b|\bblogs?\b/,
+          news: /\bnews\b|\bpolitics\b/, howto: /\bhow ?tos?\b|\bdiy\b|\bmake ?up\b/, education: /\beducation(?:al)?\b|\blearning\b/, science: /\bscience\b|\btechnology\b|\btech\b/, autos: /\bcars?\b/, pets: /\bpets?\b|\banimals?\b/, travel: /\btravel\b/, causes: /\bcauses\b|\bnonprofits?\b/ };
+        const said = Object.keys(WORDS).filter((k) => WORDS[k].test(g)), title = (k) => (ctxO.videoKinds.find((x) => x[0] === k) || [k, k])[1], all = ctxO.videoKinds.map((x) => x[0]), now = cfg.youtubeKindsOff || [];
+        const only = /\bonly\b|\bnothing but\b/.test(g), shut = /\b(?:block|close|no|stop|ban|turn off|shut|hide|not)\b/.test(g), open = /\b(?:unblock|open|allow|let|turn on)\b/.test(g);
+        if (said.length && (only || shut || open) && /\bvideos?\b|\bkinds?\b|\b(?:on|in|from) (?:our |his |her |the )?youtube\b/.test(g)) {
+          const next = only ? all.filter((k) => !said.includes(k)) : shut && !/^(?:unblock|open|allow|let)\b/.test(g) ? all.filter((k) => now.includes(k) || said.includes(k)) : now.filter((k) => !said.includes(k)), names = said.map(title).join(", ");
+          const m = cfg.youtubeMode || "auto", eff = m !== "auto" ? m : cfg.openWeb || cfg.browserFilter === "custom" ? "open" : cfg.browserFilter === "moderate" ? "restricted" : "channels", yt = place("YouTube", "youtube", "yt");
+          if (JSON.stringify(next) === JSON.stringify(now)) return linkTo("YouTube: " + names + (only ? " only, already." : (shut ? " closed" : " open") + " already."), yt);
+          const own = (cfg.apps || {})["com.google.android.youtube"], app = (ctxO.apps || []).some((a) => a.p === "com.google.android.youtube") && !(own && (own.mode === "block" || own.mode === "broken")) && !(cfg.blockAppGroups || []).includes("video");
+          return say((only ? "On YouTube only these play now: " + names + "." : "On YouTube, " + names + (shut && !/^(?:unblock|open|allow|let)\b/.test(g) ? " closed." : " open again.")) + (eff === "channels" ? " Right now only the channels and videos you allowed play, so you’ll notice it once you open YouTube wider." : eff === "blocked" ? " YouTube is off right now." : "")
+            + (app && next.length ? " The YouTube app itself can’t be sorted by kind: use our YouTube for that." : ""), [{ type: "config", patch: { youtubeKindsOff: next } }], { links: [yt] });
+        }
+      }
       // ---- Plans ---- what kind of phone it is (plans.js). Another plan is never switched on from here: the page shows what it would do, and the
       // parent uses it there. On a phone with a plan, a whole kind of apps is closed or opened as one change ("close all games"), new ones included.
       {
