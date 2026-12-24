@@ -369,6 +369,7 @@ final class Protection {
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
         if (AppOrigin.closed(c, pkg)) return false; // from a file, and the parent has not let it online
+        if (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.maybeAsked(c)) return false; // nor through Android's downloader
         if (!appInternetAllows(c, pkg)) return false;
         if (offWhileFrozen(c, pkg)) return false;
         if (DataLimits.over(c, pkg)) return false; // used its data for today

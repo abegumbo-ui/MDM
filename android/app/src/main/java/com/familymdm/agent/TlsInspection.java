@@ -145,8 +145,9 @@ final class TlsInspection {
                     return InspectProxy.TUNNEL_REFUSE;
                 } // a site this app may use all the same: like any other from here on, so a browser is still looked inside
             }
+            // What a connection calls itself only counts for apps from a store: a home-made browser can call itself anything ("Dalvik" passed unopened).
             int route = com.familymdm.agent.sitepolicy.ProxyRoute.decide(pkg, BrowserCategoryFilter.isBrowser(ctx, pkg),
-                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua, DnsFilterVpnService.filterRunning);
+                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), AppOrigin.watched(ctx, pkg) ? null : ua, DnsFilterVpnService.filterRunning);
             android.util.Log.d("MdmInspect", host + " from " + pkg + ": " + (route == 0 ? "inspected" : route == 1 ? "name only" : "not filtered"));
             if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) {
                 // Whether this browser takes the certificate is judged by its engine, not by what else is in the app (its own statistics, a news feed).

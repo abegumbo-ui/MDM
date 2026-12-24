@@ -109,6 +109,35 @@ final class AppOrigin {
         return anyClosed && on(c);
     }
 
+    // ---------- Android's downloader ----------
+
+    /**
+     * It fetches a page for any app that asks, under its own name, and does not say who asked. A home-made app without internet got its pages that
+     * way (tried on the A16). So while such an app is in use, and for a while after, the downloader gets nothing; and as long as one is on the phone it
+     * only opens the sites a browser could (BrowserCategoryFilter). Other apps' downloads wait: Android tries them again by itself.
+     */
+    static final String DOWNLOADER = "com.android.providers.downloads";
+    private static final long ASKED_MS = 15 * 60_000, AT_MOST_MS = 60 * 60_000; // the downloader's own tries come at most 12 minutes apart
+    private static volatile boolean closedInFront;
+    private static volatile long usedAt, triedAt;
+
+    /** An app came to the front (from the accessibility service). */
+    static void front(Context c, String pkg) {
+        boolean shut = anyClosed && closed(c, pkg);
+        if (shut || closedInFront) usedAt = triedAt = android.os.SystemClock.elapsedRealtime();
+        closedInFront = shut;
+    }
+
+    /** Could an app without internet be behind what the downloader fetches now? */
+    static boolean maybeAsked(Context c) {
+        if (!anyClosed(c)) return false;
+        if (closedInFront) return true;
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (usedAt == 0 || now - usedAt > AT_MOST_MS || now - triedAt > ASKED_MS) return false;
+        triedAt = now; // it is still trying: the next one could be the same page again
+        return true;
+    }
+
     /** From a file, and only online because the parent let it: never "not filtered" just because most apps are. */
     static boolean watched(Context c, String pkg) {
         return pkg != null && on(c) && state(c, pkg) >= AppOriginRules.LET;
@@ -191,7 +220,7 @@ final class AppOrigin {
                     if (pi.versionName != null) o.put("v", pi.versionName);
                 }
                 if (s == AppOriginRules.CLOSED) {
-                    any = true;
+                    any |= !hidden.contains(ai.packageName); // a hidden one does nothing
                     String key = ai.packageName + " " + o.optString("f");
                     still.add(key);
                     if (!told.contains(key)) news.append(news.length() == 0 ? "" : ", ").append(label);

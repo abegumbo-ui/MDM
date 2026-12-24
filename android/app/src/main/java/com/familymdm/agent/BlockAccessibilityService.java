@@ -734,6 +734,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
             FgLog.front(this, pkg); // screen time keeps counting even without usage access
+            if (!Protection.isOverlayPackage(pkg)) AppOrigin.front(this, pkg);
         }
         long now = System.currentTimeMillis();
         // Tap to block: parts of apps (covered or closed), on every screen change and scroll.

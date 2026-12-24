@@ -69,7 +69,8 @@ final class BrowserCategoryFilter {
             if (at != null && now - at < 30 * 60 * 1000L) return false;
         }        boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
-        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg));
+        // Android's downloader fetches for whoever asks: with an app without internet on the phone, only what a browser could open.
+        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg) || (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.anyClosed(c)));
     }
 
     /** Sites on the ad list that a browser opened as a page, and when (see blocks()). */
