@@ -322,6 +322,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         coverNow(dark ? 0xFF131314 : 0xFFFFFFFF);
         main.removeCallbacks(uncover);
         main.postDelayed(uncover, 4000); // lifted as soon as Gemini shows
+        GeminiPass.begin();
         if (geminiWork == null) {
             android.os.HandlerThread th = new android.os.HandlerThread("gemini");
             th.start();
@@ -332,9 +333,33 @@ public class BlockAccessibilityService extends AccessibilityService {
         main.postDelayed(geminiWatch, 10_000);
     }
 
-    /** Gemini's own tap was quicker than the waking: Android's box is there. Away with it, and Gemini once more. */
+    /** Was the last thing pressed, a moment ago, something called Gemini? */
+    private boolean saysGemini() {
+        return now0() - lastClickAt < 3000 && lastClickText != null && lastClickText.toLowerCase(java.util.Locale.ROOT).contains("gemini");
+    }
+
+    /** The assistant button, with Google locked (AssistActivity). False when Gemini may not be used, or cannot be let in alone. */
+    static boolean assistant(Context c) {
+        if (Protection.crashes(c, Protection.GEMINI) || Agent.getSet(c, "hidden").contains(Protection.GEMINI) || Agent.getSet(c, "overLimit").contains(Protection.GEMINI)
+                || c.getPackageManager().getLaunchIntentForPackage(Protection.GEMINI) == null) return false;
+        final BlockAccessibilityService s = instance;
+        if (s == null) return false; // nobody would tell Gemini's screens from Google's
+        s.main.post(() -> {
+            if (GeminiPass.needed(s)) s.openGemini();
+            s.startGemini();
+        });
+        return true;
+    }
+
+    /**
+     * Android's box came up for Gemini: its own tap was quicker than the waking, or it was opened some other way than from its icon (a widget, a
+     * notification). Away with the box, and Gemini once more.
+     */
     private boolean geminiBox() {
-        if (now0() - geminiTapAt > 5000 || !GeminiPass.on()) return false;
+        if (now0() - geminiTapAt > 5000) {
+            if (!saysGemini() || !GeminiPass.needed(this)) return false;
+            openGemini();
+        } else if (!GeminiPass.on()) return false;
         if (geminiAgain++ < 2) {
             performGlobalAction(GLOBAL_ACTION_BACK);
             main.postDelayed(this::startGemini, 150);
@@ -343,8 +368,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private void startGemini() {
-        if (!GeminiPass.on()) return;
-        if (!GeminiPass.awake()) {
+        if (GeminiPass.on() && !GeminiPass.awake()) {
             main.postDelayed(this::startGemini, 60);
             return;
         }
@@ -360,7 +384,16 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (Protection.GEMINI.equals(owner) || Protection.GEMINI.equals(pkg)) {
             GeminiPass.seen();
             if (Protection.GOOGLE.equals(pkg)) main.postDelayed(uncover, 120);
-        } else if (isHome(pkg) && now0() - geminiTapAt > 2500) main.postDelayed(geminiGone, 400);
+        } else if (!isHome(pkg)) main.postDelayed(uncover, 120); // it was something else after all
+        else if (now0() - geminiTapAt > 2500) main.postDelayed(geminiGone, 400);
+    }
+
+    /** What was pressed before Android's box came, for the log. The words only from the home screen and the status bar, never from inside an app. */
+    private String pressed() {
+        if (lastClickAt == 0 || now0() - lastClickAt > 3000) return " [nothing tapped: a button or a gesture]";
+        if (lastClickPkg != null && !isHome(lastClickPkg) && !"com.android.systemui".equals(lastClickPkg)) return " [tapped in " + lastClickPkg + "]";
+        String t = lastClickText == null ? "" : lastClickText.trim();
+        return " [tapped \"" + (t.length() > 24 ? t.substring(0, 24) : t) + "\"]";
     }
 
     private final Runnable geminiGone = () -> {
@@ -696,7 +729,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
             String locked = lockedIcon(event, pkg);
-            if (locked == null && GeminiPass.needed(this) && Protection.GEMINI.equals(iconIn(event, pkg, java.util.Collections.singleton(Protection.GEMINI)))) openGemini();
+            if (locked == null && saysGemini() && isHome(pkg) && GeminiPass.needed(this)) openGemini();
             if (locked != null) {
                 coveredAt = lastClickAt;
                 coverNow(pageColor(locked));
@@ -721,7 +754,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             String frozen = frozenAppIn(event);
             if (frozen != null) {
                 long t = System.currentTimeMillis();
-                if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
+                if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)" + pressed());
                 lastFrozenEvent = now0();
                 // Frozen, so it can never open; LockGuard's page takes the place of Android's box, every time.
                 pageOverBox(frozen);
@@ -729,7 +762,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
             if (!lockedByUs(event)) return;
-            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)");
+            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)" + pressed());
             lastFrozenEvent = now0();
             pageOverBox(null);
             return;

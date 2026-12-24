@@ -42,10 +42,14 @@ final class GeminiPass {
         return c.getPackageManager().getLaunchIntentForPackage(Protection.GEMINI) != null;
     }
 
-    /** Wakes the Google app. Not on the main thread: Android takes a moment. */
-    static void wake(Context c) {
+    /** From this moment on Google counts as awake for Gemini; wake() does it. */
+    static void begin() {
         awake = false;
         since = seen = SystemClock.elapsedRealtime();
+    }
+
+    /** Wakes the Google app. Not on the main thread: Android takes a moment. */
+    static void wake(Context c) {
         try {
             Agent.dpm(c).setPackagesSuspended(Agent.admin(c), new String[] {Protection.GOOGLE}, false);
             Set<String> frozen = Agent.getSet(c, "heldSuspend");
