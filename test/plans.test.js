@@ -42,6 +42,13 @@ test("what kind of app each one is: by name, by what Play files it under, and no
   assert.equal(kindOf({ p: "com.x.filebrowser", l: "File Browser", k: "TOOLS" }), "tools", "a file browser is not a web browser");
   assert.equal(kindOf({ p: "com.some.gallery", l: "Gallery" }), "", "an app that only calls itself Gallery is not a part of the phone");
   assert.equal(kindOf(null), "");
+  // Seen on a real phone with 174 apps.
+  for (const [p, l, k, c, s, kind] of [["app.tfs.prod", "24Six", "ENTERTAINMENT", , 0, "music"], ["com.calltheloop.app", "Orbit", "ENTERTAINMENT", , 0, "music"], ["com.roku.remote", "Roku Remote", "ENTERTAINMENT", , 0, ""], ["com.netflix.mediaclient", "Netflix", "ENTERTAINMENT", , 0, "video"],
+    ["com.some.stream", "Some Stream", "ENTERTAINMENT", 2, 0, "video"], ["com.vizio.vue.launcher", "VIZIO", "ENTERTAINMENT", , 0, ""], ["ch.protonvpn.android", "Proton VPN", "TOOLS", , 0, "around"], ["com.oasisfeng.island", "Island", "TOOLS", 7, 0, "around"], ["com.fast.free.unblock", "Turbo VPN", "TOOLS", , 0, "around"],
+    ["org.chromium.webapk.a343a_v2", "Some Website", , , 0, "browsers"], ["com.reddit.frontpage.morphe", "Reddit Morphe", , , 0, "social"], ["app.morphe.android.apps.photos", "Photos", , , 0, "photos"], ["app.revanced.android.gms", "MicroG RE", , , 0, "tools"], ["org.schabi.newpipe", "NewPipe", , , 0, "video"],
+    ["com.ios27.appstore", "Appndroid Store", , , 0, "stores"], ["com.samsung.android.app.galaxyraw", "Expert RAW", , , 0, "builtin"], ["com.google.android.apps.authenticator2", "Authenticator", "TOOLS", 7, 0, "tools"], ["com.android.stk", "SIM Toolkit", , , 1, "basic"]]) {
+    assert.equal(kindOf({ p, l, k, c, s: !!s }), kind, l);
+  }
   // What the phone cannot do without is never touched, whoever made it.
   for (const a of [{ p: "com.google.android.inputmethod.latin", l: "Gboard", s: true, k: "TOOLS" }, { p: "com.touchtype.swiftkey", l: "SwiftKey", k: "PRODUCTIVITY" }, { p: "com.google.android.marvin.talkback", l: "TalkBack", s: true, k: "TOOLS" },
     { p: "com.verizon.messaging.vzmsgs", l: "Message+", s: true, k: "COMMUNICATION" }, { p: "com.teslacoilsw.launcher", l: "Nova Launcher", k: "PERSONALIZATION" }, { p: "com.odd.dialer", l: "Dial", k: "COMMUNICATION", u: 1 }]) assert.equal(kindOf(a), "basic", a.l);
@@ -105,6 +112,15 @@ test("an app nobody knows: it waits for the parent, or stays open under a filter
   assert.equal(planPreview({}, bare, { id: "apps" }).kindsKnown, false, "and the preview can say so");
 });
 
+test("music filed under Entertainment is not closed as video; what nobody can tell is left to the parent, with a word about it", () => {
+  const list = [...PHONE, { p: "app.tfs.prod", l: "24Six", k: "ENTERTAINMENT" }, { p: "com.roku.remote", l: "Roku Remote", k: "ENTERTAINMENT" }, { p: "ch.protonvpn.android", l: "Proton VPN", k: "TOOLS" }];
+  const by = (id) => Object.fromEntries(planPreview({}, list, { id }).apps.map((a) => [a.l, a.state + ": " + a.why]));
+  assert.equal(by("apps")["24Six"], "open: Music and audio");
+  assert.equal(by("apps")["Roku Remote"], "decide: Entertainment");
+  assert.equal(by("filtered")["Roku Remote"], "open: Entertainment");
+  for (const id of ["calls", "apps", "filtered"]) assert.equal(by(id)["Proton VPN"], "closed: It can get around the filter", id);
+});
+
 test("the preview is what will happen: the same apps open and closed as in the rules the phone gets", () => {
   for (const x of PLANS) for (const more of [{}, { kinds: { games: "close", browsers: "open" } }, { apps: { "com.whatsapp": "close", "com.instagram.android": "open", "com.side.loaded": "open" }, look: "page" }]) {
     const before = normalizeConfig({ apps: { "com.waze": { mode: "block" }, "com.google.android.youtube": { mode: "allow" } } });
@@ -138,7 +154,7 @@ test("a fresh plan has no changes by the parent; each change shows, and goes bac
   assert.deepEqual(planInfo(f, PHONE).changes.map((c) => c.text), ["Gambling websites: open", "News websites: closed"]);
   assert.ok(!planUndo(f, PHONE, "site:news").filterKinds.includes("news"));
   // Changed somewhere else (Abe, the Apps page): the plan sees it, because the kinds are kept in one place only.
-  const other = normalizeConfig({ ...plan("apps"), blockAppGroups: ["browsers", "social", "dating", "ai", "video", "shopping"] });
+  const other = normalizeConfig({ ...plan("apps"), blockAppGroups: ["browsers", "around", "social", "dating", "ai", "video", "shopping"] });
   assert.deepEqual(planInfo(other, PHONE).changes.map((c) => c.text), ["Shopping: closed"]);
 });
 
@@ -200,6 +216,7 @@ test("LockGuard's own app store follows the plan: a closed kind is not offered t
   const f = rules(plan("filtered")).store;
   assert.equal(f.ask, false);
   assert.deepEqual(f.cats, ["DATING"]);
+  assert.ok(f.blockApps.includes("com.wireguard.android"), "no other VPN from there");
   const chosenCats = rules(plan("filtered", { kinds: { games: "close" } }, { store: { mode: "chosen", cats: ["GAME", "EDUCATION"] } })).store.cats;
   assert.deepEqual(chosenCats, ["EDUCATION"]);
   assert.ok(STORE_CATEGORIES.includes("GAME"));

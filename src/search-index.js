@@ -28,6 +28,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","A
 ["Keep Settings closed","apps","rules","Which apps can be used?. Opening Settings goes back to the home screen. To use it yourself, pause everything first."],
 ["Kinds of apps","apps","rules","Tap a kind to close or open it. An app you allowed yourself stays open."],
 ["Close or open all: Browsers","apps","rules","Every app of this sort at once."],
+["Close or open all: VPNs and clones","apps","rules","Every app of this sort at once."],
 ["Close or open all: Social media","apps","rules","Every app of this sort at once."],
 ["Close or open all: Dating","apps","rules","Every app of this sort at once."],
 ["Close or open all: AI chats","apps","rules","Every app of this sort at once."],
