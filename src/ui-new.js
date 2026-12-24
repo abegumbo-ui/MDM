@@ -2,8 +2,12 @@
 export const UI_NEW = String.raw`
 /* ---------- New look (like Family Link): a simple home, simple pages, and a switch back to the old look ---------- */
 // "New" is the default. "Legacy" is the old screen, unchanged. The choice is kept in this browser.
-let uiMode='legacy';try{const saved=localStorage.getItem('uiMode2');if(saved==='new')uiMode='new'}catch(e){} // Legacy unless New was picked, in the phone app's screen too (same as the browser)
-function setUiMode(v){uiMode=v;try{localStorage.setItem('uiMode2',v)}catch(e){}render()}
+// Simple (ui-simple.js) unless another look was picked since it exists: five things to set, everything else one tap away. uiMode2 is the choice from before that.
+const LOOKS=[['simple','Simple'],['new','New'],['legacy','Legacy']];
+let uiMode='simple';try{const saved=localStorage.getItem('uiMode3');if(LOOKS.some(function(x){return x[0]===saved}))uiMode=saved}catch(e){}
+/** Simple and New share everything but the first page of a phone. */
+function newish(){return uiMode!=='legacy'}
+function setUiMode(v){uiMode=v;simplePage='';try{localStorage.setItem('uiMode3',v)}catch(e){}if(v==='simple')setDeviceSection(null);render()}
 Object.assign(ICONS,{
  pin:'M12,2C8.13,2 5,5.13 5,9c0,5.25 7,13 7,13s7,-7.75 7,-13c0,-3.87 -3.13,-7 -7,-7zM12,11.5c-1.38,0 -2.5,-1.12 -2.5,-2.5s1.12,-2.5 2.5,-2.5 2.5,1.12 2.5,2.5 -1.12,2.5 -2.5,2.5z',
  play:'M10,16.5l6,-4.5 -6,-4.5v9zM12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM12,20c-4.41,0 -8,-3.59 -8,-8s3.59,-8 8,-8 8,3.59 8,8 -3.59,8 -8,8z',
@@ -38,8 +42,8 @@ function renderBar(){
    if(s.runtime!=='phone')srv.append(h('a',{class:'srv '+(piRuns?'ok':s.outage||s.primary?'warn':''),href:'#server',title:pi?'This page comes from your Raspberry Pi. Tap for details.':s.primary?(s.primaryUp?'The Raspberry Pi is running. This page is the Cloudflare copy of the dashboard. Tap for details.':'The Raspberry Pi does not answer, so phones use Cloudflare. Tap for details.'):'Cloudflare is the only server. Tap for details.'},h('span',{class:'dot'}),label))}}
  const md=document.getElementById('mode');
  if(md){md.textContent='';
-  const seg=h('div',{class:'modeseg',title:'New look, or the old look'});
-  for(const o of [['new','New'],['legacy','Legacy']]){const b=h('button',{type:'button',class:uiMode===o[0]?'on':''},o[1]);b.onclick=function(){if(uiMode!==o[0])setUiMode(o[0])};seg.append(b)}
+  const seg=h('div',{class:'modeseg',title:'How this page looks'});
+  for(const o of LOOKS){const b=h('button',{type:'button',class:uiMode===o[0]?'on':''},o[1]);b.onclick=function(){if(uiMode!==o[0])setUiMode(o[0])};seg.append(b)}
   md.append(seg)}}
 
 /** "via Raspberry Pi" / "via Cloudflare": which server this phone talked to last (only when a Pi is set up). */
@@ -173,7 +177,7 @@ function siteRequestsCard(m,dv){
 
 function renderDeviceNew(m,d,body){
  const sec=(GROUPS.some(function(g){return g.key===deviceSection})||deviceSection==='controls')?deviceSection:null;
- if(!sec){renderHomeNew(m,d);return}
+ if(!sec){if(uiMode==='simple')renderSimple(m,d);else renderHomeNew(m,d);return}
  if(sec==='controls'){renderControlsNew(m,d);return}
  renderGroupNew(m,d,sec,body)}
 

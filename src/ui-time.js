@@ -439,6 +439,14 @@ function setYtWhich(c,k,v,pkgs){
   // "YouTube only in the apps I allow" stays on; the regular apps chosen here are added to that list.
   if(c.youtubeOnlyApps&&c.youtubeOnlyApps.on)c.youtubeOnlyApps={on:true,allow:[...new Set((c.youtubeOnlyApps.allow||[]).concat(pkgs||[a.pkg]))]}}
  c.filterSkipApps=[...skip];c.networkBlocklist=nb}
+/** One of the choices for YouTube or YouTube Music, for every such app on the phone (the caller saves). 'off': the real app and our icon are both off. */
+function pickYtWhich(dv,k,v){
+ const c=dv.config,own=ytPkgs(dv,k);
+ if(v==='off'){setYtWhich(c,k,'ours',own);c[YT_APPS[k].addon]=false;return}
+ setYtWhich(c,k,v,own);
+ // Our YouTube chosen: nothing else on the phone may reach YouTube either (the other kind, if it's the regular app and allowed, still can).
+ if(v==='ours'){const other=ytPkgs(dv,k==='yt'?'music':'yt').filter(function(p){const m=((c.apps||{})[p]||{}).mode;return m!=='block'&&(p===YT_APPS[k==='yt'?'music':'yt'].pkg||(dv.packages||[]).some(function(x){return x.p===p}))});
+  const mine=new Set(own);c.youtubeOnlyApps={on:true,allow:[...new Set(((c.youtubeOnlyApps||{}).allow||[]).filter(function(p){return !mine.has(p)}).concat(other))]}}}
 function ytWhichCard(m,dv,k){
  if(dv.isBrowser||dv.isWindows)return;
  const c=dv.config,a=YT_APPS[k],cur=ytWhich(c,k),L=a.label;
@@ -448,10 +456,7 @@ function ytWhichCard(m,dv,k){
   ['free','Regular '+L+', no filter','The real '+L+' app, with nothing filtered.'],
   ['filtered','Regular '+L+', filtered','The real '+L+' app, with YouTube\'s own Restricted Mode. Good, not perfect.'],
   ['ours','Our '+L,'The real app is off and our '+L+' icon takes its place: '+(k==='yt'?'the channels and videos you allow':'the songs you approve')+', or whatever you choose below.']],cur==='off'?'':cur,function(v){
-  setYtWhich(c,k,v,ytPkgs(dv,k));
-  // Our YouTube chosen: nothing else on the phone may reach YouTube either (the other kind, if it's the regular app and allowed, still can).
-  if(v==='ours'){const other=ytPkgs(dv,k==='yt'?'music':'yt').filter(function(p){const m=((c.apps||{})[p]||{}).mode;return m!=='block'&&(p===YT_APPS[k==='yt'?'music':'yt'].pkg||(dv.packages||[]).some(function(x){return x.p===p}))});
-   const own=new Set(ytPkgs(dv,k));c.youtubeOnlyApps={on:true,allow:[...new Set(((c.youtubeOnlyApps||{}).allow||[]).filter(function(p){return !own.has(p)}).concat(other))]}}
+  pickYtWhich(dv,k,v);
   save(v==='ours'?'Our '+L+' icon goes on the phone and the real app is switched off, at its next check-in.':v==='filtered'?'The real '+L+' is on, with Restricted Mode. Phones apply it '+pickup()+'.':'The real '+L+' is on, with no filter. Phones apply it '+pickup()+'.')}));
  if(cur==='off')card.append(h('div',{class:'mute',style:'margin-top:8px'},'Right now the real '+L+' and our icon are both off, so they cannot use '+L+'. Pick one above.'));
  const mods=ytPkgs(dv,k).filter(function(p){return p!==a.pkg});

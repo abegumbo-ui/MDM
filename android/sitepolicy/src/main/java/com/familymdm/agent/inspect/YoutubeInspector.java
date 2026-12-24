@@ -339,6 +339,16 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
 
     private static volatile String inlinePictures;
 
+    private static final java.util.regex.Pattern IMG = java.util.regex.Pattern.compile("<img(?=[\\s/])(?![^>]{0,3000}\\bloading\\s*=)", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /**
+     * Pictures are fetched when they come near the screen, not all at once: each has to be checked, and the ones somebody is
+     * looking at should not wait for a hundred others further down. Without quotes, so it fits into a page's own scripts too.
+     */
+    static String lazyPictures(String html) {
+        return IMG.matcher(html).replaceAll("<img loading=lazy");
+    }
+
     /** Pictures written into the page itself are checked too (inline_pictures.js). */
     public static String inlinePicturesScript() {
         if (inlinePictures == null) inlinePictures = resource("inline_pictures.js");
@@ -555,6 +565,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
                 + (ch ? "<style>" + YoutubeRestricted.HIDE_CSS + "</style><script>" + YoutubeRestricted.HIDE_SCRIPT + "</script>" + scriptsFor(r.host) : "")
                 + (js != null ? "<script>" + js + "</script>" : "")
                 + (noVideo ? NO_VIDEO_TAG : "");
+        if (isDocument(r) && pictureFilterFor(r) != null) html = lazyPictures(html);
         int head = html.toLowerCase(java.util.Locale.ROOT).indexOf("<head");
         if (head >= 0) {
             int close = html.indexOf('>', head);

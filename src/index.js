@@ -1375,7 +1375,7 @@ async function adminApiInner(request, env, url, session) {
       // normalization -- a hostname-looking regex silently drops anything that doesn't match
       // (a stray "*", a "https://" prefix, AdBlock-style "||...^" syntax), with no error, which
       // looked exactly like a save doing nothing at all when an entire pasted list was rejected.
-      return json({ ok: true, dnsBlocklist: next.dnsBlocklist, dnsAllowlist: next.dnsAllowlist });
+      return json({ ok: true, changes, dnsBlocklist: next.dnsBlocklist, dnsAllowlist: next.dnsAllowlist });
     }
     if (devConfig[2] === "master" && method === "PUT") {
       // The browser derives the hash (PBKDF2), so the code itself never reaches the server.

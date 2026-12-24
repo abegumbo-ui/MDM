@@ -90,6 +90,31 @@ public final class SkinShapeCheck {
         s.add(circle(0.5f, 0.5f, 0.45f, 3), new int[]{0, 0, 300, 300});
         check(s.closer().length == 0, "a face that fills a square picture: one look is enough");
 
+        // A strip of leg between trousers and a sock: the model is in doubt, the colour is the same as the face's.
+        int tan = 0xFFD9A588, shade = 0xFFC08F75, khaki = 0xFFB89A52;
+        for (int strip : new int[]{shade, khaki}) for (int held : new int[]{0, 1}) {
+            int[] legs = plain(w, h, khaki);
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+                if (y < h / 3) legs[y * w + x] = (x + y) % 3 == 0 ? shade : tan;
+                if (y > h * 0.7 && y < h * 0.75) legs[y * w + x] = strip;
+            }
+            float[] doubt = new float[S * S * K];
+            for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) {
+                int i = (y * S + x) * K;
+                if (y < S / 3) doubt[i + 3] = 9;
+                else {
+                    doubt[i + 4] = 9; // clothes
+                    if (y > S * 0.7 && y < S * 0.75) doubt[i + 2] = 7.2f; // perhaps skin
+                    if (held == 1) doubt[i + 5] = 8.6f; // or something in the hand
+                }
+            }
+            s = new SkinShape(w, h);
+            s.add(doubt, all);
+            s.paint(legs, null, null, "all");
+            boolean covered = legs[(int) (h * 0.725) * w + w / 2] == SkinMask.GREY;
+            check(covered == (strip == shade && held == 0) && legs[(int) (h * 0.5) * w + w / 2] == khaki, (strip == shade ? "the colour of their own skin" : "the colour of the trousers") + (held == 1 ? ", on a thing they hold" : "") + ": " + (covered ? "covered" : "stays"));
+        }
+
         // Two answers compared (the processor's and the graphics chip's).
         float[] one = circle(0.5f, 0.5f, 0.2f, 3), two = one.clone();
         check(SkinShape.different(one, two) == 0, "the same answer");
