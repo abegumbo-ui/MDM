@@ -109,6 +109,50 @@ public final class SkinShape {
         return out;
     }
 
+    /**
+     * SIDE x SIDE pixels of one tone, each spot set against its surroundings: in a picture that is nearly only black and white (an old print, a face in
+     * hard light) the model sees no skin at all, and like this it does. Some cloth looks like skin then too, so it is only for pictures where a face was
+     * found that the model missed (missed).
+     */
+    public static int[] even(int[] px) {
+        int n = SIDE, r = 28;
+        double[] s = new double[(n + 1) * (n + 1)], q = new double[(n + 1) * (n + 1)];
+        float[] v = new float[n * n];
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            int p = px[y * n + x], i = (y + 1) * (n + 1) + x + 1;
+            float g = v[y * n + x] = (((p >> 16) & 0xFF) + ((p >> 8) & 0xFF) + (p & 0xFF)) / 3f;
+            s[i] = g + s[i - 1] + s[i - n - 1] - s[i - n - 2];
+            q[i] = (double) g * g + q[i - 1] + q[i - n - 1] - q[i - n - 2];
+        }
+        int[] out = new int[n * n];
+        for (int y = 0; y < n; y++) for (int x = 0; x < n; x++) {
+            int x1 = Math.max(0, x - r), y1 = Math.max(0, y - r), x2 = Math.min(n, x + r + 1), y2 = Math.min(n, y + r + 1), a = (x2 - x1) * (y2 - y1);
+            int i1 = y1 * (n + 1), i2 = y2 * (n + 1);
+            double m = (s[i2 + x2] - s[i1 + x2] - s[i2 + x1] + s[i1 + x1]) / a, d = Math.sqrt(Math.max(0, (q[i2 + x2] - q[i1 + x2] - q[i2 + x1] + q[i1 + x1]) / a - m * m));
+            float g = v[y * n + x];
+            int e = (int) Math.max(0, Math.min(255, 0.75 * Math.max(0, Math.min(255, 125 + 58 * (g - m) / (d + 16))) + 0.25 * g));
+            out[y * n + x] = (px[y * n + x] & 0xFF000000) | e << 16 | e << 8 | e;
+        }
+        return out;
+    }
+
+    /** Is there a face where the model, after all its looks, saw hardly any skin? */
+    public boolean missed(List<NudeDetect.Det> faces) {
+        if (faces == null) return false;
+        for (NudeDetect.Det f : faces) {
+            int x1 = Math.max(0, (int) ((f.x + f.w * 0.25f) * gw / w)), x2 = Math.min(gw - 1, (int) ((f.x + f.w * 0.75f) * gw / w));
+            int y1 = Math.max(0, (int) ((f.y + f.h * 0.25f) * gh / h)), y2 = Math.min(gh - 1, (int) ((f.y + f.h * 0.75f) * gh / h));
+            float sum = 0;
+            int n = 0;
+            for (int y = y1; y <= y2; y++) for (int x = x1; x <= x2; x++) {
+                sum += skin[y * gw + x];
+                n++;
+            }
+            if (n > 0 && sum / n < 0.35f) return true;
+        }
+        return false;
+    }
+
     /** 256 x 256 pixels, as the model wants them: red, green, blue from -1 to 1. */
     public static float[] input(int[] px) {
         float[] in = new float[SIDE * SIDE * 3];

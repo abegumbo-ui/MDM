@@ -49,6 +49,13 @@ public final class FaceSpotsCheck {
         NudeDetect.Det d = f.get(0);
         check(Math.abs(d.w - 10) < 0.01 && Math.abs(d.x + d.w / 2 - 20) < 0.01 && Math.abs(d.y + d.h / 2 - 40) < 0.01, "in the picture's own pixels: " + d);
 
+        // Two looks: what both half see in the same place is a face; what one of them half sees is not.
+        NudeDetect.Det half = new NudeDetect.Det("FACE", 0.36f, 100, 40, 20, 24), other = new NudeDetect.Det("FACE", 0.5f, 10, 80, 20, 24);
+        NudeDetect.Det same = new NudeDetect.Det("FACE", 0.7f, 200 - 118, 41, 20, 24), mirrorOnly = new NudeDetect.Det("FACE", 0.65f, 20, 100, 12, 14);
+        List<NudeDetect.Det> two = FaceSpots.settle(java.util.Arrays.asList(half, other), java.util.Arrays.asList(same, mirrorOnly), 200);
+        check(two.size() == 2 && two.get(0) == half && Math.abs(two.get(1).x - 168) < 0.01, "both looks agree, or one is sure: " + two);
+        check(FaceSpots.settle(java.util.Arrays.asList(half, other), null, 200).isEmpty() && FaceSpots.unsure(java.util.Arrays.asList(half)), "half sure once is not enough");
+
         // A face too small for the skin model is covered where the face finder saw it.
         int w = 160, h = 120;
         int[] group = new int[w * h];
