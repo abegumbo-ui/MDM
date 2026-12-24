@@ -30,7 +30,7 @@ import java.util.Map;
  *   replaced by a plain grey picture of the same size.
  * - "skin": that, and the skin of people (faces and hands too) is covered by one smooth grey shape that
  *   follows it (SkinModel: a model on the phone; by colour, in squares, if this build has no model).
- * What else goes away completely (swimwear, short clothes, any person) is PictureKind.
+ * What else goes away completely (swimwear, short clothes, women, any person) is PictureCheck.
  * Pictures that cannot be read are not shown. Tiny pictures (icons) and SVG drawings pass through.
  * Videos are not touched: Android plays them where the Browser cannot paint over them.
  */
@@ -133,41 +133,11 @@ final class PictureGuard {
         }
         boolean levels = com.familymdm.agent.sitepolicy.PictureKind.above(remove);
         if (score < 0 && noModel && "nudity".equals(mode) && !levels) return passThrough(raw, type); // no checker in this build
-        com.familymdm.agent.sitepolicy.SkinShape shape = null;
-        java.util.List<com.familymdm.agent.sitepolicy.NudeDetect.Det> dets = null;
-        if (levels || "skin".equals(mode)) {
-            // The body-part detector sees what is bare whatever its colour; it also says whose skin is where
-            // for "women only / men only" (in doubt: covered). Null when this build has no detector.
-            dets = NudeNetRunner.detect(c, b);
-            shape = SkinModel.first(c, b);
-        }
-        // A level that cannot be checked on this phone removes the picture instead of letting it through.
-        if (levels && (shape == null || dets == null || com.familymdm.agent.sitepolicy.PictureKind.remove(remove, score, dets, shape.seen()))) {
-            byte[] gone = HiddenPicture.of(w, h);
-            cache.put(key, gone);
-            return image(gone);
-        }
-        if ("skin".equals(mode) && !(shape != null && com.familymdm.agent.sitepolicy.PictureKind.nobody(score, dets, shape.seen()))) {
-            int[] px = new int[w * h];
-            b.getPixels(px, 0, w, 0, 0, w, h);
-            if (dets != null) {
-                for (com.familymdm.agent.sitepolicy.NudeDetect.Det d : dets) {
-                    if (SkinMask.isPrivateExposed(d)) { // clearly bare private parts: the whole picture goes grey
-                        byte[] grey = HiddenPicture.of(w, h);
-                        cache.put(key, grey);
-                        return image(grey);
-                    }
-                }
-            }
-            com.familymdm.agent.sitepolicy.NudeDetect.People people = "all".equals(who) || dets == null ? null : new com.familymdm.agent.sitepolicy.NudeDetect.People(dets);
-            float covered = SkinModel.cover(c, b, shape, px, dets, people, who);
-            if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who);
-            if (covered > 0) {
-                b.setPixels(px, 0, w, 0, 0, w, h);
-                byte[] out = encode(b, w, h);
-                cache.put(key, out);
-                return image(out);
-            }
+        int what = PictureCheck.look(c, b, score, "skin".equals(mode), who, remove);
+        if (what != PictureCheck.AS_IS) {
+            byte[] out = what == PictureCheck.GONE ? HiddenPicture.of(w, h) : encode(b, w, h);
+            cache.put(key, out);
+            return image(out);
         }
         return passThrough(raw, type);
     }

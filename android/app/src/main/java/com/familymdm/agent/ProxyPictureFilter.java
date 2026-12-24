@@ -6,20 +6,17 @@ import android.graphics.BitmapFactory;
 
 import com.familymdm.agent.inspect.YoutubeInspector;
 import com.familymdm.agent.sitepolicy.NudityPrep;
-import com.familymdm.agent.sitepolicy.NudeDetect;
 import com.familymdm.agent.sitepolicy.PictureKind;
 import com.familymdm.agent.sitepolicy.SkinMask;
-import com.familymdm.agent.sitepolicy.SkinShape;
 
 import java.io.ByteArrayOutputStream;
-import java.util.List;
 
 /**
  * "Pictures in our Browser" for every browser that goes through Inspection (Chrome, Samsung
  * Internet, Edge...): each picture passes through here before the browser gets it, on the phone.
  * "nudity": a picture that may show nudity becomes plain grey. "skin": that, and the skin of people
  * covered by one smooth grey shape (SkinModel). "remove" says what else goes away completely: swimwear, short
- * clothes, any person (PictureKind). The same checks as our own Browser (PictureGuard there).
+ * clothes, women, any person (PictureCheck). The same checks as our own Browser (PictureGuard there).
  */
 final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
     private static final int MAX_SIDE = 1024, TINY = 48;
@@ -57,21 +54,11 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         int w = b.getWidth(), h = b.getHeight();
         float nudity = NudityCheck.score(c, b);
         if (nudity >= cutOff) return HiddenPicture.of(w, h);
-        boolean levels = PictureKind.above(remove);
-        if (!skin && !levels) return null;
-        List<NudeDetect.Det> dets = NudeNetRunner.detect(c, b);
-        SkinShape shape = SkinModel.first(c, b);
-        // A level that cannot be checked on this phone removes the picture instead of letting it through.
-        if (levels && (shape == null || dets == null || PictureKind.remove(remove, nudity, dets, shape.seen()))) return HiddenPicture.of(w, h);
-        if (!skin || shape != null && PictureKind.nobody(nudity, dets, shape.seen())) return null;
-        int[] px = new int[w * h];
-        b.getPixels(px, 0, w, 0, 0, w, h);
-        NudeDetect.People people = "all".equals(who) || dets == null ? null : new NudeDetect.People(dets);
-        float covered = SkinModel.cover(c, b, shape, px, dets, people, who);
-        if (covered < 0) covered = SkinMask.cover(px, w, h, people, who); // no model in this build: by colour, in squares
-        if (covered <= 0) return null;
-        b.setPixels(px, 0, w, 0, 0, w, h);
-        return b.hasAlpha() ? png(b) : jpeg(b);
+        switch (PictureCheck.look(c, b, nudity, skin, who, remove)) {
+            case PictureCheck.GONE: return HiddenPicture.of(w, h);
+            case PictureCheck.COVERED: return b.hasAlpha() ? png(b) : jpeg(b);
+            default: return null;
+        }
     }
 
     private static byte[] grey(int w, int h) {

@@ -17,7 +17,11 @@ android-jelly/app/src/main/assets/nsfw.tflite
 android-jelly/app/src/main/assets/nudenet320.tflite
 android/app/src/main/assets/nudenet320.tflite
 android/app/src/main/assets/skinshape.tflite
+android/app/src/main/assets/person.tflite
+android/app/src/main/assets/facekind.bin
 android-jelly/app/src/main/assets/skinshape.tflite
+android-jelly/app/src/main/assets/person.tflite
+android-jelly/app/src/main/assets/facekind.bin
 android-jelly/.gradle/
 android-jelly/build/
 android-jelly/app/build/

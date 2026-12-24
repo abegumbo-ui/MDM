@@ -103,7 +103,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     for (const w of ["Websites blocked in this app", "chess-chat.com", "Block in this app"]) assert.ok(appPage.includes(w), "the app's page shows: " + w);
     vm.runInContext("appSel=null;__d.config.appSiteBlocks={}", ctx);
     const pics = tryRender("pictures page with a level", "__d.config.blockImages=false;goTo('pictures')");
-    for (const w of ["What goes away", "Nudity and swimwear", "Any picture with a person", "Cover skin in the pictures that stay", "How sure the nudity check has to be", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
+    for (const w of ["What goes away", "Nudity and swimwear", "Any picture with a woman", "Any picture with a person", "Cover skin in the pictures that stay", "How sure the nudity check has to be", "A different level for one browser", "Our Browser and YouTube"]) assert.ok(pics.includes(w), "the Pictures page shows: " + w);
     // The choices and the skin switch each keep the other: covering skin goes with any of them.
     const pick = (code) => JSON.parse(vm.runInContext("(function(){var c={};" + code + ";return JSON.stringify([pictureChoice(c),c.pictureGuard||'off',c.pictureRemove||'',!!c.blockImages,picturesLine(c)])})()", ctx));
     assert.deepEqual(pick("setPictureChoice(c,'swim')"), ["swim", "nudity", "swim", false, "Nudity and swimwear removed"]);

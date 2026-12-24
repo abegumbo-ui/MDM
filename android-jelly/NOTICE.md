@@ -22,3 +22,9 @@ app and of the MDM Agent, which also uses it, is public at https://github.com/ab
 "Cover skin" uses Google's MediaPipe SelfieMulticlass (256x256) model, unchanged, under the Apache License 2.0
 (https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass). It is "skinshape.tflite" in the
 "models" release; the licence text is in SKINSHAPE-LICENSE.txt there.
+
+## Person finder and man/woman checker
+
+"Remove any picture with a woman / a person" uses Google's EfficientDet-Lite0 (person.tflite, unchanged) and the
+man/woman part of Intel's age-gender-recognition-retail-0013 from the Open Model Zoo (facekind.bin, repacked by
+tools/facekind/pack.py), both under the Apache License 2.0. Both files and PEOPLE-LICENSES.txt are in the "models" release.

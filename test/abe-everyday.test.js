@@ -44,14 +44,16 @@ test("a channel or a singer is looked up, never opened as the whole of YouTube",
 });
 test("what was already stricter is never loosened", () => {
   assert.deepEqual(say("i dont want him to see pictures of women online", { ...base, blockImages: true }).actions, []);
-  assert.deepEqual(say("i dont want him to see pictures of women online", { ...base, pictureGuard: "skin" }).actions, []);
+  assert.deepEqual(say("i dont want him to see pictures of women online", { ...base, pictureGuard: "nudity", pictureRemove: "people" }).actions, []);
+  assert.deepEqual(patch(say("i dont want him to see pictures of women online", { ...base, pictureGuard: "skin" })), { pictureRemove: "women" }, "covering skin stays on");
   assert.deepEqual(say("dont let strangers call him", { ...base, callsIn: "list" }).actions, []);
   assert.deepEqual(say("no gambling sites").actions, []);
   assert.ok(say("turn off the filter for 10 minutes").actions.length === 0);
   assert.ok(say("remove lockguard").actions.length === 0);
 });
 test("web safety in plain words", () => {
-  assert.deepEqual(patch(say("i dont want him to see pictures of women online")), { pictureGuard: "skin", skinWho: "women" });
+  assert.deepEqual(patch(say("i dont want him to see pictures of women online")), { pictureGuard: "nudity", pictureRemove: "women" });
+  assert.deepEqual(patch(say("cover the skin of women in pictures")), { pictureGuard: "skin", skinWho: "women" });
   assert.deepEqual(patch(say("stop videos from playing on websites")), { blockVideos: true });
   assert.deepEqual(patch(say("he keeps getting ads")), { blockAds: true });
   assert.deepEqual(patch(say("dont let him use incognito")), { "chromePolicy/noIncognito": true });
@@ -182,6 +184,8 @@ test("pictures that go away: swimwear, short clothing, any person", () => {
   const on = say("hide pictures with bikinis", { ...base, pictureGuard: "nudity", pictureRemove: "short" });
   assert.deepEqual(on.actions, []);
   assert.match(on.say, /already on/);
+  assert.deepEqual(patch(say("hide pictures with short skirts", { ...base, pictureGuard: "nudity", pictureRemove: "women" })), { pictureRemove: "short" }, "women does not hold short clothing");
+  assert.deepEqual(patch(say("no pictures of men and women")), { pictureGuard: "nudity", pictureRemove: "people" });
 });
 test("a no in front of let or allow is a no: WhatsApp pictures, Status and Channels", () => {
   for (const t of ["dont let him send pictures on whatsapp", "do not let him send photos on whatsapp", "never let her send videos on whatsapp", "no pictures on whatsapp"]) assert.deepEqual(patch(say(t)), { waTextOnly: true }, t);

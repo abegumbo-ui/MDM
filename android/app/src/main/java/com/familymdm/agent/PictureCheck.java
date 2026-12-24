@@ -1,0 +1,108 @@
+package com.familymdm.agent;
+
+import android.content.Context;
+import android.graphics.Bitmap;
+import android.graphics.BitmapShader;
+import android.graphics.Canvas;
+import android.graphics.Matrix;
+import android.graphics.Paint;
+import android.graphics.Shader;
+import android.util.Log;
+
+import com.familymdm.agent.sitepolicy.FaceKind;
+import com.familymdm.agent.sitepolicy.NudeDetect;
+import com.familymdm.agent.sitepolicy.PictureKind;
+import com.familymdm.agent.sitepolicy.SkinMask;
+import com.familymdm.agent.sitepolicy.SkinShape;
+
+import java.io.InputStream;
+import java.util.List;
+
+/**
+ * What happens to a picture that passed the nudity check: it goes away completely (swimwear, short clothes, a woman, any
+ * person), its skin is covered, or it stays as it is. The app (Chrome and the other browsers) and our Browser each have
+ * this same file. The quick checks come first, so a picture without anybody in it is done early.
+ */
+final class PictureCheck {
+    private PictureCheck() {}
+
+    static final int AS_IS = 0, COVERED = 1, GONE = 2;
+    private static final int MOST_FACES = 6;
+    private static FaceKind faces;
+    private static boolean noFaces;
+
+    /**
+     * @param b      the picture (it can be changed); its skin is painted over in place when the answer is COVERED
+     * @param nudity what the nudity check said, -1 when it could not look
+     * @param who    whose skin: "all", "women" or "men"
+     * @param remove which pictures go away completely (PictureKind.LEVELS)
+     */
+    static int look(Context c, Bitmap b, float nudity, boolean skin, String who, String remove) {
+        boolean levels = PictureKind.above(remove);
+        if (!skin && !levels) return AS_IS;
+        List<NudeDetect.Det> dets = NudeNetRunner.detect(c, b);
+        float person = PersonFinder.score(c, b);
+        // A level that cannot be checked on this phone removes the picture instead of letting it through.
+        if (levels && (dets == null || person < 0)) return GONE;
+        if (PictureKind.nobody(nudity, dets, person)) return AS_IS;
+        if (PictureKind.enough(remove, person)) return GONE;
+        // Clearly bare private parts: covering is not enough, whatever was chosen.
+        if (dets != null) for (NudeDetect.Det d : dets) if (SkinMask.isPrivateExposed(d)) return GONE;
+        boolean tell = "women".equals(remove) || skin && !"all".equals(who);
+        NudeDetect.People people = tell && dets != null ? people(c, b, dets) : null;
+        SkinShape shape = SkinModel.first(c, b);
+        if (levels && (shape == null || PictureKind.remove(remove, nudity, dets, shape.seen(), person, people))) return GONE;
+        if (!skin) return AS_IS;
+        int w = b.getWidth(), h = b.getHeight();
+        int[] px = new int[w * h];
+        b.getPixels(px, 0, w, 0, 0, w, h);
+        float covered = SkinModel.cover(c, b, shape, px, dets, people, who);
+        if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who); // no model: by colour, in squares
+        if (covered <= 0) return AS_IS;
+        b.setPixels(px, 0, w, 0, 0, w, h);
+        return COVERED;
+    }
+
+    private static synchronized FaceKind faces(Context c) {
+        if (faces == null && !noFaces) {
+            try (InputStream in = c.getAssets().open("facekind.bin")) {
+                faces = FaceKind.read(in);
+            } catch (Throwable e) {
+                noFaces = true;
+                Log.w("PictureCheck", "the man/woman checker could not start", e);
+            }
+        }
+        return faces;
+    }
+
+    /** Whose faces are in the picture; null when that cannot be told at all (then everyone counts). */
+    private static NudeDetect.People people(Context c, Bitmap b, List<NudeDetect.Det> dets) {
+        FaceKind f = faces(c);
+        if (f == null) return null;
+        try {
+            List<NudeDetect.Det> found = NudeDetect.People.faces(dets, MOST_FACES);
+            int[] kinds = new int[found.size()];
+            for (int i = 0; i < kinds.length; i++) {
+                NudeDetect.Det d = found.get(i);
+                float size = Math.max(d.w, d.h), side = size * FaceKind.GROW, k = FaceKind.SIDE / side;
+                Matrix m = new Matrix();
+                m.setTranslate(-(d.x + d.w / 2 - side / 2), -(d.y + d.h / 2 - side / 2));
+                m.postScale(k, k);
+                BitmapShader s = new BitmapShader(b, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP);
+                s.setLocalMatrix(m);
+                Paint p = new Paint(Paint.FILTER_BITMAP_FLAG);
+                p.setShader(s);
+                Bitmap face = Bitmap.createBitmap(FaceKind.SIDE, FaceKind.SIDE, Bitmap.Config.ARGB_8888);
+                new Canvas(face).drawPaint(p);
+                int[] px = new int[FaceKind.SIDE * FaceKind.SIDE];
+                face.getPixels(px, 0, FaceKind.SIDE, 0, 0, FaceKind.SIDE, FaceKind.SIDE);
+                face.recycle();
+                kinds[i] = FaceKind.of(f.man(px), size);
+            }
+            return new NudeDetect.People(found, kinds);
+        } catch (Throwable e) {
+            Log.w("PictureCheck", "faces could not be told apart", e);
+            return null;
+        }
+    }
+}

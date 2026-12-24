@@ -131,6 +131,38 @@ public final class NudeDetect {
      */
     public static final class People {
         final List<Area> women = new ArrayList<>(), men = new ArrayList<>();
+        /** How many faces could not be told apart (small ones, mostly). */
+        private int unsure;
+
+        /**
+         * With every face looked at by the man/woman checker (FaceKind.of, one answer for each entry of faces). The
+         * detector's own idea of who is a man is not used here: it calls most men in ordinary clothes women.
+         */
+        public People(List<Det> faces, int[] kinds) {
+            for (int i = 0; i < faces.size(); i++) {
+                Det d = faces.get(i);
+                if (kinds[i] == FaceKind.UNSURE) { unsure++; continue; }
+                (kinds[i] == FaceKind.WOMAN ? women : men).add(body(d));
+            }
+        }
+
+        /** At least one man's face, and no other face that is or may be a woman's. */
+        public boolean onlyMen() {
+            return !men.isEmpty() && women.isEmpty() && unsure == 0;
+        }
+
+        /** The faces among what the detector found, the biggest first, at most `most`. */
+        public static List<Det> faces(List<Det> dets, int most) {
+            List<Det> f = new ArrayList<>();
+            if (dets != null) for (Det d : dets) if (d.label.startsWith("FACE_")) f.add(d);
+            Collections.sort(f, (p, q) -> Float.compare(q.w * q.h, p.w * p.h));
+            return f.size() > most ? new ArrayList<>(f.subList(0, most)) : f;
+        }
+
+        /** From the face down: 1.5 face widths to each side, 8 face heights down. */
+        private static Area body(Det d) {
+            return new Area(d.x - 1.5f * d.w, d.y - 0.5f * d.h, d.x + 2.5f * d.w, d.y + 8f * d.h);
+        }
 
         public People(List<Det> dets) {
             for (Det d : dets) {
@@ -139,7 +171,7 @@ public final class NudeDetect {
                 boolean male = d.label.startsWith("MALE_") || d.label.equals("FACE_MALE");
                 if (!female && !male) continue; // belly, feet, armpits... say nothing about who
                 Area a = face
-                        ? new Area(d.x - 1.5f * d.w, d.y - 0.5f * d.h, d.x + 2.5f * d.w, d.y + 8f * d.h)
+                        ? body(d)
                         : new Area(d.x - 0.3f * d.w, d.y - 0.3f * d.h, d.x + 1.3f * d.w, d.y + 1.3f * d.h);
                 (female ? women : men).add(a);
             }

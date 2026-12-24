@@ -837,7 +837,7 @@ function renderBrowserGlance(m,b){
  rows.push(['Web',level+(fs&&(fs.tier==='moderate'||fs.tier==='strict')?(fs.ready?' · lists ready':' · lists not ready yet'):'')]);
  rows.push(['Search',c.searchOff?'Off':'Google'+(c.safeSearchOff?'':', SafeSearch on')]);
  rows.push(['Adult sites',c.adultListOff?'Built-in list off':'Built-in list blocks them']);
- const pics=c.blockImages?'No pictures at all':((c.pictureGuard||'off')==='off'?'All shown':{nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Nudity, swimwear and short clothing removed',people:'Any picture with a person removed'}[c.pictureRemove||'nudity']+(c.pictureGuard==='skin'?', skin covered ('+({all:'everyone',women:'women only',men:'men only'}[c.skinWho||'all'])+')':''));
+ const pics=c.blockImages?'No pictures at all':((c.pictureGuard||'off')==='off'?'All shown':{nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Nudity, swimwear and short clothing removed',women:'Any picture with a woman removed',people:'Any picture with a person removed'}[c.pictureRemove||'nudity']+(c.pictureGuard==='skin'?', skin covered ('+({all:'everyone',women:'women only',men:'men only'}[c.skinWho||'all'])+')':''));
  rows.push(['Pictures',pics+((c.noPictureSites||[]).length?' · no pictures on '+c.noPictureSites.length+' site'+(c.noPictureSites.length===1?'':'s'):'')]);
  rows.push(['Videos',(c.pictureGuard==='skin'&&!c.blockImages)?'Skin covered':'Shown']);
  rows.push(['YouTube',{auto:'Follows the level',channels:'Allowed channels only',restricted:'Restricted (search, no feeds)'}[c.youtubeMode||'auto']]);
