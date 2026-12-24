@@ -236,6 +236,10 @@ function renderAppRequests(m,dv){
   }else if(r.kind==='selfinstall'){
    row.append(btn('Let it update itself','',async function(){const s=new Set(dv.config.selfUpdateApps||[]);s.add(r.pkg);dv.config.selfUpdateApps=[...s];
     await saveConfigFor(dv,r.label+' may update itself. Ask them to press its Update button again in a minute (Android asks them to confirm).');await dismiss()}));
+  }else if(r.kind==='fileapp'){
+   const a={p:r.pkg,l:r.label,f:r.f,s:r.s};
+   row.append(btn('Let it online','',async function(){await letOnline(dv,a,false);await dismiss()}));
+   if(r.s)row.append(btn('Always, updates too','tonal',async function(){await letOnline(dv,a,true);await dismiss()}));
   }else if(r.kind==='install'){
    row.append(btn('Approve: install it','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'installHeld',args:{id:r.pkg}});snack('Approved. The phone installs it '+pickupNext()+'.');await dismiss()}),
     btn('Say no','outline',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'dropHeld',args:{id:r.pkg}});snack('Refused. The file is deleted from the phone.');await dismiss()}));
@@ -264,11 +268,52 @@ function renderAppRequests(m,dv){
    if(r.minutes!==60)row.append(allowApp('Allow for 1 hour',60));
    row.append(timeBtn('Allow for…',async function(m){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg,until:Date.now()+m*60000};await saveConfigFor(dv,'Allowed for '+fmtMin(m)+'. It appears on the phone '+pickup()+'.');await dismiss('yes')}));
   }
-  row.append(btn(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
+  row.append(btn(r.kind==='fileapp'?'Keep it offline':r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
   tidyRequest(row);
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
-   h('div',{class:'mute small'},(r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),r.note?h('div',{style:'margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface-3);font-size:15px'},'“'+r.note+'”'):null,row)))}
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='fileapp'?r.label+' isn’t from an app store':r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+   h('div',{class:'mute small'},(r.kind==='fileapp'?'It has no internet. '+fileFrom(r.by)+' · '+r.pkg+' · ':r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),r.note?h('div',{style:'margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface-3);font-size:15px'},'“'+r.note+'”'):null,row)))}
  m.append(rc)}
+/** Where an app that is not from a store came from, in words (AppOrigin.java says which). */
+function fileFrom(by){return by==='computer'?'Put on from a computer':by==='phone'?'Copied from another phone':!by||by==='file'?'Put on from a file':'Put on by '+by}
+/** An app from a file may go online: this very version, or every version from whoever made it. */
+async function letOnline(dv,a,always){
+ const l=Object.assign({},dv.config.fileAppsLet||{});l[a.p]=always&&a.s?{s:a.s}:{f:a.f};dv.config.fileAppsLet=l;
+ await saveConfigFor(dv,(a.l||a.p)+' may go online '+pickup()+'.')}
+/** A phone that does not say what it has from a file runs a LockGuard from before this. */
+function needsNewest(dv){return dv.info&&dv.info.build&&!Array.isArray(dv.info.fileApps)?h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Works once this phone has the newest LockGuard.'):null}
+/** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
+function renderFileApps(m,dv){
+ const c=dv.config,i=dv.info||{},all=Array.isArray(i.fileApps)?i.fileApps:[],bad=Array.isArray(i.badBrowsers)?i.badBrowsers:[];
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Apps not from an app store'),
+  h('div',{class:'mute',style:'margin-bottom:10px'},'An app from a file can be anything, even a browser somebody built at home that goes around the filter.'));
+ card.append(simpleSwitch('No internet until I say so','It opens, but stays offline until you let it online. Apps from an app store and the ones you send from here are not touched.',!c.fileAppsOpen,function(on){
+  if(!on&&!confirm('Let every app from a file go online? A browser somebody built at home could then open any website, without the filter.')){render();return}
+  c.fileAppsOpen=!on;save(on?'Apps from a file have no internet until you say so.':'Apps from a file go online by themselves.')}));
+ if(needsNewest(dv))card.append(needsNewest(dv));
+ const nonet=c.networkBlocklist||{};
+ const line=function(a,text,btns){const row=h('div',{class:'row',style:'margin-top:8px'});for(const b of btns)row.append(b);
+  return h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},a.l||a.p),h('div',{class:'mute small'},text),btns.length?row:null))};
+ const shut=all.filter(function(a){return a.st==='closed'&&!(c.fileAppsLet||{})[a.p]}),on=all.filter(function(a){return a.st==='let'||(a.st==='closed'&&(c.fileAppsLet||{})[a.p])}),old=all.filter(function(a){return a.st==='old'});
+ for(const a of shut)card.append(line(a,(c.fileAppsOpen?'Online. ':'No internet. ')+fileFrom(a.by)+(a.at?' '+ago(a.at):'')+' · '+a.p,c.fileAppsOpen?[]:[
+  btn('Let it online','',async function(){await letOnline(dv,a,false);render()}),a.s?btn('Always, updates too','tonal',async function(){await letOnline(dv,a,true);render()}):null].filter(Boolean)));
+ for(const a of on)card.append(line(a,'Online, because you said so'+((c.fileAppsLet||{})[a.p]&&c.fileAppsLet[a.p].s?', updates too':' (a changed version asks again)')+' · '+a.p,[
+  btn('Take it offline','outline',async function(){const l=Object.assign({},c.fileAppsLet||{});delete l[a.p];c.fileAppsLet=l;save((a.l||a.p)+' goes offline '+pickup()+'.')})]));
+ if(old.length)fold(card,'oldfiles','On the phone since before ('+old.length+')',function(x){
+  x.append(h('div',{class:'mute small'},'These were here already, so they keep their internet.'));
+  for(const a of old)x.append(line(a,(nonet[a.p]?'No internet · ':'')+a.p,[nonet[a.p]?btn('Give it internet','outline',async function(){const n=Object.assign({},c.networkBlocklist||{});delete n[a.p];c.networkBlocklist=n;save((a.l||a.p)+' may go online '+pickup()+'.')})
+   :btn('Take its internet away','outline',async function(){const n=Object.assign({},c.networkBlocklist||{});n[a.p]={paused:false};c.networkBlocklist=n;save((a.l||a.p)+' has no internet '+pickup()+'.')})]))});
+ for(const p of bad){const a=(dv.packages||[]).find(function(x){return x.p===p});
+  card.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},((a&&a.l)||p)+' can’t be filtered'),h('div',{class:'mute small'},'It doesn’t accept the filter’s certificate, so no website opens in it. Chrome, Samsung Internet and our own Browser work.'))))}
+ m.append(card)}
+/** Photos inside Google Maps and Waze. */
+function renderAppPictures(m,dv){
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Pictures in Maps and Waze'),h('div',{class:'mute',style:'margin-bottom:10px'},'Photos of places, people and ads. The map, the search and the directions keep working.'));
+ card.append(simpleSwitch('No pictures in Google Maps','Photos, videos of places and Street View.',!!c.mapsNoPictures,function(on){c.mapsNoPictures=on;save(on?'Google Maps shows no pictures '+pickup()+'.':'Google Maps shows its pictures again.')}));
+ card.append(simpleSwitch('No pictures in Waze','Photos of places and people, and pictures in ads.',!!c.wazeNoPictures,function(on){c.wazeNoPictures=on;save(on?'Waze shows no pictures '+pickup()+'.':'Waze shows its pictures again.')}));
+ if(needsNewest(dv))card.append(needsNewest(dv));
+ m.append(card)}
 /** ' · goes away at 12:00 AM', for a request that ends before its day is over. */
 function goesAway(r){return r.until&&r.until-r.at<86340000?' · goes away at '+new Date(r.until).toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}):''}
 

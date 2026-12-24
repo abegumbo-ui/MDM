@@ -55,7 +55,7 @@ function fold(box,key,title,fill){
 /* ---------- which cards are on which tab ---------- */
 const PAGES={
  'apps/main':function(m,d){waitLine(m,d);essApps(m,d)},
- 'apps/rules':function(m,d){renderAppsRule(m,d);renderAppGroups(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
+ 'apps/rules':function(m,d){renderAppsRule(m,d);if(!d.isWindows&&!d.isBrowser)renderFileApps(m,d);renderAppGroups(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
  'apps/get':function(m,d){renderPlayInstall(m,d);renderStore(m,d);renderApkInstall(m,d);renderGivePermissions(m,d)},
  'apps/updates':function(m,d){renderUpdatesSection(m,d)},
  'apps/appstore':function(m,d){renderAppStore(m,d)},
@@ -72,7 +72,7 @@ const PAGES={
  'time/shabbos':function(m,d){renderQuietMode(m,d)},
  'browser/main':function(m,d){waitLine(m,d);essWebLevel(m,d);essSafeBrowsing(m,d)},
  'browser/sites':function(m,d){waitLine(m,d);renderAbeApproved(m,d);essSites(m,d);renderSiteSchedules(m,d);renderAppSiteBlocks(m,d);renderSiteCode(m,d)},
- 'browser/pictures':function(m,d){essPictures(m,d)},
+ 'browser/pictures':function(m,d){essPictures(m,d);if(!d.isWindows&&!d.isBrowser)renderAppPictures(m,d)},
  'browser/words':function(m,d){renderBlockedWords(m,d);renderFilterSchedule(m,d)},
  'browser/history':function(m,d){renderSitesVisited(m,d)},
  'browser/advanced':function(m,d){renderSites(m,d,'apps');renderInAppBrowsers(m,d);renderNetworkFilterOff(m,d);renderInspection(m,d)},

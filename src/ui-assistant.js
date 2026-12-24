@@ -48,7 +48,7 @@ function assistantStatus(d,q){
 /** The phone's waiting requests, oldest first, as the assistant reads them. */
 function assistantRequests(d){
  const out=[];
- for(const r of d.appRequests||[])out.push({kind:r.kind,pkg:r.pkg,label:r.label,key:'a:'+r.key,rkey:r.key,at:r.at,minutes:r.minutes,note:r.note});
+ for(const r of d.appRequests||[])out.push({kind:r.kind,pkg:r.pkg,label:r.label+(r.kind==='fileapp'?' (not from an app store) going online':''),key:'a:'+r.key,rkey:r.key,at:r.at,minutes:r.minutes,note:r.note});
  for(const r of d.siteRequests||[]){let host='';try{host=new URL(r.url).hostname.replace(/^www\./,'')}catch(e){}out.push({kind:'site',host:host,url:r.url,key:'s:'+r.url,at:r.at,minutes:r.minutes,note:r.note,abe:r.abe||null})}
  return out.sort(function(a,b){return (a.at||0)-(b.at||0)})}
 /** Undo: puts back only what this change touched, so anything changed by hand since then stays. */

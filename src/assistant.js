@@ -2970,7 +2970,7 @@ export function assistantReply(input0, ctx0) {
     return rankAll(q, ["switch"]).slice(0, 6).filter((x) => x.sc >= 0.55).map((x) => ({ t: x.c.t, g: x.c.g, s: x.c.s, on: x.c.on, off: x.c.off, card: x.c.card, sc: x.sc, where: placeOf(x.c) }));
   }
   // Ground rules for switches: Abe never loosens these, whatever is asked (the parent can on the page itself).
-  const WEAK = { coverWhole: false, freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneDashboard: true, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
+  const WEAK = { fileAppsOpen: true, mapsNoPictures: false, wazeNoPictures: false, coverWhole: false, freezeOnVpnDrop: false, filterLockdown: false, networkFilterOff: true, tlsInspectionOff: true, tlsInspection: false, safeSearch: false, safeSearchOff: true, blockImageSearch: false, blockImages: false, protectScreens: false, approveNew: false, lockSettings: false, blockAccessibility: false, accessGate: false, filterFast: true, phoneDashboard: true, abeAutoApprove: true, appsFilterDefault: "skip", inspectSkipGoogle: true, internetOnlyApps: false };
   const weakens = (k, v) => k in WEAK && (v === null || v === undefined ? false : v) === WEAK[k]; // "taken away" counts as off
   function setSwitch(hit, on, name) {
     const patch = on ? hit.on : hit.off;
@@ -3635,6 +3635,12 @@ export function assistantReply(input0, ctx0) {
       if (/\b(pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(text only|just|only)\b/.test(s)) patch.waTextOnly = !off;
       return { kind: "waParts", patch };
     }
+    // Photos inside Google Maps and Waze. Hiding them is his to do; showing them again is the parent's own switch.
+    if (/\b(?:maps?|waze)\b/.test(s) && /\b(?:pictures?|pics?|photos?|images?|street ?view)\b/.test(s) && !/^(?:does|do|did|is|are|what|why|how|when|which)\b/.test(s)) {
+      const no = /\b(?:dont|do not|doesnt|not|never|cant|cannot|shouldnt|stop|without|no|hide|block|remove|take|get rid|turn off|close|disable)\b/.test(s);
+      const waze = /\bwaze\b/.test(s), maps = /\bmaps?\b/.test(s) && !(waze && /\bwaze maps?\b/.test(s));
+      return { kind: "mapPictures", hide: no || !/\b(?:show|allow|unblock|open|turn on|back on|let|bring back|give back)\b/.test(s), maps, waze };
+    }
     // YouTube's mode and SafeSearch (stricter only).
     if (/\byoutube\b/.test(s) && /\b(restricted|channels|approved channels|only channels|normal|open|auto)\b/.test(s) && !w.at) {
       const mode = /\bchannels\b/.test(s) ? "channels" : /\brestricted\b/.test(s) ? "restricted" : /\bauto\b/.test(s) ? "auto" : "open";
@@ -3846,6 +3852,11 @@ export function assistantReply(input0, ctx0) {
         return { say: "Downloading the video on the phone. It shows up in its Downloads.", actions: [{ type: "command", cmd: "download", args: { url: r.url } }] };
       case "lookup":
         return { say: "", lookup: r.name, webQuery: "is " + r.name + " safe for kids", actions: [] };
+      case "mapPictures": {
+        const names = [r.maps && "Google Maps", r.waze && "Waze"].filter(Boolean).join(" and ");
+        if (!r.hide) return { say: "I don’t loosen the filter. You can show the pictures in " + names + " again under Websites, Pictures.", ask: { question: "Open it?", options: [{ label: "Open Pictures", go: { g: "browser", s: "pictures", t: "Pictures in Maps and Waze" } }], optional: true }, actions: [], guarded: true };
+        return { say: "Hid the pictures in " + names + ". The map and the directions keep working.", actions: [{ type: "config", patch: { ...(r.maps ? { mapsNoPictures: true } : {}), ...(r.waze ? { wazeNoPictures: true } : {}) } }] };
+      }
       case "waParts": {
         const p = r.patch, parts = [];
         if ("blockWaStatus" in p) parts.push("Status " + (p.blockWaStatus ? "closed" : "open"));
