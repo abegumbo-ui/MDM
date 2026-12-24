@@ -120,6 +120,13 @@ final class SkinModel {
         small.getPixels(px, 0, side, 0, 0, side, side);
         small.recycle();
         if (from != picture) from.recycle();
+        if (!run(c, shape, px, part)) return false;
+        return !SkinShape.oneTone(px) || run(c, shape, SkinShape.warm(px), part);
+    }
+
+    /** One look of the model at 256 x 256 pixels; what it says about them goes into the shape. */
+    private static boolean run(Context c, SkinShape shape, int[] px, int[] part) throws InterruptedException {
+        int side = SkinShape.SIDE;
         float[] x = SkinShape.input(px), y = new float[side * side * SkinShape.KINDS];
         Runner r = take(c);
         if (r == null) return false;

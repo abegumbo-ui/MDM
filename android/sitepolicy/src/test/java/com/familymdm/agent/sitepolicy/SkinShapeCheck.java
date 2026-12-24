@@ -121,6 +121,18 @@ public final class SkinShapeCheck {
         s.paint(px, bare, null, "all");
         check(px[125 * w + 130] == SkinMask.GREY && px[125 * w + 300] == blue, "a bare part from the other detector is covered");
 
+        // Black-and-white pictures are known, and looked at in warm tones too.
+        int[] greyPhoto = new int[1000], almost = new int[1000], brown = new int[1000];
+        for (int i = 0; i < 1000; i++) {
+            int v = i % 256;
+            greyPhoto[i] = 0xFF000000 | v * 0x010101;
+            brown[i] = 0xFF000000 | Math.min(255, 20 + v * 9 / 10) << 16 | (10 + v * 8 / 10) << 8 | v * 6 / 10;
+            almost[i] = i % 10 == 0 ? 0xFFC06040 : greyPhoto[i];
+        }
+        int[] warm = SkinShape.warm(new int[]{0xFF808080, 0xFFFFFFFF, 0x00101010});
+        check(SkinShape.oneTone(greyPhoto) && SkinShape.oneTone(brown) && !SkinShape.oneTone(almost) && !SkinShape.oneTone(plain(10, 10, wood)), "a black-and-white or old brown photo is told from a colour one");
+        check(((warm[0] >> 16) & 0xFF) > ((warm[0] >> 8) & 0xFF) && ((warm[0] >> 8) & 0xFF) > (warm[0] & 0xFF) && ((warm[1] >> 16) & 0xFF) == 255 && (warm[2] >>> 24) == 0, "warm tones: redder, never past white, see-through stays");
+
         // See-through parts of a picture stay see-through.
         s = new SkinShape(60, 50);
         s.add(circle(0.5f, 0.5f, 0.3f, 3), new int[]{0, 0, 60, 50});
