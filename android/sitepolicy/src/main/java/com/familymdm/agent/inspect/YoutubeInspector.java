@@ -352,7 +352,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         return f.filter(picture, r.headers == null ? null : r.headers.get("User-Agent"));
     }
 
-    private String videoScriptFor(InspectProxy.Request r) {
+    String videoScriptFor(InspectProxy.Request r) {
         if (nudityVideoScript != null && !nudityVideoSites.isEmpty() && inList(nudityVideoSites, r.host)) return nudityVideoScript;
         if (siteVideoScript != null && !filterVideoSites.isEmpty() && inList(filterVideoSites, r.host)) return siteVideoScript;
         // "Allow as they are" chosen for a site's videos: the general video cover skips it.

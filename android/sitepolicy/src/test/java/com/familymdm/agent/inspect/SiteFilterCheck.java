@@ -53,7 +53,11 @@ public final class SiteFilterCheck {
         String page = new String(y.rewrite(vidDoc, "<html><head></head><body>hi</body></html>".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
         check(page.contains(script) && page.indexOf(script) < page.indexOf("</head>"), "...and the video skin script is added to its head");
         InspectProxy.Request picDoc = req("filterpics.example", "/", null, "document");
-        check(!y.rewrites(picDoc, "text/html"), "Filter chosen for PICTURES does not add the video script to that site's pages");
+        check(y.videoScriptFor(picDoc) == null, "Filter chosen for PICTURES does not add the video script to that site's pages");
+        String withPictures = new String(y.rewrite(picDoc, "<html><head></head><body>x</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)), java.nio.charset.StandardCharsets.UTF_8);
+        check(y.rewrites(picDoc, "text/html") && y.wantsIdentity(picDoc) && withPictures.contains("__mdmInline") && withPictures.contains("ask.mdm.invalid/picture"), "...but pictures written into its pages are looked at too");
+        check(!y.rewrites(req("pics.example", "/part", null, "empty"), "text/html"), "pieces a page loads later are left alone (its script sees what they put on the page)");
+        check(y.inlinePicture(req("ask.mdm.invalid", "/picture", "https://elsewhere.example/", "empty"), jpeg) == null, "a picture inside a page of a site without a filter stays as it is");
         InspectProxy.Request plainDoc = req("plain.example", "/", null, "document");
         check(!y.rewrites(plainDoc, "text/html"), "a page on another site is not touched");
 
@@ -68,7 +72,7 @@ public final class SiteFilterCheck {
         general.setSiteFilters(set("filterpics.example"), set(), p -> siteChecked, script);
         check(Arrays.equals(general.rewrite(elsewhere, jpeg), generalChecked), "with the general filter on, other sites get the general checker");
         check(Arrays.equals(general.rewrite(onSite, jpeg), siteChecked), "a site with its own Filter choice gets the site's checker");
-        check(general.pageScriptFor(plainDoc) == null, "no video script anywhere when none was chosen");
+        check(general.videoScriptFor(plainDoc) == null, "no video script anywhere when none was chosen");
 
         // "Filter nudity only": its own checker and its own video script, and it wins over the general filter on its site.
         byte[] nudityChecked = "NUDITY-CHECKED".getBytes(StandardCharsets.UTF_8);
@@ -82,9 +86,9 @@ public final class SiteFilterCheck {
         check(Arrays.equals(nude.rewrite(req("cdn.example.net", "/a.jpg", "https://nude.example/p", "image"), jpeg), nudityChecked), "...also for pictures its page loads from elsewhere");
         check(Arrays.equals(nude.rewrite(req("skin.example", "/a.jpg", null, "image"), jpeg), siteChecked), "a site with Filter nudity and skin keeps its own checker");
         check(Arrays.equals(nude.rewrite(req("plain.example", "/a.jpg", null, "image"), jpeg), generalChecked), "any other site gets the general checker");
-        check(nude.pageScriptFor(req("nude.example", "/", null, "document")).equals(nudityScript), "the nudity video script goes into that site's pages, instead of the general skin script");
-        check(nude.pageScriptFor(req("skin.example", "/", null, "document")).equals(script), "a nudity and skin site gets the skin script");
-        check(nude.pageScriptFor(req("plain.example", "/", null, "document")).equals("/*GENERAL-SKIN*/"), "other sites keep the general script");
+        check(nude.videoScriptFor(req("nude.example", "/", null, "document")).equals(nudityScript), "the nudity video script goes into that site's pages, instead of the general skin script");
+        check(nude.videoScriptFor(req("skin.example", "/", null, "document")).equals(script), "a nudity and skin site gets the skin script");
+        check(nude.videoScriptFor(req("plain.example", "/", null, "document")).equals("/*GENERAL-SKIN*/"), "other sites keep the general script");
         String nudePage = new String(nude.rewrite(req("nude.example", "/", null, "document"), "<html><head></head><body>x</body></html>".getBytes(StandardCharsets.UTF_8)), StandardCharsets.UTF_8);
         check(nudePage.contains(nudityScript) && !nudePage.contains("GENERAL-SKIN"), "the page of a nudity-only site carries only the nudity script");
         // The pictures and videos are chosen separately: nudity only for the videos leaves the site's pictures to the general filter.
@@ -103,8 +107,8 @@ public final class SiteFilterCheck {
         check(!show.rewrites(req("cdn.example.net", "/a.jpg", "https://www.asis.example/page", "image"), "image/jpeg"), "...nor one its page loads from elsewhere");
         check(Arrays.equals(show.rewrite(req("asis.example", "/a.jpg", null, "image"), jpeg), jpeg), "...it arrives as it is");
         check(show.rewrites(req("other.example", "/a.jpg", null, "image"), "image/jpeg") && Arrays.equals(show.rewrite(req("other.example", "/a.jpg", null, "image"), jpeg), generalChecked), "any other site is still checked by the general filter");
-        check(show.pageScriptFor(req("asis.example", "/", null, "document")) == null, "the general video cover is not added to a site with Allow as they are");
-        check("/*GENERAL-SKIN*/".equals(show.pageScriptFor(req("other.example", "/", null, "document"))), "...but other sites keep it");
+        check(show.videoScriptFor(req("asis.example", "/", null, "document")) == null, "the general video cover is not added to a site with Allow as they are");
+        check("/*GENERAL-SKIN*/".equals(show.videoScriptFor(req("other.example", "/", null, "document"))), "...but other sites keep it");
 
         // Nothing chosen: nothing changes.
         YoutubeInspector none = new YoutubeInspector(false, new HashSet<String>());
