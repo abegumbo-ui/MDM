@@ -150,6 +150,8 @@ public class ProxyCheck {
                 respond(out, "200 OK", "text/plain", (hdrs + "--body--\n" + new String(body, StandardCharsets.UTF_8)).getBytes(), false, null);
             } else if (path.equals("/html")) {
                 respond(out, "200 OK", "text/html; charset=utf-8", "<html><head><title>t</title></head><body>page</body></html>".getBytes(), false, "Content-Security-Policy: default-src 'none'\r\n");
+            } else if (path.equals("/photo")) {
+                respond(out, "200 OK", "image/jpeg", "a photo".getBytes(), false, "Cache-Control: public, max-age=31536000\r\nETag: \"site\"\r\n");
             } else if (path.equals("/htmlgz")) {
                 respond(out, "200 OK", "text/html", "<html><head></head><body>zipped page</body></html>".getBytes(), true, null);
             } else if (path.equals("/big")) {
@@ -194,7 +196,11 @@ public class ProxyCheck {
             return null;
         }
 
-        public boolean rewrites(InspectProxy.Request r, String ct) { return r.path.startsWith("/html"); }
+        volatile String pictures;
+
+        public String pictureSettings(InspectProxy.Request r) { return pictures; }
+
+        public boolean rewrites(InspectProxy.Request r, String ct) { return r.path.startsWith("/html") || pictures != null && ct.startsWith("image/"); }
 
         public boolean wantsIdentity(InspectProxy.Request r) { return r.path.startsWith("/html"); }
 
@@ -230,6 +236,10 @@ public class ProxyCheck {
 
     /** A request through the proxy's tunnel with the User-Agent put on the CONNECT itself (what Android's own internet check sends). */
     static String rawTunnel(int proxyPort, SSLContext trust, String host, int port, String path, String userAgent) throws Exception {
+        return rawTunnel(proxyPort, trust, host, port, path, userAgent, "");
+    }
+
+    static String rawTunnel(int proxyPort, SSLContext trust, String host, int port, String path, String userAgent, String extra) throws Exception {
         try (Socket s = new Socket("127.0.0.1", proxyPort)) {
             s.setSoTimeout(15000);
             OutputStream o = s.getOutputStream();
@@ -245,7 +255,7 @@ public class ProxyCheck {
             if (!head.toString().startsWith("HTTP/1.1 200")) throw new java.io.IOException("tunnel refused: " + head);
             SSLSocket tls = (SSLSocket) trust.getSocketFactory().createSocket(s, host, port, true);
             tls.startHandshake();
-            tls.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\nConnection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
+            tls.getOutputStream().write(("GET " + path + " HTTP/1.1\r\nHost: " + host + "\r\n" + extra + "Connection: close\r\n\r\n").getBytes(StandardCharsets.US_ASCII));
             tls.getOutputStream().flush();
             ByteArrayOutputStream b = new ByteArrayOutputStream();
             byte[] buf = new byte[4096];
@@ -302,6 +312,20 @@ public class ProxyCheck {
         String html = get(pp, browser, "origin.test", op, "/html", "GET", null, null);
         check(html.contains("<!--rewritten-->") && html.contains("page"), "a page can be rewritten on its way through");
         check(lastHeaders.get("Content-Security-Policy") == null, "the site's content-security rule is dropped for a rewritten page");
+        // Pictures the browser kept follow the picture settings.
+        rules.pictures = "swimwear";
+        String photo = rawTunnel(pp, browser, "origin.test", op, "/photo", "test");
+        java.util.regex.Matcher mark = java.util.regex.Pattern.compile("ETag: (\"lg-[^\"]+\")").matcher(photo);
+        check(mark.find() && photo.contains("Cache-Control: private, no-cache") && !photo.contains("max-age") && !photo.contains("\"site\"") && photo.endsWith("a photo"), "a checked picture carries our mark, and the browser has to ask before it uses its copy");
+        int asked = hits.get("/photo").get();
+        String again = rawTunnel(pp, browser, "origin.test", op, "/photo", "test", "If-None-Match: " + mark.group(1) + "\r\n");
+        check(again.startsWith("HTTP/1.1 304 ") && again.contains(mark.group(1)) && again.endsWith("\r\n\r\n") && hits.get("/photo").get() == asked, "the same settings: its copy is good, and the website is not asked");
+        rules.pictures = "women";
+        String stricter = rawTunnel(pp, browser, "origin.test", op, "/photo", "test", "If-None-Match: " + mark.group(1) + "\r\n");
+        check(stricter.startsWith("HTTP/1.1 200 ") && stricter.endsWith("a photo") && !stricter.contains(mark.group(1)) && hits.get("/photo").get() == asked + 1, "other settings: fetched and checked again");
+        rules.pictures = null;
+        String plain = rawTunnel(pp, browser, "origin.test", op, "/photo", "test", "If-None-Match: " + mark.group(1) + "\r\n");
+        check(plain.startsWith("HTTP/1.1 200 ") && plain.contains("private, max-age=3600") && plain.contains("\"site\"") && plain.endsWith("a photo"), "no filter: as the website sent it, kept for an hour at most");
         String gz = get(pp, browser, "origin.test", op, "/htmlgz", "GET", null, null);
         check(gz.contains("zipped page") && gz.contains("<!--rewritten-->"), "a compressed page is unpacked, rewritten and sent plain");
 

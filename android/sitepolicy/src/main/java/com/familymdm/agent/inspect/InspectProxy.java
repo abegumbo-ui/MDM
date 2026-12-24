@@ -70,6 +70,14 @@ public final class InspectProxy implements Closeable {
         /** Look at (and optionally edit the headers of) a request; return a Response to answer it yourself, or null to forward it. */
         Response onRequest(Request r);
 
+        /**
+         * With which settings a picture answering this request is checked (any text that changes when they change), or null
+         * when no filter looks at it. See {@link PictureCache}.
+         */
+        default String pictureSettings(Request r) {
+            return null;
+        }
+
         /** True if this response's body should be passed to {@link #rewrite}. */
         boolean rewrites(Request r, String contentType);
 
@@ -371,6 +379,19 @@ public final class InspectProxy implements Closeable {
                 if (clientClose) return;
                 continue;
             }
+            // The browser asks whether its copy of a checked picture is still good: answered here, without the website.
+            String saved = headers.get("If-None-Match");
+            if (PictureCache.ours(saved)) {
+                String good = method.equals("GET") ? PictureCache.good(saved, inspector.pictureSettings(req), System.currentTimeMillis()) : null;
+                if (good != null) {
+                    out.write(("HTTP/1.1 304 Not Modified\r\nETag: " + good + "\r\nCache-Control: private, no-cache\r\nConnection: " + (clientClose ? "close" : "keep-alive") + "\r\n\r\n").getBytes(StandardCharsets.ISO_8859_1));
+                    out.flush();
+                    if (clientClose) return;
+                    continue;
+                }
+                headers.remove("If-None-Match"); // our mark means nothing to the website
+                headers.remove("If-Modified-Since");
+            }
             boolean identity = inspector.wantsIdentity(req);
             if (identity) headers.set("Accept-Encoding", "identity");
 
@@ -459,11 +480,13 @@ public final class InspectProxy implements Closeable {
                 rh.remove("Content-Security-Policy");
                 rh.remove("Content-Security-Policy-Report-Only");
                 rh.set("Content-Length", String.valueOf(changed.length));
+                String settings = ctype.toLowerCase(java.util.Locale.ROOT).startsWith("image/") ? inspector.pictureSettings(req) : null;
+                if (settings != null) PictureCache.checked(rh, settings, System.currentTimeMillis());
                 // A picture changed by the picture filter is a PNG or a JPEG now, whatever it was before.
                 if (changed != body && changed.length > 8 && ctype.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) {
                     if ((changed[0] & 0xFF) == 0x89 && changed[1] == 'P' && changed[2] == 'N' && changed[3] == 'G') rh.set("Content-Type", "image/png");
                     else if ((changed[0] & 0xFF) == 0xFF && (changed[1] & 0xFF) == 0xD8) rh.set("Content-Type", "image/jpeg");
-                    rh.remove("ETag");
+                    if (settings == null) rh.remove("ETag");
                 }
                 out.write(headBytes(statusLine, rh, clientClose ? "close" : "keep-alive"));
                 out.write(changed);
@@ -475,6 +498,7 @@ public final class InspectProxy implements Closeable {
             return false;
         }
 
+        if (status == 200 && ctype != null && req.method.equals("GET") && ctype.toLowerCase(java.util.Locale.ROOT).startsWith("image/")) PictureCache.unchecked(rh);
         boolean closeDelimited = !noBody && !chunked && length < 0;
         out.write(headBytes(statusLine, rh, (clientClose || closeDelimited) ? "close" : "keep-alive"));
         if (!noBody) {
