@@ -89,18 +89,9 @@ final class AppTimes {
     static Day day(Context c, String pkg, int back) {
         Day d = new Day();
         try {
-            Calendar at = start(back);
-            long from = at.getTimeInMillis(), now = System.currentTimeMillis();
-            long[] hours = new long[25];
-            for (int h = 0; h < 24; h++) {
-                Calendar x = (Calendar) at.clone();
-                x.set(Calendar.HOUR_OF_DAY, h);
-                hours[h] = x.getTimeInMillis();
-            }
-            at.add(Calendar.DAY_OF_MONTH, 1);
-            hours[24] = at.getTimeInMillis();
-            long to = Math.min(now, hours[24]);
-            Events e = events(c, from, to);
+            long[] hours = hoursOf(start(back));
+            long to = Math.min(System.currentTimeMillis(), hours[24]);
+            Events e = events(c, hours[0], to);
             List<long[]> parts;
             if (back == 0) parts = today(c, e, pkg, to, screenOn(c));
             else {
@@ -114,6 +105,64 @@ final class AppTimes {
             d.unknown = true;
         }
         return d;
+    }
+
+    /** A whole day of the phone: its hours, and the apps by time. */
+    static final class Phone {
+        int[] hours = new int[24];
+        int minutes;
+        /** {package, minutes}, the most used first. */
+        final List<String[]> apps = new ArrayList<>();
+        boolean unknown;
+    }
+
+    /** Counted like today's total: without the home screen, LockGuard, and the apps that do not count. Takes a moment: not on the main thread. */
+    static Phone phone(Context c, int back) {
+        Phone p = new Phone();
+        try {
+            Calendar at = start(back);
+            long[] hours = hoursOf(at);
+            long now = System.currentTimeMillis(), to = Math.min(now, hours[24]);
+            Events e = events(c, hours[0], to);
+            if (e == null || e.times.isEmpty()) {
+                p.unknown = true;
+                return p;
+            }
+            java.util.Set<String> not = ScreenTime.notCounted(c), basic = PolicyApplier.neverHide(c);
+            List<long[]> all = new ArrayList<>();
+            List<String> names = new ArrayList<>();
+            final java.util.Map<String, Integer> used = new java.util.HashMap<>();
+            for (String pkg : new java.util.HashSet<>(e.pkgs)) {
+                if (basic.contains(pkg)) continue;
+                List<long[]> parts = e.parts(pkg, to, back == 0 && screenOn(c));
+                int m = (int) (UseTimes.sum(parts) / 60_000L);
+                if (!not.contains(pkg)) all.addAll(parts);
+                if (m < 1) continue;
+                names.add(pkg);
+                used.put(pkg, m);
+            }
+            java.util.Collections.sort(names, (x, y) -> used.get(y) - used.get(x));
+            for (String pkg : names) p.apps.add(new String[]{pkg, String.valueOf(used.get(pkg))});
+            p.hours = UseTimes.byHour(all, hours);
+            p.minutes = (int) (UseTimes.sum(all) / 60_000L);
+        } catch (Exception x) {
+            p.unknown = true;
+        }
+        return p;
+    }
+
+    /** When each hour of the day began, and when the day ends (25 numbers). */
+    private static long[] hoursOf(Calendar day) {
+        long[] hours = new long[25];
+        for (int h = 0; h < 24; h++) {
+            Calendar x = (Calendar) day.clone();
+            x.set(Calendar.HOUR_OF_DAY, h);
+            hours[h] = x.getTimeInMillis();
+        }
+        Calendar end = (Calendar) day.clone();
+        end.add(Calendar.DAY_OF_MONTH, 1);
+        hours[24] = end.getTimeInMillis();
+        return hours;
     }
 
     /** For the dashboard: when each app on today's list was used, [[minute of the day it began, minutes], ...]. */

@@ -21,7 +21,8 @@ import java.util.Iterator;
 import java.util.TreeMap;
 
 /**
- * Screen time: how long the phone was used today and by which apps, and every time rule the parent set, with how much of it is used right now:
+ * Screen time: how long the phone was used, in which hours and by which apps, today and on the days before, and every time rule the parent set,
+ * with how much of it is used right now:
  *  - the phone (daily screen time, school time, bedtime),
  *  - apps with a daily limit, and apps that share one allowance,
  *  - apps that only open during set hours,
@@ -35,10 +36,75 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
 
     private static final String[] DAYS = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
+    /** The day that is shown: 0 today, 1 yesterday... */
+    private int back;
+    private final java.util.Map<Integer, AppTimes.Phone> known = new java.util.HashMap<>();
+
+    @Override
+    protected void onCreate(android.os.Bundle saved) {
+        super.onCreate(saved);
+        if (saved != null) back = Math.max(0, Math.min(AppUseActivity.DAYS - 1, saved.getInt("back")));
+    }
+
+    @Override
+    protected void onSaveInstanceState(android.os.Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("back", back);
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
         build();
+        load(back);
+    }
+
+    private void load(final int day) {
+        if (day > 0 && known.containsKey(day)) return;
+        final Context app = getApplicationContext();
+        new Thread(() -> {
+            AppTimes.Phone p = AppTimes.phone(app, day);
+            runOnUiThread(() -> {
+                known.put(day, p);
+                if (day == back && !isFinishing()) build();
+            });
+        }, "phone-times").start();
+    }
+
+    private void pick(int day) {
+        back = day;
+        build();
+        load(day);
+    }
+
+    /** A day that is over: its total, its hours and its apps. The rules are about now, so they are not here. */
+    private void pastDay(Page page) {
+        AppTimes.Phone p = known.get(back);
+        PackageManager pm = getPackageManager();
+        Theme t = Ui.th(this);
+        page.put(Ui.text(this, p == null ? "\u2026" : Ui.span(p.minutes), 24, true, t.text), 4);
+        page.put(Ui.note(this, AppUseActivity.dayName(back)), 2);
+        page.put(AppUseActivity.days(this, back, this::pick), 16);
+        chart(page, p == null ? new int[24] : p.hours, 24, null);
+        if (p == null) return;
+        if (p.apps.isEmpty()) {
+            page.put(Ui.note(this, p.unknown ? "The phone keeps no record of that day any more." : "Not used that day."), 14);
+            return;
+        }
+        page.put(Ui.section(this, "Apps"), 22);
+        for (String[] x : p.apps) {
+            String label = MyAppsActivity.labelOf(pm, x[0]);
+            if (label == null) continue; // gone from the phone since, or a nameless part of it
+            page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, x[0]), false), label, null, Ui.end(this, Ui.span(Integer.parseInt(x[1]))), app(x[0])), 0);
+        }
+    }
+
+    private void chart(Page page, int[] hours, int now, JSONObject cfg) {
+        Theme t = Ui.th(this);
+        HourChart c = new HourChart(this, now, t.text, t.data);
+        if (cfg != null) DayView.bands(cfg, Calendar.getInstance().get(Calendar.DAY_OF_WEEK) - 1, c);
+        c.set(hours, false);
+        page.put(c, 18);
     }
 
     @Override
@@ -49,6 +115,11 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
 
     private void build() {
         Page page = new Page(this).back().title("Screen time");
+        if (back > 0) {
+            pastDay(page);
+            page.nav(Ui.NAV_APPS).show();
+            return;
+        }
         JSONObject policy = DayView.policy(this), cfg = policy.optJSONObject("screenTime"), rep = DayView.report(this);
         boolean counting = rep == null || rep.optBoolean("ok", true);
         PackageManager pm = getPackageManager();
@@ -70,6 +141,12 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
                 page.put(b, 14);
                 page.put(Ui.note(this, total >= daily ? "The " + Ui.span(daily) + " for today are used up. It starts again tomorrow." : Ui.span(daily - total) + " left of " + Ui.span(daily) + "."), 10);
             }
+        }
+
+        if (counting) {
+            page.put(AppUseActivity.days(this, back, this::pick), 16);
+            AppTimes.Phone p = known.get(0);
+            chart(page, p == null ? new int[24] : p.hours, cal.get(Calendar.HOUR_OF_DAY), cfg);
         }
 
         // ---- school and bedtime ----
@@ -178,7 +255,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
 
     /** Opens that app's own page: when it was used. */
     private View.OnClickListener app(String pkg) {
-        return v -> Page.open(this, AppUseActivity.open(this, pkg));
+        return v -> Page.open(this, AppUseActivity.open(this, pkg).putExtra("back", back));
     }
 
     /** Minutes used today by app. */

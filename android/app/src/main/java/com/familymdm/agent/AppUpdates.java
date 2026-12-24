@@ -99,6 +99,7 @@ final class AppUpdates {
             boolean mine = AppUpdatePolicy.userMay(c, pkg);
             if (!mine && !others) continue;
             UpdateQueue.Item it = UpdateQueue.get(pkg);
+            if (it == null && Protection.crashes(c, pkg) && !Protection.scheduleLocked(c, pkg)) continue; // locked: nothing they could use the new version for (the parent sees it on the dashboard)
             // Updated some other way since (Google Play, the dashboard), taken off the phone, or a copy Google's version can't go over.
             long have = version(c, pkg);
             if (it == null && (have < 0 || have >= o.optLong("a", Long.MAX_VALUE) || UpdateQueue.otherKey(c, pkg))) continue;

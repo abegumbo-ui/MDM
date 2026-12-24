@@ -25,15 +25,43 @@ import java.util.Map;
  * pressing an app on Home or on the Screen time page. It only shows; when its time is limited, or it is closed, there is one button to ask.
  */
 public class AppUseActivity extends Screen implements Ui.SubPage {
+    /** Today, yesterday and the days before, to choose from. */
+    static View days(Context c, int chosen, java.util.function.IntConsumer pick) {
+        List<TextView> chips = new ArrayList<>();
+        SimpleDateFormat week = new SimpleDateFormat("EEE", Locale.getDefault());
+        for (int i = 0; i < DAYS; i++) {
+            final int day = i;
+            chips.add(Ui.chip(c, i == 0 ? "Today" : i == 1 ? "Yesterday" : week.format(AppTimes.start(i).getTime()), i == chosen, v -> pick.accept(day)));
+        }
+        return Ui.chipLine(c, chips);
+    }
+
+    /** "today", "yesterday", "Monday, Dec 21". */
+    static String dayName(int day) {
+        return day == 0 ? "today" : day == 1 ? "yesterday" : new SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(AppTimes.start(day).getTime());
+    }
+
     static Intent open(Context c, String pkg) {
         return new Intent(c, AppUseActivity.class).putExtra("pkg", pkg);
     }
 
-    private static final int DAYS = 7;
+    static final int DAYS = 7;
     private int back;
     private String pkg;
     /** What was looked up, so that going between days does not count again. Today is counted anew each time the page opens. */
     private final Map<Integer, AppTimes.Day> known = new HashMap<>();
+
+    @Override
+    protected void onCreate(android.os.Bundle saved) {
+        super.onCreate(saved);
+        back = Math.max(0, Math.min(DAYS - 1, saved != null ? saved.getInt("back") : getIntent().getIntExtra("back", 0)));
+    }
+
+    @Override
+    protected void onSaveInstanceState(android.os.Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putInt("back", back);
+    }
 
     @Override
     protected void onResume() {
@@ -96,13 +124,7 @@ public class AppUseActivity extends Screen implements Ui.SubPage {
         top.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         page.put(top, 4);
 
-        List<TextView> chips = new ArrayList<>();
-        SimpleDateFormat week = new SimpleDateFormat("EEE", Locale.getDefault());
-        for (int i = 0; i < DAYS; i++) {
-            final int day = i;
-            chips.add(Ui.chip(this, i == 0 ? "Today" : i == 1 ? "Yesterday" : week.format(AppTimes.start(i).getTime()), i == back, v -> pick(day)));
-        }
-        page.put(Ui.chipLine(this, chips), 18);
+        page.put(days(this, back, this::pick), 18);
 
         HourChart chart = new HourChart(this, back == 0 ? Calendar.getInstance().get(Calendar.HOUR_OF_DAY) : 24, t.text, t.data);
         chart.set(d == null ? new int[24] : d.hours, false);
@@ -156,9 +178,5 @@ public class AppUseActivity extends Screen implements Ui.SubPage {
             page.put(Ui.item(this, null, from.equals(to) ? from : from + " to " + to, null, Ui.end(this, x[2] < 60_000L ? "under 1 min" : Ui.span((int) Math.round(x[2] / 60_000d))), null), 0);
         }
         if (shown == 0) page.put(Ui.note(this, d.unknown ? "The phone keeps no record of that day any more." : back == 0 ? "Not used yet today." : "Not used that day."), 14);
-    }
-
-    private String dayName(int day) {
-        return day == 0 ? "today" : day == 1 ? "yesterday" : new SimpleDateFormat("EEEE, MMM d", Locale.getDefault()).format(AppTimes.start(day).getTime());
     }
 }
