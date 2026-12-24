@@ -433,6 +433,11 @@ public class BlockAccessibilityService extends AccessibilityService {
      */
     private void closeApp(final String pkg, final boolean musicBefore) {
         if (Protection.closedOnly(this, pkg)) return; // sent home is enough: it is meant to keep running
+        // Google was only awake for Gemini, and one of its own screens was opened: frozen again right now, which closes all its screens.
+        if (Protection.GOOGLE.equals(pkg) && GeminiPass.on() && geminiWork != null) {
+            geminiWork.post(() -> GeminiPass.sleep(this));
+            return;
+        }
         final android.app.ActivityManager am = (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
         // Its screens close at once: Android finishes every screen of a suspended app (checked on the A16), so nothing in
         // it can be tapped. Lifted again 1.5 s later so the icon works (and "keeps stopping" shows) the next time.
@@ -451,7 +456,9 @@ public class BlockAccessibilityService extends AccessibilityService {
                     if (am != null) am.killBackgroundProcesses(pkg);
                     // The real force-stop: hidden for a moment, shown again. Not for an app that is kept frozen: it can't open anyway,
                     // and the hide-and-show made Samsung's home screen drop its icon (seen on the A16: Google's icon never came back).
-                    if (delay == 1200 && !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)) forceStop(getApplicationContext(), pkg);
+                    // Nor for Google while it is locked at all: it may have been woken for Gemini and be frozen again by now (the icon went that way too).
+                    if (delay == 1200 && !Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg)
+                            && !(Protection.GOOGLE.equals(pkg) && Protection.crashes(getApplicationContext(), pkg))) forceStop(getApplicationContext(), pkg);
                 } catch (Exception ignored) {
                 }
             }, delay);

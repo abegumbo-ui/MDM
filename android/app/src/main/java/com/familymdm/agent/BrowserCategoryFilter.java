@@ -69,8 +69,12 @@ final class BrowserCategoryFilter {
             if (at != null && now - at < 30 * 60 * 1000L) return false;
         }        boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
-        // Android's downloader fetches for whoever asks: with an app without internet on the phone, only what a browser could open.
-        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg) || (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.anyClosed(c)));
+        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, browses(c, pkg));
+    }
+
+    /** A browser, or Android's downloader while an app without internet is on the phone: it fetches for whoever asks, so it only opens what a browser could. */
+    private static boolean browses(Context c, String pkg) {
+        return isBrowser(c, pkg) || (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.anyClosed(c));
     }
 
     /** Sites on the ad list that a browser opened as a page, and when (see blocks()). */
@@ -171,7 +175,7 @@ final class BrowserCategoryFilter {
      */
     static boolean approvedOnlyBlocks(Context c, String pkg, String host) {
         if (host == null || pkg == null || !approvedOnly(c)) return false;
-        if (pkg.equals(c.getPackageName()) || pkg.equals("com.familymdm.browser") || !isBrowser(c, pkg)) return false;
+        if (pkg.equals(c.getPackageName()) || pkg.equals("com.familymdm.browser") || !browses(c, pkg)) return false;
         String h = host.toLowerCase(java.util.Locale.ROOT);
         for (String p : PAGE_PARTS) if (h.equals(p) || h.endsWith("." + p)) return false;
         return !approvedSite(c, h) && !DnsAllowlist.allows(c, h);
