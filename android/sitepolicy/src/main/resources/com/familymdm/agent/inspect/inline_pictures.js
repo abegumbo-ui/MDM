@@ -172,12 +172,54 @@
     }
   }
 
+  // Pictures are fetched when they come near the screen: the browser asks for a few at a time and each is checked, so
+  // whatever is looked at would wait for everything above it. (Pages that say themselves how to load are left alone.)
+  function lazy(el) { if (el.localName === 'img' && !el.hasAttribute('loading')) el.setAttribute('loading', 'lazy'); }
+
   function all(root) {
+    lazy(root);
     look(root);
     if (!root.querySelectorAll) return;
+    var im = root.querySelectorAll('img:not([loading])');
+    for (var k = 0; k < im.length; k++) lazy(im[k]);
     var l = root.querySelectorAll('img[src^="data:image/"],img[src^="blob:"],[style*="data:image/"]');
     for (var i = 0; i < l.length; i++) look(l[i]);
   }
+
+  // Scrolled past before they were there: they give up their place in the line and get it back when they come near again.
+  var near = window.IntersectionObserver ? new IntersectionObserver(function (list) {
+    for (var i = 0; i < list.length; i++) if (list[i].isIntersecting) back(list[i].target);
+  }, { rootMargin: '100% 0px' }) : null, timer = 0;
+
+  function back(el) {
+    var p = el.__mdmPark;
+    near.unobserve(el);
+    el.__mdmPark = null;
+    if (!p || el.getAttribute('src')) return; // the page put something there itself
+    if (p.set) el.setAttribute('srcset', p.set);
+    el.setAttribute('src', p.src);
+  }
+
+  function park() {
+    timer = 0;
+    var l = document.images, h = window.innerHeight || 800, far = [], open = 0;
+    for (var i = 0; i < l.length; i++) {
+      var el = l[i], src = el.getAttribute('src') || '';
+      if (el.complete || el.__mdmPark || !src || /^(data|blob):/i.test(src) || el.parentNode && el.parentNode.localName === 'picture') continue;
+      var r = el.getBoundingClientRect();
+      if (!r.width && !r.height && !el.offsetParent) continue; // not shown at all: the browser does not fetch it either
+      open++;
+      if (r.bottom < -1.2 * h || r.top > 2.2 * h) far.push(el);
+    }
+    if (open < 8) return; // no line to speak of
+    for (var k = 0; k < far.length; k++) {
+      far[k].__mdmPark = { src: far[k].getAttribute('src'), set: far[k].getAttribute('srcset') };
+      far[k].removeAttribute('srcset');
+      far[k].removeAttribute('src');
+      near.observe(far[k]);
+    }
+  }
+  if (near) window.addEventListener('scroll', function () { clearTimeout(timer); timer = setTimeout(park, 150); }, { capture: true, passive: true });
 
   function start() {
     style();

@@ -56,6 +56,9 @@ public final class SiteFilterCheck {
         check(y.videoScriptFor(picDoc) == null, "Filter chosen for PICTURES does not add the video script to that site's pages");
         String withPictures = new String(y.rewrite(picDoc, "<html><head></head><body>x</body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)), java.nio.charset.StandardCharsets.UTF_8);
         check(y.rewrites(picDoc, "text/html") && y.wantsIdentity(picDoc) && withPictures.contains("__mdmInline") && withPictures.contains("ask.mdm.invalid/picture"), "...but pictures written into its pages are looked at too");
+        check(YoutubeInspector.lazyPictures("<IMG src=a><img class='x' loading=\"eager\" src=b><image><imgx><script>s='<img src=\"c\">'</script><img/>").equals(
+                "<img loading=lazy src=a><img class='x' loading=\"eager\" src=b><image><imgx><script>s='<img loading=lazy src=\"c\">'</script><img loading=lazy/>"), "pictures are fetched when they come near the screen, unless the page says how");
+        check(new String(y.rewrite(picDoc, "<html><head></head><body><img src=1></body></html>".getBytes(java.nio.charset.StandardCharsets.UTF_8)), java.nio.charset.StandardCharsets.UTF_8).contains("<img loading=lazy src=1>"), "...on a site whose pictures are checked");
         check(!y.rewrites(req("pics.example", "/part", null, "empty"), "text/html"), "pieces a page loads later are left alone (its script sees what they put on the page)");
         check(y.inlinePicture(req("ask.mdm.invalid", "/picture", "https://elsewhere.example/", "empty"), jpeg) == null, "a picture inside a page of a site without a filter stays as it is");
         InspectProxy.Request plainDoc = req("plain.example", "/", null, "document");
