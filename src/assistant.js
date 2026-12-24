@@ -2478,9 +2478,9 @@ export function assistantReply(input0, ctx0) {
       const acts = r.actions;
       const broken = acts.map((a) => (a === ga ? { ...a, mode: "broken" } : a));
       const opts = [{ label: "Yes, block it", reply: { say: r.say || "Blocked the Google app.", actions: acts } }];
-      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. Android Auto keeps working, but without voice, and Gemini opens empty.", actions: broken } });
+      if (ga.mode !== "broken") opts.push({ label: "Lock it instead", reply: { say: "The Google app is locked: its icon stays and it can’t be opened. Gemini still opens, and Android Auto keeps working, but without voice.", actions: broken } });
       opts.push({ label: "Leave it", reply: { say: "OK, the Google app stays as it is.", actions: [] } });
-      r = { say: "Are you sure? Blocking the Google app completely hides it, and Gemini, “Hey Google” and Android Auto need it, so they stop too. Locking it keeps Android Auto working (without voice).",
+      r = { say: "Are you sure? Blocking the Google app completely hides it, and Gemini, “Hey Google” and Android Auto need it, so they stop too. Locking it keeps Gemini and Android Auto working (the car without voice).",
         actions: [], ask: { question: "Block the Google app?", options: opts }, last: { target: { kind: "app", pkg: G, label: "Google" } },
         why: "the Google app runs Android Auto, Gemini and the search bar, so I check first" };
     }

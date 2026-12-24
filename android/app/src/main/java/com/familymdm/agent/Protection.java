@@ -220,6 +220,12 @@ final class Protection {
         return l.contains(".assistant.surfaces.voice") || l.contains("robin") || l.contains("gemini") || l.contains("bard");
     }
 
+    /** Could this still become one of Gemini's screens? The hand-over between the two apps and a plain window have no telling name; Google's own screens do. */
+    static boolean maybeGeminiScreen(String cls) {
+        String l = cls.toLowerCase();
+        return isGeminiScreen(cls) || l.startsWith("android.") || l.contains(".nav.gateway.") || l.contains("assistant");
+    }
+
     /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */
     static boolean googleScreenIsGemini(Context c) {
         try {

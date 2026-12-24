@@ -761,10 +761,12 @@ public class BlockAccessibilityService extends AccessibilityService {
         // Gemini app opens, Google's windows are Gemini's, even before the real Gemini screen reports its name.
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && Protection.GEMINI.equals(pkg)) lastGeminiAppAt = now;
         if (Protection.GOOGLE.equals(pkg)) googleDiag = type + ":" + clsCs;
-        // The Gemini icon was just tapped: the Google screens that open next are Gemini's, whatever they are called.
+        // The Gemini icon was just tapped: the Google screens that open next are Gemini's, unless one says by its name that it is Google's own
+        // (its search, opened from Gemini or from the recent apps in that moment, stayed open).
+        final boolean unnamed = type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || clsCs == null || Protection.maybeGeminiScreen(clsCs.toString());
         final boolean geminiTapped = now - lastClickAt < 3000 && lastClickText != null && lastClickText.toLowerCase().contains("gemini");
         final String owner = Protection.GOOGLE.equals(pkg)
-                ? (embeddedOwner != null ? embeddedOwner : (now - lastGeminiAppAt < 4000 || geminiTapped || (GeminiPass.on() && now - geminiTapAt < 8000) ? Protection.GEMINI : pkg))
+                ? (embeddedOwner != null ? embeddedOwner : unnamed && (now - lastGeminiAppAt < 4000 || geminiTapped || (GeminiPass.on() && now - geminiTapAt < 8000)) ? Protection.GEMINI : pkg)
                 : pkg;
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && GeminiPass.on() && !Protection.isOverlayPackage(pkg)) geminiWindow(pkg, owner);
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
