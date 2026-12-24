@@ -176,9 +176,38 @@ final class PolicyApplier {
             if (category >= 0) out.get(pkg).put("c", category); // what kind of app it says it is (0 = game, 2 = video...)
         }
         AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
+        for (String pkg : inUse(c)) if (out.containsKey(pkg)) out.get(pkg).put("u", 1); // no plan on the dashboard closes these
         JSONArray arr = new JSONArray();
         for (JSONObject o : out.values()) arr.put(o);
         return arr;
+    }
+
+    /**
+     * The apps this phone is working with right now: its phone app, texting app, keyboard and home screen, whoever made them. A plan (or a whole
+     * kind of apps) on the dashboard never closes them: a phone without a keyboard cannot even be unlocked. The parent can still close one by hand.
+     */
+    static Set<String> inUse(Context c) {
+        Set<String> s = new HashSet<>();
+        try {
+            s.add(((android.telecom.TelecomManager) c.getSystemService(Context.TELECOM_SERVICE)).getDefaultDialerPackage());
+        } catch (Exception ignored) {
+        }
+        try {
+            s.add(android.provider.Telephony.Sms.getDefaultSmsPackage(c));
+        } catch (Exception ignored) {
+        }
+        try {
+            ComponentName keyboard = ComponentName.unflattenFromString(String.valueOf(android.provider.Settings.Secure.getString(c.getContentResolver(), android.provider.Settings.Secure.DEFAULT_INPUT_METHOD)));
+            if (keyboard != null) s.add(keyboard.getPackageName());
+        } catch (Exception ignored) {
+        }
+        try {
+            ResolveInfo home = c.getPackageManager().resolveActivity(new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_HOME), PackageManager.MATCH_DEFAULT_ONLY);
+            if (home != null) s.add(home.activityInfo.packageName);
+        } catch (Exception ignored) {
+        }
+        s.remove(null);
+        return s;
     }
 
     /**

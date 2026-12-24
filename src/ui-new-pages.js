@@ -99,7 +99,7 @@ function appIconEl(a,size){
 function appFacts(dv,a){
  const c=dv.config,st=c.screenTime||{},mode=cur(dv,a.p),out=[];
  // What the phone itself reports first: an app hidden there is never shown as just "allowed".
- if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
+ if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(closedByKind(dv,a))out.push(['Closed: '+closedByKind(dv,a),'bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
  else if(mode.mode==='broken')out.push([(mode.onTap||(c.blockAppeal===false?'plain':'screen'))==='plain'?'Locked: Android “not allowed”':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
@@ -130,7 +130,7 @@ function appQuickButtons(dv,a,save){
 function appCategory(dv,a){
  const c=dv.config,st=c.screenTime||{},m=cur(dv,a.p);
  if(!m.mode&&appWaiting(dv,a.p))return 'waiting';
- if(m.mode==='block')return 'block';
+ if(m.mode==='block'||closedByKind(dv,a))return 'block';
  if(m.mode==='broken')return 'broken';
  if((st.appLimits||{})[a.p]||m.schedule)return 'time';
  if(m.mode==='allow')return 'allow';

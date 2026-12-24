@@ -56,7 +56,7 @@ function homeSummary(d){
  const lvl={off:'Approved sites only',moderate:'Moderate filter',strict:'Strict filter',custom:'Open: only chosen kinds closed'}[c.browserFilter||'off']||'Approved sites only';
  const blocked=Object.values(c.apps||{}).filter(function(a){return a.mode==='block'}).length,grp=(c.blockAppGroups||[]).length;
  out.time=st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.bedtime?' · bedtime '+st.bedtime.from:''):(st.bedtime?'Bedtime '+st.bedtime.from+' to '+st.bedtime.to:'No limits set');
- out.apps=([blocked?blocked+(blocked===1?' app':' apps')+' blocked':'',grp?grp+(grp===1?' group':' groups')+' blocked':''].filter(Boolean).join(' · ')||'No apps blocked')+(c.approveNew?' · new apps wait for you':'');
+ out.apps=(d.plan?d.plan.open+' open, '+d.plan.closed+' closed':[blocked?blocked+(blocked===1?' app':' apps')+' blocked':'',grp?grp+(grp===1?' kind':' kinds')+' closed':''].filter(Boolean).join(' · ')||'No apps blocked')+(c.approveNew?' · new apps wait for you':'');
  out.browser=lvl+' · '+nSites+(nSites===1?' site':' sites')+' approved'+(c.safeSearchOff?'':c.safeSearch?' · SafeSearch on':'');
  const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
  const nSongs=Object.values(c.sites||{}).filter(function(x){return isMusicUrl(x.url||'')}).length;
@@ -94,7 +94,7 @@ const HOME_ROWS=[
  ['status','doc','Status and activity','overview',null],
  ['log','doc','Phone log: what it saw and did','overview','log']];
 
-function backHome(){setDeviceSection(null);render();restoreScroll(scrollMem[viewKey()])}
+function backHome(){planUi=null;setDeviceSection(null);render();restoreScroll(scrollMem[viewKey()])}
 /** What the pictures of search results may do (also used by the New look's YouTube page). hide = nothing shows; skin = shows with skin covered; show = as they are. */
 const YT_SEARCH_PICS=[['hide','Hide their pictures'],['skin','Show with skin covered'],['show','Show them as they are']];
 const YT_SEARCH_PICS_SAVED={hide:'Search pictures are hidden.',skin:'Search pictures show with skin covered.',show:'Search pictures show as they are.'};
@@ -115,7 +115,7 @@ function controlsList(d){
   {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','hours')},
   {title:'Time limits for single apps',on:nLimits>0,text:nLimits?word(nLimits,'app has','apps have')+' a limit':'None set',group:'apps',go:g('apps')},
   {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time','limits')},
-  {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'group','groups'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
+  {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'kind of app','kinds of apps'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
   {title:'New apps wait for my approval',on:!!c.approveNew,text:c.approveNew?'A new app stays hidden until you allow it':'New apps appear by themselves',group:'apps',go:g('apps','rules')},
   {title:'Home screen mode',on:!!c.homeScreen,text:c.homeScreen?'Only allowed apps open':'Off',group:'apps',go:g('apps','kiosk')},
   {title:'YouTube',on:ytWhich(c,'yt')!=='free',text:ytWords[ytWhich(c,'yt')],group:'youtube',go:g('youtube')},

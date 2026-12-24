@@ -3,7 +3,7 @@
 export const UI_LAYOUT = String.raw`
 /* ---------- the groups of a phone and their tabs ---------- */
 const GROUPS=[
- {key:'overview',label:'Home',icon:'home',subs:[['status','Now'],['messages','Messages'],['log','Activity log'],['setup','Quick setup'],['phone','This phone']]},
+ {key:'overview',label:'Home',icon:'home',subs:[['status','Now'],['messages','Messages'],['log','Activity log'],['setup','Plan'],['phone','This phone']]},
  {key:'apps',label:'Apps',icon:'apps',subs:[['main','All apps'],['rules','Rules'],['get','Install'],['updates','Updates'],['appstore','App store'],['blocking','Block page and parts'],['kiosk','Home screen'],['addons','Our apps']]},
  {key:'time',label:'Screen time',icon:'clock',subs:[['main','Today'],['limits','Limits'],['hours','Set times'],['modes','Modes'],['shabbos','Shabbos mode']]},
  {key:'browser',label:'Websites',icon:'globe',subs:[['main','What opens'],['sites','Sites'],['pictures','Pictures'],['words','Words and hours'],['history','History'],['advanced','Advanced']]},
@@ -29,10 +29,9 @@ function whereIs(g,s){
  const t=s&&(MOVED[g]||{})[s];
  return t?(typeof t==='object'?[t.g,t.s]:[g,t]):[g,s]}
 function getSub(g){const G=GROUPS.find(function(x){return x.key===g});const w=whereIs(g,subs[g]);const v=w[0]===g?w[1]:null;return G.subs.some(function(x){return x[0]===v})?v:G.subs[0][0]}
-function goTo(g,sub){rememberScroll();const w=whereIs(g,sub);setDeviceSection(w[0]);if(w[1]){subs[w[0]]=w[1];saveSubs()}render()}
+function goTo(g,sub){rememberScroll();const w=whereIs(g,sub);if(planUi&&!(w[0]==='overview'&&w[1]==='setup'))planUi=null;setDeviceSection(w[0]);if(w[1]){subs[w[0]]=w[1];saveSubs()}render()}
 /** One line under the tabs, only where the name alone does not say it. */
 const PAGE_HELP={
- 'overview/setup':'One tap sets many things at once. You can still change any of them afterwards.',
  'apps/rules':'Rules for all apps together. For one app, tap it under All apps.',
  'apps/blocking':'What they see on a locked app, and single screens or buttons inside apps that are closed.',
  'time/hours':'When the phone or an app works, by day and hour.',
@@ -90,7 +89,7 @@ const PAGES={
  'safety/remote':function(m,d){renderRemote(m,d)},
  'security/restrictions':function(m,d){renderPermissions(m,d)},
  'security/extra':function(m,d){m.append(resetCard(d));renderDeviceCard(m,d,'extra')},
- 'overview/setup':function(m,d){renderLevels(m,d);renderCloneCard(m,d);renderTemplateCard(m,d)},
+ 'overview/setup':function(m,d){renderPlanPage(m,d)},
  'device/device':function(m,d){renderDeviceCard(m,d,'phone')},
  'device/location':function(m,d){renderFindNow(m,d);renderLocation(m,d)},
  'device/screen':function(m,d){renderScreenSound(m,d)},
@@ -102,6 +101,7 @@ const PAGES={
 function groupPage(d,sec,made){
  const G=GROUPS.find(function(g){return g.key===sec}),cur=getSub(sec),key=sec+'/'+cur;
  const box=h('div',{class:'content'}),pills=h('div',{class:'pills'});
+ if(inPlan(d)){const page=h('section');PAGES[key](page,d);box.append(page);return box} // choosing a plan is a page of its own, with its own way back
  for(const s of G.subs){
   const n=key!=='' &&sec==='overview'&&s[0]==='messages'?(d.messages||[]).length:0;
   const b=h('button',{type:'button',class:s[0]===cur?'on':''},s[1]+(n?' ('+n+')':''));

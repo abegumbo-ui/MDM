@@ -267,6 +267,47 @@ export function assistantReply(input0, ctx0) {
       if (g.length < 120) {
       // ---- Round 24 ----
       const linkTo = (s, l) => say(s, [], { links: [l] });
+      // ---- Plans ---- what kind of phone it is (plans.js). Another plan is never switched on from here: the page shows what it would do, and the
+      // parent uses it there. On a phone with a plan, a whole kind of apps is closed or opened as one change ("close all games"), new ones included.
+      {
+        const mine = ctxO.plan || null, list = ctxO.planList || [], timed = /\b(?:for|until|till|tonight|today|tomorrow|now|after|before|at|from|every|during|except|but|minutes?|hours?|days?|week|weeks|weekends?)\b/.test(g);
+        const seen = (id, label) => ({ label, plan: id });
+        const NAMED_PLAN = {
+          calls: /\b(?:calls?(?: and texts?)? only|only calls?(?: and texts?)?|just calls?(?: and texts?)?|dumb ?phone|basic phone)\b/,
+          chosen: /\bchosen apps?\b|\bonly (?:the )?apps (?:that )?i (?:pick|picked|choose|chose)\b/,
+          apps: /\b(?:no|without(?: an?| the)?) (?:web ?)?browsers?\b/,
+          filtered: /\bfiltered(?: internet| web)?\b/,
+        };
+        const aPlan = /\bplans?\b/.test(g) && !/\b(?:planned|data plan|payment|price|cost|schedule)\b/.test(g);
+        if (list.length && !timed) {
+          if (mine && aPlan && /^(?:what|which|show(?: me)?)\b.*\b(?:change|changed|changes|different)\b/.test(g)) return linkTo(mine.changes.length ? "Changed by you: " + mine.changes.map((x) => x.text).join("; ") + "." : "Nothing: this phone is on " + mine.name + " exactly as it is.", place("Plan", "overview", "setup"));
+          const id = Object.keys(NAMED_PLAN).find((k) => NAMED_PLAN[k].test(g)), P = id && list.find((x) => x.id === id);
+          if (P && (aPlan || (id !== "filtered" && /\bphone\b|^(?:make|put|set|switch|change)\b/.test(g))) && !/\b(?:contacts?|numbers?|list)\b/.test(g)) {
+            if (mine && mine.id === id) return linkTo("This phone is on " + P.name + " already.", place("Plan", "overview", "setup"));
+            return linkTo(P.name + ": " + P.text + " Look over what it closes on this phone, then press Use this plan. Nothing changes before that.", seen(id, "See what it does"));
+          }
+          if (aPlan && /^(?:what|which|whats|is|does|do)\b/.test(g) && !/\b(?:plans|can i|do you have|are there)\b/.test(g)) return mine
+            ? linkTo("This phone is on " + mine.name + ": " + mine.open + " apps open, " + mine.closed + " closed" + (mine.decide ? ", " + mine.decide + " waiting for you" : "") + "." + (mine.changes.length ? " Changed by you: " + mine.changes.slice(0, 6).map((x) => x.text).join("; ") + "." : ""), place("Plan", "overview", "setup"))
+            : linkTo("This phone has no plan yet. A plan sets the whole phone at once: " + list.map((x) => x.name).join(", ") + ".", seen("pick", "Choose a plan"));
+          if (aPlan && /\b(?:choose|pick|change|switch|see|show|set|other|another|different|new|start|use|plans)\b/.test(g)) return linkTo("The plans: " + list.map((x) => x.name + " (" + x.text.replace(/\.$/, "").toLowerCase() + ")").join(", ") + ".", seen("pick", "Choose a plan"));
+          if (mine && /\bback to the plan\b|\b(?:undo|take back|remove) (?:all )?my changes\b/.test(g)) return linkTo(mine.changes.length ? "Undo them on the Plan page, one by one or all together: " + mine.changes.map((x) => x.text).join("; ") + "." : "There’s nothing to undo: the plan is as it was.", place("Plan", "overview", "setup"));
+        }
+        const m = mine && !timed && /^(?:please )?(block|close|shut|shut off|turn off|ban|no|no more|unblock|open|open up|allow|turn on|let (?:him|her|them) (?:use|have))\s+(?:all |every )?(?:of )?(?:the |his |her |their )?(.+?)( apps?| ones)?(?: (?:again|for good|always|forever|completely|altogether))?$/.exec(g);
+        if (m) {
+          const all = !!m[3] || /\ball\b/.test(g), SAID = [["games", /^(?:games?|gaming)$/], ["browsers", /^(?:web |internet )?browsers?$/], ["social", /^social(?: media| networks?)?$/], ["dating", /^dating$/], ["ai", /^(?:ai|ai chats?|ai chat ?bots?|chat ?bots?)$/],
+            ["video", /^(?:videos?|streaming|tv|movies?)(?: and (?:tv|streaming|video))?$/, 1], ["news", /^news$/, 1], ["shopping", /^shopping$/, 1], ["music", /^(?:music|audio|podcasts?)(?: and audio)?$/, 1], ["messaging", /^(?:messaging|messengers?|chat|chatting|texting)$/, 1],
+            ["email", /^e ?-?mails?$/, 1], ["stores", /^(?:app )?stores$/], ["photos", /^(?:photos?|photo editing|editing)$/, 1], ["maps", /^(?:maps?|navigation|driving|gps|travel)(?: and travel)?$/, 1], ["money", /^(?:money|banks?|banking|financ\w*)$/, 1], ["health", /^(?:health|fitness)$/, 1],
+            ["learning", /^(?:learning|school|education(?:al)?|books?|reading)(?: and books)?$/, 1], ["food", /^food$/, 1], ["work", /^(?:work|office|productivity)$/, 1], ["tools", /^(?:tools?|weather)(?: and weather)?$/, 1], ["life", /^(?:hobby|hobbies|lifestyle)$/, 1]];
+          const K = SAID.find((x) => x[1].test(m[2]) && (all || !x[2]));
+          if (K && !appIn(m[2])) {
+            const open = /^(?:unblock|open|open up|allow|turn on|let)\b/.test(m[1]), now = cfg.blockAppGroups || [], is = now.includes(K[0]), title = ((ctxO.kindNames || []).find((x) => x[0] === K[0]) || [0, m[2]])[1];
+            const his2 = (ctxO.apps || []).filter((a) => a.kind === K[0]).map((a) => a.l || a.p), names = his2.slice(0, 8).join(", ") + (his2.length > 8 ? " and " + (his2.length - 8) + " more" : "");
+            if (is !== open) return say(title + ": " + (open ? "open" : "closed") + " already." + (names ? " (" + names + ")" : ""));
+            return say(title + ": " + (open ? "open again" : "closed") + (names ? " (" + names + ")" : "") + "." + (open ? (K[0] === "browsers" && (cfg.browserFilter || "off") === "off" ? " They only open the websites you approved." : "") : " A new one will be closed too."),
+              [{ type: "config", patch: { blockAppGroups: open ? now.filter((x) => x !== K[0]) : [...now, K[0]] } }]);
+          }
+        }
+      }
       // New apps that wait for an answer: answered here, never by switching a setting.
       { const w = (ctxO.waiting || []).filter((a) => a && a.p), m = /^(approve|allow|accept|ok|deny|refuse|reject|say no to)\s+(?:the|that|his|her|this)\s+new(?:est)?\s+(?:app|one|game)s?$/.exec(g);
         if (m) { if (!w.length) return say("No new app is waiting for an answer on this phone."); const yes = /^(?:approve|allow|accept|ok)$/.test(m[1]), go = (l) => ({ say: l.map((a) => a.l || a.p).join(", ") + (yes ? " allowed." : l.length > 1 ? " stay blocked." : " stays blocked."), actions: l.map((a) => ({ type: "app", pkg: a.p, label: a.l || a.p, mode: yes ? "allow" : "block" })) }); return w.length === 1 ? go(w) : { say: "", actions: [], ask: { question: "Which one?", options: w.slice(0, 5).map((a) => ({ label: a.l || a.p, reply: go([a]) })).concat([{ label: "All " + w.length, reply: go(w) }]) } }; }

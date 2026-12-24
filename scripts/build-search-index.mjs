@@ -33,6 +33,9 @@ function collect(el, g, s, out, cardTitle) {
   if (typeof el === "string") return;
   const cls = " " + (el.className || "") + " ";
   if (SKIP.test(el.className || "")) return;
+  // A button that is a setting of its own (a plan, a kind of apps) says so itself.
+  const own = el.attrs && el.attrs["data-index"];
+  if (own) { out.push([own, g, s, el.attrs["data-about"] || ""]); return; }
   let title = cardTitle;
   if (cls.includes(" card ")) collect.label = ""; // a name from outside the card is never a drop-down's name
   if (cls.includes(" card ")) {
@@ -166,7 +169,7 @@ async function buildIndexOffline() {
   vm.runInContext(script, ctx);
   for (let i = 0; i < 200 && !vm.runInContext("typeof state!=='undefined'&&state&&devices.length", ctx); i++) await new Promise((r) => setTimeout(r, 20));
   // The Raspberry Pi look (it has the most: remote control, uploads, downloads), the classic layout (every tab is its own page).
-  vm.runInContext("state.server={runtime:'pi',role:'main',primary:'https://pi.example',backup:'https://cf.example',outage:false};uiMode='legacy';tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()", ctx);
+  vm.runInContext("state.server={runtime:'pi',role:'main',primary:'https://pi.example',backup:'https://cf.example',outage:false};uiMode='legacy';kindsMore=true;tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()", ctx);
   const groups = JSON.parse(vm.runInContext("JSON.stringify(GROUPS.map(function(g){return {k:g.key,subs:g.subs.map(function(s){return s[0]})}}))", ctx));
   const out = [];
   const switches = [], choices = [];
