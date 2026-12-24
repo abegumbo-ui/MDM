@@ -502,7 +502,7 @@ export function assistantReply(input0, ctx0) {
       if (/^is (?:he|she|they) (?:home|at (?:home|school|work|shul|yeshiva|camp)|there|back|out)\b/.test(g)) return again("where is he");
       // Texts and chats.
       const flip = /^(?:turn|switch) (?:on|off)\b|^(?:enable|disable)\b/.test(g); // a switch by its name: the settings part knows those
-      if (!flip && /\b(?:read|see|show|check|look at|who)\b.*\b(?:texts?|texting|sms|messages|whatsapp|chats?|dms?)\b/.test(g) && !/\b(?:send|from the phone|block)\b/.test(g)) { const wa = /whatsapp|chat|dm|instagram|snap/.test(g); return say(wa ? "I can’t read WhatsApp or other chats: they’re locked to everyone but the people in them. What I can do is warn you when worrying words show up on the screen (bullying, drugs, self-harm). He’s told it’s on." : cfg.textLog ? "The list of texts is kept, and you can open it here." : "The phone isn’t keeping a list of texts. Switch it on and you see who he texts with, and if you like, what they say. He’s told it’s on.", [], { links: [wa ? place("Message alerts", "safety", "msgalerts") : place("Texts", "calls", "texts")] }); }
+      if (!flip && /\b(?:read|see|show|check|look at|who)\b.*\b(?:texts?|texting|sms|messages|whatsapp|chats?|dms?)\b/.test(g) && !/\b(?:send|from the phone|block|status(?:es)?|stories|channels?)\b/.test(g)) { const wa = /whatsapp|chat|dm|instagram|snap/.test(g); return say(wa ? "I can’t read WhatsApp or other chats: they’re locked to everyone but the people in them. What I can do is warn you when worrying words show up on the screen (bullying, drugs, self-harm). He’s told it’s on." : cfg.textLog ? "The list of texts is kept, and you can open it here." : "The phone isn’t keeping a list of texts. Switch it on and you see who he texts with, and if you like, what they say. He’s told it’s on.", [], { links: [wa ? place("Message alerts", "safety", "msgalerts") : place("Texts", "calls", "texts")] }); }
       if (/\b(?:what|who|show)\b.*\b(?:changed|change)\b/.test(g) && !/\bto\b/.test(g)) return say("Every change is kept, with when it was made and a way back.", [], { links: [place("Activity log", "overview", "log")] });
       if (/\b(?:did|has|how (?:many times|often))\b.*\b(?:try|tried|trying|attempt)\b/.test(g)) return say("The phone notes each time a blocked app or site is tried. It’s in the phone’s log.", [], { links: [place("Phone log", "overview", "log")] });
       if (/\b(?:delete|clear|erase)\b.*\bhistory\b/.test(g)) return say("I don’t delete what was kept: that list is there for you. Turning it off is on this page.", [], { links: [place("History", "browser", "history")] });
@@ -586,6 +586,18 @@ export function assistantReply(input0, ctx0) {
     }
     // "Make Facebook unusable but leave the icon."
     if (/\b(?:leave|keep|with)\b.{0,14}\bicon\b/.test(g) && /\b(?:unusable|not (?:work|open|usable)|locked?|cant|stop(?:s|ped)? working|block)\b/.test(g)) { const a = appIn(g); if (a) return again("make " + a.l + " look broken"); }
+    // Pictures that go away completely: swimwear, short clothing, any person.
+    if (!many && /\b(?:pictures?|pics?|images?|photos?)\b/.test(g) && /\b(?:dont|do not|no|hide|block|stop|remove|delete|filter|without|get rid|take (?:out|away))\b/.test(g) && !/\b(?:camera|gallery|taking|take pictures|send(?:ing)?|whatsapp|unblock)\b/.test(g)) {
+      const level = /\b(?:swim ?(?:wear|suits?)|bathing suits?|bikinis?|underwear|lingerie|shirtless|(?:no|without) (?:a )?shirts?)\b/.test(g) ? "swim"
+        : /\b(?:shorts|short (?:clothes|clothing|skirts?|dress(?:es)?|sleeves?)|mini ?skirts?|sleeveless|bare (?:arms|legs|shoulders)|immodest(?:ly)?|not (?:modest|dressed modestly))\b/.test(g) ? "short"
+        : /\b(?:people|persons?|humans?|anyone|anybody)\b/.test(g) && !/\b(?:skin|other people|from people)\b/.test(g) ? "people" : "";
+      if (level) {
+        const rank = ["nudity", "swim", "short", "people"], on = (cfg.pictureGuard || "off") !== "off", now = on ? rank.indexOf(cfg.pictureRemove || "nudity") : -1, link = { links: [place("Pictures", "browser", "pictures")] };
+        if (cfg.blockImages) return say("Pictures are already hidden on every web page, so there’s nothing to see.", [], link);
+        if (now >= rank.indexOf(level)) return say("That’s already on: " + ({ swim: "nudity and swimwear are", short: "nudity, swimwear and short clothing are", people: "every picture with a person is" })[rank[now]] + " removed from web pages.", [], link);
+        return say("From the next check-in, " + ({ swim: "pictures with swimwear, underwear or no shirt are removed from web pages, along with nudity.", short: "pictures with shorts, short skirts or bare shoulders are removed from web pages, along with swimwear and nudity. Some pictures that are fine will go with them.", people: "any picture with a person in it is removed from web pages. Food, places and things stay. Small people far away can be missed." })[level] + " It works on web pages, not inside apps.", [{ type: "config", patch: { ...(on ? {} : { pictureGuard: "nudity" }), pictureRemove: level } }], link);
+      }
+    }
     // Pictures and videos.
     if (!many && /\b(?:pictures?|pics?|images?|photos?)\b/.test(g) && /\b(?:women|woman|girls|ladies|females?|men|immodest|not (?:dressed|modest)|inappropriate|skin)\b/.test(g) && /\b(?:dont|do not|no|hide|block|stop|cover|filter|without)\b/.test(g)) {
       if (cfg.blockImages) return say("Pictures are already hidden on every web page, so there’s nothing to see. That’s stricter than covering them.", [], { links: [place("Pictures", "browser", "pictures")] });
@@ -3074,7 +3086,7 @@ export function assistantReply(input0, ctx0) {
     return null;
   }
   // Ground rules for drop-downs too: choices that loosen the protection are never made here.
-  const WEAKV = { pictureGuard: "off", youtubeDns: "off" };
+  const WEAKV = { pictureGuard: "off", pictureRemove: "nudity", youtubeDns: "off" };
   function setChoice(c, o) {
     const p = o[1];
     if (Object.keys(p).some((k) => k in WEAKV && p[k] === WEAKV[k])) return { say: "I can’t set “" + c.t + "” to " + o[0] + ": it would loosen the protection, and that’s one thing I never do. You can change it yourself on that page.", ask: { question: "Open it?", options: [{ label: "Open " + c.t, go: { g: c.g, s: c.s, t: c.t } }], optional: true }, actions: [], guarded: true };
@@ -3543,7 +3555,9 @@ export function assistantReply(input0, ctx0) {
     }
     // WhatsApp's own parts: Status, Channels, pictures/videos/voice notes. Chats and calls keep working.
     if (/\bwhats ?app\b/.test(s) && /\b(text only|texting only|just (?:chats?|texts?)|only (?:chats?|texts?)|status|statuses|stories|channels?|pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(is|are)\b.*\?\s*$/.test(s)) {
-      const off = /\b(allow|unblock|open|turn on|back on|let)\b/.test(s) && !/\btext only|only\b/.test(s);
+      // "Don't let him send pictures" closes them: a "let" or "allow" with a no in front of it is a no.
+      const no = /\b(?:dont|do not|does not|not|never|cant|cannot|shouldnt|stop|without)\b(?:\s+\w+){0,3}?\s+(?:let(?:ting)?|allow(?:ing|ed)?|open)\b/.test(s);
+      const off = !no && /\b(allow|unblock|open|turn on|back on|let)\b/.test(s) && !/\btext only|only\b/.test(s);
       const patch = {};
       if (/\b(text only|texting only|just|only)\b/.test(s)) { patch.blockWaStatus = true; patch.blockWaChannels = true; if (/\b(pictures|photos|videos|media|voice)\b/.test(s)) patch.waTextOnly = true; }
       if (/\b(status|statuses|stories)\b/.test(s)) patch.blockWaStatus = !off;

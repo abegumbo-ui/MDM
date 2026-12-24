@@ -174,3 +174,19 @@ test("screen time by the calendar: yesterday is yesterday, and a week is compare
   const w = assistantReply("give him 2 hours a week", { apps: [], plans: [], config: {}, now });
   assert.deepEqual(w.actions, []); assert.match(w.say, /counted by the day/);
 });
+test("pictures that go away: swimwear, short clothing, any person", () => {
+  assert.deepEqual(patch(say("no pictures with swimwear")), { pictureGuard: "nudity", pictureRemove: "swim" });
+  assert.deepEqual(patch(say("remove pictures of people in bathing suits", { ...base, pictureGuard: "skin" })), { pictureRemove: "swim" }, "covering skin stays on");
+  assert.deepEqual(patch(say("hide immodest pictures")), { pictureGuard: "nudity", pictureRemove: "short" });
+  assert.deepEqual(patch(say("i dont want pictures of people on websites")), { pictureGuard: "nudity", pictureRemove: "people" });
+  const on = say("hide pictures with bikinis", { ...base, pictureGuard: "nudity", pictureRemove: "short" });
+  assert.deepEqual(on.actions, []);
+  assert.match(on.say, /already on/);
+});
+test("a no in front of let or allow is a no: WhatsApp pictures, Status and Channels", () => {
+  for (const t of ["dont let him send pictures on whatsapp", "do not let him send photos on whatsapp", "never let her send videos on whatsapp", "no pictures on whatsapp"]) assert.deepEqual(patch(say(t)), { waTextOnly: true }, t);
+  assert.deepEqual(patch(say("can you not let him watch status on whatsapp")), { blockWaStatus: true });
+  assert.deepEqual(patch(say("dont let her see statuses on whatsapp")), { blockWaStatus: true });
+  assert.deepEqual(patch(say("never let him use whatsapp channels")), { blockWaChannels: true });
+  assert.deepEqual(patch(say("let him send pictures on whatsapp")), { waTextOnly: false });
+});

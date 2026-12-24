@@ -95,6 +95,7 @@ public final class Guard {
             FilterStore.setSwitches(c, b.getBoolean("safeSearch", true), b.getBoolean("adultBlock", true), b.getBoolean("allowSearch", true));
             FilterStore.setNoPictureSites(c, b.getStringArray("noPictureSites"));
             FilterStore.setSkinWho(c, b.getString("skinWho", "all"));
+            FilterStore.setPictureRemove(c, b.getString("pictureRemove", "nudity"));
             FilterStore.setBlockAds(c, b.getBoolean("blockAds", false));
             FilterStore.setCoveredFromDashboard(c, b.getStringArray("adsCoveredSites"));
             FilterStore.setAdsAutoCover(c, b.getBoolean("adsAutoCover", true));
@@ -301,6 +302,7 @@ public final class Guard {
                 for (int i = 0; i < npSites.length; i++) npSites[i] = np.optString(i);
                 FilterStore.setNoPictureSites(c, npSites);
                 FilterStore.setSkinWho(c, f == null ? "all" : f.optString("skinWho", "all"));
+                FilterStore.setPictureRemove(c, f == null ? "nudity" : f.optString("pictureRemove", "nudity"));
                 FilterStore.setBlockAds(c, f != null && f.optBoolean("blockAds", false));
                 JSONArray ac = f == null ? null : f.optJSONArray("adsCoveredSites");
                 String[] acSites = new String[ac == null ? 0 : ac.length()];
@@ -637,7 +639,7 @@ public final class Guard {
                 else if ("skin".equals(ytPics)) guard = "skin";
             }
             if (!"off".equals(guard) && !FilterStore.blockImages(c) && PictureGuard.isPicture(request) && !isAllowedVideoThumb(c, url))
-                return PictureGuard.handle(c, request, guard);
+                return PictureGuard.handle(c, request, guard, "nudity".equals(siteGuard) ? "nudity" : FilterStore.pictureRemove(c)); // "nudity only" on one site means just that
         } catch (Exception ignored) {
             // never break a page because of a problem here
         }

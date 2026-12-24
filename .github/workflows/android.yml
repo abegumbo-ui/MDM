@@ -42,6 +42,10 @@ jobs:
           java -cp json.jar:out com.familymdm.agent.sitepolicy.SiteScheduleCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SkinMask.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/NudeDetect.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SkinMaskCheck.java
           java -cp out com.familymdm.agent.sitepolicy.SkinMaskCheck
+          javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SkinShape.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SkinShapeCheck.java
+          java -cp out com.familymdm.agent.sitepolicy.SkinShapeCheck
+          javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/PictureKind.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/PictureKindCheck.java
+          java -cp out com.familymdm.agent.sitepolicy.PictureKindCheck
           javac -cp json.jar -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/BadSearch.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/BlockedPage.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SiteCategory.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SitePolicy.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/BadSearchCheck.java
           java -cp json.jar:out com.familymdm.agent.sitepolicy.BadSearchCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/BlockList.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/BlockListCheck.java
@@ -94,6 +98,7 @@ jobs:
           mkdir -p android/browser/src/main/assets
           gh release download models -p nsfw.tflite -D android/browser/src/main/assets --clobber || true
           gh release download models -p nudenet320.tflite -D android/app/src/main/assets --clobber || echo "::warning::No man/woman detector yet."
+          gh release download models -p skinshape.tflite -D android/app/src/main/assets --clobber || echo "::warning::No skin model: skin is covered by colour."
           gh release download models -p nsfw.tflite -D android/app/src/main/assets --clobber || echo "::warning::No photo checker model yet (run the Photo checker model workflow on main)."
       - name: Check the ADB library of the phone-to-phone setup app (against a pretend phone)
         run: |

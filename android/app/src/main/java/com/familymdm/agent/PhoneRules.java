@@ -170,7 +170,7 @@ final class PhoneRules {
     static void addOfflineExtras(Context c, JSONObject policy) {
         try {
             JSONObject x = new JSONObject(Agent.prefs(c).getString("localExtras", "{}"));
-            String[] pass = {"safeSearch", "youtubeDns", "blockImages", "pictureGuard", "blockImageSearch", "blockedWords", "inAppBrowsers", "blockWaStatus",
+            String[] pass = {"safeSearch", "youtubeDns", "blockImages", "pictureGuard", "pictureRemove", "blockImageSearch", "blockedWords", "inAppBrowsers", "blockWaStatus",
                     "blockWaChannels", "screenTime", "callsIn", "callsOut", "pauseUntil", "freezeUpdates", "disableBiometricUnlock", "blockedParts", "blockedScreens", "youtubeSignIn", "protectScreens", "internetOffUntil"};
             for (String k : pass) if (x.has(k)) policy.put(k, x.get(k));
             if (x.has("browserFilter")) {
@@ -344,6 +344,9 @@ final class PhoneRules {
         choice(a, card, c, "pictureGuard", "Pictures that may show nudity", "Checked on this phone by a model that lives on the phone, before the picture shows.",
                 new String[]{"off", "nudity", "skin"},
                 new String[]{"Show all pictures", "Hide pictures that may show nudity", "Hide those, and cover skin"}, "off", rebuild);
+        if (!"off".equals(c.optString("pictureGuard", "off"))) choice(a, card, c, "pictureRemove", "Pictures that go away completely", "Food, places and things stay.",
+                new String[]{"nudity", "swim", "short", "people"},
+                new String[]{"Nudity", "Nudity and swimwear", "Those, and short clothing", "Any picture with a person"}, "nudity", rebuild);
         choice(a, card, c, "inAppBrowsers", "Web pages inside apps", "Links opened inside Instagram, Gmail and other apps.",
                 new String[]{"off", "tabs", "all"}, new String[]{"Allowed", "Close browser pages that apps open", "Close every web page inside apps"}, "off", rebuild);
         approvedSites(a, card, c, rebuild);

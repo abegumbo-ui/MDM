@@ -28,8 +28,9 @@ import java.util.Map;
  * first and checked on the phone before the page gets it.
  * - "nudity": a picture that may show nudity (the same on-phone checker as photo alerts) is
  *   replaced by a plain grey picture of the same size.
- * - "skin": that, and every skin-coloured patch of every picture is covered with grey blocks
- *   (SkinMask: by colour, so faces and hands are covered too).
+ * - "skin": that, and the skin of people (faces and hands too) is covered by one smooth grey shape that
+ *   follows it (SkinModel: a model on the phone; by colour, in squares, if this build has no model).
+ * What else goes away completely (swimwear, short clothes, any person) is PictureKind.
  * Pictures that cannot be read are not shown. Tiny pictures (icons) and SVG drawings pass through.
  * Videos are not touched: Android plays them where the Browser cannot paint over them.
  */
@@ -79,11 +80,11 @@ final class PictureGuard {
     }
 
     /** The checked picture, or null to let the WebView load it itself (could not be fetched here). */
-    static WebResourceResponse handle(Context c, WebResourceRequest r, String mode) {
+    static WebResourceResponse handle(Context c, WebResourceRequest r, String mode, String remove) {
         String url = r.getUrl().toString();
         ensureHttpCache(c);
         final String who = FilterStore.skinWho(c);
-        final String key = mode + "|" + who + "|" + url;
+        final String key = mode + "|" + remove + "|" + who + "|" + url;
         byte[] done = cache.get(key);
         if (done != null) return image(done);
         byte[] raw;
@@ -126,30 +127,42 @@ final class PictureGuard {
         int w = b.getWidth(), h = b.getHeight();
         float score = score(c, b);
         if (score >= NudityPrep.threshold(FilterStore.pictureLevel(c))) {
-            byte[] grey = encode(Bitmap.createBitmap(new int[]{SkinMask.GREY}, 1, 1, Bitmap.Config.ARGB_8888), w, h);
+            byte[] grey = HiddenPicture.of(w, h);
             cache.put(key, grey);
             return image(grey);
         }
-        if (score < 0 && noModel && "nudity".equals(mode)) return passThrough(raw, type); // no checker in this build
-        if ("skin".equals(mode)) {
-            int[] px = new int[w * h];
-            b.getPixels(px, 0, w, 0, 0, w, h);
+        boolean levels = com.familymdm.agent.sitepolicy.PictureKind.above(remove);
+        if (score < 0 && noModel && "nudity".equals(mode) && !levels) return passThrough(raw, type); // no checker in this build
+        com.familymdm.agent.sitepolicy.SkinShape shape = null;
+        java.util.List<com.familymdm.agent.sitepolicy.NudeDetect.Det> dets = null;
+        if (levels || "skin".equals(mode)) {
             // The body-part detector sees what is bare whatever its colour; it also says whose skin is where
             // for "women only / men only" (in doubt: covered). Null when this build has no detector.
-            java.util.List<com.familymdm.agent.sitepolicy.NudeDetect.Det> dets = NudeNetRunner.detect(c, b);
+            dets = NudeNetRunner.detect(c, b);
+            shape = SkinModel.first(c, b);
+        }
+        // A level that cannot be checked on this phone removes the picture instead of letting it through.
+        if (levels && (shape == null || dets == null || com.familymdm.agent.sitepolicy.PictureKind.remove(remove, score, dets, shape.seen()))) {
+            byte[] gone = HiddenPicture.of(w, h);
+            cache.put(key, gone);
+            return image(gone);
+        }
+        if ("skin".equals(mode) && !(shape != null && com.familymdm.agent.sitepolicy.PictureKind.nobody(score, dets, shape.seen()))) {
+            int[] px = new int[w * h];
+            b.getPixels(px, 0, w, 0, 0, w, h);
             if (dets != null) {
                 for (com.familymdm.agent.sitepolicy.NudeDetect.Det d : dets) {
                     if (SkinMask.isPrivateExposed(d)) { // clearly bare private parts: the whole picture goes grey
-                        byte[] grey = encode(Bitmap.createBitmap(new int[]{SkinMask.GREY}, 1, 1, Bitmap.Config.ARGB_8888), w, h);
+                        byte[] grey = HiddenPicture.of(w, h);
                         cache.put(key, grey);
                         return image(grey);
                     }
                 }
             }
             com.familymdm.agent.sitepolicy.NudeDetect.People people = "all".equals(who) || dets == null ? null : new com.familymdm.agent.sitepolicy.NudeDetect.People(dets);
-            float colour = SkinMask.cover(px, w, h, people, who);
-            float parts = SkinMask.coverDetected(px, w, h, dets, people, who);
-            if (colour > 0 || parts > 0) {
+            float covered = SkinModel.cover(c, b, shape, px, dets, people, who);
+            if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who);
+            if (covered > 0) {
                 b.setPixels(px, 0, w, 0, 0, w, h);
                 byte[] out = encode(b, w, h);
                 cache.put(key, out);

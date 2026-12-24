@@ -764,6 +764,8 @@ export function normalizeSiteSchedules(v) {
 
 /** How strict the picture check is: "strict" hides more (and more by mistake), "light" only what is clearly nudity. */
 export const PICTURE_LEVELS = ["strict", "normal", "light"];
+/** Which pictures go away completely (the phone decides, PictureKind.java): each one also removes what the ones before it do. */
+export const PICTURE_REMOVE = { nudity: "nudity", swim: "nudity and swimwear", short: "nudity, swimwear and short clothing", people: "any picture with a person" };
 
 /** A different picture level for single apps: {pkg: level}. Our own Browser is "com.familymdm.browser". */
 export function normalizePictureLevelApps(v) {
@@ -1188,6 +1190,7 @@ export function normalizeConfig(input) {
     blockImageSearch: c.blockImageSearch === true,
     // Pictures in our Browser: "off", "nudity" (hide pictures that may show nudity) or "skin" (that, and cover skin).
     pictureGuard: ["nudity", "skin"].includes(c.pictureGuard) ? c.pictureGuard : "off",
+    pictureRemove: Object.hasOwn(PICTURE_REMOVE, c.pictureRemove) ? c.pictureRemove : "nudity",
     pictureLevel: PICTURE_LEVELS.includes(c.pictureLevel) ? c.pictureLevel : "normal",
     pictureLevelApps: normalizePictureLevelApps(c.pictureLevelApps),
     siteSchedules: normalizeSiteSchedules(c.siteSchedules),
@@ -1628,6 +1631,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockImages = cfg.blockImages;
   out.blockImageSearch = cfg.blockImageSearch;
   out.pictureGuard = cfg.pictureGuard;
+  out.pictureRemove = cfg.pictureRemove || "nudity";
   out.pictureLevel = cfg.pictureLevel || "normal";
   out.pictureLevelApps = cfg.pictureLevelApps || {};
   out.siteSchedules = cfg.siteSchedules || [];
@@ -1869,6 +1873,7 @@ export function summarizeConfigChange(before, after) {
   if (!!before.safeSearchOff !== !!after.safeSearchOff) lines.push("SafeSearch: " + (after.safeSearchOff ? "off" : "on"));
   if ((before.youtubeDns || "off") !== (after.youtubeDns || "off")) lines.push("YouTube Restricted Mode everywhere: " + (after.youtubeDns || "off"));
   if ((before.pictureGuard || "off") !== (after.pictureGuard || "off")) lines.push("Pictures in our Browser: " + ({ off: "all shown", nudity: "may-be-nude hidden", skin: "skin covered" })[after.pictureGuard || "off"]);
+  if ((before.pictureRemove || "nudity") !== (after.pictureRemove || "nudity")) lines.push("Pictures removed: " + PICTURE_REMOVE[after.pictureRemove || "nudity"]);
   if (!!before.blockImages !== !!after.blockImages) lines.push("Block pictures on web pages: " + (after.blockImages ? "on" : "off"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   if (!!before.inspectSkipGoogle !== !!after.inspectSkipGoogle) lines.push("Inspecting Google: " + (after.inspectSkipGoogle ? "skipped" : "on"));
