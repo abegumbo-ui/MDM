@@ -24,6 +24,8 @@ public final class SkinShape {
 
     private final int w, h, gw, gh;
     private final float[] skin, back, other;
+    /** Hair, and things worn or held (glasses, a violin). */
+    private final float[] thing;
     /** How much of the picture is people (0..1), as far as seen. */
     private float people;
     /** Where the people are, as far as the first look saw: left, top, right, bottom, as shares of the picture. */
@@ -65,6 +67,7 @@ public final class SkinShape {
         skin = new float[gw * gh];
         back = new float[gw * gh];
         other = new float[gw * gh];
+        thing = new float[gw * gh];
         java.util.Arrays.fill(back, 1f);
     }
 
@@ -170,7 +173,7 @@ public final class SkinShape {
 
     /** Adds what the model said (SIDE x SIDE x KINDS numbers) about the part {x, y, width, height} of the picture. */
     public void add(float[] out, int[] part) {
-        float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE];
+        float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE], t = new float[SIDE * SIDE];
         int person = 0, marked = 0, very = 0;
         int[] rows = new int[SIDE], cols = new int[SIDE];
         int[] count = new int[KINDS];
@@ -186,6 +189,7 @@ public final class SkinShape {
             s[i] = (float) ((e[BODY] + e[FACE]) / sum);
             b[i] = (float) (e[BACKGROUND] / sum);
             c[i] = 1 - s[i] - b[i]; // hair, clothes, something worn or held
+            t[i] = (float) ((e[1] + e[5]) / sum);
             if (b[i] < 0.5f) person++;
             count[top]++;
             if (top != BACKGROUND) { // the highest score is e^0 = 1 here, so its share is 1 / sum
@@ -215,6 +219,7 @@ public final class SkinShape {
                 skin[i] = Math.max(skin[i], at(s, SIDE, SIDE, u, v));
                 back[i] = Math.min(back[i], at(b, SIDE, SIDE, u, v));
                 other[i] = Math.max(other[i], at(c, SIDE, SIDE, u, v));
+                thing[i] = Math.max(thing[i], at(t, SIDE, SIDE, u, v));
             }
         }
     }
@@ -252,7 +257,7 @@ public final class SkinShape {
     /** faces: where FaceSpots found a face, or null. They are covered too, also the ones too small for the model here. */
     public float paint(int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who) {
         int n = gw * gh;
-        float[] light = new float[n], sure = new float[n];
+        float[] light = new float[n], sure = new float[n], blue = new float[n], red = new float[n];
         boolean everyone = people == null || !("women".equals(who) || "men".equals(who));
         for (int y = 0; y < gh; y++) {
             int sy1 = (int) ((long) y * h / gh), sy2 = Math.max(sy1 + 1, (int) ((long) (y + 1) * h / gh));
@@ -269,12 +274,15 @@ public final class SkinShape {
                 }
                 int i = y * gw + x;
                 light[i] = (0.299f * r + 0.587f * g + 0.114f * b) / (255f * m);
+                blue[i] = b / (255f * m) - light[i];
+                red[i] = r / (255f * m) - light[i];
                 float v = skin[i];
                 // Second opinion: skin-coloured, on a person, and not hair, clothes or a thing (a ball, a bag).
                 if (v < 0.6f && back[i] < 0.35f && other[i] < 0.45f && SkinMask.isSkin(((a / m) << 24) | ((r / m) << 16) | ((g / m) << 8) | (b / m))) v = 0.6f;
                 sure[i] = v;
             }
         }
+        ownColour(light, blue, red, sure);
         if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d, 0.68f, 0.68f);
         if (faces != null) for (NudeDetect.Det d : faces) oval(sure, d, 0.54f, 0.58f);
         if (!everyone) {
@@ -306,6 +314,43 @@ public final class SkinShape {
             }
         }
         return (float) (covered / ((double) w * h));
+    }
+
+    /** From this much the model thinks it possible that a spot is skin; and how far its colour may be from the person's own. */
+    private static final float MAYBE = 0.07f, NEAR = 2.1f;
+
+    /**
+     * The narrow strip of leg between a trouser leg and a sock, a wrist at the end of a sleeve: too small for the model,
+     * which takes it for clothes. But it has the colour of the skin that was found for certain in the same picture (the
+     * face, the hands), and light and shade change that colour little. So where the model is in doubt, that decides.
+     */
+    private void ownColour(float[] light, float[] blue, float[] red, float[] sure) {
+        int n = gw * gh, k = 0;
+        double l = 0, b = 0, r = 0, ll = 0, bb = 0, rr = 0, br = 0;
+        for (int i = 0; i < n; i++) {
+            if (skin[i] < 0.8f || light[i] < 0.08f) continue;
+            k++;
+            l += light[i];
+            b += blue[i];
+            r += red[i];
+            ll += light[i] * light[i];
+            bb += blue[i] * blue[i];
+            rr += red[i] * red[i];
+            br += blue[i] * red[i];
+        }
+        if (k < Math.max(30, n / 1500)) return; // not enough skin to know its colour
+        l /= k;
+        b /= k;
+        r /= k;
+        // A picture of one tone, or skin in coloured light: its colour says nothing.
+        if (r - b < 0.05) return;
+        double dl = Math.sqrt(Math.max(0, ll / k - l * l)) + 0.05, vb = bb / k - b * b + 0.0002, vr = rr / k - r * r + 0.0002, c = br / k - b * r, det = vb * vr - c * c;
+        if (det <= 0) return;
+        for (int i = 0; i < n; i++) {
+            if (sure[i] >= 0.6f || skin[i] < MAYBE || back[i] > 0.4f || thing[i] > 0.25f || Math.abs(light[i] - l) > 2.2 * dl) continue;
+            double x = blue[i] - b, y = red[i] - r;
+            if ((x * x * vr - 2 * x * y * c + y * y * vb) / det < NEAR * NEAR) sure[i] = 0.6f;
+        }
     }
 
     /** A bare body part or a face that another detector found: an oval over it, a little larger than its box. */
