@@ -292,7 +292,7 @@ final class SkinModel {
         try {
             int w = picture.getWidth(), h = picture.getHeight();
             SkinShape shape = new SkinShape(w, h);
-            return look(c, picture, shape, new int[]{0, 0, w, h}, false) ? shape : null;
+            return look(c, picture, shape, new int[]{0, 0, w, h}, AS_IS) ? shape : null;
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
             return null;
@@ -310,7 +310,8 @@ final class SkinModel {
             boolean grey = SkinShape.oneTone(px);
             int[][] parts = shape.closer();
             if (grey && parts.length == 0) parts = new int[][]{{0, 0, picture.getWidth(), picture.getHeight()}};
-            for (int[] part : parts) if (!look(c, picture, shape, part, grey)) return -1;
+            for (int[] part : parts) if (!look(c, picture, shape, part, grey ? WARM : AS_IS)) return -1;
+            if (grey && shape.missed(faces) && !look(c, picture, shape, new int[]{0, 0, picture.getWidth(), picture.getHeight()}, EVEN)) return -1;
             return shape.paint(px, dets, faces, people, who);
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);
@@ -318,7 +319,10 @@ final class SkinModel {
         }
     }
 
-    private static boolean look(Context c, Bitmap picture, SkinShape shape, int[] part, boolean warm) throws InterruptedException {
+    /** A picture of one tone is also looked at in warm tones, or with every spot set against its surroundings (see SkinShape). */
+    private static final int AS_IS = 0, WARM = 1, EVEN = 2;
+
+    private static boolean look(Context c, Bitmap picture, SkinShape shape, int[] part, int how) throws InterruptedException {
         int side = SkinShape.SIDE;
         Bitmap small = Bitmap.createBitmap(side, side, Bitmap.Config.ARGB_8888);
         Bitmap from = picture;
@@ -335,7 +339,7 @@ final class SkinModel {
         small.getPixels(px, 0, side, 0, 0, side, side);
         small.recycle();
         if (from != picture) from.recycle();
-        return run(c, shape, warm ? SkinShape.warm(px) : px, part);
+        return run(c, shape, how == AS_IS ? px : SkinShape.warm(how == EVEN ? SkinShape.even(px) : px), part);
     }
 
     /** One look of the model at 256 x 256 pixels; what it says about them goes into the shape. */

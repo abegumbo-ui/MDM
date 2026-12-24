@@ -115,6 +115,18 @@ public final class SkinShapeCheck {
             check(covered == (strip == shade && held == 0) && legs[(int) (h * 0.5) * w + w / 2] == khaki, (strip == shade ? "the colour of their own skin" : "the colour of the trousers") + (held == 1 ? ", on a thing they hold" : "") + ": " + (covered ? "covered" : "stays"));
         }
 
+        // Nearly only black and white: every spot against its surroundings.
+        int[] hard = new int[S * S];
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) hard[y * S + x] = x < S / 2 ? 0xFF050505 : (x + y) % 9 == 0 ? 0xFFE8E8E8 : 0xFFFAFAFA;
+        int[] evened = SkinShape.even(hard);
+        int white = evened[128 * S + 224] & 0xFF, spot = 0;
+        for (int x = 210; x < 230; x++) spot = Math.max(spot, white - (evened[128 * S + x] & 0xFF));
+        check(spot > 14 && white < 235 && (evened[128 * S + 40] & 0xFF) > 60, "small differences in the white part show, the black part is lighter: " + spot + ", " + white);
+        s = new SkinShape(w, h);
+        s.add(circle(0.5f, 0.5f, 0.2f, 3), all);
+        check(!s.missed(java.util.Arrays.asList(new NudeDetect.Det("FACE", 0.9f, w * 0.45f, h * 0.45f, w * 0.1f, h * 0.1f))) && !s.missed(null), "a face the model saw too");
+        check(s.missed(java.util.Arrays.asList(new NudeDetect.Det("FACE", 0.9f, 4, 4, w * 0.1f, h * 0.1f))), "a face the model missed");
+
         // Two answers compared (the processor's and the graphics chip's).
         float[] one = circle(0.5f, 0.5f, 0.2f, 3), two = one.clone();
         check(SkinShape.different(one, two) == 0, "the same answer");

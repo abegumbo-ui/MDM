@@ -52,6 +52,21 @@ final class FaceFinder {
         }
     }
 
+    private static List<NudeDetect.Det> look(int[] px, float k) {
+        in.rewind();
+        in.asFloatBuffer().put(FaceSpots.input(px));
+        for (Object b : outs.values()) ((ByteBuffer) b).rewind();
+        interp.runForMultipleInputsOutputs(new Object[]{in}, outs);
+        float[][] out = new float[outs.size()][];
+        for (int i = 0; i < out.length; i++) {
+            ByteBuffer b = (ByteBuffer) outs.get(i);
+            b.rewind();
+            out[i] = new float[b.capacity() / 4];
+            b.asFloatBuffer().get(out[i]);
+        }
+        return FaceSpots.read(out, k, FaceSpots.MAYBE);
+    }
+
     /** The faces, in the picture's own pixels; null when it could not look. */
     static synchronized List<NudeDetect.Det> find(Context c, Bitmap picture) {
         try {
@@ -64,19 +79,17 @@ final class FaceFinder {
             cv.drawBitmap(picture, null, new RectF(0, 0, w * k, h * k), new Paint(Paint.FILTER_BITMAP_FLAG));
             int[] px = new int[SIDE * SIDE];
             all.getPixels(px, 0, SIDE, 0, 0, SIDE, SIDE);
-            all.recycle();
-            in.rewind();
-            in.asFloatBuffer().put(FaceSpots.input(px));
-            for (Object b : outs.values()) ((ByteBuffer) b).rewind();
-            interp.runForMultipleInputsOutputs(new Object[]{in}, outs);
-            float[][] out = new float[outs.size()][];
-            for (int i = 0; i < out.length; i++) {
-                ByteBuffer b = (ByteBuffer) outs.get(i);
-                b.rewind();
-                out[i] = new float[b.capacity() / 4];
-                b.asFloatBuffer().get(out[i]);
+            List<NudeDetect.Det> found = look(px, k), mirrored = null;
+            // Half sure of something, or nothing at all found: once more, mirrored.
+            if (found.isEmpty() || FaceSpots.unsure(found)) {
+                cv.drawColor(Color.BLACK);
+                cv.scale(-1, 1, w * k / 2, 0);
+                cv.drawBitmap(picture, null, new RectF(0, 0, w * k, h * k), new Paint(Paint.FILTER_BITMAP_FLAG));
+                all.getPixels(px, 0, SIDE, 0, 0, SIDE, SIDE);
+                mirrored = look(px, k);
             }
-            return FaceSpots.read(out, k, FaceSpots.SURE);
+            all.recycle();
+            return FaceSpots.settle(found, mirrored, w);
         } catch (Throwable e) {
             Log.w("FaceFinder", "a picture could not be looked at", e);
             return null;
