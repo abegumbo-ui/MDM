@@ -414,6 +414,50 @@ public class BlockAccessibilityService extends AccessibilityService {
         return System.currentTimeMillis();
     }
 
+    /** Is Android's box the last screen that came up, and which of our pages takes its place (for = "": "this app")? */
+    private boolean boxInFront;
+    private String boxFor = "";
+    private int boxTries;
+
+    /**
+     * A frozen app was tapped: LockGuard's page over Android's box, every time. Tapping again and again is somebody tapping, not an app that
+     * keeps coming back by itself, so none of the rules against that count here (four quick taps used to leave Android's box for five minutes).
+     */
+    private void pageOverBox(String pkg) {
+        boxInFront = true;
+        boxFor = pkg == null ? "" : pkg;
+        boxTries = 0;
+        main.removeCallbacks(boxCheck);
+        long now = now0();
+        // Two events of the same box come within a moment: one page is enough, and the check below sees to it that it is there.
+        if (now - lastNoteAt > 500) showPage(now);
+        main.postDelayed(boxCheck, 600);
+    }
+
+    private void showPage(long now) {
+        lastNoteAt = now;
+        boolean shown = AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, boxFor.isEmpty() ? null : boxFor);
+        if (!shown) { // the parent turned the page with "Ask" off, or it did not open
+            boxInFront = false;
+            if (!boxFor.isEmpty()) {
+                lastNoteAt = 0;
+                showStopped(boxFor, now);
+            }
+        }
+    }
+
+    /** The page was started, but Android's box is still what is in front (a tap on the way, a slow phone): once more, at most three times. */
+    private final Runnable boxCheck = new Runnable() {
+        @Override
+        public void run() {
+            if (!boxInFront || boxTries >= 3) return;
+            if (!inFront("com.android.settings") && !inFront("android")) return;
+            boxTries++;
+            showPage(now0());
+            main.postDelayed(this, 700);
+        }
+    };
+
     /** Which frozen app Android's "not available" box is about: the app named in the box, or the icon tapped just before. */
     private String frozenAppIn(AccessibilityEvent event) {
         StringBuilder sb = new StringBuilder();
@@ -530,7 +574,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                     return;
                 }
                 // "Our block page": frozen too, so it can never open, but Android's box is covered at once and LockGuard's screen shows.
-                blockNow(frozen, frozen, System.currentTimeMillis(), true);
+                pageOverBox(frozen);
                 return;
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is. LockGuard's page for "this app"
@@ -538,10 +582,13 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (!lockedByUs(event)) return;
             if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)");
             lastFrozenEvent = now0();
-            AppBlockedActivity.show(this, null);
+            pageOverBox(null);
             return;
         }
-        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !Protection.isOverlayPackage(pkg)) frontBefore = pkg;
+        if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !Protection.isOverlayPackage(pkg)) {
+            frontBefore = pkg;
+            boxInFront = false; // another screen came in its place
+        }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
             FgLog.front(this, pkg); // screen time keeps counting even without usage access
