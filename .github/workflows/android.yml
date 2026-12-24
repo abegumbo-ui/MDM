@@ -56,6 +56,7 @@ jobs:
           javac -cp json.jar -d out2 android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/*.java android/sitepolicy/src/main/java/com/familymdm/agent/inspect/*.java android/sitepolicy/src/test/java/com/familymdm/agent/inspect/*.java
           cp -r android/sitepolicy/src/main/resources/. out2/
           java -cp json.jar:out2 com.familymdm.agent.inspect.CertCheck
+          java -cp json.jar:out2 com.familymdm.agent.inspect.PictureCacheCheck
           java -cp json.jar:out2 com.familymdm.agent.inspect.ProxyCheck
           java -cp json.jar:out2 com.familymdm.agent.inspect.YoutubeChannelsCheck
           java -cp json.jar:out2 com.familymdm.agent.inspect.SiteFilterCheck

@@ -36,6 +36,26 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         return filter(raw, null);
     }
 
+    private static volatile long installed;
+
+    /** When this version of the app was installed: another one after each update. */
+    private static long installed(Context c) {
+        if (installed == 0) {
+            try {
+                installed = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+            } catch (Exception e) {
+                installed = 1;
+            }
+        }
+        return installed;
+    }
+
+    /** Changes with every setting that changes what comes out, and with a new version of the app (better checkers). */
+    @Override
+    public String settings(String userAgent) {
+        return installed(c) + "|" + skin + "|" + who + "|" + remove + "|" + PictureLevel.threshold(c, PictureLevel.packageForUserAgent(userAgent));
+    }
+
     /** userAgent tells which browser asked: each can have its own picture level (PictureLevel). */
     @Override
     public byte[] filter(byte[] raw, String userAgent) {

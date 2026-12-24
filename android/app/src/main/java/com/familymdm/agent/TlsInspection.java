@@ -143,6 +143,7 @@ final class TlsInspection {
             return rules.onRequest(r);
         }
         public boolean rewrites(InspectProxy.Request r, String ct) { return rules.rewrites(r, ct); }
+        public String pictureSettings(InspectProxy.Request r) { return rules.pictureSettings(r); }
         public boolean wantsIdentity(InspectProxy.Request r) { return rules.wantsIdentity(r); }
         public byte[] rewrite(InspectProxy.Request r, byte[] body) { return rules.rewrite(r, body); }
     };

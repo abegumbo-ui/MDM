@@ -48,6 +48,17 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         default byte[] filter(byte[] picture, String userAgent) {
             return filter(picture);
         }
+
+        /** What this filter does, in any words that change when it does something else (see PictureCache). */
+        default String settings(String userAgent) {
+            return "on";
+        }
+    }
+
+    @Override
+    public String pictureSettings(InspectProxy.Request r) {
+        PictureFilter f = pictureFilterFor(r);
+        return f == null ? null : f.settings(r.headers == null ? null : r.headers.get("User-Agent"));
     }
 
     private volatile PictureFilter pictureFilter;
