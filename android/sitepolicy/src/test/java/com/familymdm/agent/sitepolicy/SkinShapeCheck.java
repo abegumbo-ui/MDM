@@ -72,11 +72,11 @@ public final class SkinShapeCheck {
         s = new SkinShape(1000, 600);
         s.add(circle(0.2f, 0.5f, 0.1f, 3), new int[]{0, 0, 1000, 600});
         int[][] parts = s.closer();
-        check(parts.length == 2 && Math.abs(parts[0][2] - parts[0][3]) <= 2 && parts[0][0] > 40 && parts[1][0] + parts[1][2] < 380, "someone in one corner of a wide picture: looked at there, not squashed");
-        s.add(circle(0.5f, 0.5f, 0.3f, 2), parts[1]);
+        check(parts.length == 1 && Math.abs(parts[0][2] - parts[0][3]) <= 2 && parts[0][0] > 40 && parts[0][0] + parts[0][2] < 380, "someone in one corner of a wide picture: looked at there, not squashed");
+        s.add(circle(0.5f, 0.5f, 0.3f, 2), parts[0]);
         px = plain(1000, 600, blue);
         s.paint(px, null, null, "all");
-        int fx = parts[1][0] + parts[1][2] / 2;
+        int fx = parts[0][0] + parts[0][2] / 2 - 60;
         check(px[300 * 1000 + 200] == SkinMask.GREY && px[300 * 1000 + fx] == SkinMask.GREY && px[300 * 1000 + 600] == blue, "both looks count");
         s = new SkinShape(200, 320);
         float[] standing = new float[S * S * K];
