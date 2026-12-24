@@ -133,7 +133,7 @@ public final class SkinShape {
         if (Math.max(pw, ph) < 16) return new int[0][];
         boolean tall = ph > pw * 1.2f, wide = pw > ph * 1.2f;
         // Someone who takes up little more than the model's own 256 points gains nothing from being cut in pieces.
-        int most = Math.max(pw, ph) <= 330 ? 1 : 3;
+        int most = Math.min(Math.max(pw, ph), Math.max(w, h)) <= 330 ? 1 : 3;
         int n = tall ? Math.min(most, (int) Math.ceil(ph / pw - 0.15f)) : wide ? Math.min(most, (int) Math.ceil(pw / ph - 0.15f)) : 1;
         float side = tall ? Math.max(pw, ph / n * 1.12f) : wide ? Math.max(ph, pw / n * 1.12f) : Math.max(pw, ph);
         // The people already fill a picture that is about square: the first look saw it all.
