@@ -190,6 +190,17 @@ test("picture levels: strict / normal / light, and a level for single browsers",
   assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Picture check: strict \(2 app/.test(l)));
 });
 
+test("pictures that go away: nudity, swimwear, short clothing, any person", () => {
+  assert.equal(normalizeConfig({}).pictureRemove, "nudity");
+  assert.equal(normalizeConfig({ pictureRemove: "everything" }).pictureRemove, "nudity", "an unknown word is the lightest");
+  for (const v of ["nudity", "swim", "short", "people"]) {
+    const c = normalizeConfig({ pictureGuard: "nudity", pictureRemove: v });
+    assert.equal(c.pictureRemove, v);
+    assert.equal(buildAgentPolicy(c, []).pictureRemove, v, "the phone is told");
+  }
+  assert.ok(summarizeConfigChange(normalizeConfig({}), normalizeConfig({ pictureRemove: "swim" })).includes("Pictures removed: nudity and swimwear"));
+});
+
 test("Focus times: kept tidy, at most 10, past midnight allowed, and they reach the phone", () => {
   const c = normalizeConfig({ focusTimes: [
     { name: "School time", days: [1, 2, 3, 4, 5, 5, 9], from: "08:00", to: "15:00", allowApps: ["com.calc", "bad app"], noInternet: false },

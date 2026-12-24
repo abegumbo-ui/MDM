@@ -26,6 +26,32 @@ public final class SkinShape {
     private final float[] skin, back, other;
     /** How much of the picture is people (0..1), as far as seen. */
     private float people;
+    private Seen seen;
+
+    /** What the first look at the whole picture saw: how much of it is hair, body skin, face, clothes and things worn (0..1 each). */
+    public static final class Seen {
+        public final float hair, body, face, clothes, other;
+        /** How sure the model was where it saw a person: on average, and the share of points it was very sure of. */
+        public final float sure, verySure;
+        /** How many of hair, body, face and clothes were there at all. */
+        public final int kinds;
+
+        public Seen(float hair, float body, float face, float clothes, float other, float sure, float verySure, int kinds) {
+            this.hair = hair;
+            this.body = body;
+            this.face = face;
+            this.clothes = clothes;
+            this.other = other;
+            this.sure = sure;
+            this.verySure = verySure;
+            this.kinds = kinds;
+        }
+    }
+
+    /** Null before the first look. */
+    public Seen seen() {
+        return seen;
+    }
 
     /** For a picture of w x h pixels. */
     public SkinShape(int w, int h) {
@@ -70,11 +96,14 @@ public final class SkinShape {
     /** Adds what the model said (SIDE x SIDE x KINDS numbers) about the part {x, y, width, height} of the picture. */
     public void add(float[] out, int[] part) {
         float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE];
-        int person = 0;
+        int person = 0, marked = 0, very = 0;
+        int[] count = new int[KINDS];
+        double sure = 0;
         for (int i = 0; i < SIDE * SIDE; i++) {
             // The model gives plain scores: turn the six of each point into shares that add up to 1.
             float max = Float.NEGATIVE_INFINITY;
-            for (int k = 0; k < KINDS; k++) max = Math.max(max, out[i * KINDS + k]);
+            int top = 0;
+            for (int k = 0; k < KINDS; k++) if (out[i * KINDS + k] > max) { max = out[i * KINDS + k]; top = k; }
             double sum = 0;
             double[] e = new double[KINDS];
             for (int k = 0; k < KINDS; k++) sum += e[k] = Math.exp(out[i * KINDS + k] - max);
@@ -82,8 +111,20 @@ public final class SkinShape {
             b[i] = (float) (e[BACKGROUND] / sum);
             c[i] = 1 - s[i] - b[i]; // hair, clothes, something worn or held
             if (b[i] < 0.5f) person++;
+            count[top]++;
+            if (top != BACKGROUND) { // the highest score is e^0 = 1 here, so its share is 1 / sum
+                marked++;
+                sure += 1 / sum;
+                if (1 / sum > 0.9) very++;
+            }
         }
         people = Math.max(people, person / (float) (SIDE * SIDE));
+        if (seen == null) {
+            float n = SIDE * SIDE;
+            int kinds = 0;
+            for (int k = 1; k <= 4; k++) if (count[k] / n > 0.002f) kinds++;
+            seen = new Seen(count[1] / n, count[BODY] / n, count[FACE] / n, count[4] / n, count[5] / n, marked == 0 ? 0 : (float) (sure / marked), marked == 0 ? 0 : very / (float) marked, kinds);
+        }
         float kx = gw / (float) w, ky = gh / (float) h;
         int x1 = Math.max(0, Math.round(part[0] * kx)), y1 = Math.max(0, Math.round(part[1] * ky));
         int x2 = Math.min(gw, Math.round((part[0] + part[2]) * kx)), y2 = Math.min(gh, Math.round((part[1] + part[3]) * ky));

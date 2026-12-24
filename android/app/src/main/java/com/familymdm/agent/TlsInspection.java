@@ -426,20 +426,20 @@ final class TlsInspection {
         rules.setNoPictureSites(noPics);
         rules.setVideoRules(policy.optBoolean("blockVideos", false), hostSet(policy.optJSONArray("videoAllow")), hostSet(policy.optJSONArray("noVideoSites")));
         String guard = policy.optString("pictureGuard", "off");
-        rules.setPictureFilter("nudity".equals(guard) || "skin".equals(guard) ? new ProxyPictureFilter(c.getApplicationContext(), guard, policy.optString("skinWho", "all")) : null);
+        rules.setPictureFilter("nudity".equals(guard) || "skin".equals(guard) ? new ProxyPictureFilter(c.getApplicationContext(), guard, policy.optString("skinWho", "all"), policy.optString("pictureRemove", "nudity")) : null);
         // "Cover skin" also covers skin in videos, in Chrome and the other browsers that go through Inspection.
         rules.setPageScript("skin".equals(guard) ? com.familymdm.agent.inspect.YoutubeInspector.videoSkinScript() : null);
         // Filter chosen on one site (pictures and videos each on their own): checked there even when no filter is on everywhere.
         Set<String> filterPics = hostSet(policy.optJSONArray("pictureFilterSites")), filterVids = hostSet(policy.optJSONArray("videoFilterSites"));
         // "Filter nudity and skin" on a site always covers skin too, whatever the general setting is (nudity only has its own choice below).
         rules.setSiteFilters(filterPics, filterVids,
-                filterPics.isEmpty() ? null : new ProxyPictureFilter(c.getApplicationContext(), "skin", policy.optString("skinWho", "all")),
+                filterPics.isEmpty() ? null : new ProxyPictureFilter(c.getApplicationContext(), "skin", policy.optString("skinWho", "all"), policy.optString("pictureRemove", "nudity")),
                 filterVids.isEmpty() ? null : com.familymdm.agent.inspect.YoutubeInspector.videoSkinScript());
         // "Filter nudity only": only what may show nudity is covered (pictures by the on-phone checker, videos frame by frame through the same checker).
         rules.setShowPictureSites(hostSet(policy.optJSONArray("pictureShowSites")));
         Set<String> nudePics = hostSet(policy.optJSONArray("pictureNudityFilterSites")), nudeVids = hostSet(policy.optJSONArray("videoNudityFilterSites"));
         rules.setSiteNudityFilters(nudePics, nudeVids,
-                nudePics.isEmpty() ? null : new ProxyPictureFilter(c.getApplicationContext(), "nudity", policy.optString("skinWho", "all")),
+                nudePics.isEmpty() ? null : new ProxyPictureFilter(c.getApplicationContext(), "nudity", policy.optString("skinWho", "all"), "nudity"),
                 nudeVids.isEmpty() ? null : com.familymdm.agent.inspect.YoutubeInspector.videoNudityScript());
     }
 

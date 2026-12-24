@@ -306,15 +306,22 @@ function renderAppSiteBlocks(m,dv){
   const m2=Object.assign({},map);m2[pick.value]=(m2[pick.value]||[]).concat([v]);c.appSiteBlocks=m2;save(v+' is blocked in '+labelOf(pick.value)+'.')})));
  m.append(card)}
 
+/** Pictures on web pages: what goes away completely. Each choice also removes what the ones before it do (the phone decides, PictureKind.java). */
+const PICTURE_CHOICES=[['off','Show all pictures',''],['nudity','Remove nudity','Pictures that may show nudity.'],['swim','Nudity and swimwear','Underwear and no shirt too.'],['short','Nudity, swimwear and short clothing','Shorts, short skirts and bare shoulders. Some pictures that are fine go with them.'],['people','Any picture with a person','Food, places and things stay. Small people far away can be missed.'],['none','No pictures at all','Pages load with text only.']];
+const pictureChoice=function(c){return c.blockImages?'none':(c.pictureGuard||'off')==='off'?'off':(c.pictureRemove||'nudity')};
+const setPictureChoice=function(c,v){c.blockImages=v==='none';if(v==='none')return;if(v==='off'){c.pictureGuard='off';return}c.pictureRemove=v;if((c.pictureGuard||'off')==='off')c.pictureGuard='nudity'};
+/** "Cover skin in the pictures that stay" is its own switch: it can go with any choice. */
+const setCoverSkin=function(c,on){if(on&&(c.pictureGuard||'off')==='off')c.pictureRemove='nudity';c.pictureGuard=on?'skin':'nudity'};
+
 /** Pictures → how strict the check is, for the whole phone and for single browsers. */
-const PICTURE_LEVEL_CHOICES=[['strict','Strict','Hides more: also some pictures that are fine, like swimwear or close-ups of skin.'],['normal','Normal','The usual balance.'],['light','Light','Hides only what is clearly nudity. Fewer mistakes, but more gets through.']];
+const PICTURE_LEVEL_CHOICES=[['strict','Strict','Hides more, and also some pictures that are fine.'],['normal','Normal','The usual balance.'],['light','Light','Hides only what is clearly nudity. Fewer mistakes, but more gets through.']];
 const PICTURE_LEVEL_APPS=[['com.familymdm.browser','Our Browser and YouTube'],['com.android.chrome','Chrome'],['com.sec.android.app.sbrowser','Samsung Internet'],['com.microsoft.emmx','Edge']];
 function renderPictureLevel(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,lv=c.pictureLevel||'normal',per=Object.assign({},c.pictureLevelApps||{});
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const word=function(v){const o=PICTURE_LEVEL_CHOICES.find(function(x){return x[0]===v});return o?o[1]:'Normal'};
- const card=h('div',{class:'card'},h('h2',null,'How strict the picture check is'),h('div',{class:'mute'},'How sure the phone has to be before it hides a picture.'+(c.blockImages||(c.pictureGuard||'off')==='off'?' It counts once pictures that may show nudity are hidden (above).':'')));
+ const card=h('div',{class:'card'},h('h2',null,'How sure the nudity check has to be'),h('div',{class:'mute'},'How sure the phone has to be before it hides a picture.'+(c.blockImages||(c.pictureGuard||'off')==='off'?' It counts once pictures that may show nudity are hidden (above).':'')));
  card.append(choiceList(PICTURE_LEVEL_CHOICES,lv,function(v){c.pictureLevel=v;save('Picture check: '+word(v)+'. From the next check-in.')}));
  const installed=new Set((dv.packages||[]).map(function(x){return x.p}));
  const rows=PICTURE_LEVEL_APPS.filter(function(a){return a[0]==='com.familymdm.browser'||installed.has(a[0])});
@@ -692,15 +699,17 @@ function renderSearchPictures(m,dv){
   h('div',{class:'mute'},'Videos don’t play on web pages. Allow one site’s videos with “Allow videos” in its row. In Chrome this needs Inspection on.')),
   sw(c.blockVideos,function(v){c.blockVideos=v;save()})));
  if(!c.blockImages){
-  const pg=h('select',null);for(const [v,l] of [['off','Show all pictures'],['nudity','Hide pictures that may show nudity'],['skin','Hide those, and cover skin in every picture']])pg.append(new Option(l,v));
-  if((c.pictureGuard||'off')==='skin'){
+  const pg=h('select',null);for(const o of PICTURE_CHOICES)if(o[0]!=='none')pg.append(new Option(o[1],o[0]));
+  const skinRow=pictureChoice(c)==='people'?null:h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin in the pictures that stay'),h('div',{class:'mute'},'One smooth grey shape over people’s skin, faces and hands too.')),sw(c.pictureGuard==='skin',function(v){setCoverSkin(c,v);save('Saved. From the next check-in.')}));
+  if((c.pictureGuard||'off')==='skin'&&skinRow){
    const wh=h('select',null);for(const [v,l] of [['all','Everyone'],['women','Women only'],['men','Men only']])wh.append(new Option(l,v));
    wh.value=c.skinWho||'all';wh.onchange=function(){c.skinWho=wh.value;save('Saved. From the next check-in.')};
    card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),
     h('div',{class:'mute'},'Women only / men only: the phone tells men and women apart by their faces and bodies (NudeNet). When it cannot tell, it covers. Pictures only; videos are always covered for everyone.')),wh))}
-  pg.value=c.pictureGuard||'off';pg.onchange=function(){c.pictureGuard=pg.value;save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
+  pg.value=pictureChoice(c);pg.onchange=function(){setPictureChoice(c,pg.value);save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages (every browser)'),
-   h('div',{class:'mute'},'Every picture on a web page is checked on the phone before it shows. "Hide" greys out a picture that may show nudity. "Cover skin" also covers people’s skin with one smooth grey shape (faces and hands too). Works in our own Browser, and in Chrome, Samsung Internet and Edge when Inspection (the last tab) is on'+(c.tlsInspection?' (it is).':' (it is not right now).')+' In videos skin is covered by its colour. Pages with many pictures load slower.')),pg))}
+   h('div',{class:'mute'},'Every picture on a web page is checked on the phone before it shows; what you choose here goes away. '+(PICTURE_CHOICES.find(function(o){return o[0]===pictureChoice(c)})||['','',''])[2]+' Works in our own Browser, and in Chrome, Samsung Internet and Edge when Inspection (the last tab) is on'+(c.tlsInspection?' (it is).':' (it is not right now).')+' In videos skin is covered by its colour; nothing else is removed from them. Pages with many pictures load slower.')),pg));
+  if(skinRow)card.append(skinRow)}
  if(!dv.isBrowser){
   card.append(h('div',{class:'mute small',style:'margin-top:12px'},'Pictures and videos are chosen per site: open the Allow list (Sites) and use the Allow / Block boxes next to each site. Nothing to type or copy here.'));
   const older=(c.imagesAllow||[]).slice();

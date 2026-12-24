@@ -626,7 +626,7 @@ public class YoutubeAddonActivity extends Activity {
                 if ("off".equals(guard) && "skin".equals(p.optString("youtubeSearchPictures", "hide")) && "channels".equals(mode())
                         && url.matches("^https://i[0-9]?\\.ytimg\\.com/vi(_webp)?/.*")) guard = "skin";
                 if (!trusted && !allowedOnly(url) && ("nudity".equals(guard) || "skin".equals(guard)) && isPicture(request) && !allowedThumb(url))
-                    return filteredPicture(request, guard, p.optString("skinWho", "all"));
+                    return filteredPicture(request, guard, p.optString("skinWho", "all"), p.optString("pictureRemove", "nudity"));
             } catch (Exception ignored) {
                 // never break the page because of a problem here
             }
@@ -823,7 +823,7 @@ public class YoutubeAddonActivity extends Activity {
         return m.find() && allowedVideoIds().contains(m.group(1));
     }
 
-    private WebResourceResponse filteredPicture(WebResourceRequest r, String guard, String who) {
+    private WebResourceResponse filteredPicture(WebResourceRequest r, String guard, String who, String remove) {
         try {
             String url = r.getUrl().toString();
             HttpURLConnection con = (HttpURLConnection) new URL(url).openConnection();
@@ -845,7 +845,7 @@ public class YoutubeAddonActivity extends Activity {
                 raw = all.toByteArray();
             }
             if (type.contains("svg")) return new WebResourceResponse(type, null, 200, "OK", new HashMap<>(), new ByteArrayInputStream(raw));
-            byte[] out = new ProxyPictureFilter(getApplicationContext(), guard, who).filter(raw);
+            byte[] out = new ProxyPictureFilter(getApplicationContext(), guard, who, remove).filter(raw);
             if (out == null) return new WebResourceResponse(type, null, 200, "OK", new HashMap<>(), new ByteArrayInputStream(raw));
             return new WebResourceResponse("image/png", null, 200, "OK", new HashMap<>(), new ByteArrayInputStream(out));
         } catch (Exception e) {

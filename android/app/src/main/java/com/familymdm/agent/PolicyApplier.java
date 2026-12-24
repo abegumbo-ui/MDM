@@ -1313,7 +1313,7 @@ final class PolicyApplier {
             JSONArray schedArr = policy.optJSONArray("siteSchedules");
             String siteSchedulesStr = schedArr == null || schedArr.length() == 0 || EmergencyUnlock.isActive(c) ? "" : schedArr.toString();
             String browserPictureLevel = PictureLevel.levelFor(policy, PictureLevel.OUR_BROWSER);
-            String cacheKey = "bundle3|" + siteSchedulesStr + "|" + browserPictureLevel + "|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
+            String cacheKey = "bundle4|" + policy.optString("pictureRemove", "nudity") + "|" + siteSchedulesStr + "|" + browserPictureLevel + "|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
             // Only skip when the Browser really holds these rules now: it loses them when it is removed and
             // installed again, and then it would look "not connected" (the connect screen) until a rule changed.
             Bundle held = null;
@@ -1342,6 +1342,7 @@ final class PolicyApplier {
             b.putString("browserLook", browserLook);
             b.putStringArray("noPictureSites", noPictureSites);
             b.putString("skinWho", skinWho);
+            b.putString("pictureRemove", policy.optString("pictureRemove", "nudity"));
             b.putString("pictureSiteModes", pictureSiteModes);
             b.putString("videoSiteModes", videoSiteModes);
             b.putStringArray("adsCoveredSites", adsCovered);

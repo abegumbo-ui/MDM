@@ -76,16 +76,25 @@ final class SkinModel {
         }
     }
 
-    /**
-     * Covers the skin in px (the picture's own pixels, w x h) in place. Returns how much was covered (0..1), or -1 when
-     * the model is not in this build or failed: the caller then covers by colour.
-     */
-    static float cover(Context c, Bitmap picture, int[] px, List<NudeDetect.Det> dets, NudeDetect.People people, String who) {
+    /** The first look at the whole picture, or null when the model is not in this build or failed. */
+    static SkinShape first(Context c, Bitmap picture) {
         try {
             int w = picture.getWidth(), h = picture.getHeight();
             SkinShape shape = new SkinShape(w, h);
-            int[] all = {0, 0, w, h};
-            if (!look(c, picture, shape, all)) return -1;
+            return look(c, picture, shape, new int[]{0, 0, w, h}) ? shape : null;
+        } catch (Throwable e) {
+            Log.w(TAG, "a picture could not be looked at", e);
+            return null;
+        }
+    }
+
+    /**
+     * Covers the skin in px (the picture's own pixels) in place, after the first look. Returns how much was covered
+     * (0..1), or -1 when the first look failed or a closer one did: the caller then covers by colour.
+     */
+    static float cover(Context c, Bitmap picture, SkinShape shape, int[] px, List<NudeDetect.Det> dets, NudeDetect.People people, String who) {
+        if (shape == null) return -1;
+        try {
             for (int[] part : shape.closer()) if (!look(c, picture, shape, part)) return -1;
             return shape.paint(px, dets, people, who);
         } catch (Throwable e) {

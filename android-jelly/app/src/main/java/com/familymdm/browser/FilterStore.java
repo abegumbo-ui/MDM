@@ -197,6 +197,15 @@ final class FilterStore {
         return false;
     }
 
+    /** What goes away completely: "nudity", "swim", "short" or "people" (PictureKind). */
+    static void setPictureRemove(Context c, String level) {
+        prefs(c).edit().putString("pictureRemove", com.familymdm.agent.sitepolicy.PictureKind.above(level) ? level : "nudity").apply();
+    }
+
+    static String pictureRemove(Context c) {
+        return prefs(c).getString("pictureRemove", "nudity");
+    }
+
     /** "Pictures in our Browser": "off", "nudity" (hide pictures that may show nudity) or "skin" (that, and cover skin). */
     static void setPictureGuard(Context c, String mode) {
         prefs(c).edit().putString("pictureGuard", "nudity".equals(mode) || "skin".equals(mode) ? mode : "off").apply();
