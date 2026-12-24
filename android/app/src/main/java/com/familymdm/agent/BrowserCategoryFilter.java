@@ -124,9 +124,8 @@ final class BrowserCategoryFilter {
         if (!core && !browserOnly) return null;
         if (approvedSite(c, h) || DnsAllowlist.allows(c, h)) return null;
         String kind = WebFilter.listWords(WebFilter.blockingList(c, h));
-        return kind != null
-                ? "The website filter lists this site under " + kind + ". A parent can allow it with the buttons below or on the dashboard (Browser, Web access)."
-                : "The website filter closes this site. A parent can allow it with the buttons below or on the dashboard (Browser, Web access).";
+        // A child reads this: the kind in a word or two, and nothing about where it can be changed. (BlockedPage leaves the second one out.)
+        return kind != null ? kind.substring(0, 1).toUpperCase(java.util.Locale.ROOT) + kind.substring(1) + "." : "This site is closed on this phone.";
     }
 
     /** True when the app's connections need identifying (only Strict's social rule depends on which app it is). */
