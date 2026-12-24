@@ -123,6 +123,7 @@ final class PictureGuard {
     static byte[] checked(Context c, byte[] raw, String type, String mode, String remove) {
         final String who = FilterStore.skinWho(c);
         if (type.contains("svg")) return null;
+        SkinModel.useChip(!FilterStore.pictureChipOff(c));
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);

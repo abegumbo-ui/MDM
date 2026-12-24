@@ -443,6 +443,7 @@ final class TlsInspection {
         rules.setNoPictureSites(noPics);
         rules.setVideoRules(policy.optBoolean("blockVideos", false), hostSet(policy.optJSONArray("videoAllow")), hostSet(policy.optJSONArray("noVideoSites")));
         String guard = policy.optString("pictureGuard", "off");
+        SkinModel.useChip(!policy.optBoolean("pictureChipOff"));
         rules.setPictureFilter("nudity".equals(guard) || "skin".equals(guard) ? new ProxyPictureFilter(c.getApplicationContext(), guard, policy.optString("skinWho", "all"), policy.optString("pictureRemove", "nudity")) : null);
         // "Cover skin" also covers skin in videos, in Chrome and the other browsers that go through Inspection.
         rules.setPageScript("skin".equals(guard) ? com.familymdm.agent.inspect.YoutubeInspector.videoSkinScript() : null);

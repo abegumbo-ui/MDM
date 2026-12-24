@@ -148,6 +148,26 @@ public final class SkinShape {
         return parts.toArray(new int[0][]);
     }
 
+    /** Is a good part of the picture people? Then a look at it is worth comparing with. */
+    public boolean somebody() {
+        return people > 0.05f;
+    }
+
+    /** Two answers of the model about the same picture: for which share of the points do they name another kind (0..1)? */
+    public static float different(float[] a, float[] b) {
+        int n = Math.min(a.length, b.length) / KINDS, other = 0;
+        for (int i = 0; i < n; i++) {
+            int p = 0, q = 0;
+            for (int k = 1; k < KINDS; k++) {
+                if (a[i * KINDS + k] > a[i * KINDS + p]) p = k;
+                if (b[i * KINDS + k] > b[i * KINDS + q]) q = k;
+            }
+            // Not a number (a chip that computes nonsense) is never the same.
+            if (p != q || b[i * KINDS + q] != b[i * KINDS + q]) other++;
+        }
+        return n == 0 ? 1 : other / (float) n;
+    }
+
     /** Adds what the model said (SIDE x SIDE x KINDS numbers) about the part {x, y, width, height} of the picture. */
     public void add(float[] out, int[] part) {
         float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE];
