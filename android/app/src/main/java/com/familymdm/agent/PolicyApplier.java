@@ -158,7 +158,8 @@ final class PolicyApplier {
             if (ri.activityInfo.applicationInfo.category >= 0) out.get(pkg).put("c", ri.activityInfo.applicationInfo.category);
             if (!system) { int day = installDay(pm, pkg); if (day > 0) out.get(pkg).put("i", day); } // so Abe can answer "what did he install this week"
         }
-        for (String pkg : Agent.getSet(c, "hidden")) {
+        Set<String> hiddenByUs = Agent.getSet(c, "hidden"), gone = new HashSet<>();
+        for (String pkg : hiddenByUs) {
             if (out.containsKey(pkg)) continue;
             boolean system = false;
             String label = pkg;
@@ -169,11 +170,17 @@ final class PolicyApplier {
                 system = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
                 label = ai.loadLabel(pm).toString();
                 category = ai.category;
-            } catch (PackageManager.NameNotFoundException ignored) {
+            } catch (PackageManager.NameNotFoundException taken) {
+                gone.add(pkg); // taken off the phone while it was hidden: it would wait on the dashboard for ever
+                continue;
             }
             boolean hidden = dpm.isApplicationHidden(admin, pkg);
             out.put(pkg, entry(pkg, LABELS.containsKey(pkg) ? LABELS.get(pkg) : label, system, hidden));
             if (category >= 0) out.get(pkg).put("c", category); // what kind of app it says it is (0 = game, 2 = video...)
+        }
+        if (!gone.isEmpty()) {
+            hiddenByUs.removeAll(gone);
+            Agent.putSet(c, "hidden", hiddenByUs);
         }
         for (String pkg : AppOrigin.withoutIcon(c)) { // from a file and without an icon: it would show nowhere
             if (out.containsKey(pkg)) continue;
