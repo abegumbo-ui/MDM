@@ -313,7 +313,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private long geminiTapAt, popUpAt;
     private int geminiAgain;
     /** Since Gemini was asked for: did a window of its come up inside the Google app, and did one say by its name that it is Gemini's? */
-    private boolean geminiCame, geminiNamed;
+    private boolean geminiCame, geminiNamed, geminiNoted;
     /** How the assistant button was answered the last time (the pop-up, the whole app), for the phone's report. */
     static volatile String geminiButton = "";
     private Handler geminiWork; // Android takes a moment to wake and freeze an app: never on this service's own thread
@@ -344,7 +344,7 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     private void askedForGemini() {
         geminiTapAt = now0();
-        geminiCame = geminiNamed = false;
+        geminiCame = geminiNamed = geminiNoted = false;
     }
 
     /** Was the last thing pressed, a moment ago, something called Gemini? */
@@ -381,18 +381,35 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
         boolean cameBack = now0() - popUpAt < AssistKey.LENT_MS; // the press came straight back to LockGuard: never round and round
         popUpAt = now0();
-        boolean pressed = !cameBack && GeminiPass.on() && AssistKey.lend(this) && AssistKey.press(this, how);
-        if (geminiWork != null) geminiWork.postDelayed(() -> Protection.holdSuspended(this), AssistKey.LENT_MS + 100); // the button is LockGuard's again
-        note(pressed ? "asked for the pop-up" : "the whole app" + (cameBack ? " (the press came back)" : ""));
-        if (!pressed) {
-            startGemini();
-            return;
+        boolean lent = !cameBack && GeminiPass.on() && AssistKey.lend(this), pressed = lent && AssistKey.press(this, how), asking = false;
+        if (lent && !pressed) {
+            try {
+                startActivity(new android.content.Intent(this, AssistAskActivity.class).putExtra(AssistKey.HOW, how)
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+                asking = true;
+            } catch (Exception ignored) {
+            }
         }
-        main.postDelayed(() -> {
-            if (geminiCame || !GeminiPass.on()) return;
-            note("no pop-up came, the whole app");
-            startGemini();
-        }, 3500);
+        if (geminiWork != null) geminiWork.postDelayed(() -> Protection.holdSuspended(this), AssistKey.LENT_MS + 100); // the button is LockGuard's again
+        note(pressed ? "asked for the pop-up" : asking ? "asked for the pop-up the second way" : "the whole app" + (cameBack ? " (the press came back)" : ""));
+        main.removeCallbacks(wholeGemini);
+        if (pressed || asking) main.postDelayed(wholeGemini, 3500);
+        else startGemini();
+    }
+
+    /** No pop-up came: Gemini as a whole app. */
+    private final Runnable wholeGemini = () -> {
+        if (geminiCame || !GeminiPass.on()) return;
+        note("no pop-up came, the whole app");
+        startGemini();
+    };
+
+    /** Android said no to AssistAskActivity: nothing to wait for. */
+    static void noPopUp() {
+        BlockAccessibilityService s = instance;
+        if (s == null) return;
+        s.main.removeCallbacks(s.wholeGemini);
+        s.main.post(s.wholeGemini);
     }
 
     private void note(String what) {
@@ -432,8 +449,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (Protection.GEMINI.equals(owner) || Protection.GEMINI.equals(pkg)) {
             GeminiPass.seen();
             if (!Protection.GOOGLE.equals(pkg)) return;
-            if (!geminiCame && popUpAt >= geminiTapAt) {
-                String name = String.valueOf(cls);
+            String name = String.valueOf(cls);
+            boolean named = Protection.isGeminiScreen(name);
+            if (popUpAt >= geminiTapAt && (!geminiCame || named && !geminiNoted)) {
+                geminiNoted = named;
                 note(name.substring(name.lastIndexOf('.') + 1) + " came up after " + (now0() - geminiTapAt) + " ms");
             }
             geminiCame = true;

@@ -69,8 +69,9 @@ final class AssistKey {
         return false;
     }
 
-    /** Exactly what the button itself does. Android has this call, but not on its public list: where it is missing, false. */
+    /** Exactly what the button itself does. Android has this call, but not on its public list: where it is missing or refused, false. */
     static boolean press(Context c, int how) {
+        if (android.util.Log.isLoggable("LGASSIST", android.util.Log.VERBOSE)) return false; // over a cable, to try the second way (AssistAskActivity)
         try {
             Bundle b = new Bundle();
             b.putInt(HOW, how);
