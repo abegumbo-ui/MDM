@@ -220,10 +220,27 @@ final class Protection {
         return l.contains(".assistant.surfaces.voice") || l.contains("robin") || l.contains("gemini") || l.contains("bard");
     }
 
-    /** Could this still become one of Gemini's screens? The hand-over between the two apps and a plain window have no telling name; Google's own screens do. */
-    static boolean maybeGeminiScreen(String cls) {
-        String l = cls.toLowerCase();
-        return isGeminiScreen(cls) || l.startsWith("android.") || l.contains(".nav.gateway.") || l.contains("assistant");
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> GOOGLE_SCREENS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Is this window of the Google app a screen of its own, so that its name says whose it is ("...googlequicksearchbox.SearchActivity", "...robin.main.MainActivity")?
+     * Android knows: only real screens are listed with an app. Anything else (a pop-up, called "ia" in Gemini's sign-in, or a plain window) belongs to the screen it
+     * is on, and so does the neutral hand-over from the Gemini app.
+     */
+    static boolean googleScreen(Context c, String cls) {
+        if (cls == null || cls.contains(".nav.gateway.")) return false;
+        Boolean known = GOOGLE_SCREENS.get(cls);
+        if (known != null) return known;
+        boolean yes;
+        try {
+            c.getPackageManager().getActivityInfo(new android.content.ComponentName(GOOGLE, cls),
+                    android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS | android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            yes = true;
+        } catch (Exception notOne) {
+            yes = false;
+        }
+        GOOGLE_SCREENS.put(cls, yes);
+        return yes;
     }
 
     /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */

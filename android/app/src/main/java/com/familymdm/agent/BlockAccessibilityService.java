@@ -754,8 +754,9 @@ public class BlockAccessibilityService extends AccessibilityService {
         // it is blocked itself, and the blocked page names the right one.
         if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) {
             String eo = Protection.embeddedOwner(pkg, clsCs.toString());
-            if (eo != null || Protection.GOOGLE.equals(pkg)) embeddedOwner = eo;
-            else if (!Protection.isOverlayPackage(pkg)) embeddedOwner = null; // keyboard, status bar: the same screen is still in front
+            if (Protection.GOOGLE.equals(pkg)) {
+                if (eo != null || Protection.googleScreen(this, clsCs.toString())) embeddedOwner = eo; // a pop-up changes nothing: it is on the same screen
+            } else if (!Protection.isOverlayPackage(pkg)) embeddedOwner = null; // keyboard, status bar: the same screen is still in front
         }
         // The Gemini app hands over to a Google screen that draws nothing at first (a hand-over step): for a few seconds after the
         // Gemini app opens, Google's windows are Gemini's, even before the real Gemini screen reports its name.
@@ -763,7 +764,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (Protection.GOOGLE.equals(pkg)) googleDiag = type + ":" + clsCs;
         // The Gemini icon was just tapped: the Google screens that open next are Gemini's, unless one says by its name that it is Google's own
         // (its search, opened from Gemini or from the recent apps in that moment, stayed open).
-        final boolean unnamed = type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || clsCs == null || Protection.maybeGeminiScreen(clsCs.toString());
+        final boolean unnamed = type != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || clsCs == null || !Protection.GOOGLE.equals(pkg)
+                || !Protection.googleScreen(this, clsCs.toString()) || clsCs.toString().toLowerCase().contains("assistant");
         final boolean geminiTapped = now - lastClickAt < 3000 && lastClickText != null && lastClickText.toLowerCase().contains("gemini");
         final String owner = Protection.GOOGLE.equals(pkg)
                 ? (embeddedOwner != null ? embeddedOwner : unnamed && (now - lastGeminiAppAt < 4000 || geminiTapped || (GeminiPass.on() && now - geminiTapAt < 8000)) ? Protection.GEMINI : pkg)
@@ -777,8 +779,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             // real screen name before deciding, when Gemini is allowed. Google's own screens name themselves at once and are
             // blocked straight away.
             if (Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner) && embeddedOwner == null
-                    && !Protection.crashes(this, Protection.GEMINI) && clsCs != null
-                    && (clsCs.toString().startsWith("android.") || clsCs.toString().contains(".nav.gateway."))) { // the hand-over itself: it could still be Gemini
+                    && !Protection.crashes(this, Protection.GEMINI) && clsCs != null && !Protection.googleScreen(this, clsCs.toString())) { // it could still be Gemini
                 if (!googleHold) {
                     googleHold = true;
                     coverNow(); // not even a first glimpse of the feed while we check which screen this is
