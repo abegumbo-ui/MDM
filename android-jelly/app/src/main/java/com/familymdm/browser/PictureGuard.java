@@ -113,34 +113,39 @@ final class PictureGuard {
         } catch (Exception e) {
             return blank(1, 1); // could not be fetched here, so it could not be checked: not shown
         }
-        if (type.contains("svg")) return passThrough(raw, type);
+        byte[] out = checked(c, raw, type, mode, remove);
+        if (out == null) return passThrough(raw, type);
+        if (out.length > 0) cache.put(key, out);
+        return out.length == 0 ? blank(1, 1) : image(out);
+    }
+
+    /** What to show instead of this picture: null = it stays as it is, empty = it cannot be read, so it is not shown. */
+    static byte[] checked(Context c, byte[] raw, String type, String mode, String remove) {
+        final String who = FilterStore.skinWho(c);
+        if (type.contains("svg")) return null;
         BitmapFactory.Options bounds = new BitmapFactory.Options();
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return blank(1, 1); // cannot be read, so cannot be checked
-        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return passThrough(raw, type);
+        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return new byte[0]; // cannot be read, so cannot be checked
+        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return null;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inSampleSize = 1;
         while (Math.max(bounds.outWidth, bounds.outHeight) / (o.inSampleSize * 2) >= MAX_SIDE) o.inSampleSize *= 2;
         o.inMutable = true;
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
-        if (b == null) return blank(bounds.outWidth, bounds.outHeight);
+        if (b == null) return HiddenPicture.of(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
         float score = score(c, b);
         if (score >= NudityPrep.threshold(FilterStore.pictureLevel(c))) {
-            byte[] grey = HiddenPicture.of(w, h);
-            cache.put(key, grey);
-            return image(grey);
+            return HiddenPicture.of(w, h);
         }
         boolean levels = com.familymdm.agent.sitepolicy.PictureKind.above(remove);
-        if (score < 0 && noModel && "nudity".equals(mode) && !levels) return passThrough(raw, type); // no checker in this build
+        if (score < 0 && noModel && "nudity".equals(mode) && !levels) return null; // no checker in this build
         int what = PictureCheck.look(c, b, score, "skin".equals(mode), who, remove);
         if (what != PictureCheck.AS_IS) {
-            byte[] out = what == PictureCheck.GONE ? HiddenPicture.of(w, h) : encode(b, w, h);
-            cache.put(key, out);
-            return image(out);
+            return what == PictureCheck.GONE ? HiddenPicture.of(w, h) : encode(b, w, h);
         }
-        return passThrough(raw, type);
+        return null;
     }
 
     /** JPEG is several times faster to make than PNG; pictures with see-through parts stay PNG. */

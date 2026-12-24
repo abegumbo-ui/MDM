@@ -254,6 +254,7 @@ final class TlsInspection {
         Context c = appContext;
         if (c != null) SitePages.look(c);
         if (r.path.startsWith("/nudity")) return nudityAnswer(c, r);
+        if (r.path.startsWith("/picture")) return pictureAnswer(r);
         if (r.path.startsWith("/unlock")) return unlockAnswer(c, r);
         try {
             java.util.Map<String, String> f = sent(r);
@@ -297,6 +298,21 @@ final class TlsInspection {
             if (score < 0) return InspectProxy.Response.json(200, "{\"nude\":false,\"checked\":false}"); // no checker in this build
             float cutOff = PictureLevel.threshold(c, PictureLevel.packageForUserAgent(r.headers == null ? null : r.headers.get("User-Agent")));
             return InspectProxy.Response.json(200, "{\"nude\":" + (score >= cutOff) + ",\"checked\":true}");
+        } catch (RuntimeException e) {
+            return InspectProxy.Response.json(500, "{\"error\":\"could not check\"}");
+        }
+    }
+
+    /**
+     * A picture that was written into a page (inline_pictures.js): checked like any other, and answered {"src":""} (show it as it is) or {"src":"data:..."}
+     * (show this instead). It goes nowhere else.
+     */
+    private static InspectProxy.Response pictureAnswer(InspectProxy.Request r) {
+        if ("OPTIONS".equals(r.method)) return InspectProxy.Response.json(200, "{}");
+        try {
+            if (r.body.length == 0) return InspectProxy.Response.json(400, "{\"error\":\"no picture\"}");
+            byte[] out = rules.inlinePicture(r, InlinePicture.bytes(new String(r.body, java.nio.charset.StandardCharsets.ISO_8859_1)));
+            return InspectProxy.Response.json(200, "{\"src\":\"" + (out == null ? "" : InlinePicture.dataUri(out)) + "\"}");
         } catch (RuntimeException e) {
             return InspectProxy.Response.json(500, "{\"error\":\"could not check\"}");
         }

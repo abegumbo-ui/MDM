@@ -69,6 +69,18 @@ final class Agent {
         return enabled.contains(p + "/.BlockAccessibilityService") || enabled.contains(p + "/" + BlockAccessibilityService.class.getName());
     }
 
+    private static final long STARTED = android.os.SystemClock.elapsedRealtime();
+
+    /**
+     * Whether the accessibility service really works, not only whether its switch is on: Android can leave it "connecting"
+     * for ever (it did on the S25, 2026-12-23, when an update of LockGuard came while it was being connected). Right after
+     * LockGuard starts it gets a minute and a half.
+     */
+    static boolean accessibilityWorks(Context c) {
+        if (BlockAccessibilityService.instance != null) return true;
+        return accessibilityServiceOn(c) && android.os.SystemClock.elapsedRealtime() - STARTED < 90_000;
+    }
+
     /** Whether "Usage access" (PACKAGE_USAGE_STATS) is actually granted right now -- it's a special
      * app-op permission, not a normal runtime one, so the only reliable check is AppOpsManager. */
     static boolean usageAccessOn(Context c) {

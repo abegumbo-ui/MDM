@@ -333,6 +333,26 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
 
     /** The page script for a page: the one chosen for the site's videos (nudity only, or nudity and skin), else the general one (skin covered in videos everywhere). */
     String pageScriptFor(InspectProxy.Request r) {
+        String videos = videoScriptFor(r), pictures = !isDocument(r) || pictureFilterFor(r) == null ? null : inlinePicturesScript();
+        return videos == null ? pictures : pictures == null ? videos : pictures + "\n;" + videos;
+    }
+
+    private static volatile String inlinePictures;
+
+    /** Pictures written into the page itself are checked too (inline_pictures.js). */
+    public static String inlinePicturesScript() {
+        if (inlinePictures == null) inlinePictures = resource("inline_pictures.js");
+        return inlinePictures;
+    }
+
+    /** A picture that was inside a page, sent by inline_pictures.js: what to show instead, or null to show it as it is. The page's own site decides which filter. */
+    public byte[] inlinePicture(InspectProxy.Request r, byte[] picture) {
+        PictureFilter f = pictureFilterFor(r);
+        if (f == null || !looksLikePicture(picture)) return null;
+        return f.filter(picture, r.headers == null ? null : r.headers.get("User-Agent"));
+    }
+
+    private String videoScriptFor(InspectProxy.Request r) {
         if (nudityVideoScript != null && !nudityVideoSites.isEmpty() && inList(nudityVideoSites, r.host)) return nudityVideoScript;
         if (siteVideoScript != null && !filterVideoSites.isEmpty() && inList(filterVideoSites, r.host)) return siteVideoScript;
         // "Allow as they are" chosen for a site's videos: the general video cover skips it.

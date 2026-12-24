@@ -808,6 +808,23 @@ public final class Guard {
         }
     }
 
+    /** Pictures written into the page itself (inline_pictures.js), or null when no picture filter is on for this site. */
+    public static String inlineScript(Context ctx, String pageHost) {
+        Context c = ctx.getApplicationContext();
+        String site = FilterStore.siteMode(c, false, pageHost, pageHost), guard = site != null ? site : FilterStore.pictureGuard(c);
+        return "off".equals(guard) || "show".equals(guard) || FilterStore.blockImages(c) ? null : com.familymdm.agent.sitepolicy.YoutubeScripts.load("inline_pictures.js");
+    }
+
+    /** One of those pictures: "" = show it as it is, else what to show instead (a "data:" address). Throws when it cannot be checked. */
+    public static String inlinePicture(Context ctx, String pageHost, String data) {
+        Context c = ctx.getApplicationContext();
+        String site = FilterStore.siteMode(c, false, pageHost, pageHost), guard = site != null ? site : FilterStore.pictureGuard(c);
+        if ("off".equals(guard) || "show".equals(guard)) return "";
+        byte[] raw = InlinePicture.bytes(data);
+        byte[] out = PictureGuard.checked(c, raw, "", guard, "nudity".equals(site) ? "nudity" : FilterStore.pictureRemove(c));
+        return out == null ? "" : InlinePicture.dataUri(out.length == 0 ? HiddenPicture.of(60, 60) : out);
+    }
+
     private static volatile String videoSkinJs;
 
     /** "Cover skin" also covers skin in videos (assets/video_skin.js), or null when that setting is off. */
