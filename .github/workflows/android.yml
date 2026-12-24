@@ -27,7 +27,7 @@ jobs:
           gradle-version: "8.9"
       - name: Check the offline policy rules
         run: |
-          curl -sSL -o json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar
+          curl -fsSL --retry 5 --retry-all-errors -o json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar
           # every script the phones inject into pages must at least parse (a stray comment once broke youtube_cover.js and left YouTube unfiltered)
           find android android-jelly -path '*/src/main/*' -name '*.js' -print0 | xargs -0 -n1 node --check
           mkdir -p out

@@ -14,6 +14,7 @@ import { UI_NEW } from "./ui-new.js";
 import { UI_ASSISTANT } from "./ui-assistant.js";
 import { UI_NEW_PAGES } from "./ui-new-pages.js";
 import { UI_PLANS } from "./ui-plans.js";
+import { UI_SIMPLE } from "./ui-simple.js";
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
@@ -217,7 +218,8 @@ const ICONS={
  battery:'M15.67,4H14V2h-4v2H8.33C7.6,4,7,4.6,7,5.33v15.33C7,21.4,7.6,22,8.33,22h7.33c0.74,0,1.34,-0.6,1.34,-1.33V5.33C17,4.6,16.4,4,15.67,4z'};
 function svgIcon(name,fill){const s=document.createElementNS(SVGNS,'svg');s.setAttribute('viewBox','0 0 24 24');s.setAttribute('fill',fill||'#fff');
  const p=document.createElementNS(SVGNS,'path');p.setAttribute('d',ICONS[name]||'');s.append(p);return s}
-function snack(t,bad){const s=document.getElementById('snack');s.textContent=t;s.style.background=bad?'var(--error)':'';s.style.color=bad?'#fff':'';s.style.display='block';clearTimeout(snack.t);snack.t=setTimeout(function(){s.style.display='none'},4500)}
+/** act: ['Undo', what it does]. */
+function snack(t,bad,act){const s=document.getElementById('snack');s.textContent=t;if(act){const b=h('button',{type:'button'},act[0]);b.onclick=function(){s.style.display='none';act[1]()};s.append(b)}s.style.background=bad?'var(--error)':'';s.style.color=bad?'#fff':'';s.style.display='block';clearTimeout(snack.t);snack.t=setTimeout(function(){s.style.display='none'},act?10000:4500)}
 async function call(method,path,body){
  const r=await fetch(path,{method:method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
  const d=await r.json().catch(function(){return{}});
@@ -285,7 +287,20 @@ async function saveConfigFor(d,msg){
  if(d.isWindows){const r=await call('PUT','/api/windevices/'+d.id+'/config',{config:d.config,filterOn:d.filterOn,win:d.win});snack(msg||'Saved. The computer applies it within a minute.');return r}
  // Only what was changed on this page goes to the server, on top of the newest settings: an older page never undoes a newer change.
  const now=JSON.parse(JSON.stringify(d.config)),base=d.__base?JSON.parse(d.__base):null;
- const r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now);d.__base=JSON.stringify(now);snack(msg||'Saved. Phones update '+pickup()+'.');return r}
+ const r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now);d.__base=JSON.stringify(now);
+ const u=base?keepUndo(d,(r&&r.changes||[]).join(' · ')||msg||'Saved',base,now):null;
+ snack(msg||'Saved. Phones update '+pickup()+'.',0,u?['Undo',function(){takeBack(u)}]:null);return r}
+/** What was changed on this page, newest last, with what puts the old values back. Kept until the browser is closed; older ones are in the history of the phone. */
+let undoList=[];try{undoList=JSON.parse(sessionStorage.getItem('undoList')||'[]')}catch(e){}
+function keepUndo(d,text,base,now){
+ const back=mergePatch(now,base);if(!back||!Object.keys(back).length)return null;
+ const u={dev:d.id,path:(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',text:String(text).slice(0,200),back:back,at:Date.now()};
+ undoList=undoList.concat([u]).slice(-15);saveUndo();return u}
+function saveUndo(){try{sessionStorage.setItem('undoList',JSON.stringify(undoList))}catch(e){}}
+/** Puts back what one change changed; anything changed since on something else stays. */
+async function takeBack(u){
+ try{await call('PUT',u.path,{__mergePatch:u.back});undoList=undoList.filter(function(x){return x.at!==u.at||x.dev!==u.dev});saveUndo();snack('Taken back. The phone picks it up '+pickup()+'.')}catch(e){snack(e.message,1)}
+ await load()}
 /** The settings as the page got them, to send only what changes (see saveConfigFor). */
 function stampBase(list){for(const x of list||[])if(x&&x.config)x.__base=JSON.stringify(x.config);return list}
 /** A JSON merge patch from a to b: changed keys, null for removed ones, objects key by key. */
@@ -318,13 +333,13 @@ function renderTabbar(){
  try{document.body.classList.toggle('insec',!!d&&!!deviceSection&&deviceSection!=='overview')}catch(e){}
  const add=function(icon,label,on,n,go){const b=h('button',{type:'button',class:on?'on':''},svgIcon(icon,'currentColor'),h('span',null,label));if(n)b.append(h('span',{class:'badge'},String(n)));b.onclick=go;el.append(b)};
  if(d){
-  const home=uiMode==='new'?!deviceSection:(!deviceSection||deviceSection==='overview');
+  const simple=uiMode==='simple',on=function(sec,p){return simple&&!deviceSection?simplePage===p:deviceSection===sec},home=newish()?!deviceSection&&!(simple&&['apps','time','web'].indexOf(simplePage)>=0):(!deviceSection||deviceSection==='overview');
   const nHome=(d.messages||[]).length+(d.appRequests||[]).length+(d.siteRequests||[]).length;
-  add('home','Home',home,nHome,function(){if(uiMode==='new')backHome();else goTo('overview')});
-  if(can('apps'))add('apps','Apps',deviceSection==='apps',0,function(){goTo('apps')});
-  if(can('time'))add('clock','Time',deviceSection==='time',0,function(){goTo('time')});
-  if(can('browser'))add('globe','Web',deviceSection==='browser',0,function(){goTo('browser')});
-  add('more','More',!home&&['apps','time','browser'].indexOf(deviceSection)<0,0,function(){moreSheet(d)});
+  add('home','Home',home,nHome,function(){if(simple)openSimple('');else if(newish())backHome();else goTo('overview')});
+  if(can('apps'))add('apps','Apps',on('apps','apps'),0,function(){goOrSimple('apps','apps')});
+  if(can('time'))add('clock','Time',on('time','time'),0,function(){goOrSimple('time','time')});
+  if(can('browser'))add('globe','Web',on('browser','web'),0,function(){goOrSimple('browser','web')});
+  add('more','More',!home&&!(simple&&!deviceSection)&&!on('apps')&&!on('time')&&!on('browser'),0,function(){moreSheet(d)});
  }else{
   const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
   add('device','Phones',tab==='devices',0,function(){location.hash='devices'});
@@ -345,7 +360,7 @@ function moreSheet(d){
   row('device','Recently deleted',function(){location.hash='deleted'});
   if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('phone','Clients',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
   row('wifi','Server',function(){location.hash='server'})}
- row('home',uiMode==='new'?'Switch to the Legacy look':'Switch to the New look',function(){setUiMode(uiMode==='new'?'legacy':'new')});
+ for(const o of LOOKS)if(o[0]!==uiMode)row('home','Switch to the '+o[1]+' look',function(){setUiMode(o[0])});
  row('device',wideView()?'Phone view':'Computer view (small, everything at once)',function(){try{localStorage.setItem('wideView',wideView()?'0':'1')}catch(e){}applyWide();render()});
  row('shield',inApp?'Close':'Sign out',function(){if(inApp&&window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'});
  document.body.append(sheet)}
@@ -455,5 +470,5 @@ function renderPage(){
  setCrumbs([['Devices']]);
  renderDevices(m)}
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
-${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}
+${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}
 </script></body></html>`;

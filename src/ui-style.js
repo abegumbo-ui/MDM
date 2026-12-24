@@ -471,4 +471,32 @@ button.ctl.wait .mute{color:inherit}
 .planrows .setting.inlist{padding:12px 16px;border-top:1px solid var(--outline-variant);flex-wrap:nowrap}
 .planrows .setting.inlist .grow{flex:1 1 0}
 @media (max-width:700px){.planbar{bottom:calc(62px + env(safe-area-inset-bottom,0px))}.planpage{padding-bottom:12px}}
+/* the simple look, and Undo */
+#snack button{background:none;border:0;color:#9cc2ff;font:600 15px Inter,system-ui,sans-serif;padding:4px 6px;margin-left:14px;cursor:pointer;float:right}
+.simple{max-width:620px}
+.pagehead.lean .btn{display:none}
+.simple .ctl.wait{margin-bottom:10px}.simple .ctl.wait.bad{background:#fbe4e4;color:#8a1c1c}
+@media (prefers-color-scheme:dark){.simple .ctl.wait.bad{background:#3a1d20;color:#ffb3b6}}
+.simple .ctls{margin:12px 0}
+.simple .ctls button.ctl{padding:16px;min-height:72px}
+.simple .ctls .ct{font-weight:600;font-size:16px}
+.simple button.more1{border-top:0;padding:14px 16px;color:var(--primary);font-weight:500}
+.locks{background:#e3f4ea;color:#125c36;border-radius:16px;margin:12px 0;padding:0 16px}
+.locks>summary{display:flex;align-items:center;gap:14px;padding:15px 0;cursor:pointer;list-style:none}
+.locks>summary::-webkit-details-marker{display:none}
+.locks>summary .grow{display:flex;flex-direction:column;gap:1px;font-size:14px}
+.locks>summary .ct{font-weight:600;font-size:16px}
+.locks>summary svg{width:24px;height:24px;flex:none}
+.locks>summary::after{content:'›';font-size:20px;transition:transform .15s}
+.locks[open]>summary::after{transform:rotate(90deg)}
+.locks ul{list-style:none;margin:0;padding:0 0 14px;display:grid;gap:8px;font-size:15px}
+.locks li::before{content:'✓';font-weight:700;display:inline-block;width:26px}
+.locks li.no{font-weight:600}.locks li.no::before{content:'✕'}
+.locks>.btn{margin:4px 0 16px}.locks>.small{margin-bottom:8px}
+.locks.part{background:#fdefd8;color:#7a4600}
+@media (prefers-color-scheme:dark){.locks{background:#15301f;color:#9fe0b8}.locks.part{background:#38280f;color:#f4c987}}
+.lastchange{display:flex;align-items:center;gap:14px;padding:12px 16px;max-width:620px}
+.lastchange .grow{flex:1;min-width:0;overflow-wrap:anywhere}
+.lastchange .what{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+@media (prefers-reduced-motion:reduce){.locks>summary::after{transition:none}}
 `;

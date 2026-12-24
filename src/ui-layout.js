@@ -46,7 +46,7 @@ function waitLine(box,d){
  const n=(d.appRequests||[]).length+(d.siteRequests||[]).length;if(!n)return;
  const b=h('button',{type:'button',class:'ctl slim wait'},h('span',{class:'grow'},h('span',{class:'ct'},n===1?'1 request is waiting for you':n+' requests are waiting for you')),h('span',{class:'mute'},'›'));
  b.onclick=function(){goHome();window.scrollTo(0,0)};box.append(b)}
-function goHome(){if(uiMode==='new')backHome();else goTo('overview','status')}
+function goHome(){if(newish())backHome();else goTo('overview','status')}
 /** A folded part of a page; it stays open or closed as the person left it. */
 function fold(box,key,title,fill){
  const det=h('details',{class:'more',open:open[key]?'':null});det.ontoggle=function(){open[key]=det.open};

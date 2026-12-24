@@ -408,8 +408,9 @@ function renderHomeNew(m,d){
  more.ontoggle=function(){open['home-more']=more.open};
  more.append(h('summary',null,'All settings'+(waiting?' ('+waiting+' waiting)':'')),list);
  m.append(more);
+ if(uiMode==='new')lastChangeLine(m,d);
  m.append(h('div',{class:'row',style:'margin-top:14px'},btn('Arrange this page','outline',arrangeHome)));
- m.append(h('div',{class:'mute small',style:'margin-top:14px'},'Want the old screen? Use the New / Legacy switch at the top.'))}
+ m.append(h('div',{class:'mute small',style:'margin-top:14px'},'Want another screen? Use the switch at the top.'))}
 
 /** One part of a phone, in the New look: a way back to Home, then the same tabs and pages as the Legacy look. */
 function renderGroupNew(m,d,sec,made){

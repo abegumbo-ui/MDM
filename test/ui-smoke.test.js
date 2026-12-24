@@ -50,7 +50,32 @@ test("every dashboard page, group and tab opens without an error", async () => {
     return reg.get("main").textContent;
   };
   const seen = {};
-  vm.runInContext("uiMode='new'", ctx); // Legacy is the default look now; the checks below are for the New look, the Legacy look is checked near the end
+  assert.equal(vm.runInContext("uiMode", ctx), "simple", "a dashboard where no look was picked starts with the simple one");
+{
+  // The simple look: its first page and each of its five pages, every choice of each, and back again with Undo.
+  const { NEW_PHONE_LOCKS } = await import("../src/policy.js");
+  const { SITE_KINDS } = await import("../src/plans.js");
+  const run = (code) => JSON.parse(vm.runInContext("JSON.stringify(" + code + ")", ctx));
+  assert.deepEqual(run("SIMPLE_LOCKS.map(function(x){return x[0]})").sort(), [...NEW_PHONE_LOCKS].sort(), "the locks shown are the ones a new phone starts with");
+  assert.deepEqual(run("SIMPLE_KINDS"), SITE_KINDS, "the kinds of sites are named as in the plans");
+  const home = tryRender("simple look, home", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()");
+  for (const w of ["Apps", "Internet", "Pictures", "YouTube", "Time", "All settings", "around the filter"]) assert.ok(home.includes(w), "the simple page has " + w);
+  for (const p of ["ask", "all"]) tryRender("simple look, " + p, "openSimple('" + p + "')");
+  const keep = vm.runInContext("JSON.stringify(devices[0].config)", ctx);
+  for (const [p, set, now, list] of [["apps", "setSimpleApps", "simpleAppsNow", "SIMPLE_APPS"], ["web", "setSimpleWeb", "simpleWebNow", "SIMPLE_WEB"], ["pics", "setSimplePics", "simplePicsNow", "SIMPLE_PICS"], ["yt", "", "", "SIMPLE_YT"], ["time", "", "", ""]]) {
+    tryRender("simple look, " + p, "openSimple('" + p + "')");
+    for (const v of list ? run(list + ".map(function(x){return x[0]})") : []) {
+      vm.runInContext(set ? set + "(devices[0].config,'" + v + "')" : "pickYtWhich(devices[0],'yt','" + v + "')", ctx);
+      assert.equal(vm.runInContext(now ? now + "(devices[0].config)" : "ytWhich(devices[0].config,'yt')", ctx), v, p + ": what was chosen is what it says afterwards (" + v + ")");
+      tryRender("simple look, " + p + " " + v, "render()");
+    }
+  }
+  // Undo: only what this change changed goes back; what was changed later on something else stays.
+  const back = run("(function(){var a={x:1,list:[1,2],o:{p:1,q:2}},b={x:1,list:[2],o:{q:3},y:true};return mergePatch(b,a)})()");
+  assert.deepEqual(back, { list: [1, 2], o: { p: 1, q: 2 }, y: null }, "the way back of a change");
+  vm.runInContext("devices[0].config=" + keep + ";simplePage='';undoList=[]", ctx);
+}
+vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, the Legacy look is checked near the end
   seen.list = tryRender("device list", "tab='devices';openId=null;openBrowserId=null;openWinId=null;render()");
   for (const page of ["codes", "settings", "clients", "audit", "templates"]) seen[page] = tryRender(page, `tab='${page}';openId=null;render()`);
   // The first time a phone is opened its page goes back to its start (the home): open it once, then visit every group.

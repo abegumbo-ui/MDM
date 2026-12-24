@@ -57,7 +57,7 @@ function trow(icon,name,subtitle,statusEl,batt,seen,hash,checkId){
   statusEl,h('div',{class:'c-batt mute'},batt),h('div',{class:'c-seen mute'},seen),h('div',{class:'mute'},'›'));
  return r}
 function renderDevices(m){
- if(uiMode==='new'){renderDevicesNew(m);return}
+ if(newish()){renderDevicesNew(m);return}
  const total=devices.length+browsers.length+windevices.length;
  const head=h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,'Devices'),h('div',{class:'sub',id:'devcount'},total+(total===1?' device':' devices'))));
  const bar=h('div',{class:'toolbar'});
@@ -231,10 +231,12 @@ function renderSystemApps(m,dv){
 
 function renderDeviceDetail(m,d){
  if(deviceSection==='music'||deviceSection==='pictures'){const w=whereIs(deviceSection);deviceSection=w[0];subs[w[0]]=w[1]} // kept from before these were tabs
- if(d.id!==lastOpenId){lastOpenId=d.id;try{sessionStorage.setItem('lastOpenId',d.id)}catch(e){}setDeviceSection(null);subs={};saveSubs()}
+ if(d.id!==lastOpenId){lastOpenId=d.id;try{sessionStorage.setItem('lastOpenId',d.id)}catch(e){}setDeviceSection(null);simplePage='';subs={};saveSubs()}
  const headBox=h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,d.name),chipsFor(d,true)),
    btn('Rename','tonal',async function(){const nm=prompt('Name for this phone, so you can tell whose it is (for example "Dovid\'s phone")',d.name);if(!nm||!nm.trim())return;try{await call('PUT','/api/devices/'+d.id+'/name',{name:nm.trim()});snack('Renamed.');load()}catch(e){snack(e.message,1)}}),btn('Refresh','tonal',load));
- m.append(headBox);
+ // The simple look says it once: its own pages start with their own name, and Rename and Refresh are under All settings.
+ const lean=uiMode==='simple'&&!deviceSection&&simplePage!=='all';if(lean)headBox.classList.add('lean');
+ if(!lean||!simplePage)m.append(headBox);
  if(state.session&&state.session.viewOnly)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('div',{class:'mute'},'This login can only look. Changes have to be made from a full login.')));
 
  const queue=async function(label,type,args){await call('POST','/api/devices/'+d.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone runs it '+pickupNext()+'.');load()};
@@ -247,9 +249,9 @@ function renderDeviceDetail(m,d){
  if(window.LockGuardApp&&state.session&&state.session.phone)ov.append(h('div',{class:'card'},h('h2',null,'Only on this phone'),h('div',{class:'mute'},'The master code, emergency unlock, handing the phone to another manager app, and teaching the Settings menu a screen are done on the phone itself.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open the phone\'s own screen','tonal',function(){window.LockGuardApp.phoneScreen()}))));
  if(d.syncPaused)ov.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not connected'),h('div',{class:'mute'},'Turned off from this phone’s own Administrator screen. It keeps the rules it had, but nothing you change here reaches it until someone turns it on again there.')));
  renderSos(ov,d);
- if(uiMode==='new')waitLine(ov,d);else{renderAppRequests(ov,d);siteRequestsCard(ov,d)} // the New look has them on its own home
+ if(newish())waitLine(ov,d);else{renderAppRequests(ov,d);siteRequestsCard(ov,d)} // the New look has them on its own home
  renderHealthSummary(ov,d);
- if(uiMode!=='new')planHome(ov,d);
+ if(!newish()){planHome(ov,d);lastChangeLine(ov,d)}
  renderRightNow(ov,d);renderModes(ov,d);
  essStatus(ov,d);
  // What the phone is, and whose it is: its own tab.
@@ -458,7 +460,7 @@ function renderDeviceDetail(m,d){
  const toolsSlot=document.getElementById('tools');
  if(toolsSlot){sWrap.style.cssText='';toolsSlot.append(pauseButton(d),sWrap)}else headBox.insertBefore(sWrap,headBox.lastChild);
 
- if(uiMode==='new'){renderDeviceNew(m,d,made);return}
+ if(newish()){renderDeviceNew(m,d,made);return}
  // ----- side menu (the groups) + tabs along the top of the chosen group -----
  const sec=GROUPS.some(function(g){return g.key===deviceSection})?deviceSection:'overview';
  const nWait=(d.messages||[]).length+(d.appRequests||[]).length+(d.siteRequests||[]).length;
