@@ -277,13 +277,46 @@ function ask(title,fields,okLabel,note){
   const first=dlg.querySelector('input,select');if(first)first.focus()})}
 
 /* ---------- data ---------- */
+// The server needs a moment to answer, a Raspberry Pi over a slow line a second or more. An answer that was asked for before the last change made
+// here is older than the page: taken over, the change would vanish from the page, and the next change to the same list would then undo it on the
+// server too ("I had to press it ten times").
+const saving={},changedAt={},answered={},tags={};
+/** Asks for a list. old: what the page has of it now; what was changed here meanwhile stays as it is on the page. */
+async function askList(path,old){
+ const asked=Date.now(),r=await fetch(path,{headers:tags[path]?{'if-none-match':tags[path]}:{}});
+ if(r.status===304)return old(); // nothing new
+ const got=await r.json().catch(function(){return {}});
+ if(r.status===401)location.reload();
+ if(!r.ok)throw new Error(got.error||r.statusText);
+ const have=old();
+ if(!Array.isArray(got)||asked<(answered[path]||0))return have; // a later question was answered first
+ answered[path]=asked;let kept=false;
+ const list=got.map(function(x){const mine=saving[x.id]||(changedAt[x.id]||0)>=asked?have.find(function(y){return y.id===x.id}):null;if(mine)kept=true;return mine||x});
+ tags[path]=kept?'':(r.headers&&r.headers.get('etag'))||'';
+ return stampBase(list.filter(function(x){return !x.__base})),list}
+/** Is there something new to see? When a phone was last heard from counts by the minute, whether it is online at once. */
+function looks(list){return JSON.stringify(list,function(k,v){return k==='__base'||k==='lastSeen'?undefined:v})+(list||[]).map(function(x){return x.lastSeen?(isOnline(x)?'on':'off')+ago(x.lastSeen):''}).join()}
+// Never redraw between pressing and letting go: the press would be lost.
+let pressing=false,pressedAt=0;
+if(document.addEventListener){
+ document.addEventListener('pointerdown',function(){pressing=true;pressedAt=Date.now()},true);
+ for(const t of ['pointerup','pointercancel'])document.addEventListener(t,function(){pressing=false;pressedAt=Date.now()},true)}
+function busyHand(){return pressing&&Date.now()-pressedAt<8000||Date.now()-pressedAt<700}
+const DEVICES=function(){return devices},BROWSERS=function(){return browsers},WINDEVICES=function(){return windevices};
 async function load(){
- state=await call('GET','/api/state');devices=stampBase(await call('GET','/api/devices'));browsers=stampBase(await call('GET','/api/browsers'));windevices=await call('GET','/api/windevices');
+ state=await call('GET','/api/state');devices=await askList('/api/devices',DEVICES);browsers=await askList('/api/browsers',BROWSERS);windevices=await askList('/api/windevices',WINDEVICES);
  for(const b of browsers)b.isBrowser=true;
  if(state.session.role==='admin')clients=await call('GET','/api/clients');
  render();
  call('GET','/api/latest-agent').then(function(r){if(JSON.stringify(r.latest)!==JSON.stringify(latest)){latest=r.latest;render()}}).catch(function(){})}
 async function saveConfigFor(d,msg){
+ saving[d.id]=(saving[d.id]||0)+1;
+ try{const r=await sendConfig(d,msg);changedAt[d.id]=Date.now();
+  for(const x of devices.concat(browsers))if(x.id===d.id&&x!==d&&x.config===d.config)x.__base=d.__base;
+  return r}
+ catch(e){changedAt[d.id]=0;for(const k in tags)tags[k]='';throw e} // not saved: the page gets the real settings back
+ finally{saving[d.id]--}}
+async function sendConfig(d,msg){
  if(d.isWindows){const r=await call('PUT','/api/windevices/'+d.id+'/config',{config:d.config,filterOn:d.filterOn,win:d.win});snack(msg||'Saved. The computer applies it within a minute.');return r}
  // Only what was changed on this page goes to the server, on top of the newest settings: an older page never undoes a newer change.
  const now=JSON.parse(JSON.stringify(d.config)),base=d.__base?JSON.parse(d.__base):null;
