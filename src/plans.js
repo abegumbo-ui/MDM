@@ -235,7 +235,7 @@ export function applyPlan(before, packages, req) {
 export function planApps(cfg, packages, rules, opts = {}) {
   const list = (packages || []).filter((a) => a && a.p && a.p !== US), kinds = appKinds(list), plan = cfg.phonePlan && planOf(cfg.phonePlan.id);
   const r = rules || buildAgentPolicy(cfg, list.map((a) => a.p), {
-    ...opts, known: opts.known || list.map((a) => a.p), kinds, kindsKnown: kindsKnown(list),
+    ...opts, known: opts.known || list.map((a) => a.p), kinds, kindsKnown: kindsKnown(list), system: list.filter((a) => a.s).map((a) => a.p),
     categories: Object.fromEntries(list.filter((a) => Number.isInteger(a.c)).map((a) => [a.p, a.c])),
   });
   const hide = new Set(r.hide), wait = new Set(r.pending), locked = new Set(r.crashApps);

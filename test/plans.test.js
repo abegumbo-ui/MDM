@@ -18,7 +18,7 @@ const PHONE = [
   { p: "com.waze", l: "Waze", c: 6, k: "MAPS_AND_NAVIGATION" }, { p: "com.side.loaded", l: "Homework Helper" }, { p: "com.familymdm.agent", l: "LockGuard" },
 ];
 const names = PHONE.map((a) => a.p);
-const opts = (known = names) => ({ known, kinds: appKinds(PHONE), kindsKnown: true, categories: Object.fromEntries(PHONE.filter((a) => a.c != null).map((a) => [a.p, a.c])) });
+const opts = (known = names) => ({ known, kinds: appKinds(PHONE), kindsKnown: true, system: PHONE.filter((a) => a.s).map((a) => a.p), categories: Object.fromEntries(PHONE.filter((a) => a.c != null).map((a) => [a.p, a.c])) });
 const rules = (cfg, known) => buildAgentPolicy(cfg, names, opts(known));
 const plan = (id, more = {}, before = {}) => applyPlan(normalizeConfig(before), PHONE, { id, ...more });
 const state = (cfg, p) => planApps(cfg, PHONE).find((a) => a.p === p).state;
@@ -59,6 +59,17 @@ test("no plan ever closes the basic parts of a phone, and every closed app has a
     }
     assert.ok(!r.hide.includes(GOOGLE_APP), x.id + ": Google is only ever locked, never taken away (Android Auto needs it running)");
   }
+});
+
+test("the camera, the clock and the messages never wait as a new app; an app installed under such a name does", () => {
+  for (const x of PLANS) {
+    const r = rules(plan(x.id), []); // the phone says it saw none of its apps before: after an Android update, or put back by hand
+    for (const p of ["com.samsung.android.dialer", "com.google.android.apps.messaging", "com.sec.android.app.clockpackage", "com.sec.android.app.camera", "com.oem.gallery"]) assert.ok(!r.hide.includes(p) && !r.pending.includes(p), x.id + " " + p);
+    assert.ok(r.pending.includes("com.chase.sig.android") || r.hide.includes("com.chase.sig.android"), "every other new app waits");
+  }
+  const fake = [{ p: "com.android.camera2", l: "Camera" }, { p: "com.odd.keys", l: "Keys", u: 1 }];
+  const r = buildAgentPolicy(plan("apps"), fake.map((a) => a.p), { known: [], kinds: appKinds(fake), kindsKnown: true, system: [] });
+  assert.ok(r.pending.includes("com.android.camera2"), "it did not come with the phone");
 });
 
 test("each plan does what its card says", () => {

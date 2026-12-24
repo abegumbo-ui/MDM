@@ -1931,7 +1931,7 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 const filterFor = (env, config) => ({ tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
 /** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
 const rulesOpts = (d) => ({
-  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(d.packages), kindsKnown: kindsKnown(d.packages),
+  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(d.packages), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
   heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
 });
 

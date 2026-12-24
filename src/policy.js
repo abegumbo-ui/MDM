@@ -1557,6 +1557,10 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // and so are the apps of a kind the parent opened in a plan of chosen apps.
   const kinds = opts.kinds || {}, plan = cfg.phonePlan ? planOf(cfg.phonePlan.id) : null;
   const leftAlone = (pkg) => !!plan && !!kinds[pkg] && !cfg.blockAppGroups.includes(kinds[pkg]);
+  // A basic part that came with the phone (camera, clock, messages) never waits as a "new app": it only looks new when Android shows it again, after
+  // an update for example. One that was installed under such a name does wait, like every other app.
+  const cameWith = new Set(Array.isArray(opts.system) ? opts.system : []);
+  const basicPart = (pkg) => kinds[pkg] === "basic" && cameWith.has(pkg);
   const groupBlocked = {
     has: (pkg) => (plan && pkg in kinds ? cfg.blockAppGroups.includes(kinds[pkg])
       : cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg]) || (!Object.prototype.hasOwnProperty.call(APP_GROUPS, g) && kinds[pkg] === g))),
@@ -1580,7 +1584,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       continue;
     }
     // heldNew: installed while the Play Store was open with a code; it waits for the parent whatever approveNew says.
-    if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg) && !storeOk.has(pkg)) {
+    if (((cfg.approveNew && known && !known.has(pkg)) || heldNew.has(pkg)) && !isProtected(pkg) && !storeOk.has(pkg) && !basicPart(pkg)) {
       hide.add(pkg);
       pending.push(pkg);
     } else if (cfg.blockUnlisted && !isProtected(pkg) && !leftAlone(pkg)) hide.add(pkg);
