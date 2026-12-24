@@ -1095,8 +1095,8 @@ export function closedVideoKinds(cfg) {
 /**
  * What a phone enrolled from now on starts with: LOCKED against getting around LockGuard (NEW_PHONE_LOCKS: factory reset, safe mode, Developer
  * options, other VPNs, private DNS, the clock...; asked for 2026-12-21), but nothing else chosen for the administrator: the whole web open
- * with no kind of site closed, no certificate for inspecting secure pages, YouTube as it is, no Browser extras (adult-site list, forced SafeSearch),
- * and the phone not closing its own Settings pages. The administrator switches on what they want (or applies a ready-made setup). Phones enrolled
+ * with no kind of site closed, YouTube as it is, no Browser extras (adult-site list, forced SafeSearch), and the phone not closing its own Settings
+ * pages. Inspection is on (asked for 2026-12-24): without it nothing can be filtered inside Chrome and the other browsers. The administrator switches on what they want (or applies a ready-made setup). Phones enrolled
  * before keep exactly what they have: this is only used for a record that has never had a saved config (see configOf in index.js).
  */
 export const NEW_PHONE_LOCKS = ["factoryResetDisabled", "safeBootDisabled", "debuggingDisabled", "vpnConfigDisabled", "privateDnsDisabled", "dateTimeDisabled", "addUserDisabled",
@@ -1110,11 +1110,12 @@ export function cleanStartConfig() {
     adultListOff: true,
     safeSearchOff: true,
     youtubeMode: "open",
-    tlsInspectionOff: true,
     protectScreens: false,
     autoUpdate: true,
   };
 }
+
+const inspectionOff = (c) => c.tlsInspectionOff === true && (Number(c.inspectionV) >= 2 || c.networkFilterOff === true);
 
 /**
  * Apps from a file that the parent let online: {package: {f: this very file} or {s: whoever made it, updates too}}. The numbers are the phone's own
@@ -1378,9 +1379,12 @@ export function normalizeConfig(input) {
     // Optional: the Agent installs a certificate of its own and runs a local proxy, so browsers' secure
     // pages can be filtered by what is on them (see TlsInspection.java). On unless switched off, per phone:
     // the certificate is always there, and what the filter does with it is set under Filter level.
-    // Only an explicit choice to turn it off counts (phones saved before this default stored "off" without anyone choosing it).
-    tlsInspectionOff: c.tlsInspectionOff === true,
-    tlsInspection: c.tlsInspectionOff !== true,
+    // Only an explicit choice to turn it off counts. From 2026-11-15 to 2026-12-24 every new phone started with "off" without anyone choosing it, so
+    // an "off" from before inspectionV 2 does not count either: it is on, and the parent's switch from now on stays the way they put it. Except where
+    // the parent switched the whole filter off (networkFilterOff, a phone without a browser): nothing goes on by itself there.
+    inspectionV: 2,
+    tlsInspectionOff: inspectionOff(c),
+    tlsInspection: !inspectionOff(c),
     // No photos in Google Maps / in Waze: the servers they come from are closed for that app alone, the map keeps working (see AppPictureHosts.java).
     mapsNoPictures: c.mapsNoPictures === true,
     wazeNoPictures: c.wazeNoPictures === true,

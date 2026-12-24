@@ -111,7 +111,7 @@ function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
- if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” below.')}
+ if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Our block page” instead: Gemini and Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” below.')}
  if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
  const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
  c.apps[a.p]={mode:'allow',label:name,schedule:sched};
@@ -156,7 +156,7 @@ function appDetailCard(dv,a,save){
  const gnote=googleNote(a.p);if(gnote)card.append(gnote);
  // 1. Can they open it?
  const setMode=function(v){
-  if(v==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Closed, stays on for the car” instead: Gemini and the voice in Android Auto keep working.)"))return;
+  if(v==='block'&&a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Our block page” instead: Gemini and Android Auto keep working.)"))return;
   if(v==='')delete c.apps[a.p];
   else if(v==='allow')c.apps[a.p]={mode:'allow',label:name,schedule:sched||undefined};
   else c.apps[a.p]={mode:v,label:name};

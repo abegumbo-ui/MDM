@@ -89,7 +89,8 @@ test("YouTube follows the filter level by default, and an explicit choice always
 });
 test("browser inspection is on unless exactly false, locks the certificate in, skips Google, and its skip list is sanitized", () => {
   assert.equal(normalizeConfig({}).tlsInspection, true, "on by default");
-  assert.equal(normalizeConfig({ tlsInspectionOff: true }).tlsInspection, false, "only an explicit choice turns it off");
+  assert.equal(normalizeConfig({ tlsInspectionOff: true, inspectionV: 2 }).tlsInspection, false, "only an explicit choice turns it off");
+  assert.equal(normalizeConfig({ tlsInspectionOff: true }).tlsInspection, true, "the 'off' new phones started with for a while was nobody's choice");
   assert.equal(normalizeConfig({ tlsInspection: false }).tlsInspection, true, "an old stored 'off' that nobody chose does not count");
   assert.equal(normalizeConfig({ inspectSkipGoogle: false }).inspectSkipGoogle, false);
   assert.equal(normalizeConfig({}).inspectSkipGoogle, true);
@@ -100,11 +101,11 @@ test("browser inspection is on unless exactly false, locks the certificate in, s
   assert.equal(p.tlsInspection, true);
   assert.deepEqual([...p.inspectBypass].sort(), ["google.com", "mybank.com"], "Google is skipped too");
   assert.ok(p.restrictions.includes("no_config_credentials"), "with inspection on the certificate cannot be removed");
-  const off = buildAgentPolicy(normalizeConfig({ tlsInspectionOff: true, inspectSkipGoogle: false }), []);
+  const off = buildAgentPolicy(normalizeConfig({ tlsInspectionOff: true, inspectionV: 2, inspectSkipGoogle: false }), []);
   assert.equal(off.tlsInspection, false);
   assert.deepEqual(off.inspectBypass, []);
   assert.ok(!off.restrictions.includes("no_config_credentials"));
-  assert.deepEqual(summarizeConfigChange(normalizeConfig({ tlsInspectionOff: true }), normalizeConfig({})).filter((l) => l.startsWith("Browser inspection")), ["Browser inspection: on"]);
+  assert.deepEqual(summarizeConfigChange(normalizeConfig({ tlsInspectionOff: true, inspectionV: 2 }), normalizeConfig({})).filter((l) => l.startsWith("Browser inspection")), ["Browser inspection: on"]);
 });
 
 test("safe search, YouTube Restricted Mode everywhere and picture blocking are off unless chosen, and reach the phone", async () => {

@@ -75,8 +75,7 @@ final class VpnFreeze {
             android.app.admin.DevicePolicyManager dpm = Agent.dpm(c);
             if (!dpm.isDeviceOwnerApp(c.getPackageName())) return;
             android.content.pm.PackageManager pm = c.getPackageManager();
-            Set<String> skip = new HashSet<>();
-            for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) if (!p.isEmpty()) skip.add(p);
+            Set<String> skip = Protection.outside(c);
             Set<String> out = new HashSet<>();
             android.content.Intent main = new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER);
             for (android.content.pm.ResolveInfo ri : pm.queryIntentActivities(main, 0)) {

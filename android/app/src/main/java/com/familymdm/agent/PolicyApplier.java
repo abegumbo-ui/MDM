@@ -158,7 +158,8 @@ final class PolicyApplier {
             if (ri.activityInfo.applicationInfo.category >= 0) out.get(pkg).put("c", ri.activityInfo.applicationInfo.category);
             if (!system) { int day = installDay(pm, pkg); if (day > 0) out.get(pkg).put("i", day); } // so Abe can answer "what did he install this week"
         }
-        for (String pkg : Agent.getSet(c, "hidden")) {
+        Set<String> hiddenByUs = Agent.getSet(c, "hidden"), gone = new HashSet<>();
+        for (String pkg : hiddenByUs) {
             if (out.containsKey(pkg)) continue;
             boolean system = false;
             String label = pkg;
@@ -169,11 +170,24 @@ final class PolicyApplier {
                 system = (ai.flags & android.content.pm.ApplicationInfo.FLAG_SYSTEM) != 0;
                 label = ai.loadLabel(pm).toString();
                 category = ai.category;
-            } catch (PackageManager.NameNotFoundException ignored) {
+            } catch (PackageManager.NameNotFoundException taken) {
+                gone.add(pkg); // taken off the phone while it was hidden: it would wait on the dashboard for ever
+                continue;
             }
             boolean hidden = dpm.isApplicationHidden(admin, pkg);
             out.put(pkg, entry(pkg, LABELS.containsKey(pkg) ? LABELS.get(pkg) : label, system, hidden));
             if (category >= 0) out.get(pkg).put("c", category); // what kind of app it says it is (0 = game, 2 = video...)
+        }
+        if (!gone.isEmpty()) {
+            hiddenByUs.removeAll(gone);
+            Agent.putSet(c, "hidden", hiddenByUs);
+        }
+        for (String pkg : AppOrigin.withoutIcon(c)) { // from a file and without an icon: it would show nowhere
+            if (out.containsKey(pkg)) continue;
+            String l = MyAppsActivity.labelOf(pm, pkg);
+            boolean hidden = false;
+            try { hidden = dpm.isApplicationHidden(admin, pkg); } catch (Exception ignored) { }
+            out.put(pkg, entry(pkg, l == null ? pkg : l, false, hidden));
         }
         AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
         for (String pkg : inUse(c)) if (out.containsKey(pkg)) out.get(pkg).put("u", 1); // no plan on the dashboard closes these
@@ -346,7 +360,7 @@ final class PolicyApplier {
         applyYoutubeAddon(c, policy.optBoolean("youtubeAddon", false));
         applyYoutubeMusicAddon(c, policy.optBoolean("youtubeMusicAddon", false));
         }
-        if (WholeAppBlocklist.rev(c) == 0 && !WholeAppBlocklist.list(c).isEmpty()) {
+        if (ownLists(c) && WholeAppBlocklist.rev(c) == 0 && !WholeAppBlocklist.list(c).isEmpty()) {
             WholeAppBlocklist.seed(c);
         } else {
             WholeAppBlocklist.adopt(c, policy.optJSONObject("wholeAppBlocklist"));
@@ -381,6 +395,7 @@ final class PolicyApplier {
         SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
         PictureLevel.apply(c, policy); // how strict the picture check is, per app
         AppSiteBlocks.apply(c, policy); // websites blocked inside single apps
+        AppOrigin.apply(c, policy); // apps that did not come from an app store: no internet until the parent lets them online
         SelfUpdates.start(c); // apps installing by themselves: allowed ones get through, others are reported
         SelfUpdates.prepare(c); // "Install unknown apps" switched on once for apps that may update themselves
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
@@ -402,16 +417,17 @@ final class PolicyApplier {
                 || policy.optBoolean("recordSites", false)
                 || Protection.adsOn(policy)));
         applyDnsAllowlist(c, policy.optJSONArray("dnsAllowlist"));
-        if (NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
+        if (ownLists(c) && NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
             NetworkBlocklist.seed(c);
         } else {
             NetworkBlocklist.adopt(c, policy.optJSONObject("networkBlocklist"));
         }
-        if (PerAppDnsAllowlist.rev(c) == 0 && !PerAppDnsAllowlist.isEmpty(c)) {
+        if (ownLists(c) && PerAppDnsAllowlist.rev(c) == 0 && !PerAppDnsAllowlist.isEmpty(c)) {
             PerAppDnsAllowlist.seed(c);
         } else {
             PerAppDnsAllowlist.adopt(c, policy.optJSONObject("perAppDnsAllowlist"));
         }
+        if (ownLists(c)) Agent.prefs(c).edit().putBoolean("listsHandedOver", true).apply(); // all five have been looked at
 
         Set<String> never = neverHide(c);
         Set<String> hiddenByUs = Agent.getSet(c, "hidden");
@@ -684,6 +700,14 @@ final class PolicyApplier {
     }
 
     /**
+     * Lists made on this phone before the dashboard knew them are handed over to it, once. After that a list without a change of its own came from the
+     * dashboard: sending that back as the phone's made the first rule somebody took away on the dashboard come back by itself.
+     */
+    private static boolean ownLists(Context c) {
+        return !Agent.prefs(c).getBoolean("listsHandedOver", false);
+    }
+
+    /**
      * "Cut the internet if the filter stops" (off by default): Android itself refuses every connection that does not go through LockGuard's filter, also in
      * the seconds while it restarts. LockGuard and the apps set to "Not filtered" are let past it.
      */
@@ -692,8 +716,7 @@ final class PolicyApplier {
         boolean want = filterOn && Agent.prefs(c).getBoolean("filterLockdown", false) && !EmergencyUnlock.isActive(c);
         Set<String> past = new java.util.TreeSet<>();
         past.add(c.getPackageName());
-        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
-            if (p.isEmpty()) continue;
+        for (String p : Protection.outside(c)) {
             try {
                 c.getPackageManager().getPackageInfo(p, 0);
                 past.add(p);
@@ -844,7 +867,8 @@ final class PolicyApplier {
             if ("allow".equals(Agent.getOverrides(c).optString(pkg))) return false;
             if (StoreRules.preApproved(c, pkg)) return false; // installed from our store under the parent's rules
             if (neverHide(c).contains(pkg)) return false;
-            if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null) return false;
+            // No icon: a part of another app, or a keyboard. From a file it waits all the same: a browser needs no icon to be opened from a link.
+            if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null && !AppOrigin.fromFile(c, pkg)) return false;
             DevicePolicyManager dpm = Agent.dpm(c);
             ComponentName admin = Agent.admin(c);
             if (!dpm.isDeviceOwnerApp(c.getPackageName())) return false;
@@ -1150,7 +1174,7 @@ final class PolicyApplier {
      */
     private static void applyDnsFilter(Context c, DevicePolicyManager dpm, ComponentName admin, JSONArray hostnames, boolean categoryFilterOn) {
         Set<String> had = DnsBlocklist.list(c);
-        if (DnsBlocklist.rev(c) == 0 && !had.isEmpty()) {
+        if (ownLists(c) && DnsBlocklist.rev(c) == 0 && !had.isEmpty()) {
             // Same migration-safety reasoning as WholeAppBlocklist's own: a list already set up
             // locally (this app's own Administrator panel) before the dashboard even offered this
             // field shouldn't be silently wiped by the dashboard's still-empty default on the very
@@ -1194,7 +1218,7 @@ final class PolicyApplier {
      * live, same as DnsBlocklist) -- just the list itself, adopted the same migration-safe way. */
     private static void applyDnsAllowlist(Context c, JSONArray hostnames) {
         Set<String> had = DnsAllowlist.list(c);
-        if (DnsAllowlist.rev(c) == 0 && !had.isEmpty()) {
+        if (ownLists(c) && DnsAllowlist.rev(c) == 0 && !had.isEmpty()) {
             DnsAllowlist.seed(c);
         } else {
             DnsAllowlist.set(c, DnsAllowlist.sanitize(hostnames));

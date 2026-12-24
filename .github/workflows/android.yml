@@ -70,6 +70,10 @@ jobs:
           java -cp out com.familymdm.agent.sitepolicy.CategoryFilterRulesCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/ProxyRoute.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/ProxyRouteCheck.java
           java -cp out com.familymdm.agent.sitepolicy.ProxyRouteCheck
+          javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/AppPictureHosts.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/AppOriginRules.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/CertRefusals.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/AppPictureHostsCheck.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/AppOriginRulesCheck.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/CertRefusalsCheck.java
+          java -cp out com.familymdm.agent.sitepolicy.AppPictureHostsCheck
+          java -cp out com.familymdm.agent.sitepolicy.AppOriginRulesCheck
+          java -cp out com.familymdm.agent.sitepolicy.CertRefusalsCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SafeSearchDns.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SafeSearchDnsCheck.java
           java -cp out com.familymdm.agent.sitepolicy.SafeSearchDnsCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/ScreenTimeRules.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/ScreenTimeRulesCheck.java

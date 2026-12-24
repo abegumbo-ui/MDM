@@ -69,7 +69,12 @@ final class BrowserCategoryFilter {
             if (at != null && now - at < 30 * 60 * 1000L) return false;
         }        boolean social = !core && WebFilter.blocksSocial(c, host);
         if (!core && !social) return false;
-        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, isBrowser(c, pkg));
+        return CategoryFilterRules.blocks(approvedSite(c, host), core, social, browses(c, pkg));
+    }
+
+    /** A browser, or Android's downloader while an app without internet is on the phone: it fetches for whoever asks, so it only opens what a browser could. */
+    private static boolean browses(Context c, String pkg) {
+        return isBrowser(c, pkg) || (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.anyClosed(c));
     }
 
     /** Sites on the ad list that a browser opened as a page, and when (see blocks()). */
@@ -144,7 +149,7 @@ final class BrowserCategoryFilter {
         long now = System.currentTimeMillis();
         if (now - quicAt < 2000) return quicVal; // asked for every QUIC packet: worked out at most every 2 seconds
         boolean v = on(c) || approvedOnly(c) || !DnsBlocklist.list(c).isEmpty() || !BlockedWords.list(c).isEmpty()
-                || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c);
+                || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c) || TlsInspection.running(); // it cannot be looked inside either
         quicVal = v;
         quicAt = now;
         return v;
@@ -170,7 +175,7 @@ final class BrowserCategoryFilter {
      */
     static boolean approvedOnlyBlocks(Context c, String pkg, String host) {
         if (host == null || pkg == null || !approvedOnly(c)) return false;
-        if (pkg.equals(c.getPackageName()) || pkg.equals("com.familymdm.browser") || !isBrowser(c, pkg)) return false;
+        if (pkg.equals(c.getPackageName()) || pkg.equals("com.familymdm.browser") || !browses(c, pkg)) return false;
         String h = host.toLowerCase(java.util.Locale.ROOT);
         for (String p : PAGE_PARTS) if (h.equals(p) || h.endsWith("." + p)) return false;
         return !approvedSite(c, h) && !DnsAllowlist.allows(c, h);
@@ -214,7 +219,12 @@ final class BrowserCategoryFilter {
         return SitePolicy.approvedSiteFor(sites, referer);
     }
 
-    /** Browsers are the apps that handle ordinary web links for every address. Re-checked every few minutes. */
+    /** An app was put on or taken off: a new browser counts as one from its first second. */
+    static synchronized void appsChanged() {
+        browsersAt = 0;
+    }
+
+    /** Browsers are the apps that open ordinary web links for every address, or say they are the phone's browser. Re-checked every few minutes. */
     static synchronized boolean isBrowser(Context c, String pkg) {
         if (pkg == null) return false;
         long now = System.currentTimeMillis();
@@ -222,8 +232,12 @@ final class BrowserCategoryFilter {
             Set<String> s = new HashSet<>();
             try {
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
-                for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_ALL)) {
-                    if (ri.activityInfo != null) s.add(ri.activityInfo.packageName);
+                Intent plain = new Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
+                Intent own = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER);
+                for (Intent one : new Intent[] {i, plain, own}) {
+                    for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(one, PackageManager.MATCH_ALL)) {
+                        if (ri.activityInfo != null) s.add(ri.activityInfo.packageName);
+                    }
                 }
             } catch (Exception ignored) {
             }

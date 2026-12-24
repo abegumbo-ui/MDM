@@ -38,6 +38,7 @@ final class Protection {
                 .putString("internetApps", sb.toString())
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
+                .putString("filterSkipOwn", policy.has("filterSkipOwn") ? "," + join(policy.optJSONArray("filterSkipOwn")) + "," : "")
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
                 .remove("crashPlain") // until 2026-12-24: apps that showed only Android's box
                 .putString("crashClose", join(policy.optJSONArray("crashClose")))
@@ -76,8 +77,8 @@ final class Protection {
             // Every locked app is frozen, so none of them can open even if the accessibility service is off. The ones set to "just
             // not allowed" keep Android's box; for the others the service covers that box at once and shows LockGuard's own screen.
             for (String p : Agent.prefs(c).getString("crashApps", "").split(",")) {
-                if (p.isEmpty() || never.contains(p) || closedOnly(c, p)) continue;
-                // "Android not allowed" freezes the app, Google included (as it did before #568): the Gemini app still opens, but empty.
+                if (p.isEmpty() || never.contains(p) || closedOnly(c, p) || (GOOGLE.equals(p) && GeminiPass.on())) continue;
+                // Google too: it is woken only while Gemini, which lives inside it, is on the screen (GeminiPass).
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
@@ -88,7 +89,7 @@ final class Protection {
             // Apps locked by a schedule (open hours not open now) or by their daily time limit are frozen the same way, so a
             // time lock can't be dodged by switching the accessibility service off. Tapping one shows LockGuard's page.
             for (String p : Agent.prefs(c).getString("scheduleLocked", "").split(",")) {
-                if (p.isEmpty() || never.contains(p)) continue;
+                if (p.isEmpty() || never.contains(p) || (GOOGLE.equals(p) && GeminiPass.on())) continue;
                 try {
                     pm.getApplicationInfo(p, 0);
                 } catch (Exception e) {
@@ -171,7 +172,7 @@ final class Protection {
     static boolean skips(Context c, String pkg) {
         if (pkg == null) return false;
         String s = Agent.prefs(c).getString("filterSkipApps", "");
-        if (s.isEmpty()) return false;
+        if (s.isEmpty() || mustFilter(c, pkg)) return false;
         if (!s.equals(cachedSkipFrom) || cachedSkip == null) {
             Set<String> out = new HashSet<>();
             for (String p : s.split(",")) if (!p.isEmpty()) out.add(p);
@@ -179,6 +180,30 @@ final class Protection {
             cachedSkipFrom = s;
         }
         return cachedSkip.contains(pkg);
+    }
+
+    /**
+     * Most apps are "Not filtered" unless the parent says otherwise. That never goes for a browser, whatever it is called (the dashboard only knows
+     * the usual names), nor for an app from a file that the parent let online. A choice made for this very app does count.
+     */
+    private static boolean mustFilter(Context c, String pkg) {
+        String own = Agent.prefs(c).getString("filterSkipOwn", "");
+        if (own.isEmpty() || own.contains("," + pkg + ",")) return false; // the parent's own choice (or a dashboard that does not say which are)
+        return BrowserCategoryFilter.isBrowser(c, pkg) || AppOrigin.watched(c, pkg);
+    }
+
+    /**
+     * The apps left out of the filter altogether, so nothing they do passes through it. An app with any rule of its own has to pass through: a site or
+     * its pictures closed in it, no internet, only on Wi-Fi or at set hours, a limit on its data.
+     */
+    static Set<String> outside(Context c) {
+        Set<String> out = new java.util.TreeSet<>();
+        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
+            if (p.isEmpty() || p.equals(c.getPackageName()) || mustFilter(c, p) || NetworkBlocklist.isBlocked(c, p) || AppOrigin.closed(c, p)
+                    || AppSiteBlocks.has(c, p) || appInternet(c).has(p) || DataLimits.has(c, p)) continue;
+            out.add(p);
+        }
+        return out;
     }
 
     private static volatile Set<String> cachedCrash;
@@ -193,6 +218,29 @@ final class Protection {
         if (cls == null) return false;
         String l = cls.toLowerCase();
         return l.contains(".assistant.surfaces.voice") || l.contains("robin") || l.contains("gemini") || l.contains("bard");
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<String, Boolean> GOOGLE_SCREENS = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /**
+     * Is this window of the Google app a screen of its own, so that its name says whose it is ("...googlequicksearchbox.SearchActivity", "...robin.main.MainActivity")?
+     * Android knows: only real screens are listed with an app. Anything else (a pop-up, called "ia" in Gemini's sign-in, or a plain window) belongs to the screen it
+     * is on, and so does the neutral hand-over from the Gemini app.
+     */
+    static boolean googleScreen(Context c, String cls) {
+        if (cls == null || cls.contains(".nav.gateway.")) return false;
+        Boolean known = GOOGLE_SCREENS.get(cls);
+        if (known != null) return known;
+        boolean yes;
+        try {
+            c.getPackageManager().getActivityInfo(new android.content.ComponentName(GOOGLE, cls),
+                    android.content.pm.PackageManager.MATCH_DISABLED_COMPONENTS | android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            yes = true;
+        } catch (Exception notOne) {
+            yes = false;
+        }
+        GOOGLE_SCREENS.put(cls, yes);
+        return yes;
     }
 
     /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */
@@ -338,11 +386,13 @@ final class Protection {
 
     static boolean needsUid(Context c) {
         return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty()
-                || hasAppInternetRules(c) || !Agent.getSet(c, "heldSuspend").isEmpty() || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
+                || hasAppInternetRules(c) || AppOrigin.anyClosed(c) || !Agent.getSet(c, "heldSuspend").isEmpty() || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
     }
 
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
+        if (AppOrigin.closed(c, pkg)) return false; // from a file, and the parent has not let it online
+        if (AppOrigin.DOWNLOADER.equals(pkg) && AppOrigin.maybeAsked(c)) return false; // nor through Android's downloader
         if (!appInternetAllows(c, pkg)) return false;
         if (offWhileFrozen(c, pkg)) return false;
         if (DataLimits.over(c, pkg)) return false; // used its data for today

@@ -44,6 +44,11 @@ final class DataLimits {
         return j;
     }
 
+    /** Does this app have a limit of its own? */
+    static boolean has(Context c, String pkg) {
+        return limits(c).has(pkg);
+    }
+
     static boolean any(Context c) {
         return limits(c).length() > 0;
     }

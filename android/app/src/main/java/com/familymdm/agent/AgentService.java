@@ -91,6 +91,7 @@ public class AgentService extends Service {
         if (before != 0 && before != build) Agent.addEvent(this, "update", "Agent updated: build " + before + " to build " + build);
         Agent.prefs(this).edit().putInt("knownBuild", build).apply();
         if (packageReceiver == null) registerPackageReceiver();
+        AppOrigin.start(this, before != 0); // apps that did not come from an app store
         AppBlocklist.start(this);
         ScreenTime.start(this);
         SelfSetup.watch(this); // the accessibility switch cannot be left off
@@ -179,8 +180,14 @@ public class AgentService extends Service {
         packageReceiver = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
-                if (intent.getData() == null || intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
+                if (intent.getData() == null) return;
                 String pkg = intent.getData().getSchemeSpecificPart();
+                if (Intent.ACTION_PACKAGE_ADDED.equals(intent.getAction())) { // new, updated, or shown again: judged afresh
+                    BrowserCategoryFilter.appsChanged();
+                    BrowserCheck.changed(context, pkg);
+                    AppOrigin.changed(context, pkg);
+                } else if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) AppOrigin.changed(context, pkg);
+                if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
                 Long touched = Agent.TOUCHED.get(pkg);
                 if (touched != null && System.currentTimeMillis() - touched < 20000) return; // our own hide/show
                 boolean added = Intent.ACTION_PACKAGE_ADDED.equals(intent.getAction());
@@ -348,6 +355,8 @@ public class AgentService extends Service {
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));
         o.put("installQueue", DashInstalls.report(this)); // the dashboard's install queue (apps sent from a Play link)
         o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));
+        o.put("fileApps", AppOrigin.report()); // not from an app store: no internet until the parent says so
+        o.put("badBrowsers", BrowserCheck.report(this)); // they do not take the filter's certificate, so nothing opens in them
         // For the dashboard's health check: is each part actually working on the phone?
         o.put("filterRunning", DnsFilterVpnService.filterRunning);
         o.put("proxyRunning", TlsInspection.running());

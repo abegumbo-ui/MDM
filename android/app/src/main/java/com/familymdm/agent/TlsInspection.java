@@ -83,6 +83,45 @@ final class TlsInspection {
     private static volatile YoutubeInspector rules = new YoutubeInspector(false, new HashSet<String>());
     private static volatile Context appContext; // for the category rule (BrowserCategoryFilter.blocksViaProxy)
 
+    /** Our end of a connection (its port) and the browser it was made for: see TcpRelay, which passes on what a browser sends past the proxy. */
+    static final class Hand {
+        final int port;
+        final String pkg;
+
+        Hand(int port, String pkg) {
+            this.port = port;
+            this.pkg = pkg;
+        }
+    }
+
+    private static final java.util.concurrent.ConcurrentHashMap<Integer, Hand> HANDED = new java.util.concurrent.ConcurrentHashMap<>();
+    /** The browser's end of a connection that is being opened, until it takes or refuses the certificate. */
+    private static final java.util.concurrent.ConcurrentHashMap<Integer, String> ASKING = new java.util.concurrent.ConcurrentHashMap<>();
+
+    static int port() {
+        return runningPort;
+    }
+
+    static Hand hand(int ourPort, String pkg) {
+        Hand h = new Hand(ourPort, pkg);
+        HANDED.put(ourPort, h);
+        return h;
+    }
+
+    /** That connection is over. Only its own note goes: the port may already serve the next one. */
+    static void done(Hand h) {
+        HANDED.remove(h.port, h);
+    }
+
+    /**
+     * Must this app's connections go through the inspection? Every browser's: the well-known ones do it by themselves, because the phone tells
+     * them to. One that does not listen to the phone would go straight out, so the filter sends its connections here (TcpRelay).
+     */
+    static boolean takes(Context c, String pkg) {
+        return pkg != null && running() && !c.getPackageName().equals(pkg)
+                && com.familymdm.agent.sitepolicy.ProxyRoute.decide(pkg, BrowserCategoryFilter.isBrowser(c, pkg), Protection.skips(c, pkg), false, null, true) == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT;
+    }
+
     /** Forwards to whichever rules are current, so a policy change never needs a restart. */
     private static final InspectProxy.Inspector LIVE = new InspectProxy.Inspector() {
         public boolean bypass(String host, int port) { return rules.bypass(host, port); }
@@ -92,12 +131,32 @@ final class TlsInspection {
             if (ctx == null) return appDownloader(ua) ? InspectProxy.TUNNEL_PASS : InspectProxy.TUNNEL_INSPECT;
             // The phone's own dashboard and Android's internet check always go straight through, never looked inside and never refused.
             if (DashboardHost.isDashboardHost(ctx, host) || com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeTunnel(host, ua)) return InspectProxy.TUNNEL_PASS;
-            int uid = owners(ctx).uidFor(NetUtil.IPPROTO_TCP, client, proxyEnd);
-            String pkg = owners(ctx).packageFor(uid);
+            Hand hand = HANDED.get(client.getPort()); // the filter itself, passing on what a browser sent past the proxy
+            String pkg = hand == null ? null : hand.pkg;
+            int uid = -1;
+            if (pkg == null) {
+                uid = owners(ctx).uidFor(NetUtil.IPPROTO_TCP, client, proxyEnd);
+                pkg = owners(ctx).packageFor(uid);
+            }
+            // No internet for this app: a browser too (its connections come here, past the phone's name filter).
+            if (pkg != null && !ctx.getPackageName().equals(pkg) && (NetworkBlocklist.isBlocked(ctx, pkg) || !Protection.internetAllowed(ctx, pkg))) {
+                if (DnsFilterVpnService.blockedForApp(ctx, pkg, host)) {
+                    TrafficLog.add(ctx, TrafficLog.KIND_TLS, host, uid, owners(ctx).labelFor(uid), true);
+                    return InspectProxy.TUNNEL_REFUSE;
+                } // a site this app may use all the same: like any other from here on, so a browser is still looked inside
+            }
+            // What a connection calls itself only counts for apps from a store: a home-made browser can call itself anything ("Dalvik" passed unopened).
             int route = com.familymdm.agent.sitepolicy.ProxyRoute.decide(pkg, BrowserCategoryFilter.isBrowser(ctx, pkg),
-                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), ua, DnsFilterVpnService.filterRunning);
+                    Protection.skips(ctx, pkg), ctx.getPackageName().equals(pkg), AppOrigin.watched(ctx, pkg) ? null : ua, DnsFilterVpnService.filterRunning);
             android.util.Log.d("MdmInspect", host + " from " + pkg + ": " + (route == 0 ? "inspected" : route == 1 ? "name only" : "not filtered"));
-            if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) return InspectProxy.TUNNEL_INSPECT;
+            if (route == com.familymdm.agent.sitepolicy.ProxyRoute.INSPECT) {
+                // Whether this browser takes the certificate is judged by its engine, not by what else is in the app (its own statistics, a news feed).
+                if (pkg != null && (hand != null || com.familymdm.agent.sitepolicy.ProxyRoute.browserEngine(ua))) ASKING.put(client.getPort(), pkg);
+                else ASKING.remove(client.getPort());
+                // A site closed in this very browser gets our page when the browser can be told by the name it gives itself (see askingApp). Otherwise here.
+                if (AppSiteBlocks.blocks(ctx, pkg, host) && !pkg.equals(PictureLevel.packageForUserAgent(ua))) return InspectProxy.TUNNEL_REFUSE;
+                return InspectProxy.TUNNEL_INSPECT;
+            }
             // Every other app: never opened up. Its site is checked by name with the same rule as the name filter
             // ("Not filtered" apps only by their own per-app rules, such as No internet). An app that could not be named
             // while the tunnel runs is a Not filtered one: only the core kinds of site (adult, gambling...) are refused for it.
@@ -106,6 +165,14 @@ final class TlsInspection {
                     : DnsFilterVpnService.blockedForApp(ctx, pkg, host);
             if (refused) TrafficLog.add(ctx, TrafficLog.KIND_TLS, host, uid, owners(ctx).labelFor(uid), true);
             return refused ? InspectProxy.TUNNEL_REFUSE : InspectProxy.TUNNEL_PASS;
+        }
+
+        public void certificate(String host, java.net.InetSocketAddress client, boolean took) {
+            Context c = appContext;
+            String pkg = ASKING.remove(client.getPort());
+            if (c == null || pkg == null) return;
+            android.util.Log.d("MdmInspect", host + ": certificate " + (took ? "taken" : "refused") + " by " + pkg);
+            BrowserCheck.shake(c, pkg, host, took);
         }
 
         public boolean refuses(String host) {

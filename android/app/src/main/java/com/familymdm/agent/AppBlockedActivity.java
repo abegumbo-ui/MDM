@@ -80,6 +80,42 @@ public class AppBlockedActivity extends Screen {
         }
     }
 
+    /** A browser no website opens in on this phone (see BrowserCheck). */
+    static void browser(Context c, String pkg) {
+        try {
+            c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("pkg", pkg).putExtra("browser", true)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** "Firefox doesn't work here", and the browser that does. */
+    private void otherBrowser(String pkg, String label) {
+        Stage s = Stage.plain(this);
+        Drawable d = MyAppsActivity.iconOf(getPackageManager(), pkg);
+        if (d != null) s.app(d);
+        s.title(label + " doesn't work here");
+        s.text("Websites don't open in it on this phone.");
+        Intent go = null;
+        String other = null;
+        for (String p : new String[] {"com.android.chrome", "com.sec.android.app.sbrowser"}) {
+            Intent i = getPackageManager().getLaunchIntentForPackage(p); // null while it is hidden
+            if (i == null || Protection.crashes(this, p) || Agent.getSet(this, "heldSuspend").contains(p) || Agent.getSet(this, "overLimit").contains(p)) continue;
+            go = i;
+            other = MyAppsActivity.labelOf(getPackageManager(), p);
+            break;
+        }
+        final Intent open = go;
+        if (open != null && other != null) s.mainOrClose("Use " + other, v -> {
+            startActivity(open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+            finish();
+        }, v -> leave());
+        else s.main("OK", v -> leave());
+        page = s;
+        ask = null;
+        s.show();
+    }
+
     /**
      * OK / Back: to the home screen, then close. This page can now come up straight over Android's own "Action not allowed" box (no Home
      * pressed first), and closing it alone would show that box again.
@@ -155,6 +191,10 @@ public class AppBlockedActivity extends Screen {
         final String pkg = getIntent().getStringExtra("pkg");
         String l = pkg == null ? null : MyAppsActivity.labelOf(getPackageManager(), pkg);
         final String label = l == null ? "This app" : l;
+        if (pkg != null && getIntent().getBooleanExtra("browser", false)) {
+            otherBrowser(pkg, label);
+            return;
+        }
 
         JSONObject look = look(this, pkg);
         Stage s = Stage.plain(this);

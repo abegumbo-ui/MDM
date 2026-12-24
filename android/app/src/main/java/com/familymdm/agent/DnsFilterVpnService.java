@@ -82,10 +82,18 @@ public class DnsFilterVpnService extends VpnService {
     private String shapeNow() {
         android.content.SharedPreferences p = Agent.prefs(this);
         boolean allOff = EmergencyUnlock.isActive(this);
-        boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this) || Protection.hasAppInternetRules(this) || DataLimits.anyOver(this);
+        boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this) || Protection.hasAppInternetRules(this) || DataLimits.anyOver(this) || AppOrigin.anyClosed(this);
         // With "Cut the internet if the filter stops", whatever does not come through here is refused by Android: everything must come through.
         boolean light = p.getString("filterLockdownKey", "").isEmpty() && (allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false))));
-        return (light ? "dns" : "full") + "|" + p.getString("filterSkipApps", "");
+        return (light ? "dns" : "full") + "|" + String.join(",", Protection.outside(this));
+    }
+
+    private static volatile DnsFilterVpnService current;
+
+    /** An app came, went or changed: does the tunnel still leave out the right ones? (Otherwise noticed within half a minute.) */
+    static void lookAgain() {
+        final DnsFilterVpnService s = current;
+        if (s != null) s.main.post(s::reshapeIfNeeded);
     }
 
     /** Rebuilds the tunnel when the shape it should have changed (a pause began or ended, an app was marked Not filtered...). */
@@ -127,6 +135,7 @@ public class DnsFilterVpnService extends VpnService {
                 readerThread.start();
                 main.postDelayed(recheck, 30_000);
                 filterRunning = true;
+                current = this;
             } catch (Exception e) {
                 Log.w(TAG, "DNS filter failed to start: " + e);
                 running.set(false);
@@ -146,6 +155,7 @@ public class DnsFilterVpnService extends VpnService {
     public void onDestroy() {
         running.set(false);
         filterRunning = false;
+        current = null;
         VpnFreeze.kick(this); // "Freeze apps if the filter stops": starts counting now
         main.removeCallbacks(recheck);
         if (readerThread != null) readerThread.interrupt();
@@ -169,8 +179,8 @@ public class DnsFilterVpnService extends VpnService {
         if (want.startsWith("dns")) builder.addRoute(FAKE_DNS, 32); // only name lookups come here; the rest goes straight out
         else builder.addRoute("0.0.0.0", 0);
         // "Not filtered" apps skip this filter completely (full speed). A cut-off app is never let out this way.
-        for (String pkg : Agent.prefs(this).getString("filterSkipApps", "").split(",")) {
-            if (pkg.isEmpty() || pkg.equals(getPackageName()) || NetworkBlocklist.isBlocked(this, pkg)) continue;
+        for (String pkg : want.substring(want.indexOf('|') + 1).split(",")) {
+            if (pkg.isEmpty()) continue;
             try {
                 builder.addDisallowedApplication(pkg);
             } catch (android.content.pm.PackageManager.NameNotFoundException ignored) {

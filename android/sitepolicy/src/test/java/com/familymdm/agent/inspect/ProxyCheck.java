@@ -265,6 +265,83 @@ public class ProxyCheck {
         }
     }
 
+    /** Sends these words to the proxy as they are and returns everything that comes back. */
+    static String plain(int proxyPort, String words) throws Exception {
+        try (Socket s = new Socket("127.0.0.1", proxyPort)) {
+            s.setSoTimeout(8000);
+            s.getOutputStream().write(words.getBytes(StandardCharsets.US_ASCII));
+            ByteArrayOutputStream b = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            for (int n; (n = s.getInputStream().read(buf)) > 0; ) b.write(buf, 0, n);
+            return b.toString("ISO-8859-1");
+        }
+    }
+
+    /** Browsers that do not take the certificate, browsers that go past the proxy, and apps that have no internet at all. */
+    static void everyBrowser() throws Exception {
+        final CertAuthority proxyCa = newCa("Every browser CA"), other = newCa("Another CA");
+        final java.util.List<String> said = Collections.synchronizedList(new java.util.ArrayList<>());
+        final java.util.Set<Integer> cutOff = ConcurrentHashMap.newKeySet();
+        final java.util.List<String> asked = Collections.synchronizedList(new java.util.ArrayList<>());
+        // a plain http "website" that answers with the address it was asked for
+        final ServerSocket web = new ServerSocket(0, 50, InetAddress.getByName("127.0.0.1"));
+        Thread w = new Thread(() -> {
+            while (!web.isClosed()) {
+                try (Socket c = web.accept()) {
+                    String req = Origin.line(c.getInputStream()), l, host = "";
+                    while (!(l = Origin.line(c.getInputStream())).isEmpty()) if (l.toLowerCase().startsWith("host:")) host = l.substring(5).trim();
+                    byte[] body = (host + " " + req.split(" ")[1]).getBytes();
+                    c.getOutputStream().write(("HTTP/1.1 200 OK\r\nContent-Type: text/plain\r\nContent-Length: " + body.length + "\r\nConnection: close\r\n\r\n").getBytes());
+                    c.getOutputStream().write(body);
+                } catch (Exception e) {
+                    return;
+                }
+            }
+        });
+        w.setDaemon(true);
+        w.start();
+        InspectProxy.Inspector rules = new InspectProxy.Inspector() {
+            public boolean bypass(String host, int port) { return false; }
+            public int tunnel(String host, int port, InspectProxy.Headers h, InetSocketAddress client, InetSocketAddress proxy) {
+                asked.add(host + ":" + port);
+                return cutOff.contains(0) ? InspectProxy.TUNNEL_REFUSE : InspectProxy.TUNNEL_INSPECT;
+            }
+            public void certificate(String host, InetSocketAddress client, boolean took) { said.add(host + (took ? " took" : " refused")); }
+            public InspectProxy.Response onRequest(InspectProxy.Request r) { return InspectProxy.Response.html(200, "seen " + r.host + r.path); }
+            public boolean rewrites(InspectProxy.Request r, String type) { return false; }
+            public boolean wantsIdentity(InspectProxy.Request r) { return false; }
+            public byte[] rewrite(InspectProxy.Request r, byte[] body) { return body; }
+        };
+        InspectProxy p = new InspectProxy(proxyCa, rules, (host, port, tls) -> new Socket("127.0.0.1", web.getLocalPort()));
+        int port = p.start();
+        String quiet = rawTunnel(port, trusting(proxyCa.caCertificate()), "stats.test", 443, "/a", "Mozilla/5.0");
+        check(quiet.contains("seen stats.test/a") && said.isEmpty(), "background traffic that takes the certificate says nothing about the browser's pages");
+        String ok = rawTunnel(port, trusting(proxyCa.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0", "Accept: text/html,application/xhtml+xml\r\n");
+        check(ok.contains("seen good.test/a"), "a browser that takes the certificate is looked inside");
+        try {
+            rawTunnel(port, trusting(other.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0");
+            check(false, "a browser that does not take the certificate opens nothing");
+        } catch (Exception e) {
+            check(true, "a browser that does not take the certificate opens nothing");
+        }
+        try (Socket s = new Socket("127.0.0.1", port)) { // connects and hangs up before it saw the certificate
+            s.getOutputStream().write("CONNECT gone.test:443 HTTP/1.1\r\n\r\n".getBytes());
+            s.getInputStream().read();
+        }
+        for (int i = 0; i < 50 && said.size() < 2; i++) Thread.sleep(50);
+        Thread.sleep(300);
+        check(said.contains("good.test took") && said.contains("good.test refused"), "the filter hears which browser took it and which did not: " + said);
+        check(!said.toString().contains("gone.test") && !said.toString().contains("stats.test"), "a connection that was only dropped says nothing about the certificate");
+        check(plain(port, "GET http://old.test/page HTTP/1.1\r\nHost: old.test\r\nConnection: close\r\n\r\n").contains("seen old.test/page"), "an http page through the proxy");
+        check(plain(port, "GET /page?x=1 HTTP/1.1\r\nHost: old.test:8080\r\nConnection: close\r\n\r\n").contains("seen old.test/page?x=1") && asked.contains("old.test:8080"),
+                "an http page from a browser that knows nothing of the proxy (the phone's filter handed it over)");
+        cutOff.add(0);
+        check(plain(port, "GET http://old.test/page HTTP/1.1\r\nHost: old.test\r\nConnection: close\r\n\r\n").startsWith("HTTP/1.1 403"), "an app without internet gets no http page either");
+        check(plain(port, "CONNECT good.test:443 HTTP/1.1\r\n\r\n").startsWith("HTTP/1.1 403"), "and no https connection");
+        p.close();
+        web.close();
+    }
+
     public static void main(String[] args) throws Exception {
         CertAuthority originCa = newCa("Origin CA");
         CertAuthority proxyCa = newCa("Proxy CA");
@@ -499,6 +576,8 @@ public class ProxyCheck {
         check("example.org".equals(InspectProxy.connectTo("example.org")), "any other site is left alone");
         InspectProxy.setHostMap(null);
         check("www.google.com".equals(InspectProxy.connectTo("www.google.com")), "with SafeSearch off nothing is changed");
+
+        everyBrowser();
 
         proxy2.close();
         System.out.println(failures == 0 ? "ALL OK" : failures + " FAILED");

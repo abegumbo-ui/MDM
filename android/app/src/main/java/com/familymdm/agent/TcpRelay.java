@@ -100,10 +100,11 @@ final class TcpRelay {
             // -- otherwise this is a syscall on every single TCP connection the device makes, for
             // a feature nobody's using.
             int uid = -1;
-            if (!NetworkBlocklist.list(context).isEmpty() || BrowserCategoryFilter.needsUid(context) || Protection.needsUid(context) || AppSiteBlocks.any(context)) {
+            if (!NetworkBlocklist.list(context).isEmpty() || BrowserCategoryFilter.needsUid(context) || Protection.needsUid(context) || AppSiteBlocks.any(context) || TlsInspection.running()) {
                 uid = uidResolver.uidFor(NetUtil.IPPROTO_TCP, new InetSocketAddress(ipToInet(srcIp), srcPort), new InetSocketAddress(ipToInet(dstIp), dstPort));
                 tcb.pkg = uidResolver.packageFor(uid);
                 tcb.networkBlocked = NetworkBlocklist.isBlocked(context, tcb.pkg) || !Protection.internetAllowed(context, tcb.pkg);
+                tcb.inspected = !tcb.networkBlocked && TlsInspection.takes(context, tcb.pkg); // a browser that goes past the phone's proxy
             }
             tcbs.put(key, tcb);
             writer.write(NetUtil.buildTcpPacket(dstIp, srcIp, dstPort, srcPort, tcb.seq, tcb.ack,
@@ -205,6 +206,11 @@ final class TcpRelay {
                     blocked = hostname != null && !Protection.paused(context) && ((!Protection.skips(context, tcb.pkg) && (((DnsBlocklist.blocks(context, hostname) || BrowserCategoryFilter.blocks(context, tcb.pkg, hostname) || BlockedWords.blocksHost(context, hostname)) && !DnsAllowlist.allows(context, hostname)) || SiteSchedules.closed(context, hostname))) || AppSiteBlocks.blocks(context, tcb.pkg, hostname));
                 }
                 if (!blocked && YoutubeOnly.blocks(context, tcb.pkg, hostname)) blocked = true; // YouTube only in the apps the parent allows
+                if (tcb.inspected && !tcb.isDashboard) {
+                    // The inspection decides, and shows its own page. A browser that hides where it goes gets nowhere.
+                    blocked = hostname == null || YoutubeOnly.blocks(context, tcb.pkg, hostname);
+                    tcb.host = hostname;
+                }
                 logAndMaybeBlock(tcb, hostname, blocked);
                 if (blocked) return; // logAndMaybeBlock already RST + removed it
             }
@@ -229,9 +235,17 @@ final class TcpRelay {
         tcb.connectStarted = true;
         new Thread(() -> {
             Socket s = new Socket();
+            TlsInspection.Hand hand = null;
             try {
-                service.protect(s);
-                s.connect(new InetSocketAddress(ipToInet(tcb.destIp), tcb.destPort), CONNECT_TIMEOUT_MS);
+                if (tcb.inspected && !tcb.isDashboard) {
+                    s.bind(new InetSocketAddress(java.net.InetAddress.getByName("127.0.0.1"), 0));
+                    hand = TlsInspection.hand(s.getLocalPort(), tcb.pkg);
+                    throughInspection(tcb, s);
+                }
+                else {
+                    service.protect(s);
+                    s.connect(new InetSocketAddress(ipToInet(tcb.destIp), tcb.destPort), CONNECT_TIMEOUT_MS);
+                }
                 synchronized (tcb) {
                     if (tcb.removed) {
                         s.close();
@@ -255,8 +269,31 @@ final class TcpRelay {
                 downlinkLoop(tcb, s);
             } catch (Exception e) {
                 resetAndRemove(tcb);
+                closeQuietly(s);
+            } finally {
+                if (hand != null) TlsInspection.done(hand); // the connection is over: its port may be anybody's next
             }
         }, "mdm-tcp-relay").start();
+    }
+
+    /**
+     * A browser that ignores the phone's proxy is taken there anyway: asked for by the site's name for https (so the address it chose itself does
+     * not count), and as an ordinary request for anything else. What is not a web page gets nowhere this way.
+     */
+    private void throughInspection(Tcb tcb, Socket s) throws IOException {
+        s.connect(new InetSocketAddress("127.0.0.1", TlsInspection.port()), CONNECT_TIMEOUT_MS);
+        if (tcb.destPort != 443) return;
+        s.getOutputStream().write(("CONNECT " + tcb.host + ":443 HTTP/1.1\r\nHost: " + tcb.host + ":443\r\n\r\n").getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        s.setSoTimeout(20_000);
+        StringBuilder answer = new StringBuilder();
+        InputStream in = s.getInputStream();
+        while (answer.length() < 2000 && answer.indexOf("\r\n\r\n") < 0) {
+            int b = in.read();
+            if (b < 0) break;
+            answer.append((char) b);
+        }
+        s.setSoTimeout(0);
+        if (!answer.toString().startsWith("HTTP/1.1 200")) throw new IOException("refused");
     }
 
     /** Reads whatever the real destination sends back and feeds it into the tun as TCP data
@@ -280,6 +317,13 @@ final class TcpRelay {
             if (tcb.sawFinFromClient) removeAndClose(tcb);
         } catch (IOException e) {
             resetAndRemove(tcb);
+        }
+    }
+
+    private static void closeQuietly(Socket s) {
+        try {
+            s.close();
+        } catch (Exception ignored) {
         }
     }
 
@@ -350,6 +394,9 @@ final class TcpRelay {
         volatile long lastActivity = System.currentTimeMillis();
         volatile String pkg; // only resolved when NetworkBlocklist is non-empty -- see handle()
         volatile boolean networkBlocked;
+        /** A browser that goes past the phone's proxy: its connections are taken to the inspection (see throughInspection), under this site name. */
+        volatile boolean inspected;
+        volatile String host;
         /** The "internet off" period (its end time) this connection was last checked against; see handle(). */
         volatile long offCheckedFor;
         /** True once the TLS SNI check (onData) has recognised this connection as going to the dashboard itself; see handle() and onData(). */

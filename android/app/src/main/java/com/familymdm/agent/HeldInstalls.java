@@ -156,8 +156,9 @@ final class HeldInstalls {
         File f = new File(dir(c), id + ".apk");
         if (o == null || !f.exists()) return "that app file is no longer on the phone";
         String msg;
+        AppOrigin.held(c, o.optString("pkg")); // a yes to a file somebody opened here does not say where the file came from
         try (InputStream in = new FileInputStream(f)) {
-            msg = Installer.installFromStream(c, in);
+            msg = Installer.installFromStream(c, in, "held");
         }
         drop(c, id);
         Agent.addEvent(c, "install", "Installing " + describe(o) + " (approved)");

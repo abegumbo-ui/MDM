@@ -48,6 +48,8 @@ final class UidResolver {
         try {
             String[] pkgs = c.getPackageManager().getPackagesForUid(uid);
             if (pkgs != null && pkgs.length > 0) pkg = pkgs[0];
+            // Android's downloader shares its number with half a dozen other parts of the phone (on Samsung it came out as "com.android.mtp").
+            for (String p : pkgs == null ? new String[0] : pkgs) if (AppOrigin.DOWNLOADER.equals(p)) pkg = p;
         } catch (Exception ignored) {
         }
         packageCache.put(uid, pkg);
