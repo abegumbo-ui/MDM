@@ -52,11 +52,11 @@ function planPick(m,d){
 }
 
 /** One tap closes or opens a whole kind. list: [{id,name,n,closed}]; the ones this phone has none of are behind "More". */
-function kindChips(list,more,onmore,tap){
+function kindChips(list,more,onmore,tap,what){
  const box=h('div',{class:'kchips'}),rest=list.filter(function(k){return !k.n});
  for(const k of list){
   if(!k.n&&!more)continue;
-  const b=h('button',{type:'button',class:k.closed?'shut':'','aria-pressed':k.closed?'true':'false','data-index':'Close or open all: '+k.name,'data-about':'Every app of this sort at once.'},k.closed?svgIcon('lock','currentColor'):null,h('span',null,k.name),k.n?h('span',{class:'n'},String(k.n)):null);
+  const b=h('button',{type:'button',class:k.closed?'shut':'','aria-pressed':k.closed?'true':'false','data-index':(what||'Close or open all: ')+k.name,'data-about':what?'One tap closes or opens them.':'Every app of this sort at once.'},k.closed?svgIcon('lock','currentColor'):null,h('span',null,k.name),k.n?h('span',{class:'n'},String(k.n)):null);
   b.onclick=function(){tap(k)};box.append(b)}
  if(rest.length&&!more){const b=h('button',{type:'button',class:'more'},'More kinds');b.onclick=onmore;box.append(b)}
  return box}
@@ -84,7 +84,7 @@ function planSee(m,d,P){
  const part=function(title,help,list){if(!list.length)return;box.append(h('h2',{class:'planh'},title));if(help)box.append(h('div',{class:'mute small'},help));const c=h('div',{class:'papps'});for(const a of list)c.append(row(a));box.append(c)};
  const kinds=function(){
   box.append(h('h2',{class:'planh'},'Kinds of apps'),h('div',{class:'mute small',style:'margin:-4px 0 10px'},'Tap one to close or open it.'),kindChips(x.kinds,P.moreKinds,function(){P.moreKinds=true;render()},function(k){P.kinds[k.id]=k.closed?'open':'close';k.closed=!k.closed;P.place={};render();planLook(d)}));
-  if(x.sites)box.append(h('h2',{class:'planh'},'Kinds of websites'),kindChips(x.sites.map(function(s){return {id:s.id,name:s.name,n:0,closed:s.closed}}),true,null,function(s){P.sites[s.id]=s.closed?'open':'close';for(const y of x.sites)if(y.id===s.id)y.closed=!y.closed;render();planLook(d)}))};
+  if(x.sites)box.append(h('h2',{class:'planh'},'Kinds of websites'),kindChips(x.sites.map(function(s){return {id:s.id,name:s.name,n:0,closed:s.closed}}),true,null,function(s){P.sites[s.id]=s.closed?'open':'close';for(const y of x.sites)if(y.id===s.id)y.closed=!y.closed;render();planLook(d)},'Websites: '))};
 
  if(x.only){
   const all=x.apps.filter(function(a){return a.state!=='never'}),first=P.first||new Set();

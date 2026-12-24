@@ -65,6 +65,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     private volatile String pageScript;
     private volatile boolean youtubeOff;
     private volatile String youtubeAdScript;
+    private volatile String kindsScript;
     private volatile boolean strictSearch;
 
     // ---- "Only what I allow" (null scripts: off) ----
@@ -463,6 +464,24 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         return false;
     }
 
+    /**
+     * "Kinds of videos" (YoutubeKinds): the script for YouTube's pages and for its players inside other sites, or null. YouTube Music has its own
+     * choice and is left alone.
+     */
+    public void setYoutubeKinds(String js) {
+        kindsScript = js == null || js.isEmpty() ? null : js;
+    }
+
+    private boolean kinds(InspectProxy.Request r) {
+        return kindsScript != null && isYoutube(r.host) && !SitePolicy.isMusicHost(r.host) && !isAddon(r) && (isDocument(r) || isFrame(r));
+    }
+
+    /** A page inside another page, such as YouTube's player on somebody's site. */
+    private static boolean isFrame(InspectProxy.Request r) {
+        String dest = r.headers.get("Sec-Fetch-Dest");
+        return r.method.equals("GET") && ("iframe".equals(dest) || "frame".equals(dest) || "embed".equals(dest) || "object".equals(dest));
+    }
+
     private static boolean isDocument(InspectProxy.Request r) {
         if (!r.method.equals("GET")) return false;
         String dest = r.headers.get("Sec-Fetch-Dest");
@@ -520,6 +539,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     @Override
     public boolean wantsIdentity(InspectProxy.Request r) {
         if (isAddon(r)) return false;
+        if (kinds(r)) return true;
         if (isDocument(r) && videosBlockedOn(r.host)) return true;
         return isDocument(r) && (((restricted || youtubeAdScript != null || channelScripts != null) && isYoutube(r.host)) || pageScriptFor(r) != null);
     }
@@ -528,6 +548,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     public boolean rewrites(InspectProxy.Request r, String contentType) {
         if (filtersPicture(r, contentType)) return true;
         if (isAddon(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return false;
+        if (kinds(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
         if (videosBlockedOn(r.host) && isDocument(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
         if (pageScriptFor(r) != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
         return (restricted || youtubeAdScript != null || channelScripts != null) && isYoutube(r.host) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html");
@@ -556,11 +577,13 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         String js = pageScriptFor(r);
         boolean ch = channels(r.host);
         boolean noVideo = isDocument(r) && videosBlockedOn(r.host);
-        if (!yt && !ch && js == null && ads == null && !noVideo) return body;
+        String closedKinds = kinds(r) ? kindsScript : null;
+        if (!yt && !ch && js == null && ads == null && !noVideo && closedKinds == null) return body;
         String html = new String(body, StandardCharsets.UTF_8);
         // "Only what I allow": a video (or /channel/ page) that is not allowed is refused, now that the page says who made it.
         if (ch && !channelPageAllowed(r.url(), html)) return notAllowedYoutube(r.url()).getBytes(StandardCharsets.UTF_8);
         String tag = (ads != null ? "<script>" + ads + "</script>" : "")
+                + (closedKinds != null ? "<script>" + closedKinds + "</script>" : "") // after the ads script: it goes on listening to what that one listens to
                 + (yt ? "<style>" + YoutubeRestricted.HIDE_CSS + "</style><script>" + YoutubeRestricted.HIDE_SCRIPT + "</script>" + restrictedCover() : "")
                 + (ch ? "<style>" + YoutubeRestricted.HIDE_CSS + "</style><script>" + YoutubeRestricted.HIDE_SCRIPT + "</script>" + scriptsFor(r.host) : "")
                 + (js != null ? "<script>" + js + "</script>" : "")

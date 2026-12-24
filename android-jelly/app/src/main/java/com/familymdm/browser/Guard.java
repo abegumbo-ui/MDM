@@ -86,6 +86,7 @@ public final class Guard {
             Bundle b = agentBundle(c);
             FilterStore.setPolicy(c, b.getString("filterTier", "off"), b.getString("filterBase", ""));
             FilterStore.setYoutubeMode(c, b.getString("youtubeMode", "channels"));
+        FilterStore.setYoutubeKinds(c, b.getString("youtubeKinds", ""));
             FilterStore.setBlockImages(c, b.getBoolean("blockImages", false));
             FilterStore.setBlockedWords(c, b.getStringArray("blockedWords"));
             FilterStore.setBlockImageSearch(c, b.getBoolean("blockImageSearch", false));
@@ -290,6 +291,7 @@ public final class Guard {
                 JSONObject f = reply.optJSONObject("filter");
                 FilterStore.setPolicy(c, f == null ? "off" : f.optString("tier", "off"), f == null ? "" : f.optString("base", ""));
                 FilterStore.setYoutubeMode(c, f == null ? "channels" : f.optString("youtube", "channels"));
+            FilterStore.setYoutubeKinds(c, f == null || f.optJSONArray("youtubeKinds") == null ? "" : f.optJSONArray("youtubeKinds").toString());
                 FilterStore.setBlockImages(c, f != null && f.optBoolean("blockImages", false));
                 JSONArray fw = f == null ? null : f.optJSONArray("words");
                 String[] words = new String[fw == null ? 0 : fw.length()];
@@ -657,11 +659,14 @@ public final class Guard {
     public static String afterLoadScript(Context ctx, String url) {
         Context c = ctx.getApplicationContext();
         String m = FilterStore.youtubeMode(c);
-        if (url == null || !isYoutubeAddress(url) || !("restricted".equals(m) || "channels".equals(m))) return null;
+        if (url == null || !isYoutubeAddress(url)) return null;
         boolean music = SitePolicy.isMusicHost(SitePolicy.hostOf(url));
+        // Videos of the kinds the parent closed (Music, Sports...) do not play; YouTube Music has its own choice.
+        String kinds = music ? null : com.familymdm.agent.sitepolicy.YoutubeKinds.script(FilterStore.youtubeKinds(c), m, allSites(c), mode(c) != Mode.UNCONFIGURED && FilterStore.youtubeSearch(c) ? "app" : "");
+        if (!("restricted".equals(m) || "channels".equals(m))) return kinds;
         String shelf = shelfScript(c, music);
         String cover = coverScript(c, m, music);
-        return YoutubeRestricted.HIDE_SCRIPT + (shelf != null ? shelf : "") + (cover != null ? cover : "");
+        return YoutubeRestricted.HIDE_SCRIPT + (shelf != null ? shelf : "") + (cover != null ? cover : "") + (kinds != null ? kinds : "");
     }
 
     /** Covers the videos that may not be watched (every page in "Only what I allow"; suggestions in Restricted). */

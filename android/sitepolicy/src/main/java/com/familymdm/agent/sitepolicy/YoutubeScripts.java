@@ -9,7 +9,8 @@ import java.util.Locale;
  * in the MDM app), kept as files next to this code (com/familymdm/agent/inspect/*.js):
  *  - youtube_adblock.js: "Block ads" on YouTube;
  *  - youtube_shelf.js: "Your channels", "Your videos" and "Ask for a channel or video" on YouTube's home page;
- *  - video_skin.js: "Cover skin" on videos.
+ *  - video_skin.js: "Cover skin" on videos;
+ *  - youtube_kinds.js: "Kinds of videos", see YoutubeKinds.
  */
 public final class YoutubeScripts {
     private YoutubeScripts() {}
