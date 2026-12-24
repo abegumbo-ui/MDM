@@ -1,6 +1,6 @@
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { FILE_ID, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -2552,6 +2552,23 @@ async function agentApi(request, env, url, ctx) {
       // The exact times only for the last three days: the record is written often and should stay small.
       d.usage = Object.fromEntries(Object.entries(all).sort((a, b) => (a[0] < b[0] ? 1 : -1)).slice(0, 14)
         .map(([k, x], i) => [k, i > 2 && (x.apps || []).some((a) => a.w) ? { ...x, apps: x.apps.map(({ w, ...a }) => a) } : x]));
+    }
+    // An app that did not come from an app store has no internet until the parent says so. Asked once for each file; the question goes away when it was
+    // answered, or the app is gone. (The full list is always under Apps, Rules.)
+    {
+      const shut = config.fileAppsOpen || !d.info || !Array.isArray(d.info.fileApps) ? [] : d.info.fileApps
+        .filter((a) => a && a.st === "closed" && PKG_RE.test(a.p || "") && FILE_ID.test(a.f || "") && !(config.fileAppsLet || {})[a.p]).slice(0, 20);
+      const now1 = new Set(shut.map((a) => a.p)), kept = (d.appRequests || []).filter((r) => r.kind !== "fileapp" || now1.has(r.pkg));
+      const asked = new Set(d.fileAsked || []), fresh = shut.filter((a) => !asked.has(a.p + " " + a.f));
+      if (kept.length !== (d.appRequests || []).length || fresh.length) {
+        const names = new Set(fresh.map((a) => a.p));
+        d.appRequests = [...kept.filter((r) => r.kind !== "fileapp" || !names.has(r.pkg)), ...fresh.map((a) => ({
+          key: "fileapp:" + a.p, kind: "fileapp", pkg: a.p, label: String(a.l || a.p).slice(0, 80), at: now, f: a.f, ...(FILE_ID.test(a.s || "") ? { s: a.s } : {}), by: String(a.by || "file").slice(0, 40),
+        }))].slice(-30);
+        d.fileAsked = [...asked, ...fresh.map((a) => a.p + " " + a.f)].slice(-100);
+        for (const a of fresh) toAlert.push({ kind: "requests", text: `${String(a.l || a.p).slice(0, 80)} isn't from an app store: it has no internet until you say so` });
+        dirty = true;
+      }
     }
     if (Array.isArray(body.appRequests) && body.appRequests.length) {
       // Asked for from the phone's own User screen: "open the Play Store", or one particular blocked app.

@@ -141,7 +141,7 @@ export function appKinds(packages) {
 /* ---------------- the plans ---------------- */
 
 const WEB = { safeSearch: true, safeSearchOff: false, blockImageSearch: true, openWeb: false, adultListOff: false, networkFilterOff: false };
-const NO_WEB = { ...WEB, browserFilter: "off", inAppBrowsers: "all", youtubeMode: "blocked", browserAddonEnabled: false };
+const NO_WEB = { ...WEB, browserFilter: "off", inAppBrowsers: "all", youtubeMode: "blocked", browserAddonEnabled: false, mapsNoPictures: true, wazeNoPictures: true };
 /** unknown: what happens to an app nobody knows: "ask" (waits for the parent), "open" or "close". only: everything is closed except what the parent picks. */
 /**
  * What can't be asked for: such an app or website shows the block page without "Ask to open it". These hold for a phone without a plan too; a plan can
@@ -209,6 +209,8 @@ const SETTING = {
   blockImageSearch: ["Image search", shutOpen],
   youtubeMode: ["YouTube", (v) => ({ auto: "open", open: "open", restricted: "search only", channels: "only what you allow", blocked: "off" })[v]],
   youtubeDns: ["YouTube Restricted Mode", (v) => (v === "off" ? "off" : v)],
+  mapsNoPictures: ["Pictures in Google Maps", (v) => (v ? "hidden" : "shown")],
+  wazeNoPictures: ["Pictures in Waze", (v) => (v ? "hidden" : "shown")],
 };
 const settingLine = (k, cfg) => SETTING[k][0] + ": " + SETTING[k][1](cfg[k]);
 

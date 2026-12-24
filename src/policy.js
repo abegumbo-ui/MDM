@@ -1116,6 +1116,21 @@ export function cleanStartConfig() {
   };
 }
 
+/**
+ * Apps from a file that the parent let online: {package: {f: this very file} or {s: whoever made it, updates too}}. The numbers are the phone's own
+ * (AppOrigin.java); a changed app has another one, so an OK for one version is not an OK for the next.
+ */
+export function normalizeFileAppsLet(v) {
+  const out = {};
+  for (const [p, x] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {}).slice(0, 200)) {
+    if (!PKG_NAME.test(p) || !x || typeof x !== "object") continue;
+    if (FILE_ID.test(x.s || "")) out[p] = { s: x.s };
+    else if (FILE_ID.test(x.f || "")) out[p] = { f: x.f };
+  }
+  return out;
+}
+export const FILE_ID = /^[0-9a-f]{24}$/;
+
 /** Kinds of site the user's code may be kept from opening (adult sites are never opened by it, whatever is chosen). */
 export const UNLOCK_KINDS = ["gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating"];
 
@@ -1366,6 +1381,12 @@ export function normalizeConfig(input) {
     // Only an explicit choice to turn it off counts (phones saved before this default stored "off" without anyone choosing it).
     tlsInspectionOff: c.tlsInspectionOff === true,
     tlsInspection: c.tlsInspectionOff !== true,
+    // No photos in Google Maps / in Waze: the servers they come from are closed for that app alone, the map keeps working (see AppPictureHosts.java).
+    mapsNoPictures: c.mapsNoPictures === true,
+    wazeNoPictures: c.wazeNoPictures === true,
+    // Apps that did not come from an app store have no internet until the parent lets each one online (see AppOrigin.java). fileAppsOpen: they all may.
+    fileAppsOpen: c.fileAppsOpen === true,
+    fileAppsLet: normalizeFileAppsLet(c.fileAppsLet),
     // Google (search, Gmail...) is not looked inside: through our filter Google asks "are you a robot".
     // SafeSearch is forced by name anyway, and a bad search is caught on the phone's screen.
     inspectSkipGoogle: c.inspectSkipGoogle !== false,
@@ -1670,6 +1691,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.pictureLevelApps = cfg.pictureLevelApps || {};
   out.siteSchedules = cfg.siteSchedules || [];
   out.appSiteBlocks = cfg.appSiteBlocks || {};
+  out.picturesOffIn = [...(cfg.mapsNoPictures ? ["com.google.android.apps.maps"] : []), ...(cfg.wazeNoPictures ? ["com.waze"] : [])];
+  out.fileApps = { open: cfg.fileAppsOpen, let: cfg.fileAppsLet };
   out.chores = cfg.chores || [];
   out.skinWho = cfg.skinWho;
   out.browserLook = cfg.browserLook;
@@ -1718,6 +1741,9 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.internetApps = cfg.internetApps;
   out.locationEvery = cfg.locationEvery;
   out.filterSkipApps = cfg.filterSkipApps;
+  // Which of those the parent chose by hand. The rest are there because most apps are not filtered, and the phone takes a browser off that list
+  // itself, whatever it is called: here only the usual names are known.
+  out.filterSkipOwn = cfg.filterSkipApps;
   // "Not filtered" by default: every installed app skips the web filter except browsers and the apps set to Filtered.
   if (cfg.appsFilterDefault === "skip") {
     const only = new Set(cfg.filterOnlyApps);
@@ -1913,6 +1939,9 @@ export function summarizeConfigChange(before, after) {
   if (!!before.pictureChipOff !== !!after.pictureChipOff) lines.push(after.pictureChipOff ? "Pictures are checked without the graphics chip" : "Pictures are checked with the graphics chip");
   if (!!before.blockImages !== !!after.blockImages) lines.push("Block pictures on web pages: " + (after.blockImages ? "on" : "off"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
+  for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
+  if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));
+  if (JSON.stringify(before.fileAppsLet || {}) !== JSON.stringify(after.fileAppsLet || {})) lines.push("Apps from a file that may go online: " + (Object.keys(after.fileAppsLet || {}).join(", ") || "none"));
   if (!!before.inspectSkipGoogle !== !!after.inspectSkipGoogle) lines.push("Inspecting Google: " + (after.inspectSkipGoogle ? "skipped" : "on"));
   if ((before.blockAppeal !== false) !== (after.blockAppeal !== false)) lines.push("Asking for closed apps and websites: " + (after.blockAppeal !== false ? "on" : "off"));
   if (JSON.stringify(before.askOff || null) !== JSON.stringify(after.askOff || null)) {
