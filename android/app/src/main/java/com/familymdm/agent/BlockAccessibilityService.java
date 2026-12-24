@@ -551,6 +551,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (Protection.closedOnly(this, pkg)) return; // sent home is enough: it is meant to keep running
         // Google was only awake for Gemini, and one of its own screens was opened: frozen again right now, which closes all its screens.
         if (Protection.GOOGLE.equals(pkg) && GeminiPass.on() && geminiWork != null) {
+            googleShutAt = now0();
             geminiWork.post(() -> GeminiPass.sleep(this));
             return;
         }
@@ -1183,7 +1184,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         });
     }
 
+    /** One of Google's own screens was just closed while it was awake for Gemini. What that screen still reports is not the Discover page: our page is on its way. */
+    private long googleShutAt;
+
     private void blockNow(String pkg, String owner, long now, boolean fromIconTap) {
+        if (!fromIconTap && Protection.GOOGLE.equals(pkg) && now - googleShutAt < 1500) return;
         // Google frozen, and not from its icon: only its feed panel can be what is on the screen. When it is only closed, its own screens open too.
         if (!fromIconTap && Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner)
                 && (Agent.getSet(getApplicationContext(), "heldSuspend").contains(pkg) || Protection.closedOnly(this, pkg) && !inFront(pkg) && panelOpen())) {
