@@ -8,7 +8,13 @@ public class AssistActivity extends Activity {
     @Override
     protected void onCreate(Bundle b) {
         super.onCreate(b);
-        if (!BlockAccessibilityService.assistant(this)) AppBlockedActivity.show(this, Protection.crashes(this, Protection.GEMINI) ? Protection.GEMINI : Protection.GOOGLE);
+        int how = AssistKey.HELD;
+        try {
+            how = getIntent().getIntExtra(AssistKey.HOW, how);
+        } catch (RuntimeException notAndroids) {
+            // Any app can start this screen, with anything in it.
+        }
+        if (!BlockAccessibilityService.assistant(this, how)) AppBlockedActivity.show(this, Protection.crashes(this, Protection.GEMINI) ? Protection.GEMINI : Protection.GOOGLE);
         finish();
     }
 }

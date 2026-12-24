@@ -149,8 +149,17 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:noHistory="true"
+            android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@android:style/Theme.NoDisplay" />
+        <!-- See-through, for a moment: the second way to Gemini's pop-up. Both also from the lock screen, where Gemini decides itself what it does there. -->
+        <activity
+            android:name=".AssistAskActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:showWhenLocked="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
         <activity
             android:name=".AppBlockedActivity"
             android:excludeFromRecents="true"

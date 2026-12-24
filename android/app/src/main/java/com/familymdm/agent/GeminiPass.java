@@ -32,6 +32,12 @@ final class GeminiPass {
         return since != 0 && awake;
     }
 
+    /** How long Google has been awake for Gemini this time, in ms. */
+    static long age() {
+        long s = since;
+        return s == 0 ? 0 : SystemClock.elapsedRealtime() - s;
+    }
+
     /** Gemini may be used, and only Google's lock is in its way. */
     static boolean needed(Context c) {
         if (on()) return false;
