@@ -6,7 +6,9 @@ import path from "node:path";
 import { createApp, readEnv } from "../pi/server.mjs";
 import worker, { cleanControlAction } from "../src/index.js";
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "mdm-rc-"));
+const made = []; // each of these folders can be 45 MB: gone again when the tests are done
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "mdm-rc-")); made.push(d); return d; };
+process.on("exit", () => { for (const d of made) try { fs.rmSync(d, { recursive: true, force: true }); } catch {} });
 const listen = (app) => new Promise((r) => app.server.listen(0, "127.0.0.1", () => r(app.server.address().port)));
 const JPEG = "A".repeat(400);
 

@@ -260,6 +260,31 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (s != null) s.main.postDelayed(s.uncover, 250);
     }
 
+    /**
+     * The icon of an app that is only closed, not frozen, was tapped on the home screen: it does open, so the screen is covered before its first
+     * page can show. Its name has to be all there is (a folder says that it is one).
+     */
+    private boolean closedOnlyIcon(AccessibilityEvent event, String pkg) {
+        String all = Agent.prefs(this).getString("crashClose", "");
+        if (all.isEmpty() || EmergencyUnlock.isActive(this)) return false;
+        try {
+            android.content.pm.PackageManager pm = getPackageManager();
+            android.content.pm.ResolveInfo home = pm.resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
+            if (home == null || home.activityInfo == null || !pkg.equals(home.activityInfo.packageName)) return false;
+            java.util.List<CharSequence> said = new java.util.ArrayList<>(event.getText());
+            if (event.getContentDescription() != null) said.add(event.getContentDescription());
+            for (String p : all.split(",")) {
+                if (p.isEmpty()) continue;
+                String label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
+                boolean only = !said.isEmpty();
+                for (CharSequence cs : said) only &= label.contentEquals(cs);
+                if (only) return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
     /** A black sheet over the whole screen, added at once; it lifts by itself once the home screen is up. */
     private void coverNow() {
         try {
@@ -552,6 +577,12 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickText = cl.toString();
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
+            if (closedOnlyIcon(event, pkg)) {
+                coveredAt = lastClickAt;
+                coverNow();
+                main.removeCallbacks(uncover);
+                main.postDelayed(uncover, 900); // it was something else after all: the block page lifts it otherwise
+            }
             return; // clicks are only noted, nothing else listens to them
         }
         if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED
