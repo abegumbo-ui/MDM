@@ -595,12 +595,15 @@ test("the Pi packs what it sends, and says so when nothing changed", async () =>
   const raw = (path, headers = {}, method = "GET", body) => new Promise((done, fail) => { const r = http.request(at + path, { method, headers }, (res) => { const c = []; res.on("data", (x) => c.push(x)); res.on("end", () => done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c) })); }); r.on("error", fail); if (body) r.write(body); r.end(); });
   const login = await raw("/login", { "content-type": "application/x-www-form-urlencoded" }, "POST", "password=pw");
   const cookie = login.headers["set-cookie"][0].split(";")[0];
-  const plain = await raw("/", { cookie }), small = await raw("/", { cookie, "accept-encoding": "gzip, deflate, br" });
+  const plain = await raw("/", { cookie }), small = await raw("/", { cookie, "accept-encoding": "gzip" }), tiny = await raw("/", { cookie, "accept-encoding": "gzip, deflate, br" });
   assert.equal(plain.headers["content-encoding"], undefined, "plain for whoever does not ask for it");
   assert.equal(small.headers["content-encoding"], "gzip");
   assert.equal(Number(small.headers["content-length"]), small.body.length);
   assert.ok(small.body.length < plain.body.length / 3, small.body.length + " instead of " + plain.body.length);
   assert.equal(zlib.gunzipSync(small.body).toString(), plain.body.toString());
+  assert.equal(tiny.headers["content-encoding"], "br"); assert.ok(tiny.body.length < small.body.length);
+  assert.equal(zlib.brotliDecompressSync(tiny.body).toString(), plain.body.toString());
+  assert.deepEqual((await raw("/", { cookie, "accept-encoding": "br" })).body, tiny.body, "packed once, sent again");
   assert.equal(small.headers["cache-control"], "private, no-cache");
   const again = await raw("/", { cookie, "accept-encoding": "gzip", "if-none-match": small.headers.etag });
   assert.equal(again.status, 304); assert.equal(again.body.length, 0);

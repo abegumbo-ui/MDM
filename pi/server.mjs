@@ -30,22 +30,24 @@ const freeBytes = (dir) => {
 const mb = (n) => Math.round(n / 1048576) + ' MB';
 // The Pi itself is quick; the way out of the house is not (about 60 KB a second through Tailscale's public address). The list of phones was 447 KB
 // and took ten seconds, over and over. Text is sent packed, about a tenth of the size; a phone or browser that does not ask for that gets it plain.
-const gzip = promisify(zlib.gzip);
+const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
+const br = (bytes, level) => brotli(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: level, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } });
 const TEXT = /^(?:text\/|application\/(?:json|javascript|manifest\+json|xml)|image\/svg)/;
 /** The answer packed, when the other side can unpack it and it is worth it; out: the headers, changed to match. */
-let page = { etag: '', bytes: null }; // the dashboard's own page (1.3 MB) is the same for everybody until the next version: packed once
+const page = { etag: '', br: null, gzip: null }; // the dashboard's own page (1.3 MB) is the same for everybody until the next version: packed once
 export async function pack(req, out, bytes) {
   if (bytes.length < 1400 || out['content-encoding'] || !TEXT.test(out['content-type'] || '')) return bytes;
   out.vary = out.vary ? out.vary + ', Accept-Encoding' : 'Accept-Encoding';
-  if (!/\bgzip\b/.test(String(req.headers['accept-encoding'] || ''))) return bytes;
-  let small;
-  if (out.etag && page.etag === out.etag) small = page.bytes;
-  else {
-    const whole = bytes.length > 500000 && /html/.test(out['content-type']);
-    small = await gzip(bytes, { level: whole ? 9 : 5 }); // on a thread of its own: nobody else waits for it
-    if (whole && out.etag) page = { etag: out.etag, bytes: small };
+  const takes = String(req.headers['accept-encoding'] || ''), how = /\bbr\b/.test(takes) ? 'br' : /\bgzip\b/.test(takes) ? 'gzip' : '';
+  if (!how) return bytes;
+  const front = bytes.length > 500000 && /html/.test(out['content-type']) && out.etag;
+  let small = front && page.etag === out.etag ? page[how] : null;
+  if (!small) {
+    // On a thread of its own: nobody else waits for it. The page gets the slow, small kind (1.7 s on a Pi Zero, once for each version).
+    small = how === 'br' ? await br(bytes, front ? 9 : 4) : await gzip(bytes, { level: front ? 9 : 5 });
+    if (front) { if (page.etag !== out.etag) Object.assign(page, { etag: out.etag, br: null, gzip: null }); page[how] = small; }
   }
-  out['content-encoding'] = 'gzip';
+  out['content-encoding'] = how;
   out['content-length'] = String(small.length);
   return small;
 }
