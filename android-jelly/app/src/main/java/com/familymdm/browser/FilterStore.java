@@ -202,6 +202,15 @@ final class FilterStore {
         prefs(c).edit().putString("pictureRemove", com.familymdm.agent.sitepolicy.PictureKind.above(level) ? level : "nudity").apply();
     }
 
+    /** Look at pictures without the phone's graphics chip (slower): for a phone where the chip gives trouble. */
+    static void setPictureChipOff(Context c, boolean off) {
+        prefs(c).edit().putBoolean("pictureChipOff", off).apply();
+    }
+
+    static boolean pictureChipOff(Context c) {
+        return prefs(c).getBoolean("pictureChipOff", false);
+    }
+
     static String pictureRemove(Context c) {
         return prefs(c).getString("pictureRemove", "nudity");
     }

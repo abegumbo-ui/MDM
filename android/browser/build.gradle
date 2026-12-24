@@ -55,5 +55,7 @@ android {
 dependencies {
     implementation project(':sitepolicy')
     // PictureGuard's on-phone checker; the model file comes from the "models" release at build time.
-    implementation 'com.google.ai.edge.litert:litert:1.0.1'
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    implementation 'com.google.ai.edge.litert:litert-gpu:1.4.2'
+    implementation 'com.google.ai.edge.litert:litert-gpu-api:1.4.2'
 }

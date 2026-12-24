@@ -1,24 +1,36 @@
 package com.familymdm.browser;
 
+import android.app.ActivityManager;
+import android.app.ApplicationExitInfo;
 import android.content.Context;
+import android.content.SharedPreferences;
 import android.content.res.AssetFileDescriptor;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.os.Build;
+import android.os.Handler;
+import android.os.HandlerThread;
+import android.os.Process;
 import android.util.Log;
 
 import com.familymdm.agent.sitepolicy.NudeDetect;
 import com.familymdm.agent.sitepolicy.SkinShape;
 
 import org.tensorflow.lite.Interpreter;
+import org.tensorflow.lite.gpu.GpuDelegate;
+import org.tensorflow.lite.gpu.GpuDelegateFactory;
 
+import java.io.File;
 import java.io.FileInputStream;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.util.ArrayDeque;
 import java.util.List;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Runs the skin model (Google's MediaPipe selfie multiclass segmenter, Apache-2.0; assets/skinshape.tflite) on a
@@ -36,7 +48,7 @@ final class SkinModel {
     private static boolean missing;
 
     /** One copy of the model with its own paper to write on. */
-    private static final class Runner {
+    private static class Runner {
         final Interpreter it;
         final ByteBuffer in = ByteBuffer.allocateDirect(SkinShape.SIDE * SkinShape.SIDE * 3 * 4).order(ByteOrder.nativeOrder());
         final ByteBuffer out = ByteBuffer.allocateDirect(SkinShape.SIDE * SkinShape.SIDE * SkinShape.KINDS * 4).order(ByteOrder.nativeOrder());
@@ -44,16 +56,213 @@ final class SkinModel {
         Runner(Interpreter it) {
             this.it = it;
         }
+
+        /** One look: numbers in, numbers out. */
+        void run(float[] x, float[] y) throws Exception {
+            in.rewind();
+            in.asFloatBuffer().put(x);
+            out.rewind();
+            it.run(in, out);
+            out.rewind();
+            out.asFloatBuffer().get(y);
+        }
+    }
+
+    // ---- The phone's graphics chip ----
+    // It does a look about four times faster than the processor (a Galaxy A16: 76 ms instead of 271). Getting ready takes
+    // it some 20 seconds the first time after an update and a moment after that, so that happens on the side while the
+    // processor does the work. It is only used when it says the same as the processor and really is faster, and never
+    // again on this version of the app when it failed. "pictureChipOff" on the dashboard turns it off.
+
+    private static final int NONE = 0, STARTING = 1, READY = 2, BAD = 3;
+    private static final long IDLE_MS = 3 * 60_000;
+    private static int chipState = NONE;
+    private static volatile boolean chipWanted = true;
+
+    static void useChip(boolean on) {
+        chipWanted = on;
+    }
+
+    /** A copy of the model on the graphics chip. It has to be made, used and closed on one and the same thread. */
+    private static final class Chip extends Runner {
+        final GpuDelegate gpu;
+        final Handler thread;
+        private final Runnable idle = this::rest;
+
+        Chip(Interpreter it, GpuDelegate gpu, Handler thread) {
+            super(it);
+            this.gpu = gpu;
+            this.thread = thread;
+        }
+
+        @Override
+        void run(float[] x, float[] y) throws Exception {
+            FutureTask<Void> look = new FutureTask<>(() -> {
+                super.run(x, y);
+                return null;
+            });
+            thread.post(look);
+            look.get(4, TimeUnit.SECONDS);
+            restLater();
+        }
+
+        void restLater() {
+            thread.removeCallbacks(idle);
+            thread.postDelayed(idle, IDLE_MS);
+        }
+
+        /** No pictures for a while: give the memory back. It is there again in a moment when needed. */
+        private void rest() {
+            synchronized (free) {
+                if (!free.remove(this)) { // busy
+                    restLater();
+                    return;
+                }
+                chipState = NONE;
+            }
+            close();
+        }
+
+        private void close() {
+            try {
+                it.close();
+                gpu.close();
+            } catch (Throwable ignored) { }
+            thread.getLooper().quitSafely();
+        }
+    }
+
+    private static SharedPreferences chipNotes(Context c) {
+        return c.getSharedPreferences("skinchip", Context.MODE_PRIVATE);
+    }
+
+    private static long version(Context c) {
+        try {
+            return c.getPackageManager().getPackageInfo(c.getPackageName(), 0).lastUpdateTime;
+        } catch (Exception e) {
+            return 1;
+        }
+    }
+
+    /** Did it fail before, on this version of the app? A crash inside the chip's own software takes the whole app down. */
+    private static boolean failedBefore(Context c, SharedPreferences p, long version) {
+        if (p.getLong("bad", 0) == version) return true;
+        boolean bad = p.getLong("version", 0) == version && p.getInt("starts", 0) >= 2; // twice begun, never finished
+        if (!bad && Build.VERSION.SDK_INT >= 30 && p.getLong("version", 0) == version && p.getLong("since", 0) > 0) {
+            for (ApplicationExitInfo e : c.getSystemService(ActivityManager.class).getHistoricalProcessExitReasons(null, 0, 5)) {
+                if (e.getReason() == ApplicationExitInfo.REASON_CRASH_NATIVE && e.getTimestamp() > p.getLong("since", 0)) bad = true;
+            }
+        }
+        if (bad) p.edit().putLong("bad", version).apply();
+        return bad;
+    }
+
+    /** Makes the chip ready on the side. x and y: a look the processor just did, to compare with. */
+    private static void startChip(Context context, float[] x, float[] y, long processorNanos) {
+        final Context c = context.getApplicationContext();
+        synchronized (free) {
+            if (chipState != NONE || !chipWanted) return;
+            chipState = STARTING;
+        }
+        HandlerThread t = new HandlerThread("skin-chip", Process.THREAD_PRIORITY_BACKGROUND);
+        t.start();
+        Handler h = new Handler(t.getLooper());
+        h.post(() -> {
+            SharedPreferences p = chipNotes(c);
+            long version = version(c);
+            Chip chip = null;
+            String why = null;
+            try {
+                if (c.getSystemService(ActivityManager.class).isLowRamDevice()) why = "too little memory";
+                else if (failedBefore(c, p, version)) why = "it failed before";
+                else {
+                    p.edit().putInt("starts", p.getLong("version", 0) == version ? p.getInt("starts", 0) + 1 : 1).putLong("version", version).commit();
+                    File saved = new File(c.getCodeCacheDir(), "skinchip");
+                    saved.mkdirs();
+                    GpuDelegateFactory.Options q = new GpuDelegateFactory.Options();
+                    q.setPrecisionLossAllowed(true);
+                    q.setInferencePreference(GpuDelegateFactory.Options.INFERENCE_PREFERENCE_SUSTAINED_SPEED);
+                    q.setSerializationParams(saved.getAbsolutePath(), "skinshape");
+                    GpuDelegate gpu = new GpuDelegate(q);
+                    chip = new Chip(new Interpreter(model(c), new Interpreter.Options().addDelegate(gpu)), gpu, h);
+                    ((Runner) chip).it.getInputTensorCount();
+                    float[] z = new float[y.length];
+                    direct(chip, x, z);
+                    long took = Long.MAX_VALUE;
+                    for (int i = 0; i < 3; i++) {
+                        long s = System.nanoTime();
+                        direct(chip, x, z);
+                        took = Math.min(took, System.nanoTime() - s);
+                    }
+                    float other = SkinShape.different(y, z);
+                    if (other > 0.02f) why = "it sees something else: " + Math.round(other * 1000) / 10f + "% of the points";
+                    else if (took > processorNanos * 0.75) why = "it is not faster: " + took / 1000000 + " ms";
+                    else Log.i(TAG, "the graphics chip is ready: " + took / 1000000 + " ms a look, the processor " + processorNanos / 1000000 + " ms, " + Math.round(other * 10000) / 100f + "% other points");
+                    p.edit().putInt("starts", 0).putLong("since", System.currentTimeMillis()).apply();
+                    if (why != null) p.edit().putLong("bad", version).apply();
+                }
+            } catch (Throwable e) {
+                why = String.valueOf(e);
+                p.edit().putInt("starts", 0).putLong("bad", version).apply();
+            }
+            if (why != null) {
+                Log.w(TAG, "pictures are looked at without the graphics chip: " + why); // never silent
+                if (chip != null) chip.close();
+                else t.quitSafely();
+            } else {
+                Process.setThreadPriority(Process.THREAD_PRIORITY_DEFAULT);
+                chip.restLater();
+            }
+            synchronized (free) {
+                chipState = why == null ? READY : BAD;
+                if (why == null) free.push(chip);
+                free.notifyAll();
+            }
+        });
+    }
+
+    /** A look on the thread that made the chip's copy. */
+    private static void direct(Runner r, float[] x, float[] y) {
+        r.in.rewind();
+        r.in.asFloatBuffer().put(x);
+        r.out.rewind();
+        r.it.run(r.in, r.out);
+        r.out.rewind();
+        r.out.asFloatBuffer().get(y);
+    }
+
+    /** It stopped answering: from now on without it. */
+    private static void dropChip(Context c, Chip chip, Throwable e) {
+        Log.w(TAG, "the graphics chip stopped answering, going on without it", e);
+        synchronized (free) {
+            chipState = BAD;
+            free.notifyAll();
+        }
+        chipNotes(c).edit().putLong("bad", version(c)).apply();
+        chip.thread.removeCallbacks(chip.idle);
+        chip.thread.post(chip::close);
+    }
+
+    private static ByteBuffer model(Context c) throws java.io.IOException {
+        try (AssetFileDescriptor f = c.getAssets().openFd("skinshape.tflite"); FileInputStream s = new FileInputStream(f.getFileDescriptor())) {
+            return s.getChannel().map(FileChannel.MapMode.READ_ONLY, f.getStartOffset(), f.getDeclaredLength());
+        }
     }
 
     /** A free copy of the model (waits for one if all are busy), or null if it cannot run here. */
     private static Runner take(Context c) throws InterruptedException {
         synchronized (free) {
+            if (!chipWanted && free.peek() instanceof Chip) { // turned off on the dashboard
+                Chip chip = (Chip) free.pop();
+                chipState = NONE;
+                chip.thread.removeCallbacks(chip.idle);
+                chip.thread.post(chip::close);
+            }
             while (free.isEmpty() && made >= AT_ONCE && !missing) free.wait();
             if (missing) return null;
             if (!free.isEmpty()) return free.pop();
-            try (AssetFileDescriptor f = c.getAssets().openFd("skinshape.tflite"); FileInputStream s = new FileInputStream(f.getFileDescriptor())) {
-                ByteBuffer m = s.getChannel().map(FileChannel.MapMode.READ_ONLY, f.getStartOffset(), f.getDeclaredLength());
+            try {
+                ByteBuffer m = model(c);
                 Interpreter.Options o = new Interpreter.Options();
                 o.setNumThreads(1);
                 Runner r = new Runner(new Interpreter(m, o));
@@ -71,7 +280,9 @@ final class SkinModel {
 
     private static void giveBack(Runner r) {
         synchronized (free) {
-            free.push(r);
+            // The graphics chip is always taken first when it is free.
+            if (r instanceof Chip) free.addFirst(r);
+            else free.addLast(r);
             free.notify();
         }
     }
@@ -133,17 +344,32 @@ final class SkinModel {
         float[] x = SkinShape.input(px), y = new float[side * side * SkinShape.KINDS];
         Runner r = take(c);
         if (r == null) return false;
+        if (r instanceof Chip) {
+            boolean fine = false;
+            try {
+                r.run(x, y);
+                fine = true;
+            } catch (Throwable e) {
+                dropChip(c, (Chip) r, e);
+            }
+            if (fine) {
+                giveBack(r);
+                shape.add(y, part);
+                return true;
+            }
+            y = new float[y.length]; // the chip may still be writing in the old one
+            r = take(c);
+            if (r == null) return false;
+        }
+        long nanos = System.nanoTime();
         try {
-            r.in.rewind();
-            r.in.asFloatBuffer().put(x);
-            r.out.rewind();
-            r.it.run(r.in, r.out);
-            r.out.rewind();
-            r.out.asFloatBuffer().get(y);
+            direct(r, x, y);
         } finally {
             giveBack(r);
         }
+        nanos = System.nanoTime() - nanos;
         shape.add(y, part);
+        if (chipWanted && chipState == NONE && shape.somebody()) startChip(c, x, y, nanos);
         return true;
     }
 }

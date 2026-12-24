@@ -90,6 +90,14 @@ public final class SkinShapeCheck {
         s.add(circle(0.5f, 0.5f, 0.45f, 3), new int[]{0, 0, 300, 300});
         check(s.closer().length == 0, "a face that fills a square picture: one look is enough");
 
+        // Two answers compared (the processor's and the graphics chip's).
+        float[] one = circle(0.5f, 0.5f, 0.2f, 3), two = one.clone();
+        check(SkinShape.different(one, two) == 0, "the same answer");
+        for (int i = 0; i < S * K * 26; i += K) two[i + 4] = 30;
+        check(Math.abs(SkinShape.different(one, two) - 26f / 256) < 0.001f, "a tenth of the points differ: " + SkinShape.different(one, two));
+        java.util.Arrays.fill(two, Float.NaN);
+        check(SkinShape.different(one, two) == 1, "nonsense is never the same");
+
         // Little holes are closed, a real gap stays.
         s = new SkinShape(w, h);
         float[] ring = circle(0.5f, 0.5f, 0.3f, 3);

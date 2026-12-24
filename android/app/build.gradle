@@ -130,7 +130,9 @@ dependencies {
     // yt-dlp for Android: downloads YouTube videos; it updates itself at run time (YouTube changes often).
     implementation 'io.github.junkfood02.youtubedl-android:library:0.18.1'
     // The on-phone photo checker (NudityCheck); the model file comes from the "models" release at build time.
-    implementation 'com.google.ai.edge.litert:litert:1.0.1'
+    implementation 'com.google.ai.edge.litert:litert:1.4.2'
+    implementation 'com.google.ai.edge.litert:litert-gpu:1.4.2' // the skin model on the phone's graphics chip (SkinModel)
+    implementation 'com.google.ai.edge.litert:litert-gpu-api:1.4.2'
     // LockGuard gives itself its special right over the phone's own wireless debugging (SelfRights, AdbSelf). LibADB: used under Apache-2.0.
     implementation 'com.github.MuntashirAkon:libadb-android:3.1.1'
     implementation 'org.bouncycastle:bcpkix-jdk15to18:1.81'

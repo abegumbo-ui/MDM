@@ -7,6 +7,7 @@ import android.graphics.Canvas;
 import android.graphics.Matrix;
 import android.graphics.Paint;
 import android.graphics.Shader;
+import android.os.SystemClock;
 import android.util.Log;
 
 import com.familymdm.agent.sitepolicy.FaceKind;
@@ -40,8 +41,10 @@ final class PictureCheck {
     static int look(Context c, Bitmap b, float nudity, boolean skin, String who, String remove) {
         boolean levels = PictureKind.above(remove);
         if (!skin && !levels) return AS_IS;
+        long start = SystemClock.elapsedRealtime();
         List<NudeDetect.Det> dets = NudeNetRunner.detect(c, b);
         float person = PersonFinder.score(c, b);
+        long quick = SystemClock.elapsedRealtime();
         // A level that cannot be checked on this phone removes the picture instead of letting it through.
         if (levels && (dets == null || person < 0)) return GONE;
         if (PictureKind.nobody(nudity, dets, person)) return AS_IS;
@@ -57,6 +60,7 @@ final class PictureCheck {
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
         float covered = SkinModel.cover(c, b, shape, px, dets, FaceFinder.find(c, b), people, who);
+        Log.d("PictureCheck", w + "x" + h + ": " + (quick - start) + " + " + (SystemClock.elapsedRealtime() - quick) + " ms"); // the quick checks, then the skin
         if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who); // no model: by colour, in squares
         if (covered <= 0) return AS_IS;
         b.setPixels(px, 0, w, 0, 0, w, h);

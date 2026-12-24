@@ -709,7 +709,11 @@ function renderSearchPictures(m,dv){
   pg.value=pictureChoice(c);pg.onchange=function(){setPictureChoice(c,pg.value);save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages (every browser)'),
    h('div',{class:'mute'},'Every picture on a web page is checked on the phone before it shows; what you choose here goes away. '+(PICTURE_CHOICES.find(function(o){return o[0]===pictureChoice(c)})||['','',''])[2]+' Works in our own Browser, and in Chrome, Samsung Internet and Edge when Inspection (the last tab) is on'+(c.tlsInspection?' (it is).':' (it is not right now).')+' In videos skin is covered by its colour; nothing else is removed from them. Pages with many pictures load slower.')),pg));
-  if(skinRow)card.append(skinRow)}
+  if(skinRow)card.append(skinRow);
+  if(c.pictureGuard==='skin'){const det=h('details',{class:'more',open:open['pic-more']?'':null},h('summary',null,'If pictures give trouble'),
+   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Use the phone’s graphics chip'),h('div',{class:'mute'},'Checks pictures several times faster. Turn this off if pages freeze or pictures look wrong.')),
+    sw(!c.pictureChipOff,function(v){c.pictureChipOff=!v;save(v?'The graphics chip is used again.':'Pictures are checked without the graphics chip.')})));
+   det.ontoggle=function(){open['pic-more']=det.open};card.append(det)}}
  if(!dv.isBrowser){
   card.append(h('div',{class:'mute small',style:'margin-top:12px'},'Pictures and videos are chosen per site: open the Allow list (Sites) and use the Allow / Block boxes next to each site. Nothing to type or copy here.'));
   const older=(c.imagesAllow||[]).slice();
