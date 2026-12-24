@@ -14,6 +14,7 @@ import { APP_GROUPS, BROWSER_PACKAGES, STORE_CATEGORIES, buildAgentPolicy, effec
 /** Every kind of app: [id, name, why one of them is closed]. In the order they are shown. */
 export const KINDS = [
   ["browsers", "Browsers", "It opens websites"],
+  ["around", "VPNs and clones", "It can get around the filter"],
   ["social", "Social media", "Social media"],
   ["dating", "Dating", "Dating app"],
   ["ai", "AI chats", "AI chat"],
@@ -39,9 +40,12 @@ export const KIND_IDS = KINDS.map((k) => k[0]);
 const KIND_NAME = Object.fromEntries(KINDS.map((k) => [k[0], k[1]]));
 const KIND_WHY = Object.fromEntries(KINDS.map((k) => [k[0], k[2]]));
 
-/** Google Play's category of an app (the phone looks it up) as one of our kinds. */
+/**
+ * Google Play's category of an app (the phone looks it up) as one of our kinds. "Entertainment" is not here: it holds streaming apps, but also music
+ * apps and TV remotes, so such an app is what it tells Android it is, or what we know it by, or else the parent decides.
+ */
 const PLAY_KIND = {
-  SOCIAL: "social", DATING: "dating", VIDEO_PLAYERS: "video", ENTERTAINMENT: "video", MUSIC_AND_AUDIO: "music", NEWS_AND_MAGAZINES: "news", SHOPPING: "shopping",
+  SOCIAL: "social", DATING: "dating", VIDEO_PLAYERS: "video", MUSIC_AND_AUDIO: "music", NEWS_AND_MAGAZINES: "news", SHOPPING: "shopping",
   COMMUNICATION: "messaging", PHOTOGRAPHY: "photos", ART_AND_DESIGN: "photos", MAPS_AND_NAVIGATION: "maps", TRAVEL_AND_LOCAL: "maps", AUTO_AND_VEHICLES: "maps",
   FINANCE: "money", HEALTH_AND_FITNESS: "health", MEDICAL: "health", EDUCATION: "learning", BOOKS_AND_REFERENCE: "learning", COMICS: "learning", FOOD_AND_DRINK: "food",
   PRODUCTIVITY: "work", BUSINESS: "work", TOOLS: "tools", PERSONALIZATION: "tools", LIBRARIES_AND_DEMO: "tools", WEATHER: "tools",
@@ -63,10 +67,15 @@ const NAMED = {
   messaging: ["com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "com.viber.voip", "jp.naver.line.android", "com.kakao.talk", "com.tencent.mm", "com.imo.android.imoim",
     "com.skype.raider", "com.google.android.apps.dynamite", "com.google.android.apps.tachyon", "com.google.android.apps.googlevoice"],
   email: ["com.google.android.gm", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail", "com.samsung.android.email.provider", "ch.protonmail.android", "com.android.email"],
-  music: ["com.google.android.apps.youtube.music", "com.spotify.music", "com.pandora.android", "com.apple.android.music", "com.amazon.mp3"],
+  music: ["com.google.android.apps.youtube.music", "com.spotify.music", "com.pandora.android", "com.apple.android.music", "com.amazon.mp3", "app.tfs.prod", "com.calltheloop.app", "com.spotdlapp.spotdl"],
+  photos: ["com.google.android.apps.photos"],
+  // Other VPNs, a second copy of an app outside the rules, and tools that change how the phone works.
+  around: ["com.cloudflare.onedotonedotonedotone", "org.torproject.android", "com.psiphon3", "com.psiphon3.subscription", "com.wireguard.android", "com.tailscale.ipn", "com.oasisfeng.island", "net.typeblog.shelter",
+    "com.lbe.parallel.intl", "com.ludashi.dualspace", "com.applisto.appcloner", "moe.shizuku.privileged.api", "com.draco.ladb", "eu.sisik.hackendebug", "com.termux", "com.topjohnwu.magisk", "me.weishu.kernelsu"],
   // Parts of a Samsung or Google phone that Google Play does not file, but that are news, video or games all the same.
   news: ["com.samsung.android.app.spage", "com.google.android.apps.magazines", "flipboard.boxer.app"],
-  video: ["com.samsung.android.tvplus", "com.google.android.videos"],
+  video: ["com.samsung.android.tvplus", "com.google.android.videos", "com.stremio.one", "com.crunchyroll.crunchyroid", "org.xbmc.kodi", "org.schabi.newpipe", "com.movieboxpro.androidtv", "com.junkfood.seal", "com.deniscerri.ytdl",
+    "com.github.libretube", "com.futo.platformplayer", "com.lagradost.cloudstream3"],
   games: ["com.samsung.android.game.gamehome", "com.google.android.play.games"],
 };
 /** The basic parts of a phone: no plan ever closes them. */
@@ -82,6 +91,9 @@ const NEEDED = /keyboard|swiftkey|honeyboard|\.ime\b|talkback|\.accessibility\b/
 /** The same ones from any other phone maker, by the name on the icon (only when they came with the phone). */
 const BASIC_NAME = /^(phone|messages|messaging|contacts|clock|calculator|camera|calendar|gallery|settings|files|my files|file manager)$/i;
 
+/** A patched app is the app it was made from: "com.reddit.frontpage.morphe", "app.revanced.android.apps.photos". */
+const patchedFrom = (p) => p.replace(/^app\.(?:morphe|revanced|rvx)(?:\.[a-z]+)?\.android\./, "com.google.android.").replace(/\.(?:morphe|revanced|rvx|patched|mod)$/, "");
+
 let named = null;
 function kindByName(p) {
   if (!named) {
@@ -90,7 +102,7 @@ function kindByName(p) {
     for (const [k, g] of Object.entries(APP_GROUPS)) for (const x of g.packages) if (!named.has(x)) named.set(x, k);
     for (const x of BROWSER_PACKAGES) if (!named.has(x)) named.set(x, "browsers");
   }
-  return named.get(p);
+  return named.get(p) || named.get(patchedFrom(p));
 }
 
 /**
@@ -102,17 +114,23 @@ function kindByName(p) {
 export function kindOf(app) {
   const a = app || {}, p = String(a.p || ""), l = String(a.l || ""), play = String(a.k || "");
   if (p === GOOGLE_APP || p === OUR_BROWSER) return "browsers";
-  if (p !== PLAY_STORE && (a.u || isProtected(p) || BASIC.has(p) || p.startsWith("com.familymdm.") || NEEDED.test(p) || (a.s && BASIC_NAME.test(l.trim())))) return "basic";
+  // "launcher" in a name is a home screen app, unless Play files it somewhere else (a TV remote is called that too).
+  const notHome = !a.s && !a.u && /launcher/i.test(p) && !!play && !/^(?:PERSONALIZATION|TOOLS|PRODUCTIVITY)$/.test(play);
+  if (p !== PLAY_STORE && (a.u || (isProtected(p) && !notHome) || BASIC.has(p) || p.startsWith("com.familymdm.") || NEEDED.test(p) || (a.s && BASIC_NAME.test(l.trim())))) return "basic";
   if (p === ANDROID_AUTO) return "builtin"; // the car: it only shows apps that are open on the phone anyway
   const known = kindByName(p);
   if (known) return known;
   if (/youtube.*music/i.test(p)) return "music"; // patched ones have a name of their own
   if (/youtube/i.test(p)) return "video";
+  if (p.startsWith("org.chromium.webapk.")) return "browsers"; // a website put on the home screen: the browser runs it
   if (/browser/i.test(p + " " + l) && !/file/i.test(p + " " + l)) return "browsers";
+  if (/vpn\b|\bvpn|\bproxy\b|parallel ?space|dual ?space|app ?clone/i.test(l + " " + p)) return "around";
+  if (/appstore|\bapp\w* store\b/i.test(l + " " + p)) return "stores";
   if (/\b(chat ?gpt|ai chat|chat ?bot|ai (?:girl|boy)?friend|ai companion)\b/i.test(l)) return "ai";
   if (play.startsWith("GAME")) return "games";
   if (play === "COMMUNICATION" && /mail/i.test(p + " " + l)) return "email";
-  return PLAY_KIND[play] || ANDROID_KIND[a.c] || (a.s ? "builtin" : "");
+  // Samsung's own extras come from its own store, and small open-source tools from outside Google Play.
+  return PLAY_KIND[play] || ANDROID_KIND[a.c] || (a.s || (!play && /^com\.(?:samsung|sec)\./.test(p)) ? "builtin" : /microg|\.android\.gms$|^com\.simplemobiletools\.|^org\.fossify\./i.test(p + " " + l) ? "tools" : "");
 }
 
 /** {package: kind} for the apps a phone reported. */
@@ -128,7 +146,7 @@ const NO_WEB = { ...WEB, browserFilter: "off", inAppBrowsers: "all", youtubeMode
 export const PLANS = [
   {
     id: "calls", name: "Calls only", text: "Calls and texts. No internet.", unknown: "ask",
-    closed: ["browsers", "social", "dating", "ai", "video", "games", "news", "shopping", "music", "messaging", "email", "stores"],
+    closed: ["browsers", "around", "social", "dating", "ai", "video", "games", "news", "shopping", "music", "messaging", "email", "stores"],
     set: { ...NO_WEB, internetOnlyApps: true, blockUnlisted: false },
   },
   {
@@ -137,11 +155,11 @@ export const PLANS = [
   },
   {
     id: "apps", name: "Apps, no browser", text: "Apps you say yes to. No websites.", unknown: "ask",
-    closed: ["browsers", "social", "dating", "ai", "video"],
+    closed: ["browsers", "around", "social", "dating", "ai", "video"],
     set: { ...NO_WEB, internetOnlyApps: false, blockUnlisted: false },
   },
   {
-    id: "filtered", name: "Filtered internet", text: "Everything, with a filter.", unknown: "open", closed: ["dating"],
+    id: "filtered", name: "Filtered internet", text: "Everything, with a filter.", unknown: "open", closed: ["around", "dating"],
     set: { ...WEB, browserFilter: "custom", filterKinds: ["adult", "gambling", "drugs", "scams", "piracy", "dating"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "moderate", internetOnlyApps: false, blockUnlisted: false },
   },
 ];
@@ -241,7 +259,7 @@ export function planApps(cfg, packages, rules, opts = {}) {
   const hide = new Set(r.hide), wait = new Set(r.pending), locked = new Set(r.crashApps);
   return list.map((a) => {
     const kind = kinds[a.p], own = cfg.apps[a.p] ? cfg.apps[a.p].mode : "", opened = own === "allow" || own === "force";
-    let state = "open", why = KIND_NAME[kind] || (kind === "builtin" ? "Came with the phone" : "Not on any list");
+    let state = "open", why = KIND_NAME[kind] || (kind === "builtin" ? "Came with the phone" : a.k === "ENTERTAINMENT" ? "Entertainment" : "Not on any list");
     if (wait.has(a.p)) [state, why] = ["decide", kind && kind !== "builtin" && kind !== "basic" ? "New: waits for your OK" : why];
     else if (hide.has(a.p) || locked.has(a.p)) {
       state = "closed";
@@ -321,8 +339,8 @@ export function planStore(cfg) {
   const plan = cfg.phonePlan && planOf(cfg.phonePlan.id), store = cfg.store;
   if (!plan) return store;
   const shut = new Set(cfg.blockAppGroups), yes = new Set([...store.allowApps, ...Object.keys(cfg.apps).filter((p) => cfg.apps[p].mode === "allow" || cfg.apps[p].mode === "force")]);
-  // Play files browsers and email under "Communication", with the messaging apps.
-  const cats = STORE_CATEGORIES.filter((c) => shut.has(c === "GAME" ? "games" : PLAY_KIND[c]) || (c === "COMMUNICATION" && (shut.has("browsers") || shut.has("email"))));
+  // Play files browsers and email under "Communication", with the messaging apps, and streaming apps under "Entertainment".
+  const cats = STORE_CATEGORIES.filter((c) => shut.has(c === "GAME" ? "games" : PLAY_KIND[c]) || (c === "COMMUNICATION" && (shut.has("browsers") || shut.has("email"))) || (c === "ENTERTAINMENT" && shut.has("video")));
   kindByName("");
   const names = [...named].filter(([p, k]) => shut.has(k) && !yes.has(p)).map(([p]) => p);
   return {
