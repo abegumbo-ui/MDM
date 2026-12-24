@@ -38,6 +38,7 @@ final class Protection {
                 .putString("internetApps", sb.toString())
                 .putBoolean("blockImageSearch", policy.optBoolean("blockImageSearch", false))
                 .putString("filterSkipApps", join(policy.optJSONArray("filterSkipApps")))
+                .putString("filterSkipOwn", policy.has("filterSkipOwn") ? "," + join(policy.optJSONArray("filterSkipOwn")) + "," : "")
                 .putString("crashApps", join(policy.optJSONArray("crashApps")))
                 .remove("crashPlain") // until 2026-12-24: apps that showed only Android's box
                 .putString("crashClose", join(policy.optJSONArray("crashClose")))
@@ -171,7 +172,7 @@ final class Protection {
     static boolean skips(Context c, String pkg) {
         if (pkg == null) return false;
         String s = Agent.prefs(c).getString("filterSkipApps", "");
-        if (s.isEmpty()) return false;
+        if (s.isEmpty() || mustFilter(c, pkg)) return false;
         if (!s.equals(cachedSkipFrom) || cachedSkip == null) {
             Set<String> out = new HashSet<>();
             for (String p : s.split(",")) if (!p.isEmpty()) out.add(p);
@@ -179,6 +180,30 @@ final class Protection {
             cachedSkipFrom = s;
         }
         return cachedSkip.contains(pkg);
+    }
+
+    /**
+     * Most apps are "Not filtered" unless the parent says otherwise. That never goes for a browser, whatever it is called (the dashboard only knows
+     * the usual names), nor for an app from a file that the parent let online. A choice made for this very app does count.
+     */
+    private static boolean mustFilter(Context c, String pkg) {
+        String own = Agent.prefs(c).getString("filterSkipOwn", "");
+        if (own.isEmpty() || own.contains("," + pkg + ",")) return false; // the parent's own choice (or a dashboard that does not say which are)
+        return BrowserCategoryFilter.isBrowser(c, pkg) || AppOrigin.watched(c, pkg);
+    }
+
+    /**
+     * The apps left out of the filter altogether, so nothing they do passes through it. An app with any rule of its own has to pass through: a site or
+     * its pictures closed in it, no internet, only on Wi-Fi or at set hours, a limit on its data.
+     */
+    static Set<String> outside(Context c) {
+        Set<String> out = new java.util.TreeSet<>();
+        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
+            if (p.isEmpty() || p.equals(c.getPackageName()) || mustFilter(c, p) || NetworkBlocklist.isBlocked(c, p) || AppOrigin.closed(c, p)
+                    || AppSiteBlocks.has(c, p) || appInternet(c).has(p) || DataLimits.has(c, p)) continue;
+            out.add(p);
+        }
+        return out;
     }
 
     private static volatile Set<String> cachedCrash;
@@ -338,11 +363,12 @@ final class Protection {
 
     static boolean needsUid(Context c) {
         return internetOff(c) || Agent.prefs(c).getBoolean("internetOnlyApps", false) || !Agent.prefs(c).getString("filterSkipApps", "").isEmpty()
-                || hasAppInternetRules(c) || !Agent.getSet(c, "heldSuspend").isEmpty() || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
+                || hasAppInternetRules(c) || AppOrigin.anyClosed(c) || !Agent.getSet(c, "heldSuspend").isEmpty() || !Agent.prefs(c).getString("adsAllowedApps", "").isEmpty() || DataLimits.any(c) || QuietMode.active(c);
     }
 
     static boolean internetAllowed(Context c, String pkg) {
         if (internetOff(c)) return ProtectionRules.internetAllowedWhileOff(pkg, Agent.prefs(c).getBoolean("internetOnlyApps", false) ? apps(c) : new HashSet<>());
+        if (AppOrigin.closed(c, pkg)) return false; // from a file, and the parent has not let it online
         if (!appInternetAllows(c, pkg)) return false;
         if (offWhileFrozen(c, pkg)) return false;
         if (DataLimits.over(c, pkg)) return false; // used its data for today

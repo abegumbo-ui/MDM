@@ -30,3 +30,6 @@ android/browserlib/schemas/
 android/sitepolicy/build/
 android/lockdown/build/
 android/browser/build/
+
+# Kotlin's own error logs (they name folders of the computer they were made on)
+.kotlin/

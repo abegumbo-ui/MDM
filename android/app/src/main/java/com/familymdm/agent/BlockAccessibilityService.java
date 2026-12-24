@@ -255,6 +255,14 @@ public class BlockAccessibilityService extends AccessibilityService {
     private android.view.View cover;
 
     /** LockGuard's block page is up and drawn: the black sheet may lift. (Lifted any earlier, what is under it showed while the page faded in.) */
+    /** It just turned out that no website opens in this browser: if they are looking at it now, our page takes its place. */
+    static void browserFoundOut(String pkg) {
+        final BlockAccessibilityService s = instance;
+        if (s != null) s.main.post(() -> {
+            if (s.inFront(pkg) && BrowserCheck.useless(s, pkg)) AppBlockedActivity.browser(s, pkg);
+        });
+    }
+
     static void pageIsUp() {
         BlockAccessibilityService s = instance;
         if (s != null) s.main.postDelayed(s.uncover, 250);
@@ -685,6 +693,11 @@ public class BlockAccessibilityService extends AccessibilityService {
                 return;
             }
             blockNow(pkg, owner, now);
+            return;
+        }
+        // A browser that does not take the filter's certificate: our page instead of its puzzling error on every site.
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !EmergencyUnlock.isActive(this) && !Protection.paused(this) && BrowserCheck.useless(this, pkg)) {
+            AppBlockedActivity.browser(this, pkg);
             return;
         }
         // Shabbos mode: only calls and the chosen apps; anything else goes straight back to the home screen.

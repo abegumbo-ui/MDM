@@ -62,6 +62,10 @@ public final class InspectProxy implements Closeable {
             return bypassTunnel(host, port, connectRequest) ? TUNNEL_PASS : TUNNEL_INSPECT;
         }
 
+        /** A browser took the certificate made for this site, or turned it down (then nothing of the site opens in it). */
+        default void certificate(String host, java.net.InetSocketAddress client, boolean took) {
+        }
+
         /** True when this host may not be reached at all (a kind of site that is closed on the phone). Checked before anything is tunnelled. */
         default boolean refuses(String host) {
             return false;
@@ -300,9 +304,7 @@ public final class InspectProxy implements Closeable {
             int port = colon > 0 ? Integer.parseInt(target.substring(colon + 1)) : 443;
             if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
             OutputStream out = client.getOutputStream();
-            int route = inspector.tunnel(host, port, headers,
-                    new java.net.InetSocketAddress(client.getInetAddress(), client.getPort()),
-                    new java.net.InetSocketAddress(client.getLocalAddress(), client.getLocalPort()));
+            int route = inspector.tunnel(host, port, headers, end(client), end2(client));
             if (route == TUNNEL_INSPECT && (!tlsPorts.contains(port) || inspector.bypass(host, port)))
                 route = inspector.refuses(host) ? TUNNEL_REFUSE : TUNNEL_PASS;
             if (route == TUNNEL_REFUSE) {
@@ -327,17 +329,43 @@ public final class InspectProxy implements Closeable {
             SSLContext ctx = ca.serverContextFor(host);
             SSLSocket tls = (SSLSocket) ctx.getSocketFactory().createSocket(client, null, client.getPort(), true);
             tls.setUseClientMode(false);
-            tls.startHandshake();
+            try {
+                tls.startHandshake();
+            } catch (javax.net.ssl.SSLException e) {
+                if (turnedDown(e)) inspector.certificate(host, end(client), false);
+                throw e;
+            }
+            inspector.certificate(host, end(client), true);
             serveRequests(new BufferedInputStream(tls.getInputStream()), tls.getOutputStream(), host, port, true, null);
             return;
         }
         // A plain-HTTP request sent to the proxy in absolute form: "GET http://site/path HTTP/1.1".
-        serveRequests(new BufferedInputStream(raw), client.getOutputStream(), null, 80, false, new Object[] {parts, headers});
+        serveRequests(new BufferedInputStream(raw), client.getOutputStream(), null, 80, false, new Object[] {parts, headers, client});
     }
+
+    private static java.net.InetSocketAddress end(Socket client) {
+        return new java.net.InetSocketAddress(client.getInetAddress(), client.getPort());
+    }
+
+    private static java.net.InetSocketAddress end2(Socket client) {
+        return new java.net.InetSocketAddress(client.getLocalAddress(), client.getLocalPort());
+    }
+
+    /** Did the browser say no to the certificate? A connection it simply dropped says nothing about that. */
+    static boolean turnedDown(Exception e) {
+        for (Throwable t = e; t != null; t = t.getCause()) {
+            String m = String.valueOf(t.getMessage()).toUpperCase(java.util.Locale.ROOT).replace(' ', '_');
+            if (m.contains("CERTIFICATE_UNKNOWN") || m.contains("UNKNOWN_CA") || m.contains("BAD_CERTIFICATE") || m.contains("UNKNOWN_CERTIFICATE")) return true;
+        }
+        return false;
+    }
+
+    private static final java.util.regex.Pattern HOST = java.util.regex.Pattern.compile("([A-Za-z0-9._-]{1,253})(?::(\\d{1,5}))?");
 
     /** Handles requests on one connection until it ends. `first` carries an already-read plain-HTTP request. */
     private void serveRequests(InputStream in, OutputStream out, String tlsHost, int port, boolean tls, Object[] first) throws Exception {
         boolean firstPending = first != null;
+        final Socket plainClient = first == null ? null : (Socket) first[2];
         while (true) {
             String[] parts;
             Headers headers;
@@ -358,12 +386,26 @@ public final class InspectProxy implements Closeable {
             int p = port;
             String path = target;
             if (!tls) {
-                java.net.URI u = new java.net.URI(target);
-                host = u.getHost();
-                p = u.getPort() > 0 ? u.getPort() : 80;
-                path = (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath()) + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");
+                if (target.startsWith("/")) {
+                    // Straight from an app that does not use the proxy (the phone's filter hands its connections over): only the path, the site is in Host.
+                    String site = headers.get("Host") == null ? "" : headers.get("Host").trim();
+                    java.util.regex.Matcher m = HOST.matcher(site);
+                    if (!m.matches()) return;
+                    host = m.group(1);
+                    p = m.group(2) == null ? 80 : Integer.parseInt(m.group(2));
+                } else {
+                    java.net.URI u = new java.net.URI(target);
+                    host = u.getHost();
+                    p = u.getPort() > 0 ? u.getPort() : 80;
+                    path = (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath()) + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");
+                }
             }
             if (host == null) return;
+            // An app without internet has none through here either (an https connection is asked about when it opens, see serve).
+            if (!tls && inspector.tunnel(host, p, headers, end(plainClient), end2(plainClient)) == TUNNEL_REFUSE) {
+                writeSimple(out, 403, "Closed on this phone.", true);
+                return;
+            }
             byte[] body = readRequestBody(in, headers);
             if (body == null) {
                 writeSimple(out, 413, "Request too large", true);

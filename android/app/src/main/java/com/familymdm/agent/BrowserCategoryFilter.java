@@ -144,7 +144,7 @@ final class BrowserCategoryFilter {
         long now = System.currentTimeMillis();
         if (now - quicAt < 2000) return quicVal; // asked for every QUIC packet: worked out at most every 2 seconds
         boolean v = on(c) || approvedOnly(c) || !DnsBlocklist.list(c).isEmpty() || !BlockedWords.list(c).isEmpty()
-                || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c);
+                || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c) || TlsInspection.running(); // it cannot be looked inside either
         quicVal = v;
         quicAt = now;
         return v;
@@ -214,7 +214,12 @@ final class BrowserCategoryFilter {
         return SitePolicy.approvedSiteFor(sites, referer);
     }
 
-    /** Browsers are the apps that handle ordinary web links for every address. Re-checked every few minutes. */
+    /** An app was put on or taken off: a new browser counts as one from its first second. */
+    static synchronized void appsChanged() {
+        browsersAt = 0;
+    }
+
+    /** Browsers are the apps that open ordinary web links for every address, or say they are the phone's browser. Re-checked every few minutes. */
     static synchronized boolean isBrowser(Context c, String pkg) {
         if (pkg == null) return false;
         long now = System.currentTimeMillis();
@@ -222,8 +227,12 @@ final class BrowserCategoryFilter {
             Set<String> s = new HashSet<>();
             try {
                 Intent i = new Intent(Intent.ACTION_VIEW, Uri.parse("https://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
-                for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(i, PackageManager.MATCH_ALL)) {
-                    if (ri.activityInfo != null) s.add(ri.activityInfo.packageName);
+                Intent plain = new Intent(Intent.ACTION_VIEW, Uri.parse("http://example.com/")).addCategory(Intent.CATEGORY_BROWSABLE);
+                Intent own = new Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_BROWSER);
+                for (Intent one : new Intent[] {i, plain, own}) {
+                    for (ResolveInfo ri : c.getPackageManager().queryIntentActivities(one, PackageManager.MATCH_ALL)) {
+                        if (ri.activityInfo != null) s.add(ri.activityInfo.packageName);
+                    }
                 }
             } catch (Exception ignored) {
             }

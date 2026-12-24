@@ -1,13 +1,33 @@
 // Inspection on by itself, every browser filtered whatever it is called, apps from a file kept offline, no pictures in Maps and Waze.
 import test from "node:test";
 import assert from "node:assert/strict";
-import { normalizeConfig, buildAgentPolicy, summarizeConfigChange, normalizeFileAppsLet } from "../src/policy.js";
+import { normalizeConfig, buildAgentPolicy, cleanStartConfig, summarizeConfigChange, normalizeFileAppsLet } from "../src/policy.js";
 import { assistantReply } from "../src/assistant.js";
 import { applyPlan } from "../src/plans.js";
 import { deniedConfigKeys } from "../src/perms.js";
 import worker from "../src/index.js";
 
 const F1 = "a".repeat(24), F2 = "b".repeat(24), S = "c".repeat(24);
+
+test("Inspection is on by itself: for a new phone, and for one that started with it off without anyone choosing that", () => {
+  assert.equal(normalizeConfig(cleanStartConfig()).tlsInspection, true);
+  assert.equal(normalizeConfig({}).tlsInspection, true);
+  const old = normalizeConfig({ openWeb: true, tlsInspectionOff: true, tlsInspection: false });
+  assert.deepEqual([old.tlsInspection, old.tlsInspectionOff, old.inspectionV], [true, false, 2]);
+  assert.equal(buildAgentPolicy(old, []).tlsInspection, true);
+  assert.ok(buildAgentPolicy(old, []).restrictions.includes("no_config_credentials"), "the child cannot take the certificate away");
+});
+
+test("the parent's own switch turns it off, and it stays off", () => {
+  const cfg = normalizeConfig({ openWeb: true });
+  cfg.tlsInspection = false;
+  cfg.tlsInspectionOff = true; // what the switch on the page does
+  const saved = normalizeConfig(JSON.parse(JSON.stringify(normalizeConfig(cfg))));
+  assert.deepEqual([saved.tlsInspection, saved.tlsInspectionOff], [false, true]);
+  assert.deepEqual(summarizeConfigChange(normalizeConfig({}), saved).filter((l) => /inspection/i.test(l)), ["Browser inspection: off"]);
+  saved.tlsInspectionOff = false;
+  assert.equal(normalizeConfig(saved).tlsInspection, true);
+});
 
 test("the phone is told which 'not filtered' apps the parent chose, so it can take any browser off the rest by itself", () => {
   const p = buildAgentPolicy(normalizeConfig({ filterSkipApps: ["com.bank.app"] }), ["com.bank.app", "com.kid.calculator", "com.android.chrome"]);

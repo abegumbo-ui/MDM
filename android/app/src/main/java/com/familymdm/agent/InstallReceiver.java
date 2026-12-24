@@ -26,6 +26,7 @@ public class InstallReceiver extends BroadcastReceiver {
         }
         boolean ok = status == PackageInstaller.STATUS_SUCCESS;
         boolean uninstall = "uninstall".equals(intent.getStringExtra("kind"));
+        if (ok && !uninstall && !"held".equals(intent.getStringExtra("kind"))) AppOrigin.notHeld(context, pkg); // from the dashboard or Google Play
         String text = (pkg == null ? "" : pkg + ": ") + (ok ? "done" : (message == null ? "failed (status " + status + ")" : message));
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
         if (!ok && !uninstall && pkg != null) UpdateQueue.installFailed(context, pkg, message == null ? "" : message);

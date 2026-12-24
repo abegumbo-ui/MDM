@@ -175,6 +175,13 @@ final class PolicyApplier {
             out.put(pkg, entry(pkg, LABELS.containsKey(pkg) ? LABELS.get(pkg) : label, system, hidden));
             if (category >= 0) out.get(pkg).put("c", category); // what kind of app it says it is (0 = game, 2 = video...)
         }
+        for (String pkg : AppOrigin.withoutIcon(c)) { // from a file and without an icon: it would show nowhere
+            if (out.containsKey(pkg)) continue;
+            String l = MyAppsActivity.labelOf(pm, pkg);
+            boolean hidden = false;
+            try { hidden = dpm.isApplicationHidden(admin, pkg); } catch (Exception ignored) { }
+            out.put(pkg, entry(pkg, l == null ? pkg : l, false, hidden));
+        }
         AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
         for (String pkg : inUse(c)) if (out.containsKey(pkg)) out.get(pkg).put("u", 1); // no plan on the dashboard closes these
         JSONArray arr = new JSONArray();
@@ -381,6 +388,7 @@ final class PolicyApplier {
         SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
         PictureLevel.apply(c, policy); // how strict the picture check is, per app
         AppSiteBlocks.apply(c, policy); // websites blocked inside single apps
+        AppOrigin.apply(c, policy); // apps that did not come from an app store: no internet until the parent lets them online
         SelfUpdates.start(c); // apps installing by themselves: allowed ones get through, others are reported
         SelfUpdates.prepare(c); // "Install unknown apps" switched on once for apps that may update themselves
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
@@ -692,8 +700,7 @@ final class PolicyApplier {
         boolean want = filterOn && Agent.prefs(c).getBoolean("filterLockdown", false) && !EmergencyUnlock.isActive(c);
         Set<String> past = new java.util.TreeSet<>();
         past.add(c.getPackageName());
-        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
-            if (p.isEmpty()) continue;
+        for (String p : Protection.outside(c)) {
             try {
                 c.getPackageManager().getPackageInfo(p, 0);
                 past.add(p);
@@ -844,7 +851,8 @@ final class PolicyApplier {
             if ("allow".equals(Agent.getOverrides(c).optString(pkg))) return false;
             if (StoreRules.preApproved(c, pkg)) return false; // installed from our store under the parent's rules
             if (neverHide(c).contains(pkg)) return false;
-            if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null) return false;
+            // No icon: a part of another app, or a keyboard. From a file it waits all the same: a browser needs no icon to be opened from a link.
+            if (c.getPackageManager().getLaunchIntentForPackage(pkg) == null && !AppOrigin.fromFile(c, pkg)) return false;
             DevicePolicyManager dpm = Agent.dpm(c);
             ComponentName admin = Agent.admin(c);
             if (!dpm.isDeviceOwnerApp(c.getPackageName())) return false;

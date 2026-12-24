@@ -192,6 +192,11 @@ final class Installer {
 
     /** Installs an APK read from a stream (for example one picked with the system file picker). */
     static String installFromStream(Context c, InputStream in) throws IOException {
+        return installFromStream(c, in, "install");
+    }
+
+    /** kind: what InstallReceiver is told; "held" for a file somebody opened on the phone. */
+    static String installFromStream(Context c, InputStream in, String kind) throws IOException {
         openWindow(c);
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
@@ -209,7 +214,7 @@ final class Installer {
                 }
                 session.fsync(out);
             }
-            session.commit(resultIntent(c, id, "install"));
+            session.commit(resultIntent(c, id, kind));
         } catch (IOException | RuntimeException e) {
             session.abandon();
             closeWindow(c);
