@@ -314,14 +314,19 @@ public class BlockAccessibilityService extends AccessibilityService {
     private int geminiAgain;
     private Handler geminiWork; // Android takes a moment to wake and freeze an app: never on this service's own thread
 
-    /** Gemini was tapped while the Google app it lives in is frozen: Google is woken behind a sheet in Gemini's own color, and Gemini opens. */
-    private void openGemini() {
+    /**
+     * Gemini was asked for while the Google app it lives in is frozen: Google is woken, and Gemini opens. sheet: behind a sheet in Gemini's own color, because
+     * its icon was tapped and Android's box may be on its way. The assistant button starts nothing by itself, so there is nothing to hide.
+     */
+    private void openGemini(boolean sheet) {
         geminiTapAt = now0();
         geminiAgain = 0;
-        boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
-        coverNow(dark ? 0xFF131314 : 0xFFFFFFFF);
-        main.removeCallbacks(uncover);
-        main.postDelayed(uncover, 4000); // lifted as soon as Gemini shows
+        if (sheet) {
+            boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+            coverNow(dark ? 0xFF131314 : 0xFFFFFFFF);
+            main.removeCallbacks(uncover);
+            main.postDelayed(uncover, 4000); // lifted as soon as Gemini shows
+        }
         GeminiPass.begin();
         if (geminiWork == null) {
             android.os.HandlerThread th = new android.os.HandlerThread("gemini");
@@ -345,7 +350,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         final BlockAccessibilityService s = instance;
         if (s == null) return false; // nobody would tell Gemini's screens from Google's
         s.main.post(() -> {
-            if (GeminiPass.needed(s)) s.openGemini();
+            if (GeminiPass.needed(s)) s.openGemini(false);
             s.startGemini();
         });
         return true;
@@ -358,7 +363,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private boolean geminiBox() {
         if (now0() - geminiTapAt > 5000) {
             if (!saysGemini() || !GeminiPass.needed(this)) return false;
-            openGemini();
+            openGemini(true);
         } else if (!GeminiPass.on()) return false;
         if (geminiAgain++ < 2) {
             performGlobalAction(GLOBAL_ACTION_BACK);
@@ -729,7 +734,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
             String locked = lockedIcon(event, pkg);
-            if (locked == null && saysGemini() && isHome(pkg) && GeminiPass.needed(this)) openGemini();
+            if (locked == null && saysGemini() && isHome(pkg) && GeminiPass.needed(this)) openGemini(true);
             if (locked != null) {
                 coveredAt = lastClickAt;
                 coverNow(pageColor(locked));
