@@ -7,7 +7,9 @@ import { KvStore } from "../pi/kv.mjs";
 import { createApp, readEnv } from "../pi/server.mjs";
 import { noteBackupUse } from "../src/replicate.js";
 
-const tmp = () => fs.mkdtempSync(path.join(os.tmpdir(), "mdm-pi-"));
+const made = []; // each of these folders can be 45 MB: gone again when the tests are done
+const tmp = () => { const d = fs.mkdtempSync(path.join(os.tmpdir(), "mdm-pi-")); made.push(d); return d; };
+process.on("exit", () => { for (const d of made) try { fs.rmSync(d, { recursive: true, force: true }); } catch {} });
 const listen = (app) => new Promise((r) => app.server.listen(0, "127.0.0.1", () => r(app.server.address().port)));
 
 test("storage: values, lists, expiry, deletes and a restart", async () => {
@@ -255,7 +257,8 @@ test("a phone's routine check-in does not make the Pi save to Cloudflare; real c
   // Hours later the phone's routine state is brought up to date too.
   clock += 4 * 3600 * 1000;
   await pi.kv.put("device:p1", rec({ config: { browserFilter: "moderate" }, lastSeen: clock, info: { battery: 50 } }));
-  const late = await pi.repl.flush();
+  let late; // the quick copy of "codes" may still be under way: then this one does not start
+  await until(async () => Number.isInteger((late = await pi.repl.flush()).sent));
   assert.equal(late.sent, 1);
   assert.equal((await backup.kv.get("device:p1", "json")).info.battery, 50);
 

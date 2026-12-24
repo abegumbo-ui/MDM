@@ -33,7 +33,17 @@ public class AppUseActivity extends Screen implements Ui.SubPage {
             final int day = i;
             chips.add(Ui.chip(c, i == 0 ? "Today" : i == 1 ? "Yesterday" : week.format(AppTimes.start(i).getTime()), i == chosen, v -> pick.accept(day)));
         }
-        return Ui.chipLine(c, chips);
+        View line = Ui.chipLine(c, chips);
+        // The chosen day stays in sight when the page is drawn again.
+        if (chosen > 1) line.addOnLayoutChangeListener(new View.OnLayoutChangeListener() {
+            @Override
+            public void onLayoutChange(View v, int l, int t, int r, int b, int ol, int ot, int or, int ob) {
+                v.removeOnLayoutChangeListener(this);
+                TextView on = chips.get(chosen);
+                v.scrollTo(Math.max(0, on.getLeft() - ((r - l) - on.getWidth()) / 2), 0);
+            }
+        });
+        return line;
     }
 
     /** "today", "yesterday", "Monday, Dec 21". */

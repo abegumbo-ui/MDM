@@ -88,7 +88,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         chart(page, p == null ? new int[24] : p.hours, 24, null);
         if (p == null) return;
         if (p.apps.isEmpty()) {
-            page.put(Ui.note(this, p.unknown ? "The phone keeps no record of that day any more." : "Not used that day."), 14);
+            page.put(Ui.note(this, p.unknown ? "The phone keeps no record of that day any more." : p.minutes > 0 ? "No app was open for a full minute." : "Not used that day."), 14);
             return;
         }
         page.put(Ui.section(this, "Apps"), 22);
@@ -134,7 +134,8 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
             n.setTextColor(t.warn);
             page.put(n, 4);
         } else {
-            page.put(Ui.text(this, Ui.span(total) + " today", 24, true, t.text), 4);
+            page.put(Ui.text(this, Ui.span(total), 24, true, t.text), 4);
+            page.put(Ui.note(this, AppUseActivity.dayName(0)), 2);
             if (daily > 0) {
                 Ui.Bar b = new Ui.Bar(this, 8, total >= daily ? t.error : t.data, t.surfaceHigh);
                 b.set((float) total / daily, false);
