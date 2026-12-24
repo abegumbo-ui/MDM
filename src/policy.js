@@ -1115,6 +1115,8 @@ export function cleanStartConfig() {
   };
 }
 
+const inspectionOff = (c) => c.tlsInspectionOff === true && (Number(c.inspectionV) >= 2 || c.networkFilterOff === true);
+
 /**
  * Apps from a file that the parent let online: {package: {f: this very file} or {s: whoever made it, updates too}}. The numbers are the phone's own
  * (AppOrigin.java); a changed app has another one, so an OK for one version is not an OK for the next.
@@ -1378,10 +1380,11 @@ export function normalizeConfig(input) {
     // pages can be filtered by what is on them (see TlsInspection.java). On unless switched off, per phone:
     // the certificate is always there, and what the filter does with it is set under Filter level.
     // Only an explicit choice to turn it off counts. From 2026-11-15 to 2026-12-24 every new phone started with "off" without anyone choosing it, so
-    // an "off" from before inspectionV 2 does not count either: it is on, and the parent's switch from now on stays the way they put it.
+    // an "off" from before inspectionV 2 does not count either: it is on, and the parent's switch from now on stays the way they put it. Except where
+    // the parent switched the whole filter off (networkFilterOff, a phone without a browser): nothing goes on by itself there.
     inspectionV: 2,
-    tlsInspectionOff: c.tlsInspectionOff === true && Number(c.inspectionV) >= 2,
-    tlsInspection: !(c.tlsInspectionOff === true && Number(c.inspectionV) >= 2),
+    tlsInspectionOff: inspectionOff(c),
+    tlsInspection: !inspectionOff(c),
     // No photos in Google Maps / in Waze: the servers they come from are closed for that app alone, the map keeps working (see AppPictureHosts.java).
     mapsNoPictures: c.mapsNoPictures === true,
     wazeNoPictures: c.wazeNoPictures === true,

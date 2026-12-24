@@ -353,7 +353,7 @@ final class PolicyApplier {
         applyYoutubeAddon(c, policy.optBoolean("youtubeAddon", false));
         applyYoutubeMusicAddon(c, policy.optBoolean("youtubeMusicAddon", false));
         }
-        if (WholeAppBlocklist.rev(c) == 0 && !WholeAppBlocklist.list(c).isEmpty()) {
+        if (ownLists(c) && WholeAppBlocklist.rev(c) == 0 && !WholeAppBlocklist.list(c).isEmpty()) {
             WholeAppBlocklist.seed(c);
         } else {
             WholeAppBlocklist.adopt(c, policy.optJSONObject("wholeAppBlocklist"));
@@ -410,16 +410,17 @@ final class PolicyApplier {
                 || policy.optBoolean("recordSites", false)
                 || Protection.adsOn(policy)));
         applyDnsAllowlist(c, policy.optJSONArray("dnsAllowlist"));
-        if (NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
+        if (ownLists(c) && NetworkBlocklist.rev(c) == 0 && !NetworkBlocklist.list(c).isEmpty()) {
             NetworkBlocklist.seed(c);
         } else {
             NetworkBlocklist.adopt(c, policy.optJSONObject("networkBlocklist"));
         }
-        if (PerAppDnsAllowlist.rev(c) == 0 && !PerAppDnsAllowlist.isEmpty(c)) {
+        if (ownLists(c) && PerAppDnsAllowlist.rev(c) == 0 && !PerAppDnsAllowlist.isEmpty(c)) {
             PerAppDnsAllowlist.seed(c);
         } else {
             PerAppDnsAllowlist.adopt(c, policy.optJSONObject("perAppDnsAllowlist"));
         }
+        if (ownLists(c)) Agent.prefs(c).edit().putBoolean("listsHandedOver", true).apply(); // all five have been looked at
 
         Set<String> never = neverHide(c);
         Set<String> hiddenByUs = Agent.getSet(c, "hidden");
@@ -689,6 +690,14 @@ final class PolicyApplier {
         }
         Agent.putSet(c, "restrictions", on);
         protectSelf(c, dpm, Agent.admin(c));
+    }
+
+    /**
+     * Lists made on this phone before the dashboard knew them are handed over to it, once. After that a list without a change of its own came from the
+     * dashboard: sending that back as the phone's made the first rule somebody took away on the dashboard come back by itself.
+     */
+    private static boolean ownLists(Context c) {
+        return !Agent.prefs(c).getBoolean("listsHandedOver", false);
     }
 
     /**
@@ -1158,7 +1167,7 @@ final class PolicyApplier {
      */
     private static void applyDnsFilter(Context c, DevicePolicyManager dpm, ComponentName admin, JSONArray hostnames, boolean categoryFilterOn) {
         Set<String> had = DnsBlocklist.list(c);
-        if (DnsBlocklist.rev(c) == 0 && !had.isEmpty()) {
+        if (ownLists(c) && DnsBlocklist.rev(c) == 0 && !had.isEmpty()) {
             // Same migration-safety reasoning as WholeAppBlocklist's own: a list already set up
             // locally (this app's own Administrator panel) before the dashboard even offered this
             // field shouldn't be silently wiped by the dashboard's still-empty default on the very
@@ -1202,7 +1211,7 @@ final class PolicyApplier {
      * live, same as DnsBlocklist) -- just the list itself, adopted the same migration-safe way. */
     private static void applyDnsAllowlist(Context c, JSONArray hostnames) {
         Set<String> had = DnsAllowlist.list(c);
-        if (DnsAllowlist.rev(c) == 0 && !had.isEmpty()) {
+        if (ownLists(c) && DnsAllowlist.rev(c) == 0 && !had.isEmpty()) {
             DnsAllowlist.seed(c);
         } else {
             DnsAllowlist.set(c, DnsAllowlist.sanitize(hostnames));

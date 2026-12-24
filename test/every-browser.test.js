@@ -18,6 +18,13 @@ test("Inspection is on by itself: for a new phone, and for one that started with
   assert.ok(buildAgentPolicy(old, []).restrictions.includes("no_config_credentials"), "the child cannot take the certificate away");
 });
 
+test("a phone whose whole filter the parent switched off gets nothing switched on by itself", () => {
+  const cfg = normalizeConfig({ openWeb: true, tlsInspectionOff: true, networkFilterOff: true });
+  assert.deepEqual([cfg.tlsInspection, cfg.networkFilterOff], [false, true]);
+  assert.equal(normalizeConfig(cfg).tlsInspection, false, "also after it was saved");
+  assert.equal(normalizeConfig({ networkFilterOff: true }).tlsInspection, true, "never said anything about Inspection: as before");
+});
+
 test("the parent's own switch turns it off, and it stays off", () => {
   const cfg = normalizeConfig({ openWeb: true });
   cfg.tlsInspection = false;
