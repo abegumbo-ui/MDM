@@ -63,7 +63,7 @@ jobs:
       - name: Compile the phone's detector code
         run: |
           mkdir -p out
-          javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/NudeDetect.java tools/nudenet/DetectCheck.java
+          javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/FaceKind.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/NudeDetect.java tools/nudenet/DetectCheck.java
       - name: Build and check the detector
         env:
           GH_TOKEN: ${{ github.token }}

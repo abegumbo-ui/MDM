@@ -307,7 +307,7 @@ function renderAppSiteBlocks(m,dv){
  m.append(card)}
 
 /** Pictures on web pages: what goes away completely. Each choice also removes what the ones before it do (the phone decides, PictureKind.java). */
-const PICTURE_CHOICES=[['off','Show all pictures',''],['nudity','Remove nudity','Pictures that may show nudity.'],['swim','Nudity and swimwear','Underwear and no shirt too.'],['short','Nudity, swimwear and short clothing','Shorts, short skirts and bare shoulders. Some pictures that are fine go with them.'],['people','Any picture with a person','Food, places and things stay. Small people far away can be missed.'],['none','No pictures at all','Pages load with text only.']];
+const PICTURE_CHOICES=[['off','Show all pictures',''],['nudity','Remove nudity','Pictures that may show nudity.'],['swim','Nudity and swimwear','Underwear and no shirt too.'],['short','Nudity, swimwear and short clothing','Shorts, short skirts and bare shoulders. Some pictures that are fine go with them.'],['women','Any picture with a woman','Swimwear too. Pictures of men stay when their faces are clear; when the phone can’t tell, the picture goes.'],['people','Any picture with a person','Food, places and things stay.'],['none','No pictures at all','Pages load with text only.']];
 const pictureChoice=function(c){return c.blockImages?'none':(c.pictureGuard||'off')==='off'?'off':(c.pictureRemove||'nudity')};
 const setPictureChoice=function(c,v){c.blockImages=v==='none';if(v==='none')return;if(v==='off'){c.pictureGuard='off';return}c.pictureRemove=v;if((c.pictureGuard||'off')==='off')c.pictureGuard='nudity'};
 /** "Cover skin in the pictures that stay" is its own switch: it can go with any choice. */
@@ -705,7 +705,7 @@ function renderSearchPictures(m,dv){
    const wh=h('select',null);for(const [v,l] of [['all','Everyone'],['women','Women only'],['men','Men only']])wh.append(new Option(l,v));
    wh.value=c.skinWho||'all';wh.onchange=function(){c.skinWho=wh.value;save('Saved. From the next check-in.')};
    card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Cover skin of'),
-    h('div',{class:'mute'},'Women only / men only: the phone tells men and women apart by their faces and bodies (NudeNet). When it cannot tell, it covers. Pictures only; videos are always covered for everyone.')),wh))}
+    h('div',{class:'mute'},'The phone tells men and women apart by their faces. When it cannot tell, it covers. Pictures only; videos are always covered for everyone.')),wh))}
   pg.value=pictureChoice(c);pg.onchange=function(){setPictureChoice(c,pg.value);save(pg.value==='off'?'All pictures shown.':'Saved. Pictures are checked on the phone from the next check-in.')};
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures on web pages (every browser)'),
    h('div',{class:'mute'},'Every picture on a web page is checked on the phone before it shows; what you choose here goes away. '+(PICTURE_CHOICES.find(function(o){return o[0]===pictureChoice(c)})||['','',''])[2]+' Works in our own Browser, and in Chrome, Samsung Internet and Edge when Inspection (the last tab) is on'+(c.tlsInspection?' (it is).':' (it is not right now).')+' In videos skin is covered by its colour; nothing else is removed from them. Pages with many pictures load slower.')),pg));

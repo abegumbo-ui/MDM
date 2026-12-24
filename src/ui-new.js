@@ -221,7 +221,7 @@ function renderRightNow(col,d){
  col.append(card)}
 
 /** One line saying what Pictures is set to (home tile, Websites page). */
-function picturesLine(c){return ({none:'No pictures',off:'All pictures shown',nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Short clothing removed too',people:'Pictures with people removed'}[pictureChoice(c)]+(c.pictureGuard==='skin'&&!c.blockImages&&pictureChoice(c)!=='people'?', skin covered':''))+(c.blockVideos?' · videos blocked':'')}
+function picturesLine(c){return ({none:'No pictures',off:'All pictures shown',nudity:'Nudity removed',swim:'Nudity and swimwear removed',short:'Short clothing removed too',women:'Pictures with women removed',people:'Pictures with people removed'}[pictureChoice(c)]+(c.pictureGuard==='skin'&&!c.blockImages&&pictureChoice(c)!=='people'?', skin covered':''))+(c.blockVideos?' · videos blocked':'')}
 /** The home rows that are big tiles at the top instead (Pictures has no row: it is a tile only). */
 const CORE_ROWS=['apps','browser','time'];
 /** The four main controls of a phone as big tiles on its home: apps, websites, pictures, time. Each says in a few words what it is set to. */

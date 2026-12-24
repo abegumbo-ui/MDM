@@ -345,8 +345,8 @@ final class PhoneRules {
                 new String[]{"off", "nudity", "skin"},
                 new String[]{"Show all pictures", "Hide pictures that may show nudity", "Hide those, and cover skin"}, "off", rebuild);
         if (!"off".equals(c.optString("pictureGuard", "off"))) choice(a, card, c, "pictureRemove", "Pictures that go away completely", "Food, places and things stay.",
-                new String[]{"nudity", "swim", "short", "people"},
-                new String[]{"Nudity", "Nudity and swimwear", "Those, and short clothing", "Any picture with a person"}, "nudity", rebuild);
+                new String[]{"nudity", "swim", "short", "women", "people"},
+                new String[]{"Nudity", "Nudity and swimwear", "Nudity, swimwear and short clothing", "Swimwear, and any picture with a woman", "Any picture with a person"}, "nudity", rebuild);
         choice(a, card, c, "inAppBrowsers", "Web pages inside apps", "Links opened inside Instagram, Gmail and other apps.",
                 new String[]{"off", "tabs", "all"}, new String[]{"Allowed", "Close browser pages that apps open", "Close every web page inside apps"}, "off", rebuild);
         approvedSites(a, card, c, rebuild);

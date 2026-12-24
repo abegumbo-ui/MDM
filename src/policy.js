@@ -765,7 +765,7 @@ export function normalizeSiteSchedules(v) {
 /** How strict the picture check is: "strict" hides more (and more by mistake), "light" only what is clearly nudity. */
 export const PICTURE_LEVELS = ["strict", "normal", "light"];
 /** Which pictures go away completely (the phone decides, PictureKind.java): each one also removes what the ones before it do. */
-export const PICTURE_REMOVE = { nudity: "nudity", swim: "nudity and swimwear", short: "nudity, swimwear and short clothing", people: "any picture with a person" };
+export const PICTURE_REMOVE = { nudity: "nudity", swim: "nudity and swimwear", short: "nudity, swimwear and short clothing", women: "swimwear, and any picture with a woman", people: "any picture with a person" };
 
 /** A different picture level for single apps: {pkg: level}. Our own Browser is "com.familymdm.browser". */
 export function normalizePictureLevelApps(v) {

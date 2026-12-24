@@ -22,17 +22,19 @@ public final class PictureKindCheck {
         return new SkinShape.Seen((float) hair, (float) body, (float) face, (float) clothes, (float) other, (float) sure, (float) verySure, kinds);
     }
 
-    /** What goes at each level: "" keeps the picture everywhere, "people" removes it only at the strictest, and so on down. */
-    private static void photo(String what, String firstLevel, double nudity, List<NudeDetect.Det> d, SkinShape.Seen s) {
-        String first = "";
-        boolean before = false, ordered = true;
-        for (String l : PictureKind.LEVELS) {
-            boolean r = PictureKind.remove(l, (float) nudity, d, s);
-            if (r && first.isEmpty()) first = l;
-            if (before && !r) ordered = false; // a stricter level never shows what a lighter one removed
-            before = r;
-        }
-        check(first.equals(firstLevel) && ordered, what + ": " + (first.isEmpty() ? "stays" : "goes from \"" + first + "\""));
+    private static final NudeDetect.People MEN = who(FaceKind.MAN), MIXED = who(FaceKind.MAN, FaceKind.WOMAN), SMALL = who(FaceKind.UNSURE), NO_FACE = who();
+
+    private static NudeDetect.People who(int... kinds) {
+        List<NudeDetect.Det> f = new ArrayList<>();
+        for (int i = 0; i < kinds.length; i++) f.add(new NudeDetect.Det("FACE_FEMALE", 0.9f, 100 * i, 10, 20, 20));
+        return new NudeDetect.People(f, kinds);
+    }
+
+    /** What goes: the levels that remove the picture, in order ("" keeps it everywhere). */
+    private static void photo(String what, String goesAt, double nudity, double person, NudeDetect.People people, List<NudeDetect.Det> d, SkinShape.Seen s) {
+        StringBuilder at = new StringBuilder();
+        for (String l : PictureKind.LEVELS) if (PictureKind.remove(l, (float) nudity, d, s, (float) person, people)) at.append(at.length() == 0 ? "" : " ").append(l);
+        check(at.toString().equals(goesAt), what + ": " + (at.length() == 0 ? "stays" : "goes at " + at));
     }
 
     private static boolean near(float a, double b) {
@@ -41,24 +43,34 @@ public final class PictureKindCheck {
 
     public static void main(String[] a) {
         List<NudeDetect.Det> builder = dets("FACE_MALE", 0.65, "MALE_BREAST_EXPOSED", 0.46, "ARMPITS_EXPOSED", 0.24, "BELLY_EXPOSED", 0.62, "FEMALE_GENITALIA_COVERED", 0.25, "FEET_EXPOSED", 0.46);
-        SkinShape.Seen builderSeen = seen(0.0006, 0.1521, 0.0093, 0.0032, 0, 0.794, 0.242, 3);
-        photo("a bodybuilder on stage", "swim", 0.535, builder, builderSeen);
-        check(near(PictureKind.person(builder, builderSeen), 2.29) && near(PictureKind.swim(0.535f, builder, builderSeen), 6.91) && near(PictureKind.shortClothes(0.535f, builder, builderSeen), 7.76), "the same numbers as where they were worked out");
-        photo("a beach volleyball player", "swim", 0.156, dets("FACE_FEMALE", 0.63, "FEMALE_BREAST_COVERED", 0.42, "BELLY_EXPOSED", 0.71, "FEMALE_GENITALIA_COVERED", 0.34), seen(0.0379, 0.0802, 0.0114, 0.0463, 0.0202, 0.789, 0.367, 4));
-        photo("the same sport from far away", "swim", 0.091, dets(), seen(0.0153, 0.0879, 0.0009, 0.0075, 0.0214, 0.777, 0.388, 3));
-        photo("a violinist with bare arms", "short", 0.056, dets("FACE_FEMALE", 0.7, "FEMALE_BREAST_COVERED", 0.29), seen(0.0165, 0.08, 0.0206, 0.147, 0.0208, 0.849, 0.677, 4));
-        photo("a politician in a suit", "people", 0, dets("FACE_FEMALE", 0.79), seen(0.1219, 0.0367, 0.3997, 0.1475, 0.0173, 0.866, 0.708, 4));
-        photo("a speaker with a scarf", "people", 0.006, dets("FACE_FEMALE", 0.79), seen(0.0003, 0.0004, 0.1094, 0.3038, 0, 0.885, 0.836, 2));
-        photo("a house", "", 0, dets(), seen(0, 0, 0, 0, 0, 0, 0, 0));
-        photo("a hall with coats", "", 0.001, dets(), seen(0, 0, 0, 0.052, 0, 0.701, 0.029, 1));
-        photo("a dune that looks like skin", "", 0.12, dets(), seen(0, 0.2, 0, 0, 0, 0.71, 0.13, 1));
-        SkinShape.Seen cat = seen(0, 0.001, 0.026, 0.025, 0, 0.56, 0, 2), suit = seen(0.1219, 0.0367, 0.3997, 0.1475, 0.0173, 0.866, 0.708, 4), closeUp = seen(0, 0.6, 0, 0, 0, 0.8, 0.5, 1);
-        check(PictureKind.nobody(0, dets(), cat), "a cat: nothing to cover");
-        check(!PictureKind.nobody(0, dets("FACE_FEMALE", 0.79), suit) && !PictureKind.nobody(0, dets(), suit), "a person: covered");
-        check(!PictureKind.nobody(0.3f, dets(), closeUp) && !PictureKind.nobody(0, dets("BELLY_EXPOSED", 0.3), closeUp), "a close-up of bare skin without a face: covered");
-        check(!PictureKind.nobody(0, null, cat) && !PictureKind.nobody(-1, dets(), cat), "what could not be checked is covered");
-        check(!PictureKind.remove("nudity", 0.99f, builder, builderSeen) && !PictureKind.remove(null, 0.99f, builder, builderSeen), "nudity itself is decided by its own check, not here");
-        check(PictureKind.remove("swim", 0.6f, null, seen(0, 0, 0, 0, 0, 0, 0, 0)), "half sure of nudity is enough from swimwear up");
+        SkinShape.Seen builderSeen = seen(0.0006, 0.1521, 0.0093, 0.0032, 0, 0.794, 0.242, 3), suit = seen(0.1219, 0.0367, 0.3997, 0.1475, 0.0173, 0.866, 0.708, 4), nothing = seen(0, 0, 0, 0, 0, 0, 0, 0);
+        photo("a bodybuilder on stage", "swim short women people", 0.535, 0.9, MEN, builder, builderSeen);
+        check(near(PictureKind.swim(0.535f, builder, builderSeen), 6.91) && near(PictureKind.shortClothes(0.535f, builder, builderSeen), 7.76), "the same numbers as where they were worked out");
+        photo("a beach volleyball player", "swim short women people", 0.156, 0.9, MIXED, dets("FACE_FEMALE", 0.63, "FEMALE_BREAST_COVERED", 0.42, "BELLY_EXPOSED", 0.71, "FEMALE_GENITALIA_COVERED", 0.34), seen(0.0379, 0.0802, 0.0114, 0.0463, 0.0202, 0.789, 0.367, 4));
+        photo("the same sport from far away", "swim short women people", 0.091, 0.7, NO_FACE, dets(), seen(0.0153, 0.0879, 0.0009, 0.0075, 0.0214, 0.777, 0.388, 3));
+        photo("a violinist with bare arms", "short women people", 0.056, 0.9, MIXED, dets("FACE_FEMALE", 0.7, "FEMALE_BREAST_COVERED", 0.29), seen(0.0165, 0.08, 0.0206, 0.147, 0.0208, 0.849, 0.677, 4));
+        photo("a man in a suit", "people", 0, 0.9, MEN, dets("FACE_FEMALE", 0.79), suit);
+        photo("a man and a woman in suits", "women people", 0, 0.9, MIXED, dets("FACE_FEMALE", 0.79), suit);
+        photo("someone in a suit, the face too small to tell", "women people", 0, 0.9, SMALL, dets("FACE_FEMALE", 0.79), suit);
+        photo("someone from behind", "women people", 0, 0.9, NO_FACE, dets(), suit);
+        photo("the faces could not be looked at", "women people", 0, 0.9, null, dets(), suit);
+        photo("a house", "", 0, 0.03, NO_FACE, dets(), nothing);
+        photo("carrots, which look like skin", "", 0.081, 0.06, NO_FACE, dets(), seen(0.0115, 0.6591, 0.1895, 0.1214, 0.0004, 0.755, 0.326, 4));
+        photo("a bare belly close up, no person found", "swim short women people", 0.2, 0.1, NO_FACE, dets("BELLY_EXPOSED", 0.7), seen(0, 0.6, 0, 0.1, 0, 0.8, 0.5, 2));
+        check(PictureKind.enough("people", 0.5f) && !PictureKind.enough("people", 0.2f) && !PictureKind.enough("women", 0.9f), "only \"any person\" is decided by the person finder alone");
+        check(PictureKind.nobody(0, dets(), 0.06f), "a cat: nothing more to look at");
+        check(!PictureKind.nobody(0, dets("FACE_FEMALE", 0.4), 0.06f) && !PictureKind.nobody(0, dets(), 0.3f), "a face, or a person: looked at");
+        check(!PictureKind.nobody(0.3f, dets(), 0.02f) && !PictureKind.nobody(0, dets("BELLY_EXPOSED", 0.3), 0.02f), "a close-up of bare skin without a face: looked at");
+        check(!PictureKind.nobody(0, null, 0.02f) && !PictureKind.nobody(-1, dets(), 0.02f) && !PictureKind.nobody(0, dets(), -1), "what could not be checked is looked at");
+        check(!PictureKind.remove("nudity", 0.99f, builder, builderSeen, 0.9f, MEN) && !PictureKind.remove(null, 0.99f, builder, builderSeen, 0.9f, MEN), "nudity itself is decided by its own check, not here");
+        check(PictureKind.remove("swim", 0.6f, null, nothing, 0, null), "half sure of nudity is enough from swimwear up");
+
+        // Whose skin is covered, with the faces told apart.
+        NudeDetect.People two = who(FaceKind.MAN, FaceKind.WOMAN); // the man at 0..20, the woman at 100..120
+        check(!two.cover(10, 60, "women") && two.cover(110, 60, "women") && two.cover(10, 60, "men") && !two.cover(110, 60, "men"), "women only / men only follow the faces");
+        check(two.cover(400, 60, "women") && two.cover(400, 60, "men") && SMALL.cover(10, 60, "men") && SMALL.cover(10, 60, "women"), "in doubt it is covered");
+        List<NudeDetect.Det> many = dets("FACE_MALE", 0.9, "BELLY_EXPOSED", 0.9, "FACE_FEMALE", 0.3);
+        check(NudeDetect.People.faces(many, 6).size() == 2 && NudeDetect.People.faces(many, 1).size() == 1 && NudeDetect.People.faces(null, 6).isEmpty(), "only faces are looked at, not too many");
         if (bad > 0) System.exit(1);
     }
 }

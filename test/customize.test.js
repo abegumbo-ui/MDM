@@ -190,10 +190,10 @@ test("picture levels: strict / normal / light, and a level for single browsers",
   assert.ok(summarizeConfigChange(normalizeConfig({}), c).some((l) => /Picture check: strict \(2 app/.test(l)));
 });
 
-test("pictures that go away: nudity, swimwear, short clothing, any person", () => {
+test("pictures that go away: nudity, swimwear, short clothing, women, any person", () => {
   assert.equal(normalizeConfig({}).pictureRemove, "nudity");
   assert.equal(normalizeConfig({ pictureRemove: "everything" }).pictureRemove, "nudity", "an unknown word is the lightest");
-  for (const v of ["nudity", "swim", "short", "people"]) {
+  for (const v of ["nudity", "swim", "short", "women", "people"]) {
     const c = normalizeConfig({ pictureGuard: "nudity", pictureRemove: v });
     assert.equal(c.pictureRemove, v);
     assert.equal(buildAgentPolicy(c, []).pictureRemove, v, "the phone is told");

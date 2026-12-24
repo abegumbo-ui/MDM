@@ -68,16 +68,24 @@ public final class SkinShapeCheck {
             check(s.paint(plain(w, h, wood), null, null, "all") == 0, "hair, clothes and things people hold stay (" + kind + ")");
         }
 
-        // A closer look at a bigger picture with someone in it adds the skin of smaller people.
+        // Closer looks: at the people only, in squares that keep their shape, whatever the size of the picture.
         s = new SkinShape(1000, 600);
         s.add(circle(0.2f, 0.5f, 0.1f, 3), new int[]{0, 0, 1000, 600});
         int[][] parts = s.closer();
-        check(parts.length == 2 && parts[0][0] == 0 && parts[1][0] + parts[1][2] == 1000 && parts[0][2] > parts[1][0], "two overlapping halves");
-        s.add(circle(0.8f, 0.5f, 0.05f, 2), parts[1]);
+        check(parts.length == 2 && Math.abs(parts[0][2] - parts[0][3]) <= 2 && parts[0][0] > 40 && parts[1][0] + parts[1][2] < 380, "someone in one corner of a wide picture: looked at there, not squashed");
+        s.add(circle(0.5f, 0.5f, 0.3f, 2), parts[1]);
         px = plain(1000, 600, blue);
         s.paint(px, null, null, "all");
-        int fx = parts[1][0] + Math.round(parts[1][2] * 0.8f);
-        check(px[300 * 1000 + 200] == SkinMask.GREY && px[300 * 1000 + fx] == SkinMask.GREY && px[300 * 1000 + 500] == blue, "both looks count");
+        int fx = parts[1][0] + parts[1][2] / 2;
+        check(px[300 * 1000 + 200] == SkinMask.GREY && px[300 * 1000 + fx] == SkinMask.GREY && px[300 * 1000 + 600] == blue, "both looks count");
+        s = new SkinShape(200, 320);
+        float[] standing = new float[S * S * K];
+        for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) standing[(y * S + x) * K + (x > 60 && x < 200 && y > 15 && y < 250 ? 4 : 0)] = 8f;
+        s.add(standing, new int[]{0, 0, 200, 320});
+        check(s.closer().length == 3 || s.closer().length == 2, "a small tall picture of someone standing gets closer looks too: " + s.closer().length);
+        s = new SkinShape(300, 300);
+        s.add(circle(0.5f, 0.5f, 0.45f, 3), new int[]{0, 0, 300, 300});
+        check(s.closer().length == 0, "a face that fills a square picture: one look is enough");
 
         // Little holes are closed, a real gap stays.
         s = new SkinShape(w, h);
