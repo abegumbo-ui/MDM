@@ -250,7 +250,8 @@ final class Protection {
             android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
             if (usm == null) return false;
             long now = System.currentTimeMillis();
-            android.app.usage.UsageEvents ev = usm.queryEvents(now - 4000, now);
+            // Awake only for Gemini: everything since it woke counts, because Gemini can be open for minutes without a new screen.
+            android.app.usage.UsageEvents ev = usm.queryEvents(now - Math.max(4000, GeminiPass.age() + 1000), now);
             android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
             String lastCls = null;
             while (ev.hasNextEvent()) {

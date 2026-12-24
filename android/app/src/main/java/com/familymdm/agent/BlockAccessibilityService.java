@@ -310,8 +310,12 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     // ---------- Gemini while Google is locked (see GeminiPass) ----------
 
-    private long geminiTapAt;
+    private long geminiTapAt, popUpAt;
     private int geminiAgain;
+    /** Since Gemini was asked for: did a window of its come up inside the Google app, and did one say by its name that it is Gemini's? */
+    private boolean geminiCame, geminiNamed;
+    /** How the assistant button was answered the last time (the pop-up, the whole app), for the phone's report. */
+    static volatile String geminiButton = "";
     private Handler geminiWork; // Android takes a moment to wake and freeze an app: never on this service's own thread
 
     /**
@@ -319,7 +323,7 @@ public class BlockAccessibilityService extends AccessibilityService {
      * its icon was tapped and Android's box may be on its way. The assistant button starts nothing by itself, so there is nothing to hide.
      */
     private void openGemini(boolean sheet) {
-        geminiTapAt = now0();
+        askedForGemini();
         geminiAgain = 0;
         if (sheet) {
             boolean dark = (getResources().getConfiguration().uiMode & android.content.res.Configuration.UI_MODE_NIGHT_MASK) == android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -335,7 +339,12 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
         geminiWork.post(() -> GeminiPass.wake(this));
         main.removeCallbacks(geminiWatch);
-        main.postDelayed(geminiWatch, 10_000);
+        main.postDelayed(geminiWatch, 5_000);
+    }
+
+    private void askedForGemini() {
+        geminiTapAt = now0();
+        geminiCame = geminiNamed = false;
     }
 
     /** Was the last thing pressed, a moment ago, something called Gemini? */
@@ -343,17 +352,51 @@ public class BlockAccessibilityService extends AccessibilityService {
         return now0() - lastClickAt < 3000 && lastClickText != null && lastClickText.toLowerCase(java.util.Locale.ROOT).contains("gemini");
     }
 
-    /** The assistant button, with Google locked (AssistActivity). False when Gemini may not be used, or cannot be let in alone. */
-    static boolean assistant(Context c) {
+    /** The assistant button, with Google locked (AssistActivity); how: AssistKey.HOW. False when Gemini may not be used, or cannot be let in alone. */
+    static boolean assistant(Context c, int how) {
         if (Protection.crashes(c, Protection.GEMINI) || Agent.getSet(c, "hidden").contains(Protection.GEMINI) || Agent.getSet(c, "overLimit").contains(Protection.GEMINI)
                 || c.getPackageManager().getLaunchIntentForPackage(Protection.GEMINI) == null) return false;
         final BlockAccessibilityService s = instance;
         if (s == null) return false; // nobody would tell Gemini's screens from Google's
+        if (QuietMode.active(c) && !QuietMode.allowed(c, Protection.GEMINI)) { // only calls now
+            QuietMode.tell(c);
+            return true;
+        }
         s.main.post(() -> {
             if (GeminiPass.needed(s)) s.openGemini(false);
-            s.startGemini();
+            else s.askedForGemini();
+            s.popUp(how);
         });
         return true;
+    }
+
+    /**
+     * Gemini's small pop-up over the app that is open, as the button does on any phone: Google is awake, so the button is lent back to it and pressed once
+     * more. Where that does not bring it up (another assistant was chosen, a phone without that call), Gemini opens as a whole app.
+     */
+    private void popUp(int how) {
+        if (GeminiPass.on() && !GeminiPass.awake()) {
+            main.postDelayed(() -> popUp(how), 40);
+            return;
+        }
+        boolean cameBack = now0() - popUpAt < AssistKey.LENT_MS; // the press came straight back to LockGuard: never round and round
+        popUpAt = now0();
+        boolean pressed = !cameBack && GeminiPass.on() && AssistKey.lend(this) && AssistKey.press(this, how);
+        if (geminiWork != null) geminiWork.postDelayed(() -> Protection.holdSuspended(this), AssistKey.LENT_MS + 100); // the button is LockGuard's again
+        note(pressed ? "asked for the pop-up" : "the whole app" + (cameBack ? " (the press came back)" : ""));
+        if (!pressed) {
+            startGemini();
+            return;
+        }
+        main.postDelayed(() -> {
+            if (geminiCame || !GeminiPass.on()) return;
+            note("no pop-up came, the whole app");
+            startGemini();
+        }, 3500);
+    }
+
+    private void note(String what) {
+        geminiButton = new java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.US).format(new java.util.Date()) + " " + what;
     }
 
     /**
@@ -385,13 +428,27 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /** What came to the front while Google is awake for Gemini. */
-    private void geminiWindow(String pkg, String owner) {
+    private void geminiWindow(String pkg, String owner, CharSequence cls) {
         if (Protection.GEMINI.equals(owner) || Protection.GEMINI.equals(pkg)) {
             GeminiPass.seen();
-            if (Protection.GOOGLE.equals(pkg)) main.postDelayed(uncover, 120);
+            if (!Protection.GOOGLE.equals(pkg)) return;
+            if (!geminiCame && popUpAt >= geminiTapAt) {
+                String name = String.valueOf(cls);
+                note(name.substring(name.lastIndexOf('.') + 1) + " came up after " + (now0() - geminiTapAt) + " ms");
+            }
+            geminiCame = true;
+            main.postDelayed(uncover, 120);
         } else if (!isHome(pkg)) main.postDelayed(uncover, 120); // it was something else after all
-        else if (now0() - geminiTapAt > 2500) main.postDelayed(geminiGone, 400);
+        else { // back on the home screen, or not there yet: a slow phone takes seconds to bring Gemini up
+            main.removeCallbacks(geminiGone);
+            main.postDelayed(geminiGone, Math.max(400, (geminiCame ? 2500 : 6000) - (now0() - geminiTapAt)));
+        }
     }
+
+    /** Gemini's pop-up lies over another app, and that one goes on reporting things of its own: it is only in front once the pop-up is really gone. */
+    private final Runnable popUpGone = () -> {
+        if (!inFront(Protection.GOOGLE)) embeddedOwner = null;
+    };
 
     /** What was pressed before Android's box came, for the log. The words only from the home screen and the status bar, never from inside an app. */
     private String pressed() {
@@ -402,7 +459,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private final Runnable geminiGone = () -> {
-        if (GeminiPass.on() && !inFront(Protection.GOOGLE) && geminiWork != null) geminiWork.post(() -> GeminiPass.sleep(this));
+        if (GeminiPass.on() && isHome(frontPkg()) && geminiWork != null) geminiWork.post(() -> GeminiPass.sleep(this));
     };
 
     /** Left some other way: another app, the screen off. */
@@ -411,9 +468,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         public void run() {
             if (!GeminiPass.on()) return;
             android.os.PowerManager pm = (android.os.PowerManager) getSystemService(POWER_SERVICE);
-            if (Protection.GEMINI.equals(embeddedOwner) && inFront(Protection.GOOGLE) && (pm == null || pm.isInteractive())) GeminiPass.seen();
-            if (GeminiPass.left() && geminiWork != null) geminiWork.post(() -> GeminiPass.sleep(BlockAccessibilityService.this));
-            else main.postDelayed(this, 10_000);
+            boolean lit = pm == null || pm.isInteractive();
+            if (lit && Protection.GEMINI.equals(embeddedOwner) && inFront(Protection.GOOGLE)) GeminiPass.seen();
+            boolean home = lit && now0() - geminiTapAt > 6000 && isHome(frontPkg()); // a pop-up over the home screen can close without a word from that
+            if ((home || GeminiPass.left()) && geminiWork != null) geminiWork.post(() -> GeminiPass.sleep(BlockAccessibilityService.this));
+            else main.postDelayed(this, 5_000);
         }
     };
 
@@ -693,11 +752,16 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private boolean inFront(String pkg) {
+        return pkg.equals(frontPkg());
+    }
+
+    /** The app whose window is in front; "" while that is not known. */
+    private String frontPkg() {
         try {
             AccessibilityNodeInfo root = getRootInActiveWindow();
-            return root != null && root.getPackageName() != null && pkg.contentEquals(root.getPackageName());
+            return root == null || root.getPackageName() == null ? "" : root.getPackageName().toString();
         } catch (Exception e) {
-            return false;
+            return "";
         }
     }
 
@@ -794,7 +858,13 @@ public class BlockAccessibilityService extends AccessibilityService {
             String eo = Protection.embeddedOwner(pkg, clsCs.toString());
             if (Protection.GOOGLE.equals(pkg)) {
                 if (eo != null || Protection.googleScreen(this, clsCs.toString())) embeddedOwner = eo; // a pop-up changes nothing: it is on the same screen
-            } else if (!Protection.isOverlayPackage(pkg)) embeddedOwner = null; // keyboard, status bar: the same screen is still in front
+                if (eo != null) geminiNamed = true;
+            } else if (!Protection.isOverlayPackage(pkg)) { // keyboard, status bar: the same screen is still in front
+                if (embeddedOwner != null && GeminiPass.on() && inFront(Protection.GOOGLE)) {
+                    main.removeCallbacks(popUpGone);
+                    main.postDelayed(popUpGone, 300);
+                } else embeddedOwner = null;
+            }
         }
         // The Gemini app hands over to a Google screen that draws nothing at first (a hand-over step): for a few seconds after the
         // Gemini app opens, Google's windows are Gemini's, even before the real Gemini screen reports its name.
@@ -808,7 +878,16 @@ public class BlockAccessibilityService extends AccessibilityService {
         final String owner = Protection.GOOGLE.equals(pkg)
                 ? (embeddedOwner != null ? embeddedOwner : unnamed && (now - lastGeminiAppAt < 4000 || geminiTapped || (GeminiPass.on() && now - geminiTapAt < 8000)) ? Protection.GEMINI : pkg)
                 : pkg;
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && GeminiPass.on() && !Protection.isOverlayPackage(pkg)) geminiWindow(pkg, owner);
+        // Off, unless switched on over a cable for a look: adb shell setprop log.tag.LGEVT DEBUG
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && android.util.Log.isLoggable("LGEVT", android.util.Log.DEBUG)) {
+            android.util.Log.d("LGEVT", pkg + " / " + clsCs + " | front " + frontPkg() + " | counts as " + owner + (GeminiPass.on() ? " | Google awake for Gemini" : ""));
+        }
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && GeminiPass.on() && !Protection.isOverlayPackage(pkg)) {
+            // The first window that comes when Gemini was asked for may be its pop-up, which is not a screen with a name on every phone: Gemini's for as long as it is up.
+            if (Protection.GOOGLE.equals(pkg) && embeddedOwner == null && Protection.GEMINI.equals(owner) && !geminiNamed && clsCs != null
+                    && !Protection.googleScreen(this, clsCs.toString()) && inFront(Protection.GOOGLE)) embeddedOwner = Protection.GEMINI;
+            geminiWindow(pkg, owner, clsCs);
+        }
         if ((type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED || type == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
                 || (type == AccessibilityEvent.TYPE_VIEW_SCROLLED && Protection.GOOGLE.equals(pkg)))
                 && !pkg.equals(getPackageName()) && Protection.crashes(this, owner) && !EmergencyUnlock.isActive(this)
@@ -818,6 +897,10 @@ public class BlockAccessibilityService extends AccessibilityService {
             // blocked straight away.
             if (Protection.GOOGLE.equals(pkg) && Protection.GOOGLE.equals(owner) && embeddedOwner == null
                     && !Protection.crashes(this, Protection.GEMINI) && clsCs != null && !Protection.googleScreen(this, clsCs.toString())) { // it could still be Gemini
+                if (GeminiPass.on() && inFront(pkg) && Protection.googleScreenIsGemini(this)) { // it is, and Android already says so: no black sheet over it
+                    embeddedOwner = Protection.GEMINI;
+                    return;
+                }
                 if (!googleHold) {
                     googleHold = true;
                     coverNow(); // not even a first glimpse of the feed while we check which screen this is
@@ -834,7 +917,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             return;
         }
         // Shabbos mode: only calls and the chosen apps; anything else goes straight back to the home screen.
-        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !pkg.equals(getPackageName()) && QuietMode.active(this) && !QuietMode.allowed(this, pkg)) {
+        if (type == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !pkg.equals(getPackageName()) && QuietMode.active(this) && !QuietMode.allowed(this, owner)) {
             if (now - lastHomeAt > 400) {
                 lastHomeAt = now;
                 performGlobalAction(GLOBAL_ACTION_HOME);

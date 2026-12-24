@@ -357,6 +357,7 @@ public class AgentService extends Service {
         o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));
         o.put("fileApps", AppOrigin.report()); // not from an app store: no internet until the parent says so
         o.put("badBrowsers", BrowserCheck.report(this)); // they do not take the filter's certificate, so nothing opens in them
+        if (!BlockAccessibilityService.geminiButton.isEmpty()) o.put("geminiButton", BlockAccessibilityService.geminiButton); // how the side button was answered last
         // For the dashboard's health check: is each part actually working on the phone?
         o.put("filterRunning", DnsFilterVpnService.filterRunning);
         o.put("proxyRunning", TlsInspection.running());
