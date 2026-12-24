@@ -244,7 +244,7 @@ function essPictures(box,dv){
  card.append(choiceList([
   ['off','Show all pictures',''],
   ['nudity','Hide pictures that may show nudity','Everything else shows as it is.'],
-  ['skin','Hide those, and cover skin','Grey blocks over skin in every picture.'],
+  ['skin','Hide those, and cover skin','A smooth grey shape over the skin in every picture.'],
   ['none','No pictures at all','Pages load with text only.']],cur,function(v){
   if(v==='none')c.blockImages=true;else{c.blockImages=false;c.pictureGuard=v}
   save(v==='off'?'All pictures shown.':v==='none'?'Web pages load without pictures.':'Saved. Pictures are checked on the phone from the next check-in.')},'Pictures on web pages'));

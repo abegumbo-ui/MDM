@@ -28,8 +28,8 @@ import java.util.Map;
  * first and checked on the phone before the page gets it.
  * - "nudity": a picture that may show nudity (the same on-phone checker as photo alerts) is
  *   replaced by a plain grey picture of the same size.
- * - "skin": that, and every skin-coloured patch of every picture is covered with grey blocks
- *   (SkinMask: by colour, so faces and hands are covered too).
+ * - "skin": that, and the skin of people (faces and hands too) is covered by one smooth grey shape that
+ *   follows it (SkinModel: a model on the phone; by colour, in squares, if this build has no model).
  * Pictures that cannot be read are not shown. Tiny pictures (icons) and SVG drawings pass through.
  * Videos are not touched: Android plays them where the Browser cannot paint over them.
  */
@@ -147,9 +147,9 @@ final class PictureGuard {
                 }
             }
             com.familymdm.agent.sitepolicy.NudeDetect.People people = "all".equals(who) || dets == null ? null : new com.familymdm.agent.sitepolicy.NudeDetect.People(dets);
-            float colour = SkinMask.cover(px, w, h, people, who);
-            float parts = SkinMask.coverDetected(px, w, h, dets, people, who);
-            if (colour > 0 || parts > 0) {
+            float covered = SkinModel.cover(c, b, px, dets, people, who);
+            if (covered < 0) covered = SkinMask.cover(px, w, h, people, who) + SkinMask.coverDetected(px, w, h, dets, people, who);
+            if (covered > 0) {
                 b.setPixels(px, 0, w, 0, 0, w, h);
                 byte[] out = encode(b, w, h);
                 cache.put(key, out);

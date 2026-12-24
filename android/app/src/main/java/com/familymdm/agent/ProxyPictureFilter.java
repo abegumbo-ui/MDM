@@ -13,8 +13,8 @@ import java.io.ByteArrayOutputStream;
 /**
  * "Pictures in our Browser" for every browser that goes through Inspection (Chrome, Samsung
  * Internet, Edge...): each picture passes through here before the browser gets it, on the phone.
- * "nudity": a picture that may show nudity becomes plain grey. "skin": that, and grey blocks over
- * skin-coloured patches. The same checks as our own Browser (PictureGuard there).
+ * "nudity": a picture that may show nudity becomes plain grey. "skin": that, and the skin of people
+ * covered by one smooth grey shape (SkinModel). The same checks as our own Browser (PictureGuard there).
  */
 final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
     private static final int MAX_SIDE = 1024, TINY = 48;
@@ -60,14 +60,23 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         int[] px = new int[w * h];
         b.getPixels(px, 0, w, 0, 0, w, h);
         com.familymdm.agent.sitepolicy.NudeDetect.People people = "all".equals(who) ? null : NudeNetRunner.people(c, b);
-        if (SkinMask.cover(px, w, h, people, who) <= 0) return null;
+        float covered = SkinModel.cover(c, b, px, null, people, who);
+        if (covered < 0) covered = SkinMask.cover(px, w, h, people, who); // no model in this build: by colour, in squares
+        if (covered <= 0) return null;
         b.setPixels(px, 0, w, 0, 0, w, h);
-        return png(b);
+        return b.hasAlpha() ? png(b) : jpeg(b);
     }
 
     private static byte[] grey(int w, int h) {
         Bitmap one = Bitmap.createBitmap(new int[]{SkinMask.GREY}, 1, 1, Bitmap.Config.ARGB_8888);
         return png(Bitmap.createScaledBitmap(one, Math.max(1, Math.min(w, 2000)), Math.max(1, Math.min(h, 2000)), false));
+    }
+
+    /** Several times faster to make than PNG, and much smaller, for a photo without see-through parts. */
+    private static byte[] jpeg(Bitmap b) {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        b.compress(Bitmap.CompressFormat.JPEG, 88, out);
+        return out.toByteArray();
     }
 
     private static byte[] png(Bitmap b) {

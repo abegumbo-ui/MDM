@@ -1,8 +1,8 @@
 package com.familymdm.agent.sitepolicy;
 
 /**
- * "Cover skin" for pictures in our Browser: every skin-coloured patch of a picture is painted over
- * with grey blocks. It goes by colour only (the well-known RGB + YCbCr skin rules from Kovac et al.
+ * "Cover skin" by colour: every skin-coloured patch of a picture is painted over with grey blocks. Only used when
+ * the skin model is not there (SkinShape is the real one, one smooth shape). It goes by colour only (the well-known RGB + YCbCr skin rules from Kovac et al.
  * and Chai & Ngan), so faces, hands, wood, sand and beige walls are covered too -- it is meant for
  * the strictest setups. Plain Java on raw pixels so it can be checked off the phone (SkinMaskCheck).
  */

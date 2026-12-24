@@ -1,13 +1,13 @@
 // "Cover skin" for videos in the family Browser (added to each page by Guard.videoScript).
 // A see-through layer is laid exactly over each video's picture; on every frame the phone's
-// graphics chip paints grey blocks wherever it sees skin (the same rules as SkinMask.java for
-// pictures). A video that cannot be read (protected or from a site that forbids it) is covered
+// graphics chip paints a smooth grey shape wherever it sees skin (by colour, the same rules as
+// SkinMask.java). A video that cannot be read (protected or from a site that forbids it) is covered
 // completely. Nothing leaves the phone.
 (function () {
   if (window.__mdmVideoSkin) return;
   window.__mdmVideoSkin = true;
 
-  var CELL = 10; // block size in CSS pixels
+  var CELL = 9; // how far around each point it looks, in CSS pixels: this is what makes the shape smooth
   var VS = 'attribute vec2 p;void main(){gl_Position=vec4(p,0.0,1.0);}';
   var FS = [
     'precision mediump float;',
@@ -17,10 +17,11 @@
     ' if(!(r>95.0&&g>40.0&&b>20.0&&mx-mn>15.0&&abs(r-g)>15.0&&r>g&&r>b))return false;',
     ' float cb=128.0-0.168736*r-0.331264*g+0.5*b;float cr=128.0+0.5*r-0.418688*g-0.081312*b;',
     ' return cb>=77.0&&cb<=127.0&&cr>=133.0&&cr<=173.0;}',
-    'void main(){vec2 base=floor(gl_FragCoord.xy/cell)*cell;float n=0.0;',
-    ' for(int i=0;i<3;i++)for(int j=0;j<3;j++){vec2 q=(base+(vec2(float(i),float(j))+0.5)*cell/3.0)/size;',
-    '  if(skin(texture2D(v,q).rgb))n+=1.0;}',
-    ' gl_FragColor=n>=3.0?vec4(0.62,0.62,0.62,1.0):vec4(0.0);}'
+    // Each point asks 21 points around it (nearer ones count more); the cover follows the outline with a soft edge.
+    'void main(){float n=0.0,all=0.0;',
+    ' for(int i=-2;i<=2;i++)for(int j=-2;j<=2;j++){vec2 o=vec2(float(i),float(j));float d=dot(o,o);if(d>5.0)continue;',
+    '  float k=1.0-d/8.0;all+=k;if(skin(texture2D(v,(gl_FragCoord.xy+o*cell/2.0)/size).rgb))n+=k;}',
+    ' float t=smoothstep(0.24,0.40,n/all);gl_FragColor=vec4(vec3(0.62)*t,t);}'
   ].join('\n');
 
   // A video shown full screen by itself could not carry the layer: full screen its box instead.

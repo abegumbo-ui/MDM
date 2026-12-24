@@ -16,3 +16,9 @@ Changes made here (the family dashboard's rules):
 licensed under the GNU Affero General Public License v3.0. It is converted for the phone by
 .github/workflows/nsfw-model.yml (nudenet320.tflite in the "models" release). The full source of this
 app and of the MDM Agent, which also uses it, is public at https://github.com/abegumbo-ui/MDM.
+
+## MediaPipe selfie multiclass segmenter (skin model)
+
+"Cover skin" uses Google's MediaPipe SelfieMulticlass (256x256) model, unchanged, under the Apache License 2.0
+(https://huggingface.co/litert-community/MediaPipe-ImageSegmenter-Selfie-Multiclass). It is "skinshape.tflite" in the
+"models" release; the licence text is in SKINSHAPE-LICENSE.txt there.

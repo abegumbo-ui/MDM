@@ -1,0 +1,263 @@
+package com.familymdm.agent.sitepolicy;
+
+import java.util.List;
+
+/**
+ * "Cover skin" as one smooth shape that follows the skin, instead of small squares.
+ *
+ * A model on the phone (Google's MediaPipe selfie multiclass segmenter, Apache-2.0) says for every point of a picture
+ * what it is: background, hair, body skin, face skin, clothes or something worn. This class prepares the picture for it,
+ * puts its answers together, follows the real outline in the picture, and paints. Because it goes by what a thing IS and
+ * not by its colour, wood, sand and orange cloth stay, and dark skin and black-and-white photos are covered.
+ *
+ * The colour rule (SkinMask) is only a second opinion here, on people the model already found. Plain Java on raw pixels,
+ * so it can be checked off the phone (SkinShapeCheck).
+ */
+public final class SkinShape {
+    /** The model looks at 256 x 256 points and gives six numbers for each. */
+    public static final int SIDE = 256, KINDS = 6;
+    private static final int BACKGROUND = 0, BODY = 2, FACE = 3;
+    /** The outline is worked out on a picture of at most this size, then laid over the real one. */
+    private static final int WORK = 512;
+    /** From this much certainty the cover starts, and from this much it is solid (a soft edge in between). */
+    private static final float FROM = 0.28f, SOLID = 0.42f;
+
+    private final int w, h, gw, gh;
+    private final float[] skin, back, other;
+    /** How much of the picture is people (0..1), as far as seen. */
+    private float people;
+
+    /** For a picture of w x h pixels. */
+    public SkinShape(int w, int h) {
+        this.w = w;
+        this.h = h;
+        float k = Math.min(1f, WORK / (float) Math.max(w, h));
+        gw = Math.max(1, Math.round(w * k));
+        gh = Math.max(1, Math.round(h * k));
+        skin = new float[gw * gh];
+        back = new float[gw * gh];
+        other = new float[gw * gh];
+        java.util.Arrays.fill(back, 1f);
+    }
+
+    /** 256 x 256 pixels, as the model wants them: red, green, blue from -1 to 1. */
+    public static float[] input(int[] px) {
+        float[] in = new float[SIDE * SIDE * 3];
+        for (int i = 0, o = 0; i < SIDE * SIDE; i++) {
+            int p = px[i];
+            in[o++] = ((p >> 16) & 0xFF) / 127.5f - 1f;
+            in[o++] = ((p >> 8) & 0xFF) / 127.5f - 1f;
+            in[o++] = (p & 0xFF) / 127.5f - 1f;
+        }
+        return in;
+    }
+
+    /**
+     * After the first look at the whole picture: which parts deserve a closer look ({x, y, width, height} each).
+     * Only a bigger picture with people in it who do not already fill it: two overlapping halves, so that smaller
+     * people are seen too.
+     */
+    public int[][] closer() {
+        if (people < 0.0025f || people > 0.4f || Math.max(w, h) < 420) return new int[0][];
+        if (w >= h) {
+            int part = Math.min(w, Math.max(h, Math.round(w * 0.58f)));
+            return new int[][]{{0, 0, part, h}, {w - part, 0, part, h}};
+        }
+        int part = Math.min(h, Math.max(w, Math.round(h * 0.58f)));
+        return new int[][]{{0, 0, w, part}, {0, h - part, w, part}};
+    }
+
+    /** Adds what the model said (SIDE x SIDE x KINDS numbers) about the part {x, y, width, height} of the picture. */
+    public void add(float[] out, int[] part) {
+        float[] s = new float[SIDE * SIDE], b = new float[SIDE * SIDE], c = new float[SIDE * SIDE];
+        int person = 0;
+        for (int i = 0; i < SIDE * SIDE; i++) {
+            // The model gives plain scores: turn the six of each point into shares that add up to 1.
+            float max = Float.NEGATIVE_INFINITY;
+            for (int k = 0; k < KINDS; k++) max = Math.max(max, out[i * KINDS + k]);
+            double sum = 0;
+            double[] e = new double[KINDS];
+            for (int k = 0; k < KINDS; k++) sum += e[k] = Math.exp(out[i * KINDS + k] - max);
+            s[i] = (float) ((e[BODY] + e[FACE]) / sum);
+            b[i] = (float) (e[BACKGROUND] / sum);
+            c[i] = 1 - s[i] - b[i]; // hair, clothes, something worn or held
+            if (b[i] < 0.5f) person++;
+        }
+        people = Math.max(people, person / (float) (SIDE * SIDE));
+        float kx = gw / (float) w, ky = gh / (float) h;
+        int x1 = Math.max(0, Math.round(part[0] * kx)), y1 = Math.max(0, Math.round(part[1] * ky));
+        int x2 = Math.min(gw, Math.round((part[0] + part[2]) * kx)), y2 = Math.min(gh, Math.round((part[1] + part[3]) * ky));
+        for (int y = y1; y < y2; y++) {
+            float v = (y + 0.5f - y1) / Math.max(1, y2 - y1) * SIDE - 0.5f;
+            for (int x = x1; x < x2; x++) {
+                float u = (x + 0.5f - x1) / Math.max(1, x2 - x1) * SIDE - 0.5f;
+                int i = y * gw + x;
+                skin[i] = Math.max(skin[i], at(s, SIDE, SIDE, u, v));
+                back[i] = Math.min(back[i], at(b, SIDE, SIDE, u, v));
+                other[i] = Math.max(other[i], at(c, SIDE, SIDE, u, v));
+            }
+        }
+    }
+
+    /** The value between four neighbouring points. */
+    private static float at(float[] a, int aw, int ah, float x, float y) {
+        x = Math.max(0, Math.min(aw - 1, x));
+        y = Math.max(0, Math.min(ah - 1, y));
+        int x0 = (int) x, y0 = (int) y, xn = Math.min(aw - 1, x0 + 1), yn = Math.min(ah - 1, y0 + 1);
+        float fx = x - x0, fy = y - y0;
+        return (a[y0 * aw + x0] * (1 - fx) + a[y0 * aw + xn] * fx) * (1 - fy) + (a[yn * aw + x0] * (1 - fx) + a[yn * aw + xn] * fx) * fy;
+    }
+
+    /**
+     * Paints the skin over in place; returns how much of the picture was covered (0..1).
+     *
+     * @param dets   bare body parts from the other detector, or null: they are covered too, whatever the model thought
+     * @param people whose skin is where, for who = "women" or "men" (null or anything else: everyone's)
+     */
+    public float paint(int[] px, List<NudeDetect.Det> dets, NudeDetect.People people, String who) {
+        int n = gw * gh;
+        float[] light = new float[n], sure = new float[n];
+        boolean everyone = people == null || !("women".equals(who) || "men".equals(who));
+        for (int y = 0; y < gh; y++) {
+            int sy1 = (int) ((long) y * h / gh), sy2 = Math.max(sy1 + 1, (int) ((long) (y + 1) * h / gh));
+            for (int x = 0; x < gw; x++) {
+                int sx1 = (int) ((long) x * w / gw), sx2 = Math.max(sx1 + 1, (int) ((long) (x + 1) * w / gw));
+                int r = 0, g = 0, b = 0, a = 0, m = 0;
+                for (int sy = sy1; sy < sy2; sy++) for (int sx = sx1; sx < sx2; sx++) {
+                    int p = px[sy * w + sx];
+                    a += p >>> 24;
+                    r += (p >> 16) & 0xFF;
+                    g += (p >> 8) & 0xFF;
+                    b += p & 0xFF;
+                    m++;
+                }
+                int i = y * gw + x;
+                light[i] = (0.299f * r + 0.587f * g + 0.114f * b) / (255f * m);
+                float v = skin[i];
+                // Second opinion: skin-coloured, on a person, and not hair, clothes or a thing (a ball, a bag).
+                if (v < 0.6f && back[i] < 0.35f && other[i] < 0.45f && SkinMask.isSkin(((a / m) << 24) | ((r / m) << 16) | ((g / m) << 8) | (b / m))) v = 0.6f;
+                sure[i] = v;
+            }
+        }
+        if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d);
+        if (!everyone) {
+            for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++)
+                if (sure[y * gw + x] > 0 && !people.cover((x + 0.5f) * w / gw, (y + 0.5f) * h / gh, who)) sure[y * gw + x] = 0;
+        }
+        float most = 0;
+        for (float v : sure) most = Math.max(most, v);
+        if (most < FROM) return 0;
+
+        float[] cover = outline(light, sure);
+        for (int i = 0; i < n; i++) {
+            float t = Math.max(0, Math.min(1, (cover[i] - FROM) / (SOLID - FROM)));
+            cover[i] = t * t * (3 - 2 * t);
+        }
+        fillHoles(cover);
+
+        double covered = 0;
+        int cr = (SkinMask.GREY >> 16) & 0xFF, cg = (SkinMask.GREY >> 8) & 0xFF, cb = SkinMask.GREY & 0xFF;
+        for (int y = 0; y < h; y++) {
+            float v = (y + 0.5f) * gh / h - 0.5f;
+            for (int x = 0; x < w; x++) {
+                float t = at(cover, gw, gh, (x + 0.5f) * gw / w - 0.5f, v);
+                if (t < 0.004f) continue;
+                covered += t;
+                int p = px[y * w + x];
+                int r = Math.round(((p >> 16) & 0xFF) * (1 - t) + cr * t), g = Math.round(((p >> 8) & 0xFF) * (1 - t) + cg * t), b = Math.round((p & 0xFF) * (1 - t) + cb * t);
+                px[y * w + x] = (p & 0xFF000000) | (r << 16) | (g << 8) | b;
+            }
+        }
+        return (float) (covered / ((double) w * h));
+    }
+
+    /** A bare body part the other detector found: an oval over it, a little larger than its box. */
+    private void oval(float[] sure, NudeDetect.Det d) {
+        float cx = (d.x + d.w / 2f) * gw / w, cy = (d.y + d.h / 2f) * gh / h;
+        float rx = Math.max(2, d.w * 0.68f * gw / w), ry = Math.max(2, d.h * 0.68f * gh / h);
+        for (int y = Math.max(0, (int) (cy - ry)); y <= Math.min(gh - 1, (int) (cy + ry)); y++) {
+            for (int x = Math.max(0, (int) (cx - rx)); x <= Math.min(gw - 1, (int) (cx + rx)); x++) {
+                float dx = (x - cx) / rx, dy = (y - cy) / ry;
+                if (dx * dx + dy * dy <= 1) sure[y * gw + x] = 1f;
+            }
+        }
+    }
+
+    /**
+     * The model's answer is coarse, so its edge is moved to the edge that is really in the picture (a "guided filter",
+     * He, Sun and Tang), and never drawn tighter than the model's own answer.
+     */
+    private float[] outline(float[] light, float[] sure) {
+        int n = gw * gh, r = Math.max(3, Math.round(Math.max(gw, gh) / 110f));
+        float[] lp = new float[n], ll = new float[n];
+        for (int i = 0; i < n; i++) {
+            lp[i] = light[i] * sure[i];
+            ll[i] = light[i] * light[i];
+        }
+        float[] ml = blur(light, r), mp = blur(sure, r), mlp = blur(lp, r), mll = blur(ll, r);
+        float[] a = new float[n], b = new float[n];
+        for (int i = 0; i < n; i++) {
+            a[i] = (mlp[i] - ml[i] * mp[i]) / (mll[i] - ml[i] * ml[i] + 1e-3f);
+            b[i] = mp[i] - a[i] * ml[i];
+        }
+        a = blur(a, r);
+        b = blur(b, r);
+        float[] soft = blur(sure, r / 2), out = new float[n];
+        for (int i = 0; i < n; i++) out[i] = Math.max(a[i] * light[i] + b[i], soft[i]);
+        return blur(blur(out, 1), 1);
+    }
+
+    /** The average of the (2r+1) x (2r+1) points around each point. */
+    private float[] blur(float[] a, int r) {
+        if (r < 1) return a.clone();
+        float[] t = new float[a.length], o = new float[a.length];
+        for (int y = 0; y < gh; y++) {
+            float sum = 0;
+            int row = y * gw;
+            for (int x = -r; x <= r; x++) sum += a[row + Math.max(0, Math.min(gw - 1, x))];
+            for (int x = 0; x < gw; x++) {
+                t[row + x] = sum / (2 * r + 1);
+                sum += a[row + Math.min(gw - 1, x + r + 1)] - a[row + Math.max(0, x - r)];
+            }
+        }
+        for (int x = 0; x < gw; x++) {
+            float sum = 0;
+            for (int y = -r; y <= r; y++) sum += t[Math.max(0, Math.min(gh - 1, y)) * gw + x];
+            for (int y = 0; y < gh; y++) {
+                o[y * gw + x] = sum / (2 * r + 1);
+                sum += t[Math.min(gh - 1, y + r + 1) * gw + x] - t[Math.max(0, y - r) * gw + x];
+            }
+        }
+        return o;
+    }
+
+    /** Little holes inside the shape (an eye, a shiny spot) are closed; a real gap (between an arm and the body) stays. */
+    private void fillHoles(float[] cover) {
+        int n = gw * gh, small = Math.max(12, n / 170);
+        boolean[] seen = new boolean[n];
+        int[] todo = new int[n];
+        for (int s = 0; s < n; s++) {
+            if (seen[s] || cover[s] >= 0.5f) continue;
+            int from = 0, to = 0;
+            boolean edge = false;
+            todo[to++] = s;
+            seen[s] = true;
+            while (from < to) {
+                int i = todo[from++], x = i % gw, y = i / gw;
+                if (x == 0 || y == 0 || x == gw - 1 || y == gh - 1) edge = true;
+                if (x > 0 && !seen[i - 1] && cover[i - 1] < 0.5f) { seen[i - 1] = true; todo[to++] = i - 1; }
+                if (x < gw - 1 && !seen[i + 1] && cover[i + 1] < 0.5f) { seen[i + 1] = true; todo[to++] = i + 1; }
+                if (y > 0 && !seen[i - gw] && cover[i - gw] < 0.5f) { seen[i - gw] = true; todo[to++] = i - gw; }
+                if (y < gh - 1 && !seen[i + gw] && cover[i + gw] < 0.5f) { seen[i + gw] = true; todo[to++] = i + gw; }
+            }
+            if (edge || to > small) continue;
+            for (int k = 0; k < to; k++) {
+                int i = todo[k];
+                for (int dy = -1; dy <= 1; dy++) for (int dx = -1; dx <= 1; dx++) {
+                    int x = i % gw + dx, y = i / gw + dy;
+                    if (x >= 0 && y >= 0 && x < gw && y < gh) cover[y * gw + x] = 1f;
+                }
+            }
+        }
+    }
+}
