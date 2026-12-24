@@ -49,6 +49,7 @@ function simpleAppsPage(box,d){
   for(const a of list)rows.append(h('div',{class:'papp','data-find':((a.l||'')+' '+a.p).toLowerCase()},appIconEl(a,40),h('div',{class:'grow'},h('div',{class:'ct'},a.l||a.p)),
    sw(on(a),function(v){c.apps=Object.assign({},c.apps);if(v)c.apps[a.p]={mode:'allow',label:a.l||a.p};else delete c.apps[a.p];saveConfigFor(d,(a.l||a.p)+(v?' is open.':' is closed.')).catch(function(e){snack(e.message,1);load()})})));
   box.append(rows,h('div',{class:'mute small planhint'},'Phone, messages, camera and clock always work.'))}
+ simpleMore(box,'What they can ask for',function(){goTo('apps','blocking')});
  simpleMore(box,'One app at a time, time limits, installing',function(){goTo('apps','main')})}
 
 /* ----- internet ----- */

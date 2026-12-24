@@ -1,0 +1,64 @@
+package com.familymdm.agent;
+
+import android.content.Context;
+
+import com.familymdm.agent.sitepolicy.SitePolicy;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * What may be asked for. A closed app or website whose kind is not up for discussion (the plan says which, the parent can change it: policy askOff)
+ * shows the block page without "Ask to open it", and is not offered anywhere else in the app either. Nothing ever says why the button is missing.
+ */
+final class AskRules {
+    private AskRules() {}
+
+    /** Is there a parent to ask, and may they be asked at all (policy blockAppeal)? */
+    static boolean any(Context c) {
+        return !Agent.standalone(c) && Agent.prefs(c).getString("token", null) != null && AppBlockedActivity.appealOn(c);
+    }
+
+    private static JSONArray off(Context c, String what) {
+        JSONObject o = DayView.policy(c).optJSONObject("askOff");
+        JSONArray a = o == null ? null : o.optJSONArray(what);
+        return a == null ? new JSONArray() : a;
+    }
+
+    private static boolean has(JSONArray a, String s) {
+        for (int i = 0; i < a.length(); i++) if (s.equals(a.optString(i))) return true;
+        return false;
+    }
+
+    /** May they ask for this closed app? */
+    static boolean app(Context c, String pkg) {
+        if (pkg == null || !any(c)) return false;
+        if (StoreAccess.PKG.equals(pkg)) return UserActivity.menuOn(c, "store");
+        return UserActivity.menuOn(c, "app") && !AppBlockedActivity.look(c, pkg).optBoolean("noAsk", false) && !has(off(c, "apps"), pkg);
+    }
+
+    /** Is there a closed app on this phone that they may ask for? */
+    static boolean someApp(Context c) {
+        if (!any(c) || !UserActivity.menuOn(c, "app")) return false;
+        MyAppsActivity.Lists l = MyAppsActivity.Lists.of(c);
+        for (String[] x : l.waiting) if (app(c, x[0])) return true;
+        for (String[] x : l.locked) if (app(c, x[0])) return true;
+        return false;
+    }
+
+    /** May they ask for websites at all? */
+    static boolean sites(Context c) {
+        return any(c) && UserActivity.menuOn(c, "site") && !has(off(c, "sites"), "*");
+    }
+
+    /** May they ask for this website? Its kind is the one of the filter's lists it is on. */
+    static boolean site(Context c, String url) {
+        if (!sites(c)) return false;
+        JSONArray kinds = off(c, "sites");
+        String host = SitePolicy.hostOf(url);
+        if (kinds.length() == 0 || host == null) return true;
+        if (has(kinds, "adult") && SitePolicy.isBlockedAdult(url)) return false;
+        String kind = WebFilter.blockingList(c, host.toLowerCase(java.util.Locale.ROOT));
+        return kind == null || !has(kinds, kind);
+    }
+}

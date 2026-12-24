@@ -267,6 +267,31 @@ export function assistantReply(input0, ctx0) {
       if (g.length < 120) {
       // ---- Round 24 ----
       const linkTo = (s, l) => say(s, [], { links: [l] });
+      // ---- What can be asked for ---- "he can't ask for games", "don't let him ask for anything", "let him ask for tiktok".
+      if (/\bask(?:ing|s)?\b/.test(g) && /\b(?:ask(?:ing|s)?(?: me| you| us)? (?:for|to open|about)|ask for anything|asking|no ask button)\b/.test(g) && /\b(?:he|she|they|him|her|them|kids?|son|daughter|turn|stop|block|no)\b/.test(g) && !/\b(?:time|help|minutes?|hours?|what did|did (?:he|she|they)|has (?:he|she)|when|why|who|how many)\b/.test(g)) {
+        const no = /\b(?:cant|cannot|can not|dont|do not|not|never|no|stop|block|shouldnt|without|turn off)\b/.test(g), yes = !no && /\b(?:let|allow|can|may|turn on)\b/.test(g);
+        const W = { browsers: /\bbrowsers?\b/, around: /\bvpns?\b|\bclones?\b/, social: /\bsocial(?: media)?\b/, dating: /\bdating\b/, ai: /\bai\b|\bchat ?bots?\b/, video: /\bvideo apps?\b|\btv\b|\bstreaming\b/, games: /\bgames?\b/, news: /\bnews\b/, shopping: /\bshopping\b/, music: /\bmusic\b/, messaging: /\bmessaging\b/, email: /\be?mail\b/, stores: /\bapp stores?\b/ };
+        const S = { adult: /\b(?:adult|porn\w*)\b/, gambling: /\bgambling\b/, drugs: /\bdrugs?\b/, scams: /\bscams?\b/, piracy: /\bpiracy\b/ };
+        const link = { links: [place("What they can ask for", "apps", "blocking")] }, base = ctxO.noAskByPlan || { apps: [], sites: [] }, own = cfg.askOff || {}, now = { apps: own.apps || base.apps, sites: own.sites || base.sites };
+        const one = appIn(g), kindsSaid = Object.keys(W).filter((k) => W[k].test(g)), sitesSaid = Object.keys(S).filter((k) => S[k].test(g)), web = /\b(?:web ?sites?|sites?|web ?pages?)\b/.test(g), names = (ctxO.kindNames || []), nm = (k) => ((names.find((x) => x[0] === k) || [k, k])[1]).toLowerCase();
+        if (no || yes) {
+          if (one && !kindsSaid.length) {
+            const looks = JSON.parse(JSON.stringify(cfg.blockLooks || {})), x = looks[one.p] || {}; if (no) x.noAsk = true; else delete x.noAsk; if (Object.keys(x).length) looks[one.p] = x; else delete looks[one.p];
+            return say(no ? one.l + ": its block page has no “Ask” button any more." : one.l + ": he can ask for it, unless its whole kind is closed to asking.", [{ type: "config", patch: { blockLooks: looks } }], link);
+          }
+          if (kindsSaid.length || sitesSaid.length || web) {
+            const next = { ...own }, flip = (list, said) => (no ? [...new Set([...list, ...said])] : list.filter((k) => !said.includes(k)));
+            if (kindsSaid.length && !(web && !/\bapps?\b/.test(g))) next.apps = flip(now.apps, kindsSaid);
+            const sw = sitesSaid.concat(web ? kindsSaid.filter((k) => (ctxO.siteKinds || []).some((x) => x[0] === k)) : []);
+            if (sw.length) next.sites = flip(now.sites.filter((k) => k !== "*"), sw); else if (web && !kindsSaid.length) next.sites = no ? ["*"] : now.sites.filter((k) => k !== "*");
+            const what = [...(next.apps !== own.apps && kindsSaid.length && next.apps ? kindsSaid.map(nm) : []), ...sw.map((k) => k + " websites"), ...(web && !kindsSaid.length && !sitesSaid.length ? ["websites"] : [])].join(", ");
+            return say(no ? "Nobody can ask for " + what + " on this phone any more: the block page has no “Ask” button there." : "They can ask for " + what + " again.", [{ type: "config", patch: { askOff: next, ...(yes && cfg.blockAppeal === false ? { blockAppeal: true } : {}) } }], link);
+          }
+          if (/\b(?:anything|everything|at all|things|stuff|asking|ask button|apps?)\b/.test(g)) return (cfg.blockAppeal === false) === no
+            ? say(no ? "Asking is already off: the block page has no “Ask” button." : "They can already ask.", [], link)
+            : say(no ? "They can’t ask for closed apps and websites any more: the block page has no “Ask” button." : "They can ask again, except for what’s closed to asking.", [{ type: "config", patch: { blockAppeal: !no } }], link);
+        }
+      }
       // ---- Kinds of YouTube videos ---- "no music videos on youtube", "only educational videos on youtube", "open sports on youtube again".
       if (/\byoutube\b/.test(g) && !/\byoutube music\b|\bchannels?\b|\b(?:for|until|till|after|before|at|every|today|tonight|tomorrow|minutes?|hours?)\b/.test(g) && (ctxO.videoKinds || []).length) {
         const WORDS = { music: /\bmusic\b|\bsongs?\b/, sports: /\bsports?\b/, gaming: /\bgam(?:ing|es?)\b|\bgameplay\b/, entertainment: /\bentertainment\b/, comedy: /\bcomed(?:y|ies)\b|\bfunny\b/, film: /\bfilms?\b|\bmovies?\b|\banimations?\b|\bcartoons?\b/, people: /\bv?logs?\b|\bblogs?\b/,

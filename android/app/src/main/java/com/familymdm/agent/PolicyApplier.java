@@ -1285,6 +1285,11 @@ final class PolicyApplier {
             if ("custom".equals(filterTier)) filterTier = "open";
             String filterBase = policy.optString("browserFilterBase", "");
             String youtubeMode = policy.optString("youtubeMode", "channels");
+            JSONObject askRules = policy.optJSONObject("askOff");
+            JSONArray askSites = askRules == null ? null : askRules.optJSONArray("sites");
+            StringBuilder askKinds = new StringBuilder();
+            for (int i = 0; askSites != null && i < askSites.length(); i++) askKinds.append(i == 0 ? "" : ",").append(askSites.optString(i));
+            String askOff = AskRules.any(c) && UserActivity.menuOn(c, "site") ? askKinds.toString() : "-";
             JSONArray kindsArr = policy.optJSONArray("youtubeKinds");
             String youtubeKinds = kindsArr == null ? "" : kindsArr.toString(); // kinds of YouTube videos that do not play
             boolean blockImages = policy.optBoolean("blockImages", false);
@@ -1315,7 +1320,7 @@ final class PolicyApplier {
             JSONArray schedArr = policy.optJSONArray("siteSchedules");
             String siteSchedulesStr = schedArr == null || schedArr.length() == 0 || EmergencyUnlock.isActive(c) ? "" : schedArr.toString();
             String browserPictureLevel = PictureLevel.levelFor(policy, PictureLevel.OUR_BROWSER);
-            String cacheKey = "bundle5|" + youtubeKinds + "|" + policy.optString("pictureRemove", "nudity") + "|" + policy.optBoolean("pictureChipOff") + "|" + policy.optBoolean("coverWhole") + "|" + siteSchedulesStr + "|" + browserPictureLevel + "|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
+            String cacheKey = "bundle5|" + askOff + "|" + youtubeKinds + "|" + policy.optString("pictureRemove", "nudity") + "|" + policy.optBoolean("pictureChipOff") + "|" + policy.optBoolean("coverWhole") + "|" + siteSchedulesStr + "|" + browserPictureLevel + "|" + siteLimitsStr + "|" + siteFreeUntil + "|" + json + "|" + browseUntil + "|" + filterTier + "|" + filterBase + "|" + youtubeMode + "|" + blockImages + "|" + Arrays.toString(words) + "|" + blockImageSearch + "|" + pictureGuard + "|" + browserLook + "|" + Arrays.toString(noPictureSites) + "|" + skinWho + "|" + pictureSiteModes + "|" + videoSiteModes + "|" + Arrays.toString(adsCovered) + "|" + adsAutoCover + "|" + blockAdsB + "|" + policy.optBoolean("youtubeSearch", true) + "|" + policy.optString("youtubeSearchPictures", "hide") + "|" + policy.optBoolean("youtubeSignIn", false) + "|" + policy.optBoolean("downloads", true);
             // Only skip when the Browser really holds these rules now: it loses them when it is removed and
             // installed again, and then it would look "not connected" (the connect screen) until a rule changed.
             Bundle held = null;
@@ -1338,6 +1343,7 @@ final class PolicyApplier {
             b.putString("filterBase", filterBase);
             b.putString("youtubeMode", youtubeMode);
             b.putString("youtubeKinds", youtubeKinds);
+            b.putString("askOff", askOff); // what can't be asked for: "-" nothing can, or the kinds of websites
             b.putBoolean("blockImages", blockImages);
             b.putStringArray("blockedWords", words);
             b.putBoolean("blockImageSearch", blockImageSearch);

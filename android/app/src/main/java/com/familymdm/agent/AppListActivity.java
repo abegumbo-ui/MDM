@@ -129,7 +129,7 @@ public class AppListActivity extends Screen implements Ui.SubPage {
     }
 
     private void press(String pkg, String label) {
-        boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null, codes = UserActivity.menuOn(this, "codes");
+        boolean online = AskRules.app(this, pkg), codes = UserActivity.menuOn(this, "codes");
         if (!online && !codes) {
             Say.it(this, label + " is locked.", false);
             return;

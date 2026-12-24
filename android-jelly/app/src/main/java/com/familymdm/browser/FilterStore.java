@@ -372,6 +372,35 @@ final class FilterStore {
         loadedNames = names;
     }
 
+    /** What can't be asked for: "-" = nothing can; otherwise the kinds of websites, "*" = every one. */
+    static void setAskOff(Context c, String off) {
+        prefs(c).edit().putString("askOff", off == null ? "" : off).apply();
+    }
+
+    static boolean mayAsk(Context c) {
+        return !"-".equals(prefs(c).getString("askOff", ""));
+    }
+
+    /** May they ask for this website? Its kind is the list it is on. */
+    static boolean mayAsk(Context c, String url) {
+        String off = prefs(c).getString("askOff", "");
+        if (off.isEmpty()) return true;
+        java.util.List<String> kinds = java.util.Arrays.asList(off.split(","));
+        if (kinds.contains("-") || kinds.contains("*")) return false;
+        if (kinds.contains("adult") && com.familymdm.agent.sitepolicy.SitePolicy.isBlockedAdult(url)) return false;
+        String host = com.familymdm.agent.sitepolicy.SitePolicy.hostOf(url);
+        List<BlockList> l;
+        List<String> n;
+        synchronized (LOCK) {
+            ensureLoaded(c);
+            l = loaded;
+            n = loadedNames;
+        }
+        if (l == null || n == null || host == null) return true;
+        for (int i = 0; i < l.size(); i++) if (kinds.contains(n.get(i)) && BlockList.anyBlocks(java.util.Collections.singletonList(l.get(i)), host)) return false;
+        return true;
+    }
+
     /** Same as blocks(), but ignoring the ad list (a site whose ads load, covered). */
     static boolean blocksExceptAds(Context c, String host) {
         List<BlockList> l;

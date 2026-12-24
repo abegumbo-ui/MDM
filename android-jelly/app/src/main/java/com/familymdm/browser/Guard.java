@@ -87,6 +87,7 @@ public final class Guard {
             FilterStore.setPolicy(c, b.getString("filterTier", "off"), b.getString("filterBase", ""));
             FilterStore.setYoutubeMode(c, b.getString("youtubeMode", "channels"));
         FilterStore.setYoutubeKinds(c, b.getString("youtubeKinds", ""));
+        FilterStore.setAskOff(c, b.getString("askOff", ""));
             FilterStore.setBlockImages(c, b.getBoolean("blockImages", false));
             FilterStore.setBlockedWords(c, b.getStringArray("blockedWords"));
             FilterStore.setBlockImageSearch(c, b.getBoolean("blockImageSearch", false));
@@ -292,6 +293,7 @@ public final class Guard {
                 FilterStore.setPolicy(c, f == null ? "off" : f.optString("tier", "off"), f == null ? "" : f.optString("base", ""));
                 FilterStore.setYoutubeMode(c, f == null ? "channels" : f.optString("youtube", "channels"));
             FilterStore.setYoutubeKinds(c, f == null || f.optJSONArray("youtubeKinds") == null ? "" : f.optJSONArray("youtubeKinds").toString());
+            FilterStore.setAskOff(c, f == null ? "" : f.optString("askOff", ""));
                 FilterStore.setBlockImages(c, f != null && f.optBoolean("blockImages", false));
                 JSONArray fw = f == null ? null : f.optJSONArray("words");
                 String[] words = new String[fw == null ? 0 : fw.length()];
@@ -445,7 +447,7 @@ public final class Guard {
         }
         String ytMode = FilterStore.youtubeMode(c);
         if ("blocked".equals(ytMode) && SitePolicy.isYoutubeHost(SitePolicy.hostOf(url)))
-            return Decision.no(page("YouTube is off", esc(FilterStore.youtubeOffMessage(c)), askButton("https://www.youtube.com/", "Ask to open YouTube") + homeButton()));
+            return Decision.no(page("YouTube is off", esc(FilterStore.youtubeOffMessage(c)), (FilterStore.mayAsk(c, "https://www.youtube.com/") ? askButton("https://www.youtube.com/", "Ask to open YouTube") : "") + homeButton()));
         // A single allowed video opens in every mode, whatever extras its link carries (start time, share code).
         String videoId = SitePolicy.isYoutubeHost(SitePolicy.hostOf(url)) || "youtu.be".equals(SitePolicy.hostOf(url)) ? SitePolicy.youtubeVideoId(url) : null;
         // YouTube Music and YouTube are separate: a song opens on music.youtube.com only, a video everywhere else.
@@ -489,7 +491,7 @@ public final class Guard {
             return Decision.yes(noPics);
         if ("channels".equals(ytMode) && SitePolicy.isYoutubeHost(host))
             return Decision.no(notAllowed(url, "Only the YouTube channels and videos that were allowed open here.",
-                    askButton(url, "Ask for access") + homeButton()));
+                    (FilterStore.mayAsk(c) ? askButton(url, "Ask for access") : "") + homeButton()));
         if (mode == Mode.AGENT && browseWindow(c)) {
             reportOnce(c, url);
             return Decision.yes(noPics);
@@ -501,9 +503,10 @@ public final class Guard {
             FilterStore.refreshAsync(c, true);
             note = "<p class=n>The filter lists are still downloading. Until they are ready, only approved sites open. Try again in a minute.</p>";
         }
+        final boolean may = FilterStore.mayAsk(c, url);
         return Decision.no(note.isEmpty() && host != null
-                ? com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, null, com.familymdm.agent.sitepolicy.BlockedPage.ask(SCHEME + "://request", null, null, url, asked.contains(url) || asked.contains("https://" + host + "/"), SCHEME + "://back"))
-                : notAllowed(url, null, note + askButton(url, "Ask for this site") + homeButton()));
+                ? com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, null, com.familymdm.agent.sitepolicy.BlockedPage.ask(may ? SCHEME + "://request" : null, null, null, url, asked.contains(url) || asked.contains("https://" + host + "/"), SCHEME + "://back"))
+                : notAllowed(url, null, note + (may ? askButton(url, "Ask for this site") : "") + homeButton()));
     }
 
     private static boolean isYoutubeAddress(String url) {
@@ -947,7 +950,7 @@ public final class Guard {
                     target = "https://" + host + "/";
                     if (!page.replaceFirst("^https?://[^/?#]+/?", "").isEmpty()) note = ("Wants the whole site. " + (note == null ? "" : note)).trim();
                 }
-                if (!TextUtils.isEmpty(target)) {
+                if (!TextUtils.isEmpty(target) && (host != null && SitePolicy.isYoutubeHost(host) ? FilterStore.mayAsk(c) : FilterStore.mayAsk(c, target))) {
                     sendRequest(c, target, note, minutes(u.getQueryParameter("m")));
                     asked.add(target);
                 }

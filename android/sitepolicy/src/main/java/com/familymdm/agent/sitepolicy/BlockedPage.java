@@ -123,6 +123,7 @@ public final class BlockedPage {
         if (h == null) return null;
         String path = url.replaceFirst("^https?://[^/?#]+", "");
         boolean front = path.isEmpty() || path.equals("/");
+        if (ask == null && unlock == null) return "<a class=b href='" + esc(close) + "'>Back</a>";
         StringBuilder s = new StringBuilder("<div class=r>");
         if (ask != null) {
             s.append("<details><summary class='b").append(waiting ? " o" : "").append("'>").append(waiting ? "&#10003;&nbsp; Asked" : "Ask to open it").append("</summary>")

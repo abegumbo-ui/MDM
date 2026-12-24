@@ -261,22 +261,28 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     /**
-     * The icon of an app that is only closed, not frozen, was tapped on the home screen: it does open, so the screen is covered before its first
-     * page can show. Its name has to be all there is (a folder says that it is one).
+     * The icon of a locked app was tapped on the home screen: covered at once in the color of the block page, so that neither the app's first page
+     * (one that is only closed) nor Android's own box (a frozen one) is ever seen. Its name has to be all there is (a folder says that it is one).
      */
-    private String closedOnlyIcon(AccessibilityEvent event, String pkg) {
-        String all = Agent.prefs(this).getString("crashClose", "");
-        if (all.isEmpty() || EmergencyUnlock.isActive(this)) return null;
+    private String lockedIcon(AccessibilityEvent event, String pkg) {
+        java.util.Set<String> all = Agent.getSet(this, "heldSuspend");
+        for (String p : Agent.prefs(this).getString("crashClose", "").split(",")) if (!p.isEmpty()) all.add(p);
+        if (all.isEmpty() || EmergencyUnlock.isActive(this) || SelfSetup.released) return null;
         try {
             android.content.pm.PackageManager pm = getPackageManager();
             android.content.pm.ResolveInfo home = pm.resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
             if (home == null || home.activityInfo == null || !pkg.equals(home.activityInfo.packageName)) return null;
             java.util.List<CharSequence> said = new java.util.ArrayList<>(event.getText());
             if (event.getContentDescription() != null) said.add(event.getContentDescription());
-            for (String p : all.split(",")) {
-                if (p.isEmpty()) continue;
-                String label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
-                boolean only = !said.isEmpty();
+            if (said.isEmpty()) return null;
+            for (String p : all) {
+                String label;
+                try {
+                    label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
+                } catch (Exception gone) {
+                    continue;
+                }
+                boolean only = true;
                 for (CharSequence cs : said) only &= label.contentEquals(cs);
                 if (only) return p;
             }
@@ -290,10 +296,9 @@ public class BlockAccessibilityService extends AccessibilityService {
         coverNow(0xFF000000);
     }
 
-    /** The color of the block page that comes next for this app, so that the cover looks like that page opening; black when none of ours comes. */
+    /** The color of the block page that comes next for this app, so that the cover looks like that page opening. */
     private int pageColor(String pkg) {
         try {
-            if (!AppBlockedActivity.appealOn(this) || Protection.plainFrozen(this, pkg)) return 0xFF000000;
             String own = AppBlockedActivity.look(this, pkg).optString("color");
             return own.isEmpty() ? Theme.get(this).hero : android.graphics.Color.parseColor(own);
         } catch (Exception e) {
@@ -477,8 +482,8 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     private void showPage(long now) {
         lastNoteAt = now;
-        boolean shown = AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, boxFor.isEmpty() ? null : boxFor);
-        if (!shown) { // the parent turned the page with "Ask" off, or it did not open
+        boolean shown = AppBlockedActivity.show(this, boxFor.isEmpty() ? null : boxFor);
+        if (!shown) { // it did not open
             boxInFront = false;
             if (!boxFor.isEmpty()) {
                 lastNoteAt = 0;
@@ -487,11 +492,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** The page was started, but Android's box is still what is in front (a tap on the way, a slow phone): once more, at most three times. */
+    /** The page was started, but Android's box is still what is in front (a tap on the way, a slow phone): once more, and again, until it is gone. */
     private final Runnable boxCheck = new Runnable() {
         @Override
         public void run() {
-            if (!boxInFront || boxTries >= 3) return;
+            if (!boxInFront || boxTries >= 8) return;
             if (!inFront("com.android.settings") && !inFront("android")) return;
             boxTries++;
             showPage(now0());
@@ -509,6 +514,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         String text = sb.toString();
+        // A press on a widget (Google's search bar) says which app it belongs to, not its name.
+        if (now0() - lastClickAt < 3000 && lastClickPkg != null && Agent.getSet(this, "heldSuspend").contains(lastClickPkg)) return lastClickPkg;
         if (now0() - lastClickAt < 3000) text = text + " " + lastClickText;
         android.content.pm.PackageManager pm = getPackageManager();
         String best = null;
@@ -526,15 +533,16 @@ public class BlockAccessibilityService extends AccessibilityService {
     /** Is Android's box about one of the apps LockGuard froze, and would LockGuard's own page show for every one of them? */
     private boolean lockedByUs(AccessibilityEvent event) {
         java.util.Set<String> held = Agent.getSet(this, "heldSuspend");
-        if (held.isEmpty() || EmergencyUnlock.isActive(this) || SelfSetup.released || !AppBlockedActivity.appealOn(this)) return false;
-        for (String p : held) if (Protection.plainFrozen(this, p)) return false;
+        if (held.isEmpty() || EmergencyUnlock.isActive(this) || SelfSetup.released) return false;
         if (event.getClassName() != null && event.getClassName().toString().contains("SuspendedAppActivity")) return true;
         // The other box also comes up for something else the parent locked: a switch in Settings, "Uninstall" on the home screen. So only when it
         // came from a notification, or from an ordinary app (a link in it).
         if (now0() - lastClickAt < 3000 && "com.android.systemui".equals(lastClickPkg)) return true;
         if (frontBefore == null || frontBefore.contains("settings") || frontBefore.contains("permissioncontroller") || frontBefore.contains("packageinstaller") || frontBefore.equals(getPackageName())) return false;
         android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
-        return home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName);
+        if (home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName)) return true;
+        // From the home screen: a locked app's shortcut or widget, unless what was pressed there was "Uninstall" (that is locked too, but no app).
+        return now0() - lastClickAt < 3000 && lastClickText != null && !lastClickText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*\\b(uninstall|disable|remove|app info)\\b.*");
     }
 
     /** The app that was in front before Android's box, and the one the last press was in. */
@@ -592,10 +600,10 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickText = cl.toString();
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
-            String closedOnly = closedOnlyIcon(event, pkg);
-            if (closedOnly != null) {
+            String locked = lockedIcon(event, pkg);
+            if (locked != null) {
                 coveredAt = lastClickAt;
-                coverNow(pageColor(closedOnly));
+                coverNow(pageColor(locked));
                 main.removeCallbacks(uncover);
                 main.postDelayed(uncover, 900); // it was something else after all: the block page lifts it otherwise
             }
@@ -618,20 +626,11 @@ public class BlockAccessibilityService extends AccessibilityService {
                 long t = System.currentTimeMillis();
                 if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open " + frozen + " (frozen: it never started)");
                 lastFrozenEvent = now0();
-                // "Android not allowed": Android's box stays and nothing of ours shows, not even for a moment.
-                if (Protection.plainFrozen(this, frozen)) {
-                    if (now0() - lastRateNoteAt > 10_000) {
-                        lastRateNoteAt = now0();
-                        Agent.addEvent(this, "restriction", frozen + " is set to Android's \"not allowed\" box here, so only that box shows");
-                    }
-                    return;
-                }
-                // "Our block page": frozen too, so it can never open, but Android's box is covered at once and LockGuard's screen shows.
+                // Frozen, so it can never open; LockGuard's page takes the place of Android's box, every time.
                 pageOverBox(frozen);
                 return;
             }
-            // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is. LockGuard's page for "this app"
-            // takes its place, unless Android's box is what the parent chose for one of them: it may be that one.
+            // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
             if (!lockedByUs(event)) return;
             if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)");
             lastFrozenEvent = now0();
@@ -995,19 +994,6 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     }
 
-    /** Android's own "Action not allowed. Contact your IT administrator" box (Settings' ActionDisabledByAdminDialog). False if the phone will not open it. */
-    private boolean androidNotAllowedBox() {
-        try {
-            android.content.Intent i = new android.content.Intent("android.settings.SHOW_ADMIN_SUPPORT_DETAILS")
-                    .setClassName("com.android.settings", "com.android.settings.enterprise.ActionDisabledByAdminDialog")
-                    .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(i);
-            return true;
-        } catch (Exception e) {
-            return false;
-        }
-    }
-
     /** Looks like Android's own "keeps stopping" box, then goes away by itself. */
     private int panelTries;
 
@@ -1057,15 +1043,8 @@ public class BlockAccessibilityService extends AccessibilityService {
             return;
         }
         lastNoteAt = now;
-        // An app set to "Android's own not-allowed box" that is not frozen right now (the Google app is left unfrozen while Gemini
-        // is allowed, because a frozen Google would stop Gemini too): Android's own "Action not allowed" box is shown for it here.
-        if (Protection.plainFrozen(this, pkg) && androidNotAllowedBox()) {
-            main.postDelayed(uncover, 500); // Android's box is up by then
-            Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, Android's own \"not allowed\" box shown" + (Protection.GOOGLE.equals(pkg) ? " [screen: " + googleDiag + "]" : ""));
-            return;
-        }
-        // The parent's choice (dashboard): a LockGuard screen with an appeal (ask, say why, or a code) instead of the "keeps stopping" box.
-        if (AppBlockedActivity.appealOn(this) && AppBlockedActivity.show(this, pkg)) {
+        // LockGuard's page; the "keeps stopping" box below only when Android would not open it.
+        if (AppBlockedActivity.show(this, pkg)) {
             Agent.addEvent(this, "restriction", "Opened a closed app (" + pkg + ") -- sent home, blocked screen shown" + (Protection.GOOGLE.equals(pkg) ? " [screen: " + googleDiag + "]" : ""));
             return;
         }

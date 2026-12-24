@@ -53,10 +53,12 @@ function planPick(m,d){
 
 /** One tap closes or opens a whole kind. list: [{id,name,n,closed}]; the ones this phone has none of are behind "More". */
 function kindChips(list,more,onmore,tap,what){
- const box=h('div',{class:'kchips'}),rest=list.filter(function(k){return !k.n});
+ const box=h('div',{class:'kchips'}),rest=list.filter(function(k){return !k.n&&!k.show});
  for(const k of list){
-  if(!k.n&&!more)continue;
-  const b=h('button',{type:'button',class:k.closed?'shut':'','aria-pressed':k.closed?'true':'false','data-index':(what||'Close or open all: ')+k.name,'data-about':what?'One tap closes or opens them.':'Every app of this sort at once.'},k.closed?svgIcon('lock','currentColor'):null,h('span',null,k.name),k.n?h('span',{class:'n'},String(k.n)):null);
+  if(!k.n&&!k.show&&!more)continue;
+  const at={type:'button',class:k.closed?'shut':'','aria-pressed':k.closed?'true':'false'};
+  if(what!==false){at['data-index']=(what||'Close or open all: ')+k.name;at['data-about']=what?'One tap closes or opens them.':'Every app of this sort at once.'} // false: found as one setting, not each kind by itself
+  const b=h('button',at,k.closed?svgIcon('lock','currentColor'):null,h('span',null,k.name),k.n?h('span',{class:'n'},String(k.n)):null);
   b.onclick=function(){tap(k)};box.append(b)}
  if(rest.length&&!more){const b=h('button',{type:'button',class:'more'},'More kinds');b.onclick=onmore;box.append(b)}
  return box}
@@ -135,6 +137,7 @@ function planRows(d){
  row(canPlan()?'':'apps','Apps',p.open+' open, '+p.closed+' closed'+(p.decide?', '+p.decide+' waiting for you':''),function(){if(canPlan())planOpen(d,'see',p.id,true);else goTo('apps','main')});
  if(can('apps')){const s=simpleSwitch('New apps wait for my OK','',!!c.approveNew,async function(on){c.approveNew=on;try{await saveConfigFor(d,on?'New apps will wait for you.':'New apps open by themselves.')}catch(e){snack(e.message,1)}load()});s.className='setting inlist';list.append(s)}
  if(c.browserFilter!=='off')row('browser','Websites',c.browserFilter==='custom'?(c.filterKinds||[]).length+' kinds closed':c.browserFilter==='strict'?'Strict filter':'Medium filter',function(){goTo('browser','main')});
+ if(can('apps')){const off=askNow(d);row('apps','Asking',c.blockAppeal===false?'They can’t ask for anything':off.apps.length+(off.apps.length===1?' kind of app':' kinds of apps')+(off.sites.indexOf('*')>=0?' and every website':off.sites.length?' and '+off.sites.length+' kinds of websites':'')+' can’t be asked for',function(){goTo('apps','blocking')})}
  row('time','Screen time',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No limit',function(){goTo('time','limits')});
  row('time','Bedtime',st.bedtime?st.bedtime.from+' to '+st.bedtime.to:'Not set',function(){goTo('time','hours')});
  row('youtube','YouTube',yt,function(){goTo('youtube','yt')});
@@ -145,6 +148,30 @@ function planHome(m,d){
  if(!canPlan())return;
  const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon('shield','currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},'Choose a plan'),h('span',{class:'mute'},'One choice sets the whole phone')),h('span',{class:'mute'},'›'));
  b.onclick=function(){planOpen(d,'pick')};m.append(h('div',{class:'ctls planrows'},b))}
+
+/* ---------- what can be asked for ---------- */
+/** What can't be asked for on this phone now: {apps: [kinds], sites: [kinds, or '*' for every website]}. */
+function askNow(dv){const own=dv.config.askOff||{},base=dv.noAskByPlan||{apps:[],sites:[]};return {apps:own.apps||base.apps,sites:own.sites||base.sites}}
+let askMore=false;
+function renderAskRules(m,dv){
+ const c=dv.config,on=c.blockAppeal!==false,now=askNow(dv),all=state.appKinds||[],sites=state.siteKinds||[];
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}load()};
+ const card=h('div',{class:'card'},h('h2',null,'What they can ask for'),
+  simpleSwitch('They can ask you to open things','Off: the block page has no “Ask” button, for any app or website.',on,function(v){c.blockAppeal=v;save(v?'They can ask again, except for what you closed to asking.':'They can’t ask for closed apps and websites any more.')}));
+ if(on){
+  const n={};for(const a of dv.packages||[])if(a.kind)n[a.kind]=(n[a.kind]||0)+1;
+  const flip=function(part,id,name,off){const own=Object.assign({},c.askOff||{}),list=(part==='apps'?now.apps:now.sites.filter(function(k){return k!=='*'})).slice();
+   own[part]=off?list.filter(function(k){return k!==id}):id==='*'?['*']:list.concat([id]);c.askOff=own;
+   save(name+(off?': they can ask for it.':': can’t be asked for.')+' Phones pick it up '+pickup()+'.')};
+  card.append(h('div',{style:'font-weight:600;margin-top:14px'},'Can’t be asked for'),h('div',{class:'mute',style:'margin:2px 0 12px'},'These show the block page with no way to ask. Tap a kind to change it.'),
+   h('div',{class:'mute small',style:'margin-bottom:8px'},'Apps'),
+   kindChips(all.map(function(k){const off=now.apps.indexOf(k[0])>=0;return {id:k[0],name:k[1],n:n[k[0]]||0,show:off,closed:off}}),askMore,function(){askMore=true;render()},function(k){flip('apps',k.id,k.name,k.closed)},false));
+  const every=now.sites.indexOf('*')>=0;
+  card.append(h('div',{class:'mute small',style:'margin:16px 0 8px'},'Websites'),
+   kindChips([{id:'*',name:'Every website',n:0,closed:every}].concat(every?[]:sites.map(function(k){return {id:k[0],name:k[1],n:0,closed:now.sites.indexOf(k[0])>=0}})),true,null,function(k){flip('sites',k.id,k.id==='*'?'Websites':k.name+' websites',k.closed)},false));
+  if(c.askOff)card.append(h('div',{class:'row',style:'margin-top:16px'},btn(dv.plan?'Back to the plan':'Back to the usual','tonal',function(){c.askOff=null;return save('As '+(dv.plan?'the plan has it':'usual')+' again.')})));
+ }
+ m.append(card)}
 
 /* ---------- whole kinds of apps, on the Apps page (with a plan or without) ---------- */
 let kindsMore=false;

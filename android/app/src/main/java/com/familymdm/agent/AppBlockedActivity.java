@@ -12,9 +12,10 @@ import org.json.JSONObject;
 /**
  * Shown full screen, in LockGuard's look, when a closed app is opened: its icon with a lock, "X is blocked", and one button. Everything else
  * (why, for how long, a code) is in the panel that is pulled down over it (AskBox). When the parent says yes while it is open, it turns into
- * "X is open". The parent can switch asking off on the dashboard (policy blockAppeal); then the short "keeps stopping" box is shown instead.
+ * "X is open". What can't be asked for has no "Ask" (AskRules).
  */
 public class AppBlockedActivity extends Screen {
+    /** May anything be asked for on this phone? */
     static boolean appealOn(Context c) {
         try {
             return new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("blockAppeal", true);
@@ -154,7 +155,6 @@ public class AppBlockedActivity extends Screen {
         final String pkg = getIntent().getStringExtra("pkg");
         String l = pkg == null ? null : MyAppsActivity.labelOf(getPackageManager(), pkg);
         final String label = l == null ? "This app" : l;
-        boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
 
         JSONObject look = look(this, pkg);
         Stage s = Stage.plain(this);
@@ -174,7 +174,7 @@ public class AppBlockedActivity extends Screen {
         String line = own != null ? own : hours != null ? "It opens " + hours + "." : timed ? "Today's time is used up." : null;
         if (line != null) s.text(line);
 
-        boolean canAsk = online && pkg != null && !look.optBoolean("noAsk", false);
+        boolean canAsk = AskRules.app(this, pkg);
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
         ask = null;
         if (canAsk || canCode) {

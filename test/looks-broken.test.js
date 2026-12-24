@@ -21,17 +21,15 @@ test("'Keep Settings closed' adds Settings to the crash apps; off by default", (
   assert.equal(normalizeConfig({ lockSettings: "yes" }).lockSettings, false, "only a real true turns it on");
 });
 
-test("Locked, two ways: 'Show our screen' (default) is covered by LockGuard; 'Just not allowed' is frozen with Android's box only", () => {
-  const A = "com.example.a", B = "com.example.b", C = "com.example.c";
-  const cfg = { apps: { [A]: { mode: "broken", label: "A" }, [B]: { mode: "broken", label: "B", onTap: "plain" }, [C]: { mode: "broken", label: "C", onTap: "screen" } } };
-  assert.equal(normalizeConfig(cfg).apps[B].onTap, "plain");
-  assert.equal(normalizeConfig({ apps: { [A]: { mode: "allow", label: "A", onTap: "plain" } } }).apps[A].onTap, undefined, "only for locked apps");
-  const p = buildAgentPolicy(cfg, [A, B, C]);
-  assert.deepEqual(p.crashApps.sort(), [A, B, C]);
-  assert.deepEqual(p.crashPlain, [B], "only B is frozen with Android's box alone");
-  // With the general "blocked-app screen" switch off, an app with no choice of its own goes plain too.
-  const q = buildAgentPolicy({ ...cfg, blockAppeal: false }, [A, B, C]);
-  assert.deepEqual(q.crashPlain.sort(), [A, B]);
+test("a locked app always shows LockGuard's page, never only Android's box", () => {
+  const A = "com.example.a", B = "com.example.b";
+  const cfg = { apps: { [A]: { mode: "broken", label: "A" }, [B]: { mode: "broken", label: "B", onTap: "plain" } } };
+  assert.equal(normalizeConfig(cfg).apps[B].onTap, undefined, "the old choice is gone");
+  for (const blockAppeal of [true, false]) {
+    const p = buildAgentPolicy({ ...cfg, blockAppeal }, [A, B]);
+    assert.deepEqual(p.crashApps.sort(), [A, B]);
+    assert.deepEqual(p.crashPlain, [], "also when nothing can be asked for");
+  }
 });
 
 test("the Google app may be closed without freezing it, so Android Auto keeps its voice; no other app", async () => {

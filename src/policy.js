@@ -1,6 +1,6 @@
 // Pure functions: turn the dashboard's config + a device's reported apps into
 // the instructions the on-device agent applies (which apps to hide, which restrictions to set).
-import { GOOGLE_APP, KINDS, KIND_IDS, normalizePhonePlan, planOf, planStore } from "./plans.js"; // the two know each other: used inside functions only
+import { GOOGLE_APP, KINDS, KIND_IDS, SITE_KINDS, noAskOf, normalizeAskOff, normalizePhonePlan, planOf, planStore } from "./plans.js"; // the two know each other: used inside functions only
 
 // Packages that are never auto-hidden, so a lockdown can't brick the phone.
 // You can still block any of them explicitly from the dashboard.
@@ -1150,10 +1150,10 @@ export function normalizeConfig(input) {
       const entry = { mode: a.mode, label: a.label };
       const schedule = normalizeSchedule(a.schedule);
       if (schedule && a.mode !== "block" && a.mode !== "soft" && a.mode !== "broken") entry.schedule = schedule;
-      // A locked app (icon stays, can't be opened): what the child sees on tapping it. "screen" = LockGuard's own screen,
-      // "plain" = only Android's "Action not allowed" box (nothing of ours shows).
+      // A locked app (icon stays, can't be opened) always shows LockGuard's own page. ("plain", only Android's "Action not allowed" box, was a choice
+      // until 2026-12-24: every time our page, never Android's.)
       // "close" (the Google app only) = not frozen: it keeps running, for the voice in Android Auto, and its screens are closed as they open.
-      if (a.mode === "broken" && (a.onTap === "screen" || a.onTap === "plain" || (a.onTap === "close" && pkg === GOOGLE_APP))) entry.onTap = a.onTap;
+      if (a.mode === "broken" && (a.onTap === "screen" || (a.onTap === "close" && pkg === GOOGLE_APP))) entry.onTap = a.onTap;
       // "Allow for a while" (1 hour, the time the child asked for...): after this time the app is blocked again.
       const until = Number(a.until);
       if (a.mode === "allow" && Number.isFinite(until) && until > 0) {
@@ -1380,7 +1380,9 @@ export function normalizeConfig(input) {
     // LockGuard's own app store: which categories are open, the highest age rating, apps always/never allowed, ask first.
     store: normalizeStore(c.store),
     // Opening a blocked app shows LockGuard's blocked screen with an appeal (ask, say why, a code); off = the short "keeps stopping" box.
+    // They can ask for closed apps and websites at all; and the kinds that can't be asked for (null: as the plan has it, plans.js).
     blockAppeal: c.blockAppeal !== false,
+    askOff: normalizeAskOff(c.askOff),
     // The closed Play Store keeps working in the background, for apps that ask it something when they open.
     storeBackground: c.storeBackground === true,
     // YouTube's addresses work only in these apps (and LockGuard's own YouTube): modded YouTube apps, other players and browsers can't reach it.
@@ -1550,7 +1552,6 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const allowed = new Set();
   const crash = new Set(); // shown, but opening it shows "keeps stopping" and goes home (the app keeps running in the background)
   const crashClose = new Set(); // of those: only closed, not frozen (the Google app, for Android Auto)
-  const crashPlain = new Set(); // of those: the ones frozen so Android's own "not allowed" box is all that shows (no LockGuard screen)
   // Explicit blocks, soft-blocks and allows apply even to packages the device didn't report (or
   // didn't report on this particular sync) -- otherwise an app an admin explicitly allowed could
   // silently drop out of `allowed`/`show` the moment one sync's package list happens to omit it,
@@ -1571,7 +1572,6 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       allowed.add(pkg);
       crash.add(pkg);
       if (a.onTap === "close" && pkg === GOOGLE_APP) crashClose.add(pkg);
-      else if (a.onTap === "plain" || (a.onTap !== "screen" && cfg.blockAppeal === false)) crashPlain.add(pkg);
     }
     if (a.mode === "block") hide.add(pkg);
     if (a.mode === "soft") show.add(pkg);
@@ -1645,7 +1645,10 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   if (cfg.approveNew && known) out.known = [...known];
   if (cfg.lockSettings) crash.add("com.android.settings");
   out.crashApps = [...crash];
-  out.crashPlain = [...crashPlain];
+  out.crashPlain = []; // apps that showed only Android's box: none any more (phones on an older build still read it)
+  // Closed apps of a kind that can't be asked for, and the kinds of websites.
+  const noAsk = noAskOf(cfg);
+  out.askOff = { apps: [...hide, ...crash].filter((p) => kinds[p] && noAsk.apps.includes(kinds[p])), sites: noAsk.sites };
   if (crashClose.size) out.crashClose = [...crashClose];
   out.userMenu = cfg.userMenu;
   out.screenTime = cfg.screenTime;
@@ -1911,6 +1914,11 @@ export function summarizeConfigChange(before, after) {
   if (!!before.blockImages !== !!after.blockImages) lines.push("Block pictures on web pages: " + (after.blockImages ? "on" : "off"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   if (!!before.inspectSkipGoogle !== !!after.inspectSkipGoogle) lines.push("Inspecting Google: " + (after.inspectSkipGoogle ? "skipped" : "on"));
+  if ((before.blockAppeal !== false) !== (after.blockAppeal !== false)) lines.push("Asking for closed apps and websites: " + (after.blockAppeal !== false ? "on" : "off"));
+  if (JSON.stringify(before.askOff || null) !== JSON.stringify(after.askOff || null)) {
+    const n = noAskOf(after), name = (list, k) => (list.find((x) => x[0] === k) || [k, k])[1];
+    lines.push("Can't be asked for: " + ([...n.apps.map((k) => name(KINDS, k)), ...n.sites.map((k) => (k === "*" ? "every website" : name(SITE_KINDS, k) + " websites"))].join(", ") || "nothing"));
+  }
   if ((before.youtubeMode || "auto") !== (after.youtubeMode || "auto")) lines.push("YouTube in the browsers: " + (after.youtubeMode || "auto"));
   if (JSON.stringify(before.youtubeKindsOff || []) !== JSON.stringify(after.youtubeKindsOff || [])) lines.push("YouTube, closed kinds of videos: " + (VIDEO_KINDS.filter((k) => (after.youtubeKindsOff || []).includes(k[0])).map((k) => k[1]).join(", ") || "none"));
   if ((before.musicMode || "auto") !== (after.musicMode || "auto")) lines.push("Our YouTube Music: " + (after.musicMode || "auto"));

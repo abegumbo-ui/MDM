@@ -164,7 +164,7 @@ public class AppUseActivity extends Screen implements Ui.SubPage {
 
         // ---- asking, when there is something to ask for ----
         boolean online = !Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null;
-        if (online && closed && UserActivity.menuOn(this, "app"))
+        if (closed && AskRules.app(this, pkg))
             page.put(Ui.button(this, MyAppsActivity.asked(this, pkg) ? "Asked" : "Ask to open it", Ui.TONAL,
                     v -> AskBox.popup(this, close -> AskBox.app(this, pkg, label, true, null, close), this::build)), 24);
         else if (online && !closed && TimeRules.app(this, pkg))

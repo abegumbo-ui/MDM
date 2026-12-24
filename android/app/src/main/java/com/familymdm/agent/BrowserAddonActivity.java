@@ -185,7 +185,7 @@ public class BrowserAddonActivity extends Activity {
         s.title("Time's up for " + host.replaceFirst("^(www|m)\\.", ""));
         if (!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null) {
             final android.widget.Button[] ask = new android.widget.Button[1];
-            Runnable paint = () -> {
+        Runnable paint = () -> {
                 if (AskLog.waitingFor(this, "time") != null) s.rest(ask[0], "Asked", R.drawable.ic_check);
                 else s.wake(ask[0], "Ask for more time");
             };
@@ -481,11 +481,21 @@ public class BrowserAddonActivity extends Activity {
         boolean code = UnlockCode.siteCodesPossible(this), master = UserActivity.menuOn(this, "codes");
         final String codeType = siteHost != null && !youtube ? "domain" : "exact";
         final android.widget.Button[] ask = new android.widget.Button[1];
+        final boolean may = youtube ? AskRules.any(this) : AskRules.site(this, url);
         Runnable paint = () -> {
+            if (!may) return;
             if (AskBox.siteWaiting(this, url) != null) s.rest(ask[0], "Asked", R.drawable.ic_check);
             else s.wake(ask[0], "Ask to open it");
         };
-        s.panel(AskBox.site(this, url, code || master ? () -> {
+        if (!may && !code && !master) { // nothing to ask and no code to type: only the way back
+            s.main("Back", v -> {
+                if (webView.canGoBack()) webView.goBack();
+                else load(HOME_URL);
+            });
+            overlay(s);
+            return;
+        }
+        s.panel(AskBox.site(this, url, may, code || master ? () -> {
             if (!code) { // only the administrator's code: this page, or its whole site
                 promptApprove(url, codeType);
                 return;
@@ -501,7 +511,7 @@ public class BrowserAddonActivity extends Activity {
             s.pushUp();
             paint.run();
         }));
-        ask[0] = s.mainOrClose("Ask to open it", v -> s.pull(), v -> {
+        ask[0] = s.mainOrClose(may ? "Ask to open it" : "I have a code", v -> s.pull(), v -> {
             if (webView.canGoBack()) webView.goBack();
             else load(HOME_URL);
         });

@@ -41,8 +41,21 @@ final class TrafficLog {
     // How rarely the in-memory state actually gets written to SharedPreferences -- the whole
     // point of keeping it in memory at all. A crash between flushes can lose a few seconds of
     // log entries; nothing here is safety-critical enough to be worth paying disk-write cost on
-    // every single packet to avoid that.
-    private static final long FLUSH_INTERVAL_MS = 3000;
+    // every single packet to avoid that. It was 3 seconds, and in the same file as every setting: Android writes such a file whole each time, 212 KB,
+    // 3 to 4 GB a day on the A16 (2026-12-24). Now it has a file of its own, written every two minutes at most.
+    private static final long FLUSH_INTERVAL_MS = 120_000;
+
+    private static android.content.SharedPreferences file(Context c) {
+        return c.getSharedPreferences("traffic", Context.MODE_PRIVATE);
+    }
+
+    /** From the file with the settings, where it was before, to its own. */
+    private static void move(Context c) {
+        android.content.SharedPreferences old = Agent.prefs(c);
+        if (!old.contains(PREF_KEY) && !old.contains(SYNC_KEY)) return;
+        file(c).edit().putString(PREF_KEY, old.getString(PREF_KEY, "[]")).putString(SYNC_KEY, old.getString(SYNC_KEY, "[]")).commit();
+        old.edit().remove(PREF_KEY).remove(SYNC_KEY).apply();
+    }
 
     static final String KIND_DNS = "dns";
     static final String KIND_TLS = "tls";
@@ -62,13 +75,14 @@ final class TrafficLog {
     private static void ensureLoaded(Context c) {
         synchronized (LOCK) {
             if (loaded) return;
+            move(c);
             try {
-                JSONArray arr = new JSONArray(Agent.prefs(c).getString(PREF_KEY, "[]"));
+                JSONArray arr = new JSONArray(file(c).getString(PREF_KEY, "[]"));
                 for (int i = 0; i < arr.length(); i++) ring.addLast(arr.getJSONObject(i));
             } catch (JSONException ignored) {
             }
             try {
-                JSONArray arr = new JSONArray(Agent.prefs(c).getString(SYNC_KEY, "[]"));
+                JSONArray arr = new JSONArray(file(c).getString(SYNC_KEY, "[]"));
                 for (int i = 0; i < arr.length(); i++) pending.addLast(arr.getJSONObject(i));
             } catch (JSONException ignored) {
             }
@@ -118,7 +132,7 @@ final class TrafficLog {
             for (JSONObject o : pending) pendingArr.put(o);
             dirty = false;
         }
-        Agent.prefs(c).edit().putString(PREF_KEY, ringArr.toString()).putString(SYNC_KEY, pendingArr.toString()).apply();
+        file(c).edit().putString(PREF_KEY, ringArr.toString()).putString(SYNC_KEY, pendingArr.toString()).apply();
     }
 
     static List<JSONObject> list(Context c) {
@@ -149,6 +163,7 @@ final class TrafficLog {
     }
 
     static void dropPending(Context c, int count) {
+        if (count <= 0) return;
         ensureLoaded(c);
         synchronized (LOCK) {
             for (int i = 0; i < count && !pending.isEmpty(); i++) pending.removeFirst();
