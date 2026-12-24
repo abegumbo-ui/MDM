@@ -44,6 +44,8 @@ jobs:
           java -cp out com.familymdm.agent.sitepolicy.SkinMaskCheck
           javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SkinShape.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SkinShapeCheck.java
           java -cp out com.familymdm.agent.sitepolicy.SkinShapeCheck
+          javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/FaceSpots.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/FaceSpotsCheck.java
+          java -cp out:android/sitepolicy/src/main/resources com.familymdm.agent.sitepolicy.FaceSpotsCheck
           javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/FaceKind.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/FaceKindCheck.java
           java -cp out com.familymdm.agent.sitepolicy.FaceKindCheck
           javac -cp out -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/PictureKind.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/PictureKindCheck.java

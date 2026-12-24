@@ -37,7 +37,7 @@ import java.util.Map;
 final class PictureGuard {
     private PictureGuard() {}
 
-    private static final int MAX_BYTES = 8 * 1024 * 1024, MAX_SIDE = 800, TINY = 48;
+    private static final int MAX_BYTES = 8 * 1024 * 1024, MAX_SIDE = 800, TINY = 48, ICON = 24;
     private static volatile boolean cacheInstalled;
 
     /** Pictures fetched here are kept on the phone (like the browser's own cache), so a page opened again is fast. */
@@ -127,7 +127,7 @@ final class PictureGuard {
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return new byte[0]; // cannot be read, so cannot be checked
-        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return null;
+        if (bounds.outWidth < ICON && bounds.outHeight < ICON) return null;
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inSampleSize = 1;
         while (Math.max(bounds.outWidth, bounds.outHeight) / (o.inSampleSize * 2) >= MAX_SIDE) o.inSampleSize *= 2;
@@ -135,6 +135,10 @@ final class PictureGuard {
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return HiddenPicture.of(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
+        if (bounds.outWidth < TINY && bounds.outHeight < TINY) {
+            int tiny = PictureCheck.tiny(c, b, "skin".equals(mode), remove);
+            return tiny == PictureCheck.AS_IS ? null : tiny == PictureCheck.GONE ? HiddenPicture.of(w, h) : encode(b, w, h);
+        }
         float score = score(c, b);
         if (score >= NudityPrep.threshold(FilterStore.pictureLevel(c))) {
             return HiddenPicture.of(w, h);

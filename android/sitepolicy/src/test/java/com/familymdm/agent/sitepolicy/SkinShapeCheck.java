@@ -82,7 +82,10 @@ public final class SkinShapeCheck {
         float[] standing = new float[S * S * K];
         for (int y = 0; y < S; y++) for (int x = 0; x < S; x++) standing[(y * S + x) * K + (x > 60 && x < 200 && y > 15 && y < 250 ? 4 : 0)] = 8f;
         s.add(standing, new int[]{0, 0, 200, 320});
-        check(s.closer().length == 3 || s.closer().length == 2, "a small tall picture of someone standing gets closer looks too: " + s.closer().length);
+        check(s.closer().length == 1, "a small tall picture of someone standing: one closer look that keeps its shape: " + s.closer().length);
+        s = new SkinShape(800, 1280);
+        s.add(standing, new int[]{0, 0, 800, 1280});
+        check(s.closer().length == 2 || s.closer().length == 3, "the same in a large picture: looked at in pieces: " + s.closer().length);
         s = new SkinShape(300, 300);
         s.add(circle(0.5f, 0.5f, 0.45f, 3), new int[]{0, 0, 300, 300});
         check(s.closer().length == 0, "a face that fills a square picture: one look is enough");

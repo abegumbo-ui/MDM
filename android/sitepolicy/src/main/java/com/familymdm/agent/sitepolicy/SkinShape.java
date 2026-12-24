@@ -132,7 +132,9 @@ public final class SkinShape {
         ph *= 1.16f;
         if (Math.max(pw, ph) < 16) return new int[0][];
         boolean tall = ph > pw * 1.2f, wide = pw > ph * 1.2f;
-        int n = tall ? Math.min(3, (int) Math.ceil(ph / pw - 0.15f)) : wide ? Math.min(3, (int) Math.ceil(pw / ph - 0.15f)) : 1;
+        // Someone who takes up little more than the model's own 256 points gains nothing from being cut in pieces.
+        int most = Math.max(pw, ph) <= 330 ? 1 : 3;
+        int n = tall ? Math.min(most, (int) Math.ceil(ph / pw - 0.15f)) : wide ? Math.min(most, (int) Math.ceil(pw / ph - 0.15f)) : 1;
         float side = tall ? Math.max(pw, ph / n * 1.12f) : wide ? Math.max(ph, pw / n * 1.12f) : Math.max(pw, ph);
         // The people already fill a picture that is about square: the first look saw it all.
         if (n == 1 && side > Math.min(w, h) * 0.8f && Math.max(w, h) < Math.min(w, h) * 1.25f) return new int[0][];
@@ -224,6 +226,11 @@ public final class SkinShape {
      * @param people whose skin is where, for who = "women" or "men" (null or anything else: everyone's)
      */
     public float paint(int[] px, List<NudeDetect.Det> dets, NudeDetect.People people, String who) {
+        return paint(px, dets, null, people, who);
+    }
+
+    /** faces: where FaceSpots found a face, or null. They are covered too, also the ones too small for the model here. */
+    public float paint(int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who) {
         int n = gw * gh;
         float[] light = new float[n], sure = new float[n];
         boolean everyone = people == null || !("women".equals(who) || "men".equals(who));
@@ -248,7 +255,8 @@ public final class SkinShape {
                 sure[i] = v;
             }
         }
-        if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d);
+        if (dets != null) for (NudeDetect.Det d : dets) if (d.label.endsWith("_EXPOSED") && d.score >= SkinMask.DETECT_MIN) oval(sure, d, 0.68f, 0.68f);
+        if (faces != null) for (NudeDetect.Det d : faces) oval(sure, d, 0.54f, 0.58f);
         if (!everyone) {
             for (int y = 0; y < gh; y++) for (int x = 0; x < gw; x++)
                 if (sure[y * gw + x] > 0 && !people.cover((x + 0.5f) * w / gw, (y + 0.5f) * h / gh, who)) sure[y * gw + x] = 0;
@@ -280,10 +288,10 @@ public final class SkinShape {
         return (float) (covered / ((double) w * h));
     }
 
-    /** A bare body part the other detector found: an oval over it, a little larger than its box. */
-    private void oval(float[] sure, NudeDetect.Det d) {
+    /** A bare body part or a face that another detector found: an oval over it, a little larger than its box. */
+    private void oval(float[] sure, NudeDetect.Det d, float kx, float ky) {
         float cx = (d.x + d.w / 2f) * gw / w, cy = (d.y + d.h / 2f) * gh / h;
-        float rx = Math.max(2, d.w * 0.68f * gw / w), ry = Math.max(2, d.h * 0.68f * gh / h);
+        float rx = Math.max(2, d.w * kx * gw / w), ry = Math.max(2, d.h * ky * gh / h);
         for (int y = Math.max(0, (int) (cy - ry)); y <= Math.min(gh - 1, (int) (cy + ry)); y++) {
             for (int x = Math.max(0, (int) (cx - rx)); x <= Math.min(gw - 1, (int) (cx + rx)); x++) {
                 float dx = (x - cx) / rx, dy = (y - cy) / ry;

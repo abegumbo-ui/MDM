@@ -19,7 +19,7 @@ import java.io.ByteArrayOutputStream;
  * clothes, women, any person (PictureCheck). The same checks as our own Browser (PictureGuard there).
  */
 final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
-    private static final int MAX_SIDE = 1024, TINY = 48;
+    private static final int MAX_SIDE = 1024, TINY = 48, ICON = 24;
     private final Context c;
     private final boolean skin;
     private final String who, remove;
@@ -64,7 +64,7 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         bounds.inJustDecodeBounds = true;
         BitmapFactory.decodeByteArray(raw, 0, raw.length, bounds);
         if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return grey(1, 1); // cannot be read, so cannot be checked
-        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return null; // icons
+        if (bounds.outWidth < ICON && bounds.outHeight < ICON) return null; // icons
         BitmapFactory.Options o = new BitmapFactory.Options();
         o.inSampleSize = 1;
         while (Math.max(bounds.outWidth, bounds.outHeight) / (o.inSampleSize * 2) >= MAX_SIDE) o.inSampleSize *= 2;
@@ -72,9 +72,14 @@ final class ProxyPictureFilter implements YoutubeInspector.PictureFilter {
         Bitmap b = BitmapFactory.decodeByteArray(raw, 0, raw.length, o);
         if (b == null) return grey(bounds.outWidth, bounds.outHeight);
         int w = b.getWidth(), h = b.getHeight();
+        if (bounds.outWidth < TINY && bounds.outHeight < TINY) return after(PictureCheck.tiny(c, b, skin, remove), b, w, h);
         float nudity = NudityCheck.score(c, b);
         if (nudity >= cutOff) return HiddenPicture.of(w, h);
-        switch (PictureCheck.look(c, b, nudity, skin, who, remove)) {
+        return after(PictureCheck.look(c, b, nudity, skin, who, remove), b, w, h);
+    }
+
+    private static byte[] after(int what, Bitmap b, int w, int h) {
+        switch (what) {
             case PictureCheck.GONE: return HiddenPicture.of(w, h);
             case PictureCheck.COVERED: return b.hasAlpha() ? png(b) : jpeg(b);
             default: return null;

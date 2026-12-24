@@ -10,8 +10,8 @@
   if (bridge && window.top !== window) return; // the app can only answer the page itself, not a frame in it
 
   var ENDPOINT = 'https://ask.mdm.invalid/picture';
-  var AT_ONCE = 3, TRIES = 3, TINY = 1400; // characters: anything shorter is an icon or an empty stand-in
-  var OK = 'data-lgok';
+  var AT_ONCE = 3, TRIES = 3, TINY = 1400, PHOTO = 560; // characters: anything shorter is an icon or an empty stand-in (a photo can be shorter)
+  var OK = 'data-lgok', OLD = 'data-lgold';
   var DATA = /^data:image\/(?!svg)/i, BACK = /url\(\s*(['"]?)(data:image\/(?!svg)[^'")]+)\1\s*\)/i;
   var seen = new Map(), now = new Map(), waiting = [], busy = 0, asked = {}, number = 0;
 
@@ -20,24 +20,48 @@
     var s = document.createElement('style');
     s.id = 'lg-inline';
     s.textContent = 'img[src^="data:image/"]:not([src^="data:image/svg"]):not([' + OK + ']),img[src^="blob:"]:not([' + OK + ']){visibility:hidden !important}'
-      + '[style*="data:image/"]:not([style*="data:image/svg"]):not([' + OK + ']){background-image:none !important}';
+      + '[style*="data:image/"]:not([style*="data:image/svg"]):not([' + OK + ']){background-image:none !important}'
+      + 'img[' + OLD + ']{visibility:hidden !important}';
     (document.head || document.documentElement).appendChild(s);
   }
 
   // The same picture is often there twice: it is looked at once.
   function key(s) { return s.length < 3000 ? s : s.length + s.slice(0, 700) + s.slice(s.length >> 1, (s.length >> 1) + 700) + s.slice(-700); }
 
+  // Given a new address, a picture keeps showing the old one until the new one has arrived. Google first writes a small
+  // copy into the page and then puts the real picture in its place, so without this the unchecked copy was seen meanwhile.
+  function arrived(e) {
+    var el = e.target;
+    if (!el.complete) return;
+    el.__mdmNew = false;
+    el.removeAttribute(OLD);
+    el.removeEventListener('load', arrived);
+    el.removeEventListener('error', arrived);
+  }
+  function hold(el) {
+    if (el.hasAttribute(OLD)) return;
+    el.setAttribute(OLD, '');
+    el.addEventListener('load', arrived);
+    el.addEventListener('error', arrived);
+  }
+
+  // Has the page put something else in its place since?
+  function stale(job) {
+    return job.back ? job.el.style.backgroundImage.indexOf(job.src.slice(0, 200)) < 0 : job.el.getAttribute('src') !== job.from;
+  }
+
   function show(job, out) {
     var el = job.el;
     if (job.back) {
-      var now = el.style.backgroundImage;
-      if (now.indexOf(job.src.slice(0, 200)) < 0) { look(el); return; } // it changed meanwhile
+      if (stale(job)) { look(el); return; }
       if (out) el.style.backgroundImage = 'url("' + out + '")';
       el.__mdmBack = el.style.backgroundImage;
     } else {
-      if (el.getAttribute('src') !== job.from) { look(el); return; }
+      if (stale(job)) { look(el); return; }
+      el.__mdmNew = false;
       el.__mdmSrc = out || job.from;
       if (out) { el.removeAttribute('srcset'); el.setAttribute('src', out); }
+      if (out || !el.complete) hold(el);
     }
     el.setAttribute(OK, '');
   }
@@ -57,6 +81,7 @@
       }
       var job = waiting.splice(best, 1)[0];
       if (!job.el.isConnected) { delete job.el.__mdmWait; continue; }
+      if (stale(job)) { delete job.el.__mdmWait; look(job.el); continue; } // no work for a picture that is not there any more
       go(job);
     }
   }
@@ -106,19 +131,22 @@
   };
 
   function add(job) {
-    if (job.src.length < TINY) { job.el.__mdmWait = true; delete job.el.__mdmWait; show(job, ''); return; }
+    if (job.src.length < (/^data:image\/(jpe?g|webp|avif)/i.test(job.src) ? PHOTO : TINY)) { job.el.__mdmWait = true; delete job.el.__mdmWait; show(job, ''); return; }
     job.el.__mdmWait = true;
     waiting.push(job);
     next();
   }
 
   function look(el) {
-    if (el.nodeType !== 1 || el.__mdmWait) return;
+    if (el.nodeType !== 1) return;
+    if (el.localName === 'img' && el.__mdmNew && !/^(data|blob):/i.test(el.getAttribute('src') || '')) hold(el);
+    if (el.__mdmWait) return;
     if (el.localName === 'img') {
       var src = el.getAttribute('src') || '';
       if (DATA.test(src) || src.indexOf('blob:') === 0) {
         if (el.hasAttribute(OK) && el.__mdmSrc === src) return;
         el.removeAttribute(OK);
+        el.__mdmNew = true; // not looked at yet
         if (src.indexOf('blob:') !== 0) { add({ el: el, src: src, from: src }); return; }
         el.__mdmWait = true;
         fetch(src).then(function (r) { return r.blob(); }).then(function (b) {
