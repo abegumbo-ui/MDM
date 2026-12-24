@@ -16,6 +16,7 @@ import android.os.Process;
 import android.util.Log;
 
 import com.familymdm.agent.sitepolicy.NudeDetect;
+import com.familymdm.agent.sitepolicy.PersonSpots;
 import com.familymdm.agent.sitepolicy.SkinShape;
 
 import org.tensorflow.lite.Interpreter;
@@ -314,7 +315,7 @@ final class SkinModel {
      * Covers the skin in px (the picture's own pixels) in place, after the first look. Returns how much was covered
      * (0..1), or -1 when the first look failed or a closer one did: the caller then covers by colour.
      */
-    static float cover(Context c, Bitmap picture, SkinShape shape, int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, NudeDetect.People people, String who) {
+    static float cover(Context c, Bitmap picture, SkinShape shape, int[] px, List<NudeDetect.Det> dets, List<NudeDetect.Det> faces, List<NudeDetect.Det> persons, NudeDetect.People people, String who) {
         if (shape == null) return -1;
         try {
             // A picture of one tone is looked at once as it is and then in warm tones: closer if there is something closer to see.
@@ -323,6 +324,14 @@ final class SkinModel {
             if (grey && parts.length == 0) parts = new int[][]{{0, 0, picture.getWidth(), picture.getHeight()}};
             for (int[] part : parts) if (!look(c, picture, shape, part, grey ? WARM : AS_IS)) return -1;
             if (grey && shape.missed(faces) && !look(c, picture, shape, new int[]{0, 0, picture.getWidth(), picture.getHeight()}, EVEN)) return -1;
+            // Somebody the person finder saw and this model did not: looked at from close by, and covered as a body when that does not help either.
+            int more = 0;
+            if (persons != null) for (NudeDetect.Det d : persons) {
+                if (d.score < PersonSpots.SURE || more >= 4 || shape.inside(d) >= 0.2f) continue;
+                more++;
+                if (!look(c, picture, shape, shape.around(d), AS_IS)) return -1;
+                if (shape.inside(d) < 0.2f) shape.unseen(d);
+            }
             return shape.paint(px, dets, faces, people, who, whole);
         } catch (Throwable e) {
             Log.w(TAG, "a picture could not be looked at", e);

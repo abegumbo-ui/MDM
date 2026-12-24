@@ -123,6 +123,20 @@ public final class FaceKind {
     }
 
     /** What to believe about a face that was `size` pixels in the picture. */
+    /**
+     * After several looks at one face (as it is, mirrored, a little more around it): a man only when every look says so. He is the one who stays
+     * uncovered, and one look alone can be far off (a woman with stickers on her face: from 0.02 to 0.62).
+     */
+    public static int of(float[] looks, float size) {
+        float least = 1, sum = 0;
+        for (float m : looks) {
+            least = Math.min(least, m);
+            sum += m;
+        }
+        int one = of(looks[0], size);
+        return one == MAN && (least < 0.6f || sum / looks.length < 0.75f) ? UNSURE : one;
+    }
+
     public static int of(float man, float size) {
         if (man <= 0.5f) return WOMAN;
         return man >= 0.6f && size >= SIDE ? MAN : UNSURE;
