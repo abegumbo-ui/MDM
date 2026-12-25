@@ -272,6 +272,8 @@ final class Stage {
         a.setContentView(view(true));
         a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink)); // the window's own: under the bars too
         Theme.bars(a, color, color);
+        Theme.through(a);
+        if (pull != null) pull.shut = () -> Theme.through(a);
     }
 
     /** whole: it is the whole screen, not a part of a page of its own. */

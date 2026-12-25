@@ -221,6 +221,13 @@ final class Theme {
         d.setSystemUiVisibility(flags);
     }
 
+    /** Android's bar at the bottom without a color of its own: the picture behind the page (Watermark) goes on down to the edge. After bars(). */
+    static void through(Activity a) {
+        if (android.os.Build.VERSION.SDK_INT < 29) return;
+        a.getWindow().setNavigationBarContrastEnforced(false);
+        a.getWindow().setNavigationBarColor(android.graphics.Color.TRANSPARENT);
+    }
+
     private static boolean installed;
 
     /** Paints every LockGuard screen in the current look as it opens. Called once per process (service start, app start). */
