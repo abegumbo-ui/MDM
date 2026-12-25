@@ -32,6 +32,11 @@ public class BadSearchCheck {
         check(!BadSearch.isBad("how volcanoes work", true, null), "an ordinary search");
         check(BadSearch.isBad("best casino games", false, Arrays.asList("casino")), "a blocked word, any level");
         check(!BadSearch.isBad("best board games", false, Collections.singletonList("casino")), "no blocked word");
+        for (String s : new String[] {"free porn videos", "PORN", "sex videos", "sexy girls", "naked women", "nude photos of celebrities", "xvideos", "hentai", "rule 34 pokemon", "hot sex", "pornhub.com", "teen sex",
+                "\u043f\u043e\u0440\u043d\u043e \u0432\u0438\u0434\u0435\u043e", "\u05e4\u05d5\u05e8\u05e0\u05d5"}) check(BadSearch.isPorn(s), "a search for porn: " + s);
+        for (String s : new String[] {"sex education curriculum", "essex weather", "sussex university", "same sex marriage law", "naked mole rat", "chicken breast recipe", "bikini bottom spongebob", "strip steak", "adult education near me",
+                "how to stop watching", "nudge theory", "middlesex county court", "hot dog stand", "escort radar detector", "swimsuit", "what is the sex of a turtle", "", "dick van dyke"}) check(!BadSearch.isPorn(s), "not one: " + s);
+        check(!BadSearch.isPorn(null), "nothing searched");
         check(BadSearch.page(null).contains("Oh come on, you&#39;re better than that."), "the page says it");
         System.exit(failures);
     }

@@ -44,7 +44,7 @@ function essSafeBrowsing(box,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  // 2. Safe browsing.
  const sf=h('div',{class:'card'},h('h2',null,'Safe browsing'));
- sf.append(simpleSwitch('SafeSearch','Google, Bing and DuckDuckGo show filtered results only, in every browser and app.',!c.safeSearchOff,function(on){c.safeSearchOff=!on;c.safeSearch=on;save(on?'SafeSearch on.':'SafeSearch off.')}));
+ sf.append(simpleSwitch('SafeSearch','Google, Bing and DuckDuckGo show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as adult sites are blocked.',!c.safeSearchOff,function(on){c.safeSearchOff=!on;c.safeSearch=on;save(on?'SafeSearch on.':'SafeSearch off.')}));
  sf.append(simpleSwitch('Block image search','The Images tab of Google, Bing and DuckDuckGo is refused.',!!c.blockImageSearch,function(on){c.blockImageSearch=on;save(on?'Image search will be blocked.':'Image search is allowed again.')}));
  sf.append(simpleSwitch('Block ads','No ads on web pages or in YouTube.',!!c.blockAds,function(on){c.blockAds=on;save(on?'Ads blocked from the next check-in.':'Ads allowed again.')}));
  sf.append(simpleSwitch('Abe approves safe pages by himself','Experimental. When a page is asked for, the phone reads it. A clearly harmless learning, reference or government page opens right away, and you see it under Requests with Undo. Anything else still waits for you.',!!c.abeAutoApprove,function(on){c.abeAutoApprove=on;save(on?'Abe approves clearly harmless pages by himself.':'Every page waits for you again.')}));

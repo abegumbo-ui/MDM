@@ -72,7 +72,7 @@ test("the camera, the clock and the messages never wait as a new app; an app ins
   for (const x of PLANS) {
     const r = rules(plan(x.id), []); // the phone says it saw none of its apps before: after an Android update, or put back by hand
     for (const p of ["com.samsung.android.dialer", "com.google.android.apps.messaging", "com.sec.android.app.clockpackage", "com.sec.android.app.camera", "com.oem.gallery"]) assert.ok(!r.hide.includes(p) && !r.pending.includes(p), x.id + " " + p);
-    assert.ok(r.pending.includes("com.chase.sig.android") || r.hide.includes("com.chase.sig.android"), "every other new app waits");
+    if (x.id !== "porn") assert.ok(r.pending.includes("com.chase.sig.android") || r.hide.includes("com.chase.sig.android"), "every other new app waits"); // that one closes porn and nothing else
   }
   const fake = [{ p: "com.android.camera2", l: "Camera" }, { p: "com.odd.keys", l: "Keys", u: 1 }];
   const r = buildAgentPolicy(plan("apps"), fake.map((a) => a.p), { known: [], kinds: appKinds(fake), kindsKnown: true, system: [] });
@@ -96,6 +96,34 @@ test("each plan does what its card says", () => {
   assert.ok(filtered.filterKinds.includes("adult") && !filtered.filterKinds.includes("social"));
   assert.equal(filtered.inAppBrowsers, "off", "a link in an app opens: the web is filtered everywhere");
   for (const c of [calls, chosen, apps, filtered]) assert.ok(c.safeSearch && !c.safeSearchOff && !c.openWeb && !c.adultListOff && !c.networkFilterOff, "a new phone starts wide open: every plan ends that");
+});
+
+test("Only porn blocked: nothing else is closed, nothing slows the internet down, and what gets around a filter stays shut", () => {
+  const phone = [...PHONE, { p: "ch.protonvpn.android", l: "Proton VPN", k: "TOOLS" }], had = { pictureGuard: "skin", blockImageSearch: true, approveNew: true };
+  const cfg = applyPlan(normalizeConfig(had), phone, { id: "porn" });
+  assert.deepEqual(planApps(cfg, phone).filter((a) => a.state !== "open" && a.state !== "never").map((a) => a.l), ["Proton VPN"]);
+  assert.deepEqual([cfg.browserFilter, cfg.filterKinds], ["custom", ["adult"]]);
+  assert.ok(cfg.safeSearch && !cfg.approveNew && !cfg.blockImageSearch && !cfg.blockAds && cfg.youtubeDns === "off" && cfg.fileAppsOpen);
+  const r = buildAgentPolicy(cfg, phone.map((a) => a.p), { known: [], kinds: appKinds(phone), kindsKnown: true, system: [] });
+  assert.equal(r.filterFast, true, "only the names of websites pass the filter");
+  assert.equal(r.tlsInspection, false, "nothing is looked into");
+  assert.equal(r.pictureGuard, "off");
+  assert.deepEqual(r.pending, [], "a new app opens by itself");
+  assert.equal(planInfo(cfg, phone).changes.length, 0, "the plan as it is: nothing counts as changed by the parent");
+  const next = applyPlan(cfg, phone, { id: "filtered" });
+  assert.ok(!next.filterFast && next.tlsInspection && !next.fileAppsOpen && next.approveNew, "another plan has the whole filter again");
+  assert.equal(planUndo({ ...cfg, approveNew: true }, phone, "set:New apps").approveNew, false);
+  for (const said of ["he only wants to block porn", "just block porn", "block only porn", "block nothing but porn", "just adult sites", "I want it to only block porn, nothing else", "literally only porn blocked", "he wants to block porn and nothing else"]) {
+    const x = assistantReply(said, { apps: PHONE, plans: [], config: normalizeConfig({}), planList: PLANS.map((p) => ({ id: p.id, name: p.name, text: p.text })), plan: null, now: Date.now() });
+    assert.equal(x.links && x.links[0] && x.links[0].plan, "porn", said + " → " + x.say);
+  }
+});
+
+test("the assistant button: the phone's own, always Gemini, or nothing", () => {
+  assert.equal(normalizeConfig({}).assistKey, "");
+  assert.equal(normalizeConfig({ assistKey: "bixby" }).assistKey, "");
+  assert.equal(rules(normalizeConfig({ assistKey: "off" })).assistKey, "off");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), normalizeConfig({ assistKey: "gemini" })).some((l) => /Assistant button: only Gemini/.test(l)));
 });
 
 test("an app nobody knows: it waits for the parent, or stays open under a filter; a phone that has not looked its apps up yet does not hide them all", () => {

@@ -94,6 +94,23 @@ public class SafeSearchDnsCheck {
         check(SafeSearchDns.questionType(aaaa) == SafeSearchDns.TYPE_AAAA, "an IPv6 question is recognised");
         check(SafeSearchDns.fallback("forcesafesearch.google.com").size() == 1 && SafeSearchDns.fallback("safe.duckduckgo.com").isEmpty(), "published fallback addresses only where the provider publishes one");
 
+        // A name server for families: "nowhere" is how it closes a site.
+        List<byte[]> zero = new ArrayList<>();
+        zero.add(new byte[4]);
+        check(SafeSearchDns.saysNowhere(SafeSearchDns.answer(q, zero, 60)), "0.0.0.0 means closed");
+        zero.add(new byte[] {1, 2, 3, 4});
+        check(!SafeSearchDns.saysNowhere(SafeSearchDns.answer(q, zero, 60)), "one real address: open");
+        check(!SafeSearchDns.saysNowhere(SafeSearchDns.answer(q, ips, 60)) && !SafeSearchDns.saysNowhere(none), "an ordinary answer, and an empty one, are not");
+        reply[3] = (byte) 0x80;
+        check(!SafeSearchDns.saysNowhere(reply) && !SafeSearchDns.saysNowhere(null) && !SafeSearchDns.saysNowhere(new byte[] {1, 2, 3}), "a CNAME with an address, nothing, and garbage are not either");
+        java.io.ByteArrayOutputStream six = new java.io.ByteArrayOutputStream();
+        six.write(aaaa, 0, aaaa.length);
+        six.write(new byte[] {(byte) 0xc0, 0x0c, 0, 28, 0, 1, 0, 0, 0, 60, 0, 16}, 0, 12);
+        six.write(new byte[16], 0, 16);
+        byte[] v6 = six.toByteArray();
+        v6[2] = (byte) 0x81; v6[3] = (byte) 0x80; v6[7] = 1;
+        check(SafeSearchDns.saysNowhere(v6), ":: means closed too");
+
         System.out.println(failures == 0 ? "ALL OK" : failures + " FAILED");
         System.exit(failures == 0 ? 0 : 1);
     }

@@ -263,6 +263,18 @@ public class BlockAccessibilityService extends AccessibilityService {
         });
     }
 
+    private long quietBackAt;
+
+    static BlockAccessibilityService running() {
+        return instance;
+    }
+
+    /** One step back in the app that comes to the front now: our page over a browser was closed. */
+    static void backSoon() {
+        final BlockAccessibilityService s = instance;
+        if (s != null) s.main.postDelayed(() -> s.performGlobalAction(GLOBAL_ACTION_BACK), 350);
+    }
+
     static void pageIsUp() {
         BlockAccessibilityService s = instance;
         if (s != null) s.main.postDelayed(s.uncover, 250);
@@ -851,8 +863,16 @@ public class BlockAccessibilityService extends AccessibilityService {
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
             if (!lockedByUs(event)) return;
-            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)" + pressed());
+            boolean byItself = lastClickAt == 0 || now0() - lastClickAt > 3000;
+            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", byItself
+                    ? "Something tried to open a locked app by itself while " + frontBefore + " was open (the assistant is " + AssistKey.owner(this) + "): stopped, nothing shown"
+                    : "Tried to open a locked app (frozen: it never started)" + pressed());
             lastFrozenEvent = now0();
+            if (byItself) { // nobody opened anything: away with Android's box, and the person stays where they were
+                if (now0() - quietBackAt > 1200) performGlobalAction(GLOBAL_ACTION_BACK);
+                quietBackAt = now0();
+                return;
+            }
             pageOverBox(null);
             return;
         }

@@ -167,6 +167,27 @@ public final class SafeSearchDns {
         return out;
     }
 
+    /** Is every address in this reply "nowhere" (0.0.0.0, or :: for the longer kind)? That is how a name server for families answers for a site it closes. */
+    public static boolean saysNowhere(byte[] reply) {
+        int pos = questionEnd(reply);
+        if (pos < 0 || (reply[3] & 0x0f) != 0) return false;
+        int answers = ((reply[6] & 0xff) << 8) | (reply[7] & 0xff), nowhere = 0;
+        for (int i = 0; i < answers; i++) {
+            pos = skipName(reply, pos);
+            if (pos < 0 || pos + 10 > reply.length) return false;
+            int type = ((reply[pos] & 0xff) << 8) | (reply[pos + 1] & 0xff);
+            int len = ((reply[pos + 8] & 0xff) << 8) | (reply[pos + 9] & 0xff);
+            pos += 10;
+            if (pos + len > reply.length) return false;
+            if (type == TYPE_A && len == 4 || type == TYPE_AAAA && len == 16) {
+                for (int k = 0; k < len; k++) if (reply[pos + k] != 0) return false;
+                nowhere++;
+            }
+            pos += len;
+        }
+        return nowhere > 0;
+    }
+
     /** A reply to `query` giving these addresses (none = "this name has no record of that type"). Null if the query is not a simple one. */
     public static byte[] answer(byte[] query, List<byte[]> ips, int ttlSeconds) {
         int qEnd = questionEnd(query);

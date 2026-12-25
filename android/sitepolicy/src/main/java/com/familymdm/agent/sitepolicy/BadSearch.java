@@ -27,6 +27,20 @@ public final class BadSearch {
             "playboy", "hooker", "escort", "escorts", "sexting", "nudist", "topless", "bottomless", "thong", "bra",
             "hot girls", "hot women", "sexy girls", "girls in bikini", "adult video", "adult videos", "18+"));
 
+    /**
+     * Only what is a search for porn, whoever searches: for a phone on which adult sites are closed but the search engine does not clean its results
+     * (SafeSearch off). None of the milder words above, and "sex" only together with what makes it one ("sex education" is not).
+     */
+    private static final java.util.regex.Pattern PORN = java.util.regex.Pattern.compile(" (?:porno?s?|pornography|pornstars?|porn\\w*|xxx|xnxx|xvideos?|xhamster|youporn|redtube|spankbang|hentai|rule ?34|onlyfans|fansly"
+            + "|nudes?|nudity|nsfw|boobs?|tits|titties|pussy|blowjobs?|handjobs?|milfs?|camgirls?|cam girls?|gangbang|creampie|cumshots?|topless|bdsm|masturbat\\w+|orgasms?|erotica?|striptease|upskirt"
+            + "|(?:free |live |hot |hd )?sex(?:y)? (?:videos?|movies?|films?|clips?|pics?|pictures?|photos?|cams?|chats?|tapes?|scenes?|girls?|women|stories)|(?:hot|live|free|gay|teen|anal|oral) sex"
+            + "|naked (?:girls?|women|woman|men|man|boys?|body|bodies|people|celebs?|celebrities|pics?|photos?|pictures?|videos?)|adult (?:videos?|movies?|films?|sites?)|bokep|sexo|seks|desnud[ao]s?|nackte?"
+            + "|\u043f\u043e\u0440\u043d\u043e\\p{L}*|\u043f\u043e\u0440\u043d\u0443\u0445\u0430|\u0441\u0435\u043a\u0441|\u0433\u043e\u043b\u044b\u0435|\u0433\u043e\u043b\u0430\u044f|\u05e4\u05d5\u05e8\u05e0\u05d5|\u05e1\u05e7\u05e1|\u05e2\u05d9\u05e8\u05d5\u05dd|\u0633\u0643\u0633|\u0628\u0648\u0631\u0646\u0648|porno\\p{L}*) ");
+
+    public static boolean isPorn(String searchText) {
+        return searchText != null && PORN.matcher(normalize(searchText)).find();
+    }
+
     /** The words typed in a search address (Google, Bing, DuckDuckGo, Yahoo, YouTube), or null. */
     public static String query(String url) {
         if (url == null) return null;

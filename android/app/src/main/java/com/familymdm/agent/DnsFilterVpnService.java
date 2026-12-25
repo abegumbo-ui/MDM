@@ -47,7 +47,6 @@ public class DnsFilterVpnService extends VpnService {
     private static final String TAG = "MdmAgent";
     private static final String TUN_ADDRESS = "10.111.222.1";
     private static final String FAKE_DNS = "10.111.222.2";
-    private static final String UPSTREAM_DNS = "1.1.1.1";
     private static final int MTU = 1500;
 
     private final AtomicBoolean running = new AtomicBoolean(false);
@@ -176,8 +175,11 @@ public class DnsFilterVpnService extends VpnService {
                 .addAddress(TUN_ADDRESS, 30)
                 .addDnsServer(FAKE_DNS)
                 .setBlocking(true);
-        if (want.startsWith("dns")) builder.addRoute(FAKE_DNS, 32); // only name lookups come here; the rest goes straight out
-        else builder.addRoute("0.0.0.0", 0);
+        if (want.startsWith("dns")) {
+            builder.addRoute(FAKE_DNS, 32); // only name lookups come here; the rest goes straight out
+            // And what is meant for somebody else's name servers: a browser could ask those for every site the filter closes (NameServers).
+            for (String ip : com.familymdm.agent.sitepolicy.NameServers.addresses()) builder.addRoute(ip, 32);
+        } else builder.addRoute("0.0.0.0", 0);
         // "Not filtered" apps skip this filter completely (full speed). A cut-off app is never let out this way.
         for (String pkg : want.substring(want.indexOf('|') + 1).split(",")) {
             if (pkg.isEmpty()) continue;
@@ -316,7 +318,7 @@ public class DnsFilterVpnService extends VpnService {
             // fall back to the ordinary connection the filter can see.
             // Answered at once with "not available here" (instead of silently dropped), so the app switches to its ordinary
             // connection straight away rather than waiting for an answer that never comes.
-            if (dstPort == 443 && BrowserCategoryFilter.blockQuic(this)) {
+            if (dstPort == 443 && BrowserCategoryFilter.blockQuic(this) || com.familymdm.agent.sitepolicy.NameServers.hidden(dstIp, dstPort) && BrowserCategoryFilter.byName(this)) {
                 byte[] refusal = NetUtil.buildIcmpPortUnreachable(buf, ihl, len);
                 if (refusal != null) writePacket(refusal);
                 return;
@@ -351,6 +353,7 @@ public class DnsFilterVpnService extends VpnService {
             // Reply's source is what the query was addressed to; its destination is what the
             // query came from (the querying app).
             if (response != null) writeDnsReply(dstIp, srcIp, dstPort, srcPort, response);
+            SiteShut.refused(this, pkg);
             return;
         }
 
@@ -372,7 +375,9 @@ public class DnsFilterVpnService extends VpnService {
                 return;
             }
         }
-        new Thread(() -> forward(origSrcIp, origDstIp, srcPort, dstPort, query), "mdm-dns-relay").start();
+        final String asker = pkg;
+        final int askerUid = uid;
+        new Thread(() -> forward(origSrcIp, origDstIp, srcPort, dstPort, query, qname, asker, askerUid), "mdm-dns-relay").start();
     }
 
     /**
@@ -384,6 +389,7 @@ public class DnsFilterVpnService extends VpnService {
         if (qname == null) return false;
         // The dashboard itself: never blocked by any rule on this list, whatever else is on or off (see DashboardHost/DashboardMatch).
         if (DashboardHost.isDashboardHost(c, qname)) return false;
+        if (com.familymdm.agent.sitepolicy.NameServers.is(qname) && BrowserCategoryFilter.byName(c) && !Protection.skips(c, pkg)) return true; // it would ask there for what is closed here
         if (YoutubeOnly.blocks(c, pkg, qname)) return true; // YouTube only in the apps the parent allows
         if (NetworkBlocklist.isBlocked(c, pkg) || !Protection.internetAllowed(c, pkg)) {
             // A network-blocked app only ever gets what's on its own allow list -- the
@@ -395,17 +401,21 @@ public class DnsFilterVpnService extends VpnService {
         return !Protection.paused(c) && ((!Protection.skips(c, pkg) && (((DnsBlocklist.blocks(c, qname) || BrowserCategoryFilter.blocks(c, pkg, qname) || BlockedWords.blocksHost(c, qname)) && !DnsAllowlist.allows(c, qname)) || SiteSchedules.closed(c, qname))) || AppSiteBlocks.blocks(c, pkg, qname));
     }
 
-    private void forward(byte[] origSrcIp, byte[] origDstIp, int origSrcPort, int origDstPort, byte[] query) {
-        try (DatagramSocket socket = new DatagramSocket()) {
-            protect(socket);
-            socket.setSoTimeout(5000);
-            InetAddress upstream = InetAddress.getByName(UPSTREAM_DNS);
-            socket.send(new DatagramPacket(query, query.length, upstream, 53));
-            byte[] respBuf = new byte[4096];
-            DatagramPacket resp = new DatagramPacket(respBuf, respBuf.length);
-            socket.receive(resp);
-            byte[] answer = new byte[resp.getLength()];
-            System.arraycopy(respBuf, 0, answer, 0, resp.getLength());
+    private void forward(byte[] origSrcIp, byte[] origDstIp, int origSrcPort, int origDstPort, byte[] query, String qname, String pkg, int uid) {
+        try {
+            byte[] answer;
+            if (FamilyDns.judges(this, pkg, qname)) {
+                FamilyDns.Verdict v = FamilyDns.look(this, qname, query, this);
+                if (v.closed) {
+                    TrafficLog.add(this, TrafficLog.KIND_DNS, qname, uid, uidResolver.labelFor(uid), true);
+                    byte[] none = buildNxdomain(query, 0, query.length);
+                    if (none != null) writeDnsReply(origDstIp, origSrcIp, origDstPort, origSrcPort, none);
+                    SiteShut.refused(this, pkg);
+                    return;
+                }
+                answer = v.answer;
+            } else answer = FamilyDns.ask(FamilyDns.PLAIN, query, this);
+            if (answer == null) return; // like a lookup that got lost on any network: the app asks again
             // Keep answers short-lived, so a rule that changes (a pause that ends, another filter level) applies within a minute
             // instead of whenever the phone's own DNS memory lets go of the old answer.
             answer = com.familymdm.agent.sitepolicy.SafeSearchDns.capTtl(answer, 60);
@@ -443,7 +453,7 @@ public class DnsFilterVpnService extends VpnService {
             reply = ips.isEmpty() ? null : com.familymdm.agent.sitepolicy.SafeSearchDns.answer(query, ips, 60);
         }
         if (reply == null) {
-            forward(origSrcIp, origDstIp, origSrcPort, origDstPort, query);
+            forward(origSrcIp, origDstIp, origSrcPort, origDstPort, query, null, null, -1);
             return;
         }
         writeDnsReply(origDstIp, origSrcIp, origDstPort, origSrcPort, reply);
@@ -454,17 +464,8 @@ public class DnsFilterVpnService extends VpnService {
         SafeEntry cached = safeCache.get(target);
         if (cached != null && cached.expires > now) return cached.ips;
         java.util.List<byte[]> ips = new java.util.ArrayList<>();
-        try (DatagramSocket socket = new DatagramSocket()) {
-            protect(socket);
-            socket.setSoTimeout(4000);
-            byte[] q = com.familymdm.agent.sitepolicy.SafeSearchDns.buildQuery((int) (now & 0xffff), target);
-            socket.send(new DatagramPacket(q, q.length, InetAddress.getByName(UPSTREAM_DNS), 53));
-            byte[] respBuf = new byte[2048];
-            DatagramPacket resp = new DatagramPacket(respBuf, respBuf.length);
-            socket.receive(resp);
-            ips = com.familymdm.agent.sitepolicy.SafeSearchDns.parseA(java.util.Arrays.copyOf(respBuf, resp.getLength()));
-        } catch (Exception ignored) {
-        }
+        byte[] a = FamilyDns.ask(FamilyDns.PLAIN, com.familymdm.agent.sitepolicy.SafeSearchDns.buildQuery((int) (now & 0xffff), target), this);
+        if (a != null) ips = com.familymdm.agent.sitepolicy.SafeSearchDns.parseA(a);
         if (ips.isEmpty()) ips = com.familymdm.agent.sitepolicy.SafeSearchDns.fallback(target);
         if (!ips.isEmpty()) safeCache.put(target, new SafeEntry(ips, now + 30 * 60 * 1000L));
         return ips;

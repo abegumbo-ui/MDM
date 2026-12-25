@@ -161,7 +161,20 @@ final class WebFilter {
             ensureLoaded(c);
             l = loaded;
         }
-        return l != null && BlockList.anyBlocks(l, host);
+        return l != null && (BlockList.anyBlocks(l, host) || adultBesides(c, host));
+    }
+
+    /** Is this kind of site ("adult", "scams"...) closed on this phone right now? */
+    static boolean closes(Context c, String kind) {
+        synchronized (LOCK) {
+            ensureLoaded(c);
+            return loaded != null && loadedCats.contains(kind);
+        }
+    }
+
+    /** An adult site no list has yet: its name says it (AdultName), or the family servers did (FamilyDns). */
+    private static boolean adultBesides(Context c, String host) {
+        return host != null && closes(c, "adult") && (com.familymdm.agent.sitepolicy.AdultName.says(host) || FamilyDns.known(host));
     }
 
     /** The YouTube setting from the dashboard: "restricted" (search, no recommendations) or "channels" (default). */
@@ -192,7 +205,7 @@ final class WebFilter {
             l = loaded;
             names = loadedCats;
         }
-        if (l == null || host == null) return false;
+        if (l == null || host == null || adultBesides(c, host)) return false;
         boolean ad = false;
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (!l.get(i).blocks(host)) continue;
@@ -218,7 +231,7 @@ final class WebFilter {
             if (!"ads".equals(names.get(i))) return names.get(i);
             found = "ads";
         }
-        return found;
+        return adultBesides(c, host) ? "adult" : found;
     }
 
     /** A list name in words for the blocked page. */
@@ -250,7 +263,7 @@ final class WebFilter {
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (bo.contains(names.get(i)) == browserOnly && l.get(i).blocks(host)) return true;
         }
-        return false;
+        return !browserOnly && adultBesides(c, host);
     }
 
     // ---------- loading what is already on disk ----------

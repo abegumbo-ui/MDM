@@ -130,7 +130,9 @@ final class Monitor {
         if (root == null || pkg == null || !SEARCH_APPS.contains(pkg)) return;
         boolean strict = WebFilter.tier(c).startsWith("strict");
         List<String> words = BlockedWords.list(c);
-        if (!strict && (words == null || words.isEmpty())) return;
+        // SafeSearch off while adult sites are closed: the search engine cleans nothing, so a search for porn is stopped here.
+        boolean raw = !strict && !Agent.prefs(c).getBoolean("safeSearch", false) && WebFilter.closes(c, "adult") && !Protection.paused(c);
+        if (!strict && !raw && (words == null || words.isEmpty())) return;
         long now = System.currentTimeMillis();
         if (now - lastBadSearchAt < 2500) return;
         ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
@@ -143,7 +145,7 @@ final class Monitor {
                 String searched = null;
                 if (t.startsWith("http") || t.contains("/search?") || t.contains("/results?")) searched = com.familymdm.agent.sitepolicy.BadSearch.query(t.startsWith("http") ? t : "https://" + t);
                 else if (!n.isFocused()) searched = t; // the search was sent; the box shows what was searched
-                if (searched != null && com.familymdm.agent.sitepolicy.BadSearch.isBad(searched, strict, words)) {
+                if (searched != null && (com.familymdm.agent.sitepolicy.BadSearch.isBad(searched, strict, words) || raw && com.familymdm.agent.sitepolicy.BadSearch.isPorn(searched))) {
                     lastBadSearchAt = now;
                     Agent.addEvent(c, "restriction", "Search stopped (" + pkg + "): " + (searched.length() > 60 ? searched.substring(0, 60) + "…" : searched));
                     // The message covers the screen at once; the browser then goes back underneath it.

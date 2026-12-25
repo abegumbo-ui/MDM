@@ -115,6 +115,15 @@ final class BrowserCategoryFilter {
 
     /** Why a request through the proxy is refused, in words for the blocked page; null when it is allowed. */
     static String refusalViaProxy(Context c, String host) {
+        return refusal(c, host, true);
+    }
+
+    /** The same from what the phone knows already, without asking anybody. */
+    static String refusal(Context c, String host) {
+        return refusal(c, host, false);
+    }
+
+    private static String refusal(Context c, String host, boolean ask) {
         if (host == null || Protection.paused(c)) return null;
         String h = host.toLowerCase(java.util.Locale.ROOT);
         // Android's own internet check must always get through, or every Wi-Fi says "Sign in to the network" (see ConnectivityProbe).
@@ -124,6 +133,7 @@ final class BrowserCategoryFilter {
             return !approvedSite(c, h) && !DnsAllowlist.allows(c, h) ? "Only the sites that were approved open on this phone." : null;
         }
         if ("off".equals(WebFilter.tier(c)) || !WebFilter.active(c)) return null;
+        if (ask && FamilyDns.closes(c, h) && !WebFilter.blocksCore(c, h)) return "This site is closed on this phone."; // harmful (what is adult is known from here on)
         boolean core = WebFilter.blocksCore(c, h);
         boolean browserOnly = !core && WebFilter.blocksSocial(c, h);
         if (!core && !browserOnly) return null;
@@ -137,6 +147,12 @@ final class BrowserCategoryFilter {
     static boolean needsUid(Context c) {
         if (approvedOnly(c)) return true;
         return WebFilter.active(c) && (WebFilter.tier(c).startsWith("strict") || WebFilter.hasBrowserOnly(c));
+    }
+
+    /** Does anything on this phone go by a site's name right now? Then nobody may look names up past the filter. */
+    static boolean byName(Context c) {
+        return !Protection.paused(c) && (on(c) || approvedOnly(c) || !DnsBlocklist.list(c).isEmpty() || !BlockedWords.list(c).isEmpty() || SiteSchedules.any(c) || AppSiteBlocks.any(c) || YoutubeOnly.on(c)
+                || Agent.prefs(c).getBoolean("safeSearch", false) || !"off".equals(Agent.prefs(c).getString("youtubeDns", "off")));
     }
 
     /**
@@ -194,7 +210,7 @@ final class BrowserCategoryFilter {
     }
 
     /** A site on this phone's approved list always wins over a category. */
-    private static synchronized boolean approvedSite(Context c, String host) {
+    static synchronized boolean approvedSite(Context c, String host) {
         loadSites(c);
         return !sites.isEmpty() && SitePolicy.allowed("https://" + host + "/", sites);
     }

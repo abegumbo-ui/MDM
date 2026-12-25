@@ -7,6 +7,9 @@
 // release. Phones download manifest.json first, and only fetch a category file when its sha256
 // changed. The sources are the Block List Project lists (public domain / Unlicense):
 // https://github.com/blocklistproject/Lists
+//
+// Adult sites come from four lists joined (see ADULT below). Each of them carries mistakes: ordinary, well-known sites. So a
+// well-known site is only taken when a second list agrees, or when a family filter (Cloudflare's, OpenDNS's) closes it too.
 import crypto from "node:crypto";
 import zlib from "node:zlib";
 import fs from "node:fs";
@@ -27,7 +30,7 @@ const VIDEO_SEEDS = "netflix.com hulu.com disneyplus.com max.com hbomax.com prim
 // What each category is made of, and which categories each filter level turns on. Phones read the
 // `tiers` out of manifest.json, so changing what Moderate/Strict mean never needs an app update.
 export const CATEGORIES = {
-  adult: { label: "Adult sites", sources: ["porn.txt"] },
+  adult: { label: "Adult sites", make: adultLines },
   gambling: { label: "Gambling", sources: ["gambling.txt"] },
   drugs: { label: "Drugs and vaping", sources: ["drugs.txt", "vaping.txt"] },
   scams: { label: "Scams, phishing and ransomware", sources: ["phishing.txt", "fraud.txt", "scam.txt", "ransomware.txt"] },
@@ -43,6 +46,167 @@ export const CATEGORIES = {
 };
 // Closed only inside browsers: a lookup does not say which app asked, and a filter must not break an app the person is allowed to use.
 export const BROWSER_ONLY = ["social", "news", "shopping", "games", "video", "dating"];
+
+// ---- adult sites ----
+
+const ADULT = [
+  { name: "Block List Project", url: SRC + "porn.txt" }, // Unlicense
+  { name: "porn-domains", meta: "https://raw.githubusercontent.com/Bon-Appetit/porn-domains/main/" }, // CC BY-SA 4.0
+  { name: "StevenBlack/hosts", url: "https://raw.githubusercontent.com/StevenBlack/hosts/master/alternates/porn-only/hosts" }, // MIT
+  { name: "Sinfonietta/hostfiles", url: "https://raw.githubusercontent.com/Sinfonietta/hostfiles/master/pornography-hosts" }, // MIT
+];
+/** Always on it: the servers the big adult sites load their pictures and films from, and two sites, which the family filters do not know. */
+const ADULT_SEEDS = "xhcdn.com xvideos-cdn.com phncdn.com doppiocdn.com strpst.com mmcdn.com ahacdn.me trafficjunky.net tsyndicate.com hath.network kingbokep.tv xhopen.com".split(" ");
+const POPULAR = "https://tranco-list.eu/top-1m.csv.zip"; // the million most visited sites; only used to check the lists with
+/** So well known that a family filter has to agree, however many lists name it: a mistake here breaks other sites (b-cdn.net) or closes a newspaper. */
+const FAMOUS = 20000;
+const TELLING = /porn|xxx|xvideos|xnxx|xhamster|hentai|sex|nude|erotic|escort|fetish|milf|bdsm|camgirl|stripchat|chaturbate/;
+
+async function fetchOk(url, bin) {
+  for (let i = 0; ; i++) {
+    try {
+      const r = await fetch(url, { headers: { "user-agent": "blocklist-builder" } });
+      if (!r.ok) throw new Error(`${r.status}`);
+      return bin ? Buffer.from(await r.arrayBuffer()) : await r.text();
+    } catch (e) {
+      if (i >= 3) throw new Error(`could not download ${url}: ${e.message}`);
+      await new Promise((z) => setTimeout(z, 2000 * (i + 1)));
+    }
+  }
+}
+
+export function namesOf(text) {
+  const s = new Set();
+  for (const l of text.split(/\r?\n/)) {
+    const d = parseLine(l);
+    if (d) s.add(d);
+  }
+  return s;
+}
+
+/** Is this name, or a name it belongs to, in the set? (The same rule the phone uses.) */
+export function covers(set, domain) {
+  for (let d = domain; d.includes("."); d = d.slice(d.indexOf(".") + 1)) if (set.has(d)) return true;
+  return false;
+}
+
+/** Site -> its place among the most visited ones, out of a zip with one "1,google.com" file in it. */
+export function readRanks(zip) {
+  const from = 30 + zip.readUInt16LE(26) + zip.readUInt16LE(28);
+  let size = zip.readUInt32LE(18);
+  if (!size) size = zip.readUInt32LE(zip.lastIndexOf(Buffer.from([0x50, 0x4b, 1, 2])) + 20); // written after the file: then the index at the end has it
+  const out = new Map();
+  for (const l of zlib.inflateRawSync(zip.subarray(from, from + size)).toString("latin1").split(/\r?\n/)) {
+    const i = l.indexOf(",");
+    if (i > 0) out.set(l.slice(i + 1).trim().toLowerCase(), Number(l.slice(0, i)));
+  }
+  return out;
+}
+
+async function ask(url, accept) {
+  for (let i = 0; i < 5; i++) {
+    try {
+      const r = await fetch(url, { headers: { accept } });
+      if (r.ok) return r;
+    } catch {
+      // once more
+    }
+    await new Promise((z) => setTimeout(z, 1000 * (i + 1)));
+  }
+  return null;
+}
+
+/** Does one of Cloudflare's free filters close this name? family: adult and harmful sites; security: harmful ones only. */
+async function cloudflareCloses(filter, name) {
+  const r = await ask(`https://${filter}.cloudflare-dns.com/dns-query?name=${encodeURIComponent(name)}&type=A`, "application/dns-json");
+  if (!r) throw new Error("the family filter did not answer; not publishing");
+  return ((await r.json()).Answer || []).some((a) => a.type === 1 && a.data === "0.0.0.0");
+}
+
+/** The question "what is the address of this name", the way name servers read it. */
+export function question(name) {
+  const labels = name.split(".").map((l) => Buffer.concat([Buffer.from([l.length]), Buffer.from(l, "latin1")]));
+  return Buffer.concat([Buffer.from([0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0]), ...labels, Buffer.from([0, 0, 1, 0, 1])]);
+}
+
+/** Does OpenDNS FamilyShield close it (adult sites, and the ones that show any other site)? It answers with the address of its own page: 146.112.61.x. */
+async function openDnsCloses(name) {
+  const r = await ask("https://doh.familyshield.opendns.com/dns-query?dns=" + question(name).toString("base64url"), "application/dns-message");
+  return !!r && Buffer.from(await r.arrayBuffer()).indexOf(Buffer.from([0, 4, 146, 112, 61])) > 0; // no answer from this one: Cloudflare's stands
+}
+
+async function inTurn(list, n, f) {
+  const out = new Array(list.length);
+  let i = 0;
+  await Promise.all(Array.from({ length: n }, async () => {
+    while (i < list.length) {
+      const k = i++;
+      out[k] = await f(list[k]);
+    }
+  }));
+  return out;
+}
+
+/**
+ * The joined list. lists: [Set of names], voter: a list that only has a say, ranks: Map(site -> place), isAdult(names) -> Promise([true/false]).
+ * Not well known: one list is enough. Among the million most visited: two of them, or one and a family filter. Among the first 20,000: a family
+ * filter, or three of them and a name that says it. And a name that would close well-known sites under it (gob.mx) has to be right for those too.
+ */
+export async function joinAdult(lists, voter, ranks, isAdult) {
+  const all = new Set();
+  for (const s of lists) for (const d of s) all.add(d);
+  const votes = (d) => [...lists, voter].reduce((n, s) => n + (covers(s, d) ? 1 : 0), 0);
+  const above = (d) => {
+    for (let x = d.slice(d.indexOf(".") + 1); x.includes("."); x = x.slice(x.indexOf(".") + 1)) if (all.has(x)) return x;
+    return null;
+  };
+  const doubt = [], under = [];
+  for (const [d, place] of ranks) {
+    if (all.has(d)) {
+      const v = votes(d);
+      if (place <= FAMOUS ? !(v >= 3 && TELLING.test(d)) : v < 2) doubt.push(d);
+    } else if (above(d)) under.push(d);
+    else if (voter.has(d)) doubt.push(d);
+  }
+  const both = [...doubt, ...under], yes = new Map((await isAdult(both)).map((y, i) => [both[i], y]));
+  const dropped = [], added = [], parts = new Map();
+  const drop = (d) => all.delete(d) && dropped.push(d), add = (d) => !all.has(d) && all.add(d) && added.push(d);
+  for (const d of doubt) if (yes.get(d)) add(d);
+  else drop(d);
+  for (const d of under) {
+    const p = above(d);
+    if (p) parts.set(p, [...(parts.get(p) || []), d]);
+  }
+  for (const [p, sites] of parts) {
+    const right = sites.filter((d) => yes.get(d));
+    if (right.length * 2 >= sites.length) continue;
+    drop(p); // most of what it closes is not adult: only the ones that are
+    right.forEach(add);
+  }
+  return { names: all, asked: both.length, dropped, added };
+}
+
+async function adultLines() {
+  const lists = [];
+  for (const s of ADULT) {
+    const url = s.url || s.meta + JSON.parse(await fetchOk(s.meta + "meta.json")).blocklist.name;
+    const names = namesOf(await fetchOk(url));
+    if (names.size < 10000) throw new Error(`${s.name} has only ${names.size} names; not publishing`);
+    lists.push(names);
+  }
+  const voter = namesOf(readTarFile(await fetchOk(UT1 + "adult.tar.gz", true), "domains") || "");
+  const ranks = readRanks(await fetchOk(POPULAR, true));
+  if (ranks.size < 500000) throw new Error("the list of well-known sites is too short; not publishing");
+  const r = await joinAdult(lists, voter, ranks, (names) => inTurn(names, 40, async (d) =>
+    (await cloudflareCloses("family", d)) ? !(await cloudflareCloses("security", d)) : openDnsCloses(d)));
+  console.log(`adult: ${lists.map((s, i) => ADULT[i].name + " " + s.size).join(", ")}; ${r.asked} well-known ones asked about, ${r.dropped.length} left out, ${r.added.length} added`);
+  if (process.env.SHOW) {
+    const plain = (d) => !/porn|sex|xxx|tube|cam|nude|hentai|adult|escort|erot|fuck|milf|jav|babe|girl|hot|xx|bdsm|fetish|slut|tits|boob|ass|gay|teen/.test(d), by = (a, b) => ranks.get(a) - ranks.get(b);
+    console.log("left out: " + r.dropped.filter(plain).sort(by).slice(0, 90).join(" "));
+    console.log("well known and closed: " + [...ranks.keys()].filter((d) => ranks.get(d) <= FAMOUS && covers(r.names, d) && plain(d)).slice(0, 160).join(" "));
+  }
+  return [...r.names, ...ADULT_SEEDS];
+}
 
 /** The "domains" file of a gzipped tar of one UT1 category. */
 export function readTarFile(gz, wanted) {
@@ -111,13 +275,13 @@ async function main() {
   const manifest = {
     version: new Date().toISOString().replace(/[-:]/g, "").slice(0, 13), // e.g. 20261109T04
     builtAt: new Date().toISOString(),
-    credit: "Block List Project (https://github.com/blocklistproject/Lists), Unlicense; topic lists: UT1 blacklists, Universite Toulouse Capitole (https://dsi.ut-capitole.fr/blacklists/), CC BY-SA 4.0",
+    credit: "Block List Project (https://github.com/blocklistproject/Lists), Unlicense; adult sites also: porn-domains (https://github.com/Bon-Appetit/porn-domains), CC BY-SA 4.0, StevenBlack/hosts and Sinfonietta/hostfiles, MIT; topic lists: UT1 blacklists, Universite Toulouse Capitole (https://dsi.ut-capitole.fr/blacklists/), CC BY-SA 4.0",
     tiers: TIERS,
     browserOnly: BROWSER_ONLY,
     categories: {},
   };
   for (const [name, cat] of Object.entries(CATEGORIES)) {
-    const lines = [];
+    const lines = cat.make ? await cat.make() : [];
     for (const src of cat.sources || []) {
       const r = await fetch(SRC + src);
       if (!r.ok) throw new Error(`could not download ${src}: ${r.status}`);

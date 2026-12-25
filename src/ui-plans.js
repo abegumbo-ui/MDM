@@ -6,13 +6,13 @@ export const UI_PLANS = String.raw`
 // {dev, step: 'pick'|'see', id, keep (changing the plan that is on), kinds, apps, sites, look, reset, data (what the server says it would do), place (where a tapped app stays in the list)}
 let planUi=null,planSeq=0;
 Object.assign(ICONS,{check:'M9,16.17L4.83,12l-1.42,1.41L9,19 21,7l-1.41,-1.41z'});
-const PLAN_ICON={calls:'phone',chosen:'check',apps:'apps',filtered:'globe'};
+const PLAN_ICON={calls:'phone',chosen:'check',apps:'apps',filtered:'globe',porn:'shield'};
 /** A plan sets apps, websites, YouTube and the internet together: only for a login that may change all of them. */
 function canPlan(){return !(state.session&&state.session.viewOnly)&&['apps','browser','youtube','internet'].every(can)&&(state.plans||[]).length>0}
 /** True while a plan is being chosen or looked at for this phone. */
 function inPlan(d){return !!planUi&&planUi.dev===d.id&&deviceSection==='overview'&&getSub('overview')==='setup'}
 /** Who such a phone is usually for: not shown, but the search finds the plans by it. */
-const PLAN_FOR={calls:'A first phone, a phone like a flip phone.',chosen:'A young child’s phone.',apps:'A child’s phone without the web, a kosher phone.',filtered:'A teenager’s phone, or your own.'};
+const PLAN_FOR={calls:'A first phone, a phone like a flip phone.',chosen:'A young child’s phone.',apps:'A child’s phone without the web, a kosher phone.',filtered:'A teenager’s phone, or your own.',porn:'A grown-up’s own phone. Block only porn, only adult sites, nothing else. Fast, without slowing the internet down.'};
 /** The name of a kind of app ('ai' -> 'AI chats'). */
 function kindName(k){const x=((state&&state.appKinds)||[]).find(function(y){return y[0]===k});return x?x[1]:k}
 /** Is this app closed by a rule for its whole kind (a plan, or a kind closed on the Apps page), and not by a choice of its own? The words for it, or ''. */

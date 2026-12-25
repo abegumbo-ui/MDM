@@ -43,6 +43,7 @@ final class Protection {
                 .remove("crashPlain") // until 2026-12-24: apps that showed only Android's box
                 .putString("crashClose", join(policy.optJSONArray("crashClose")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
+                .putString("assistKey", policy.optString("assistKey", ""))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
                 .putBoolean("filterLockdown", policy.optBoolean("filterLockdown", false))
                 .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
@@ -110,7 +111,7 @@ final class Protection {
             if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);
             want.removeAll(failed);
             if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
-            AssistKey.set(c, want.contains(GOOGLE) || GeminiPass.on()); // the side button is Google's: with Google locked it opens Gemini
+            AssistKey.check(c, want); // the side button, when the assistant is one of them (Google's: it opens Gemini)
         } catch (Exception ignored) {
         }
     }
@@ -190,6 +191,8 @@ final class Protection {
     private static boolean mustFilter(Context c, String pkg) {
         String own = Agent.prefs(c).getString("filterSkipOwn", "");
         if (own.isEmpty() || own.contains("," + pkg + ",")) return false; // the parent's own choice (or a dashboard that does not say which are)
+        // "Faster internet": only name lookups come to the filter. That slows no app down, so every app is in it: a page opened inside one is covered as well.
+        if (Agent.prefs(c).getBoolean("filterFast", false)) return true;
         return BrowserCategoryFilter.isBrowser(c, pkg) || AppOrigin.watched(c, pkg);
     }
 

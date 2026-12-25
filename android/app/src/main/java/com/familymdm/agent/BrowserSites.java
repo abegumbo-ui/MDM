@@ -60,6 +60,22 @@ final class BrowserSites {
         return pkg != null && BARS.containsKey(pkg);
     }
 
+    /** The site the browser in front stands on, as its address bar says; null while an address is being typed, and in a browser we cannot read. */
+    static String siteShown(AccessibilityService s) {
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (root == null || root.getPackageName() == null || !isBrowser(root.getPackageName().toString())) return null;
+            for (String id : BARS.get(root.getPackageName().toString())) {
+                List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+                if (found == null || found.isEmpty()) continue;
+                CharSequence t = found.get(0).getText();
+                return t == null || found.get(0).isFocused() ? null : hostOf(t.toString());
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
     /**
      * The YouTube apps: their time counts as time on youtube.com, so one allowance ("YouTube 2 hours a day") covers the app,
      * Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser. YouTube Music and YouTube Kids are not in it.
