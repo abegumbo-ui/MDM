@@ -73,7 +73,7 @@ final class AssistKey {
     private static void circle(Context c, java.util.Set<String> locked) {
         try {
             boolean off = locked != null && (locked.contains(Protection.GOOGLE) || GeminiPass.on()), was = Agent.prefs(c).getBoolean(CIRCLE_OFF, false);
-            if (off == was || !Settings.Secure.putString(c.getContentResolver(), CIRCLE, off ? "0" : "1")) return;
+            if (!off && !was || !Settings.Secure.putString(c.getContentResolver(), CIRCLE, off ? "0" : "1") || off == was) return; // "off" every time: somebody may have put it on again
             Agent.prefs(c).edit().putBoolean(CIRCLE_OFF, off).apply();
         } catch (Exception noRight) {
             android.util.Log.i("AssistKey", "Circle to Search stays as it is: " + noRight);
