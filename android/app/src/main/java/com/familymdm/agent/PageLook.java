@@ -111,6 +111,15 @@ final class PageLook implements YoutubeInspector.PageCheck {
         return before != null && !before.equals(page); // a second, different page of this site says so too
     }
 
+    /** The sites closed like this, the newest first (30 at most). */
+    static org.json.JSONArray report(Context c) {
+        java.util.List<Map.Entry<String, Long>> all = new java.util.ArrayList<>(closed(c).entrySet());
+        all.sort((a, b) -> Long.compare(b.getValue(), a.getValue()));
+        org.json.JSONArray out = new org.json.JSONArray();
+        for (Map.Entry<String, Long> e : all) if (out.length() < 30) out.put(e.getKey());
+        return out;
+    }
+
     static boolean on(Context c) {
         return Agent.prefs(c).getBoolean("pageLook", true) && WebFilter.closes(c, "adult");
     }

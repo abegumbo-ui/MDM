@@ -369,7 +369,7 @@ final class SkinModel {
             Bitmap b = frame.getWidth() == side && frame.getHeight() == side ? frame : Bitmap.createScaledBitmap(frame, side, side, true);
             int[] px = new int[side * side];
             b.getPixels(px, 0, side, 0, 0, side, side);
-            float[] y = answer(c, px, null);
+            float[] y = answer(c, px);
             return y == null ? null : SkinShape.video(y, whole);
         } catch (Throwable e) {
             Log.w(TAG, "a video could not be looked at", e);
@@ -379,14 +379,14 @@ final class SkinModel {
 
     /** One look of the model at 256 x 256 pixels; what it says about them goes into the shape. */
     private static boolean run(Context c, SkinShape shape, int[] px, int[] part) throws InterruptedException {
-        float[] y = answer(c, px, shape);
+        float[] y = answer(c, px);
         if (y == null) return false;
         shape.add(y, part);
         return true;
     }
 
-    /** What the model says about 256 x 256 pixels; null when it cannot run here. shape: of the picture they are from (null: of a video). */
-    private static float[] answer(Context c, int[] px, SkinShape shape) throws InterruptedException {
+    /** What the model says about 256 x 256 pixels; null when it cannot run here. */
+    private static float[] answer(Context c, int[] px) throws InterruptedException {
         int side = SkinShape.SIDE;
         float[] x = SkinShape.input(px), y = new float[side * side * SkinShape.KINDS];
         Runner r = take(c);

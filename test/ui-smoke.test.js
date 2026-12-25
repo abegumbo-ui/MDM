@@ -68,6 +68,13 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.ok(planned.includes("Only porn blocked · 1 change by you"), "the simple page names the plan");
   const page = tryRender("the page of a plan, from the simple page", "goTo('overview','setup')");
   assert.ok(page.includes("Change plan"), "and opens its page");
+  // A site the phone closed because of its own words is listed with a button to open it, until it is open.
+  const shut = "(function(){const m=h('div',null);essSafeBrowsing(m,devices[0]);reg0=m;return m.textContent})()";
+  vm.runInContext("var reg0;devices[0].info=Object.assign({},devices[0].info,{pageClosed:['mistake.example','www-2.example']})", ctx);
+  assert.ok(vm.runInContext(shut, ctx).includes("mistake.example"), "a site closed by its own words is listed");
+  vm.runInContext("devices[0].config.sites=Object.assign({},devices[0].config.sites,{'domain:mistake.example':{type:'domain',url:'https://mistake.example/',label:'x'}})", ctx);
+  assert.ok(!vm.runInContext(shut, ctx).includes("mistake.example"), "not once the parent opened it");
+  vm.runInContext("delete devices[0].config.sites['domain:mistake.example'];delete devices[0].info.pageClosed", ctx);
   tryRender("simple look, no plan again", "delete devices[0].plan;delete subs.overview;saveSubs();openSimple('')");
   const keep = vm.runInContext("JSON.stringify(devices[0].config)", ctx);
   for (const [p, set, now, list] of [["apps", "setSimpleApps", "simpleAppsNow", "SIMPLE_APPS"], ["web", "setSimpleWeb", "simpleWebNow", "SIMPLE_WEB"], ["pics", "setSimplePics", "simplePicsNow", "SIMPLE_PICS"], ["yt", "", "", "SIMPLE_YT"], ["time", "", "", ""]]) {

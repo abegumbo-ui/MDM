@@ -46,6 +46,12 @@ function essSafeBrowsing(box,dv){
  const sf=h('div',{class:'card'},h('h2',null,'Safe browsing'));
  sf.append(simpleSwitch('SafeSearch','Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as adult sites are blocked.',!c.safeSearchOff,function(on){c.safeSearchOff=!on;c.safeSearch=on;save(on?'SafeSearch on.':'SafeSearch off.')}));
  sf.append(simpleSwitch('Check unknown websites','A site no list knows yet is judged by the words on its own page. The phone does this itself, and only adult sites close. Works while adult sites are blocked.',!c.pageLookOff,function(on){c.pageLookOff=!on;save(on?'Unknown websites are checked.':'Only the lists are used.')}));
+ // Sites the phone closed because of their own words: a mistake is put right here.
+ const shut=((dv.info||{}).pageClosed||[]).filter(function(x){return typeof x==='string'&&!Object.values(c.sites||{}).some(function(s){return s&&s.type==='domain'&&String(s.host||hostOfUrl(s.url||'')||'').replace(/^www\./,'')===x})});
+ if(!c.pageLookOff&&shut.length){
+  const list=h('div',{style:'margin:4px 0 10px'},h('div',{class:'mute small',style:'margin-bottom:4px'},'Closed this way on this phone. Not an adult site? Open it.'));
+  for(const x of shut.slice(0,12))list.append(h('div',{class:'row',style:'margin:2px 0'},h('span',{class:'grow',style:'overflow-wrap:anywhere'},x),btn('Open','tonal',function(){addSite(dv,{type:'domain',url:x,label:x})})));
+  sf.append(list)}
  sf.append(simpleSwitch('Block image search','The Images tab of Google, Bing and DuckDuckGo is refused.',!!c.blockImageSearch,function(on){c.blockImageSearch=on;save(on?'Image search will be blocked.':'Image search is allowed again.')}));
  sf.append(simpleSwitch('Block ads','No ads on web pages and in our own YouTube. The YouTube app keeps its ads.',!!c.blockAds,function(on){c.blockAds=on;save(on?'Ads blocked from the next check-in.':'Ads allowed again.')}));
  sf.append(simpleSwitch('Abe approves safe pages by himself','Experimental. When a page is asked for, the phone reads it. A clearly harmless learning, reference or government page opens right away, and you see it under Requests with Undo. Anything else still waits for you.',!!c.abeAutoApprove,function(on){c.abeAutoApprove=on;save(on?'Abe approves clearly harmless pages by himself.':'Every page waits for you again.')}));

@@ -58,7 +58,7 @@ class TabsActivity : Activity() {
             setTextColor(color(R.color.lg_text))
         }
         top.addView(title, LinearLayout.LayoutParams(0, -2, 1f))
-        top.addView(button(R.drawable.ic_clear, "Close all tabs") { closeAll() })
+        top.addView(button(R.drawable.ic_lg_x, "Close all tabs") { closeAll() })
         page.addView(top, LinearLayout.LayoutParams(-1, dp(56)))
         grid = GridLayout(this).apply {
             columnCount = maxOf(2, resources.displayMetrics.widthPixels / dp(220))
@@ -111,7 +111,7 @@ class TabsActivity : Activity() {
             setTextColor(ink)
         }, LinearLayout.LayoutParams(0, -2, 1f))
         head.addView(ImageButton(this).apply {
-            setImageResource(R.drawable.ic_clear)
+            setImageResource(R.drawable.ic_lg_x)
             setColorFilter(ink)
             scaleType = ImageView.ScaleType.FIT_CENTER
             setPadding(dp(11), dp(11), dp(11), dp(11))
