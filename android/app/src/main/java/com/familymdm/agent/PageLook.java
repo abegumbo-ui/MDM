@@ -102,8 +102,23 @@ final class PageLook implements YoutubeInspector.PageCheck {
         }
     });
 
+    /** The words of a page as our own Browser shows it. */
+    boolean words(String host, String title, String text) {
+        if (!on(c)) return false;
+        PageJudge.Page p = new PageJudge.Page();
+        p.title = title == null ? "" : title;
+        p.text = text == null ? "" : text;
+        p.labelled = p.text.equals("RTA-5042-1996-1400-1577-RTA");
+        if (!adult(host, p)) return false;
+        close(c, host);
+        return true;
+    }
+
     private static boolean adult(String host, String html) {
-        PageJudge.Page p = PageJudge.read(html);
+        return adult(host, PageJudge.read(html));
+    }
+
+    private static boolean adult(String host, PageJudge.Page p) {
         float sure = p.labelled ? 1 : PageJudge.certain(p.title, p.text);
         if (sure >= PageJudge.SURE) return true;
         if (sure < PageJudge.LIKELY) return false;
