@@ -14,9 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -36,7 +38,7 @@ final class FamilyDns {
     private static final SealedDns FAMILY = new SealedDns("family.cloudflare-dns.com", "1.1.1.3", "1.0.0.3"), HARMFUL = new SealedDns("security.cloudflare-dns.com", "1.1.1.2", "1.0.0.2");
     private static final long KEEP_MS = 6 * 60 * 60_000L;
 
-    private static final Map<String, Long> ADULT = kept(500), FINE = kept(3000);
+    private static final Map<String, Long> ADULT = kept(500), HARM = kept(300), FINE = kept(3000);
     private static final ExecutorService ASKING = Executors.newFixedThreadPool(8, r -> {
         Thread t = new Thread(r, "mdm-family-dns");
         t.setDaemon(true);
@@ -204,23 +206,52 @@ final class FamilyDns {
     /** vpn: the filter, which needs the site's address as well; null when only the verdict is asked for (Inspection). */
     static Verdict look(Context c, String host, final byte[] query, final VpnService vpn) {
         String h = clean(host);
-        if (holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
+        boolean harm = holds(HARM, h);
+        if (holds(ADULT, h) || harm && WebFilter.closes(c, "scams")) return new Verdict(null, true);
+        if (harm || holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
         Future<byte[]> where = vpn == null ? null : WHERE.submit((Callable<byte[]>) () -> ask(PLAIN, query, vpn));
-        byte[] a = verdict(FAMILY, "1.1.1.3", query, vpn);
+        int is = judge(host, vpn);
+        if (is == IS_ADULT || is == IS_HARMFUL && WebFilter.closes(c, "scams")) return new Verdict(null, true);
+        return new Verdict(got(where), false);
+    }
+
+    private static final int DONT_KNOW = 0, IS_FINE = 1, IS_ADULT = 2, IS_HARMFUL = 3;
+    private static final Map<String, FutureTask<Integer>> ASKED = new ConcurrentHashMap<>();
+
+    /**
+     * What is this site? Asked once for all the lookups of it that come together (a browser sends three kinds at a time), and always by the kind that every
+     * site answers: an empty answer to another kind says nothing about the site.
+     */
+    private static int judge(String host, final VpnService vpn) {
+        final String name = host.toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
+        FutureTask<Integer> mine = new FutureTask<>(() -> judged(name, vpn)), asked = ASKED.putIfAbsent(name, mine);
+        if (asked == null) {
+            asked = mine;
+            try {
+                mine.run();
+            } finally {
+                ASKED.remove(name, mine);
+            }
+        }
+        try {
+            return asked.get(8, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return DONT_KNOW;
+        }
+    }
+
+    private static int judged(String name, VpnService vpn) {
+        byte[] q = SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), name), a = verdict(FAMILY, "1.1.1.3", q, vpn);
+        if (a == null) return DONT_KNOW; // a network that lets nobody near them: the list on the phone still counts
         long until = System.currentTimeMillis() + KEEP_MS;
-        if (a == null) return new Verdict(got(where), false); // a network that lets nobody near them: the list on the phone still counts
         if (!SafeSearchDns.saysNowhere(a)) {
-            FINE.put(h, until);
-            return new Verdict(got(where), false);
+            if (!SafeSearchDns.parseA(a).isEmpty()) FINE.put(clean(name), until); // no address: not there now, and asked about again next time
+            return IS_FINE;
         }
-        byte[] b = verdict(HARMFUL, "1.1.1.2", query, vpn);
-        if (b != null && SafeSearchDns.saysNowhere(b)) { // harmful, not adult
-            if (WebFilter.closes(c, "scams")) return new Verdict(null, true);
-            FINE.put(h, until);
-            return new Verdict(got(where), false);
-        }
-        ADULT.put(h, until);
-        return new Verdict(null, true);
+        byte[] b = verdict(HARMFUL, "1.1.1.2", q, vpn);
+        boolean harmful = b != null && SafeSearchDns.saysNowhere(b); // both close it: harmful, not adult
+        (harmful ? HARM : ADULT).put(clean(name), until);
+        return harmful ? IS_HARMFUL : IS_ADULT;
     }
 
     /** For browsers that go through Inspection, which looks the sites up itself: is this one adult? The first time it waits for the answer, a blink at most. */
