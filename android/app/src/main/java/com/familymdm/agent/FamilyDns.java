@@ -97,7 +97,10 @@ final class FamilyDns {
     private static volatile long warmedAt;
     private static boolean watching;
 
-    /** A browser is being used: the connection to the family servers is opened now if it is not open, so that no site has to wait for it. Returns at once. */
+    /**
+     * A browser is being used (a lookup, or somebody scrolls or types in it): the connection to the family servers is opened now if it is not open, so that no
+     * site has to wait for it. Only on a network that needs it. Returns at once.
+     */
     static void warm(Context c, VpnService vpn) {
         long now = android.os.SystemClock.elapsedRealtime();
         if (now - warmedAt < 1500) return;
@@ -105,7 +108,7 @@ final class FamilyDns {
         watch(c);
         if (Protection.paused(c) || !WebFilter.closes(c, "adult")) return;
         tryStraight(vpn);
-        FAMILY.warm(vpn);
+        if (straight != STRAIGHT) FAMILY.warm(vpn);
     }
 
     /** Cloudflare's own name for trying this out: the family servers say "nowhere", all others give its address. */
