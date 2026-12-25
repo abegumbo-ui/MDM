@@ -358,6 +358,7 @@ public class DnsFilterVpnService extends VpnService {
             // query came from (the querying app).
             if (response != null) writeDnsReply(dstIp, srcIp, dstPort, srcPort, response);
             SiteShut.refused(this, pkg);
+            AppCheck.refused(this, pkg, qname);
             return;
         }
 
@@ -415,6 +416,7 @@ public class DnsFilterVpnService extends VpnService {
                     byte[] none = buildNxdomain(query, 0, query.length);
                     if (none != null) writeDnsReply(origDstIp, origSrcIp, origDstPort, origSrcPort, none);
                     SiteShut.refused(this, pkg);
+                    AppCheck.refused(this, pkg, qname);
                     return;
                 }
                 answer = v.answer;

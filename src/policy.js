@@ -1287,6 +1287,8 @@ export function normalizeConfig(input) {
     internetOnlyApps: c.internetOnlyApps === true,
     // Faster internet: the phone's filter looks at site names only (no slow-down for apps).
     filterFast: c.filterFast === true,
+    fileNoAsk: c.fileNoAsk === true, // with "unknown sources" locked: an app file is refused, and can't be asked for either
+    blockNotes: c.blockNotes !== false, // the phone says so when an app is closed ("X is blocked. Tap here to ask for it.")
     clearSystemNotes: c.clearSystemNotes === true, // Android's "installed by your admin" and certificate messages; needs notification access, so only when chosen
     assistKey: ["gemini", "off"].includes(c.assistKey) ? c.assistKey : "", // the side button held down: the phone's own assistant (""), always Gemini, or nothing
     coverWhole: c.coverWhole === true, // "Cover": the whole person, clothes too, instead of only skin (with pictureGuard "skin")
@@ -1684,6 +1686,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.filterFast = cfg.filterFast;
   out.assistKey = cfg.assistKey;
   out.clearSystemNotes = cfg.clearSystemNotes;
+  out.fileNoAsk = cfg.fileNoAsk;
+  out.blockNotes = cfg.blockNotes;
   if (cfg.pictureChipOff) out.pictureChipOff = true;
   if (cfg.coverWhole) out.coverWhole = true;
   out.freezeOnVpnDrop = cfg.freezeOnVpnDrop === true;
@@ -1946,6 +1950,8 @@ export function summarizeConfigChange(before, after) {
   if (!!before.coverWhole !== !!after.coverWhole) lines.push(after.coverWhole ? "In pictures the whole person is covered, clothes too" : "In pictures only skin is covered");
   if (!!before.pictureChipOff !== !!after.pictureChipOff) lines.push(after.pictureChipOff ? "Pictures are checked without the graphics chip" : "Pictures are checked with the graphics chip");
   if (!!before.blockImages !== !!after.blockImages) lines.push("Block pictures on web pages: " + (after.blockImages ? "on" : "off"));
+  if (!!before.fileNoAsk !== !!after.fileNoAsk) lines.push("Asking to install an app from a file: " + (after.fileNoAsk ? "off" : "on"));
+  if ((before.blockNotes !== false) !== (after.blockNotes !== false)) lines.push("Notification when an app is blocked: " + (after.blockNotes !== false ? "on" : "off"));
   if (!!before.clearSystemNotes !== !!after.clearSystemNotes) lines.push("Android's own messages (installed by your admin, certificate): " + (after.clearSystemNotes ? "cleared away" : "left alone"));
   if ((before.assistKey || "") !== (after.assistKey || "")) lines.push("Assistant button: " + ({ gemini: "only Gemini", off: "off" }[after.assistKey] || "the phone's own assistant"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));

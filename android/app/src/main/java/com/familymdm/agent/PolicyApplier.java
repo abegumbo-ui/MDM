@@ -545,6 +545,7 @@ final class PolicyApplier {
         boolean storeChanged = quietStore != Agent.prefs(c).getBoolean("storeFrozen", false);
         if (storeChanged) Agent.prefs(c).edit().putBoolean("storeFrozen", quietStore).apply();
 
+        Set<String> justClosed = new LinkedHashSet<>();
         for (String pkg : hideSet) {
             if (never.contains(pkg)) continue;
             try {
@@ -559,7 +560,10 @@ final class PolicyApplier {
                 // remembered as hidden by us, or it can never be shown again when the block is removed.
                 if (dpm.setApplicationHidden(admin, pkg, true) || dpm.isApplicationHidden(admin, pkg)) {
                     hiddenByUs.add(pkg);
-                    if (!wasHidden) Agent.addEvent(c, "hide", "Hidden: " + nameOf(pkg));
+                    if (!wasHidden) {
+                        Agent.addEvent(c, "hide", "Hidden: " + nameOf(pkg));
+                        justClosed.add(pkg);
+                    }
                     errorCleared(c, "hide:" + pkg);
                 } else {
                     errorOnce(c, "hide:" + pkg, "Could not hide " + nameOf(pkg) + " (the phone refused)");
@@ -568,9 +572,11 @@ final class PolicyApplier {
                 errorOnce(c, "hide:" + pkg, "Could not hide " + nameOf(pkg) + ": " + e.getMessage());
             }
         }
+        ClosedNote.closed(c, justClosed);
         for (String pkg : showSet) {
             try {
                 if (dpm.isApplicationHidden(admin, pkg)) {
+                    ClosedNote.opened(c, pkg);
                     Agent.TOUCHED.put(pkg, System.currentTimeMillis());
                     // Android also says "hidden" for an app that is not installed at all; then nothing changes and nothing is logged (it was logged every cycle).
                     if (dpm.setApplicationHidden(admin, pkg, false)) Agent.addEvent(c, "show", "Shown again: " + nameOf(pkg));
@@ -854,6 +860,8 @@ final class PolicyApplier {
             // Put on the phone by the closed Play Store in the background (sent from a computer's browser): waits for the parent too.
             if (StoreAccess.frozen(c) && StoreAccess.PKG.equals(c.getPackageManager().getInstallerPackageName(pkg))
                     && now - c.getPackageManager().getPackageInfo(pkg, 0).firstInstallTime < 10 * 60_000L) storeHold = true;
+            if (SelfUpdates.letIn(c, pkg)) return false; // the parent's yes was for this very app
+            if (SelfUpdates.slippedIn(c, pkg)) storeHold = true;
             Set<String> dashHold = Agent.getSet(c, "dashHold");
             if (dashHold.contains(pkg)) { // installed from the dashboard without "approve right away": waits like a new app
                 storeHold = true;
@@ -887,9 +895,34 @@ final class PolicyApplier {
                 AgentService.requestSync(); // shows up on the dashboard for approval
             } else noteJustHeld(c, pkg);
             Agent.addEvent(c, "hide", "Held for your approval: " + nameOf(pkg));
+            ClosedNote.closed(c, java.util.Collections.singleton(pkg));
             return true;
         } catch (Exception e) {
             Log.w(TAG, "holdIfNew failed: " + e);
+            return false;
+        }
+    }
+
+    /** Closes this app until the parent decides, for a reason of the phone's own (AppCheck). False when the parent already allowed it. */
+    static boolean hold(Context c, String pkg, String why) {
+        try {
+            JSONObject policy = new JSONObject(Agent.prefs(c).getString("policy", "{}"));
+            if (strings(policy.optJSONArray("allowed")).contains(pkg) || "allow".equals(Agent.getOverrides(c).optString(pkg)) || neverHide(c).contains(pkg)) return false;
+            DevicePolicyManager dpm = Agent.dpm(c);
+            if (!dpm.isDeviceOwnerApp(c.getPackageName())) return false;
+            AppCheck.remember(c, pkg, why);
+            Set<String> held = Agent.getSet(c, "storeHeld");
+            held.add(pkg);
+            Agent.putSet(c, "storeHeld", held);
+            Agent.TOUCHED.put(pkg, System.currentTimeMillis());
+            if (!dpm.setApplicationHidden(Agent.admin(c), pkg, true) && !dpm.isApplicationHidden(Agent.admin(c), pkg)) return false;
+            Set<String> hidden = Agent.getSet(c, "hidden");
+            hidden.add(pkg);
+            Agent.putSet(c, "hidden", hidden);
+            Agent.addEvent(c, "security", nameOf(pkg) + " was closed: " + why + ". It waits for you");
+            ClosedNote.closed(c, java.util.Collections.singleton(pkg));
+            return true;
+        } catch (Exception e) {
             return false;
         }
     }

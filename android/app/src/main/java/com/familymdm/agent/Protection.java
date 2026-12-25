@@ -111,6 +111,11 @@ final class Protection {
             if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);
             want.removeAll(failed);
             if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
+            on.removeAll(failed);
+            on.remove(GOOGLE); // woken and frozen again for Gemini all day long
+            on.removeAll(new HashSet<>(java.util.Arrays.asList(Agent.prefs(c).getString("scheduleLocked", "").split(",")))); // closed by the clock, not by the parent
+            ClosedNote.closed(c, on);
+            for (String p : off) ClosedNote.opened(c, p);
             AssistKey.check(c, want); // the side button, when the assistant is one of them (Google's: it opens Gemini)
         } catch (Exception ignored) {
         }

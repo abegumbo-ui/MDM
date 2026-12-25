@@ -157,6 +157,7 @@ function renderAskRules(m,dv){
  const c=dv.config,on=c.blockAppeal!==false,now=askNow(dv),all=state.appKinds||[],sites=state.siteKinds||[];
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}load()};
  const card=h('div',{class:'card'},h('h2',null,'What they can ask for'),
+  simpleSwitch('Tell them when an app is blocked','A notification: “TikTok is blocked. Tap here to ask for it.”',c.blockNotes!==false,function(v){c.blockNotes=v;save(v?'The phone tells them when an app is blocked.':'No notification when an app is blocked.')}),
   simpleSwitch('They can ask you to open things','Off: the block page has no “Ask” button, for any app or website.',on,function(v){c.blockAppeal=v;save(v?'They can ask again, except for what you closed to asking.':'They can’t ask for closed apps and websites any more.')}));
  if(on){
   const n={};for(const a of dv.packages||[])if(a.kind)n[a.kind]=(n[a.kind]||0)+1;

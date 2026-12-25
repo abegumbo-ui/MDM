@@ -132,8 +132,8 @@ public class MyAppsActivity extends Screen {
         page.put(Ui.door(this, R.drawable.ic_schedule_tile, timed.isEmpty() ? "Screen time" : "Time limits", timed, timed.size(), false, v -> Page.open(this, SchedulesActivity.open(this))), 0);
         if (!waiting.isEmpty()) page.put(Ui.door(this, R.drawable.ic_hourglass, "Waiting", waiting, waiting.size(), false, v -> Page.open(this, AppListActivity.open(this, AppListActivity.WAITING))), 0);
         if (!locked.isEmpty()) page.put(Ui.door(this, R.drawable.ic_lock_tile, "Locked", locked, locked.size(), false, v -> Page.open(this, AppListActivity.open(this, AppListActivity.LOCKED))), 0);
+        if (AppFiles.shown(this)) page.put(Ui.door(this, R.drawable.ic_apps_tile, "Install an app file (APK)", null, 0, false, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "file"))), 0);
         if (UserActivity.menuOn(this, "codes")) {
-            if (UserActivity.menuOn(this, "install")) page.put(Ui.door(this, R.drawable.ic_key, "Install from a file", null, 0, false, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "file"))), 0);
             int held = HeldInstalls.list(this).length();
             if (held > 0) page.put(Ui.door(this, R.drawable.ic_key, "Install with a code", null, held, false, v -> startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, "held"))), 0);
         }

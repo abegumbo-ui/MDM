@@ -233,6 +233,11 @@ function renderAppRequests(m,dv){
    const more=function(minutes){return btn('Give '+fmtMin(minutes)+(minutes===r.minutes?' (what they asked)':''),minutes===r.minutes||!r.minutes?'':'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('They get '+fmtMin(minutes)+' more from the phone\'s next check-in.');await dismiss('yes')})};
    if(r.minutes>0)row.append(more(r.minutes));
    for(const n of [15,30,60])if(n!==r.minutes)row.append(more(n));
+  }else if(r.kind==='filein'){
+   row.append(btn('Let it in','',async function(){
+    if(r.named&&!(dv.config.apps[r.pkg]&&dv.config.apps[r.pkg].mode)){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg};await saveConfigFor(dv,(r.label||r.pkg)+' is allowed.')}
+    await call('POST','/api/devices/'+dv.id+'/command',{type:'letIn',args:{app:r.named?r.pkg:'',name:r.label||''}});
+    snack('They have 15 minutes to open the file again.'+(r.named?'':' It then waits for you once more, under its real name.'));await dismiss('yes')}));
   }else if(r.kind==='selfinstall'){
    row.append(btn('Let it update itself','',async function(){const s=new Set(dv.config.selfUpdateApps||[]);s.add(r.pkg);dv.config.selfUpdateApps=[...s];
     await saveConfigFor(dv,r.label+' may update itself. Ask them to press its Update button again in a minute (Android asks them to confirm).');await dismiss()}));
@@ -268,10 +273,10 @@ function renderAppRequests(m,dv){
    if(r.minutes!==60)row.append(allowApp('Allow for 1 hour',60));
    row.append(timeBtn('Allow for…',async function(m){dv.config.apps[r.pkg]={mode:'allow',label:r.label||r.pkg,until:Date.now()+m*60000};await saveConfigFor(dv,'Allowed for '+fmtMin(m)+'. It appears on the phone '+pickup()+'.');await dismiss('yes')}));
   }
-  row.append(btn(r.kind==='fileapp'?'Keep it offline':r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'?'no':undefined)}));
+  row.append(btn(r.kind==='fileapp'?'Keep it offline':r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'||r.kind==='filein'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'||r.kind==='filein'?'no':undefined)}));
   tidyRequest(row);
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='fileapp'?r.label+' isn’t from an app store':r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
-   h('div',{class:'mute small'},(r.kind==='fileapp'?'It has no internet. '+fileFrom(r.by)+' · '+r.pkg+' · ':r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),r.note?h('div',{style:'margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface-3);font-size:15px'},'“'+r.note+'”'):null,row)))}
+  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='filein'?'Wants to install: '+r.label:r.kind==='fileapp'?r.label+' isn’t from an app store':r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+   h('div',{class:'mute small'},(r.kind==='filein'?(r.named?r.pkg+' · opened in '+r.by:'Opened in '+r.by+'. The phone couldn’t read the app’s name')+' · ':r.kind==='fileapp'?'It has no internet. '+fileFrom(r.by)+' · '+r.pkg+' · ':r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),r.note?h('div',{style:'margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface-3);font-size:15px'},'“'+r.note+'”'):null,row)))}
  m.append(rc)}
 /** Where an app that is not from a store came from, in words (AppOrigin.java says which). */
 function fileFrom(by){return by==='computer'?'Put on from a computer':by==='phone'?'Copied from another phone':!by||by==='file'?'Put on from a file':'Put on by '+by}
@@ -292,6 +297,17 @@ function renderAssistKey(m,dv){
   h('div',{class:'mute',style:'margin-bottom:10px'},'What opens when the side button is held down. An assistant you blocked never opens, whichever one is chosen on the phone.'),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Holding the side button opens')),pick)))}
 /** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
+/** May they install apps from a file: alone, after a yes, or not at all. The first is a phone without the "unknown sources" lock. */
+const FILE_INSTALLS=[['self','They install them themselves','Like on any phone. If porn is blocked, LockGuard looks into every new app.'],['ask','They ask, you say yes','You see the app’s name first.'],['off','Not at all','']];
+function fileInstallsNow(c){const r=c.restrictions||{};return !r.installUnknownSourcesDisabled&&!r.unknownSourcesGloballyDisabled?'self':c.fileNoAsk?'off':'ask'}
+function setFileInstalls(c,v){c.restrictions=Object.assign({},c.restrictions,{installUnknownSourcesDisabled:v!=='self'});if(v==='self')c.restrictions.unknownSourcesGloballyDisabled=false;c.fileNoAsk=v==='off'}
+function renderFileInstalls(m,dv){
+ if(dv.isWindows||dv.isBrowser||!can('security'))return;
+ const c=dv.config,all=(c.restrictions||{}).installAppsDisabled;
+ const card=h('div',{class:'card'},h('h2',null,'Installing an APK (app file)'),choiceList(FILE_INSTALLS,fileInstallsNow(c),async function(v){
+  setFileInstalls(c,v);try{await saveConfigFor(dv,v==='self'?'They can install app files themselves.':v==='ask'?'App files wait for your yes.':'App files are refused.')}catch(e){snack(e.message,1)}render()},'Installing an APK'),
+  h('div',{class:'mute small',style:'margin-top:10px'},all?'“Block all app installs” is on, so nothing can be installed now.':'On the phone: LockGuard → Apps → Install an app file (APK), or simply open the file.'));
+ m.append(card)}
 function renderFileApps(m,dv){
  const c=dv.config,i=dv.info||{},all=Array.isArray(i.fileApps)?i.fileApps:[],bad=Array.isArray(i.badBrowsers)?i.badBrowsers:[];
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};

@@ -56,7 +56,7 @@ function fold(box,key,title,fill){
 const PAGES={
  'apps/main':function(m,d){waitLine(m,d);essApps(m,d)},
  'apps/rules':function(m,d){renderAppsRule(m,d);if(!d.isWindows&&!d.isBrowser){renderAssistKey(m,d);renderFileApps(m,d)}renderAppGroups(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
- 'apps/get':function(m,d){renderPlayInstall(m,d);renderStore(m,d);renderApkInstall(m,d);renderGivePermissions(m,d)},
+ 'apps/get':function(m,d){renderFileInstalls(m,d);renderPlayInstall(m,d);renderStore(m,d);renderApkInstall(m,d);renderGivePermissions(m,d)},
  'apps/updates':function(m,d){renderUpdatesSection(m,d)},
  'apps/appstore':function(m,d){renderAppStore(m,d)},
  'apps/blocking':function(m,d){
