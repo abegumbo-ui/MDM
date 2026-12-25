@@ -32,13 +32,24 @@ public final class BadSearch {
      * (SafeSearch off). None of the milder words above, and "sex" only together with what makes it one ("sex education" is not).
      */
     private static final java.util.regex.Pattern PORN = java.util.regex.Pattern.compile(" (?:porno?s?|pornography|pornstars?|porn\\w*|xxx|xnxx|xvideos?|xhamster|youporn|redtube|spankbang|hentai|rule ?34|onlyfans|fansly"
-            + "|nudes?|nudity|nsfw|boobs?|tits|titties|pussy|blowjobs?|handjobs?|milfs?|camgirls?|cam girls?|gangbang|creampie|cumshots?|topless|bdsm|masturbat\\w+|orgasms?|erotica?|striptease|upskirt"
+            + "|nudes|nude (?:girls?|women|woman|men|man|teens?|models?|celebs?|celebrities|pics?|photos?|pictures?|videos?|scenes?)|(?:girls?|women|celebs?|celebrities|teens?) nude|nsfw|boobs?|tits|titties|pussy|blowjobs?|handjobs?|milfs?|camgirls?|cam girls?|gangbang|creampie|cumshots?|topless|bdsm|masturbat\\w+|orgasms?|erotica?|striptease|upskirt"
             + "|(?:free |live |hot |hd )?sex(?:y)? (?:videos?|movies?|films?|clips?|pics?|pictures?|photos?|cams?|chats?|tapes?|scenes?|girls?|women|stories)|(?:hot|live|free|gay|teen|anal|oral) sex"
             + "|naked (?:girls?|women|woman|men|man|boys?|body|bodies|people|celebs?|celebrities|pics?|photos?|pictures?|videos?)|adult (?:videos?|movies?|films?|sites?)|bokep|sexo|seks|desnud[ao]s?|nackte?"
             + "|\u043f\u043e\u0440\u043d\u043e\\p{L}*|\u043f\u043e\u0440\u043d\u0443\u0445\u0430|\u0441\u0435\u043a\u0441|\u0433\u043e\u043b\u044b\u0435|\u0433\u043e\u043b\u0430\u044f|\u05e4\u05d5\u05e8\u05e0\u05d5|\u05e1\u05e7\u05e1|\u05e2\u05d9\u05e8\u05d5\u05dd|\u0633\u0643\u0633|\u0628\u0648\u0631\u0646\u0648|porno\\p{L}*) ");
 
+    /** Somebody who wants to get away from it, or to keep it away, is not looking for it. */
+    private static final java.util.regex.Pattern AWAY = java.util.regex.Pattern.compile(" (?:addict\\w*|recovery|rehab|counsel\\w*|therap\\w*|blockers?|accountability|support groups?|(?:quit|stop|avoid|overcom|block|filter)\\w* (?:watching |looking at |using |viewing |the |all |from )*(?:porn\\w*|nud\\w*|sex\\w*|masturbat\\w*|adult)"
+            + "|(?:porn\\w*|sex) (?:help|filter\\w*|block\\w*|laws?)) ");
+
     public static boolean isPorn(String searchText) {
-        return searchText != null && PORN.matcher(normalize(searchText)).find();
+        if (searchText == null) return false;
+        String s = normalize(searchText);
+        return PORN.matcher(s).find() && !AWAY.matcher(s).find();
+    }
+
+    /** What a browser's address bar shows is mostly an address, not a search: which sites open is the filter's business. */
+    public static boolean isAddress(String text) {
+        return text != null && text.trim().matches("(?i)(?:https?://)?[^\\s/]+\\.[a-z]{2,}(?::\\d+)?(?:[/?#]\\S*)?");
     }
 
     /** The words typed in a search address (Google, Bing, DuckDuckGo, Yahoo, YouTube), or null. */

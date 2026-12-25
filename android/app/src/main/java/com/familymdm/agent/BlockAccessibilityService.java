@@ -263,7 +263,20 @@ public class BlockAccessibilityService extends AccessibilityService {
         });
     }
 
-    private long quietBackAt;
+    private int quietLooks, quietBacks;
+    /** Android's box away without a page of ours: a step back as soon as it is really in front (one that comes too early is lost), and once more if it stayed. */
+    private final Runnable quietBox = new Runnable() {
+        @Override
+        public void run() {
+            String front = frontPkg();
+            boolean box = "com.android.settings".equals(front) || "android".equals(front);
+            if (box) {
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                quietBacks++;
+            }
+            if (++quietLooks < 14 && quietBacks < 5 && (box || quietBacks == 0)) main.postDelayed(this, box ? 450 : 150);
+        }
+    };
 
     static BlockAccessibilityService running() {
         return instance;
@@ -869,8 +882,9 @@ public class BlockAccessibilityService extends AccessibilityService {
                     : "Tried to open a locked app (frozen: it never started)" + pressed());
             lastFrozenEvent = now0();
             if (byItself) { // nobody opened anything: away with Android's box, and the person stays where they were
-                if (now0() - quietBackAt > 1200) performGlobalAction(GLOBAL_ACTION_BACK);
-                quietBackAt = now0();
+                quietLooks = quietBacks = 0;
+                main.removeCallbacks(quietBox);
+                main.postDelayed(quietBox, 100);
                 return;
             }
             pageOverBox(null);
