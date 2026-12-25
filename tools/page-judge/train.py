@@ -156,7 +156,7 @@ def one_file(job):
                 p = 1.0 if is_adult else keep * 6 if HARD.search(text) else keep
                 if rnd.random() > p:
                     continue
-                if seen.get(host, 0) >= (12 if is_adult else 4):  # many sites, not many pages of one
+                if seen.get(host, 0) >= (8 if is_adult else 4):  # many sites, not many pages of one
                     continue
                 seen[host] = seen.get(host, 0) + 1
                 title, _, rest = text.partition("\n")
@@ -231,6 +231,17 @@ def main():
             keepers = ~drop
             X, y, test = X[keepers], y[keepers], test[keepers]
             hosts = [h for h, k in zip(hosts, keepers) if k]
+    # What still looks adult after that, on sites no list and no family filter closes, is mostly escorts, sex shops and the like: neither the one nor the other
+    # to learn from. (Judged by a model that did not learn from that page: each half is looked at by the other half's.)
+    half = np.array([int(hashlib.md5(h.encode()).hexdigest(), 16) % 2 for h in hosts])
+    s = np.zeros(len(hosts))
+    for k in (0, 1):
+        m = LogisticRegression(C=8.0, solver="liblinear", max_iter=200).fit(X[(half != k) & ~test], y[(half != k) & ~test])
+        s[half == k] = m.decision_function(X[half == k])
+    unclear = (y == 0) & (s > 1.0) & ~test
+    print("unclear, not learned from:", unclear.sum(), flush=True)
+    X, y, test = X[~unclear], y[~unclear], test[~unclear]
+    hosts = [h for h, u in zip(hosts, unclear) if not u]
     m = learn()
     w = m.coef_[0]
     scale = float(np.abs(w).max() / 127)

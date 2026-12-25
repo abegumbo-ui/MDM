@@ -17,7 +17,7 @@ jobs:
           python-version: "3.12"
       - run: pip install numpy scipy scikit-learn
       - run: curl -fsSL -o adult.bin https://github.com/${{ github.repository }}/releases/download/blocklists/adult.bin
-      - run: python tools/page-judge/train.py CC-MAIN-2026-51 120 0.03
+      - run: python tools/page-judge/train.py CC-MAIN-2026-51 340 0.012
       - uses: actions/upload-artifact@v4
         with:
           name: page-judge
