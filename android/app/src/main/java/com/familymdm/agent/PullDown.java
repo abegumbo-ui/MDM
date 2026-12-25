@@ -116,7 +116,11 @@ final class PullDown extends FrameLayout {
         shade.setVisibility(open == 0f ? GONE : VISIBLE);
         page.setImportantForAccessibility(open == 0f ? IMPORTANT_FOR_ACCESSIBILITY_AUTO : IMPORTANT_FOR_ACCESSIBILITY_NO_HIDE_DESCENDANTS);
         if (bars) Theme.bars(a, Ui.mix(panelColor, pageColor, open), Ui.mix(Color.BLACK, pageColor, open * 0.5f));
+        if (open == 0f && shut != null) shut.run();
     }
+
+    /** What to do each time it is all the way up again. */
+    Runnable shut;
 
     void open() {
         settle(true);
