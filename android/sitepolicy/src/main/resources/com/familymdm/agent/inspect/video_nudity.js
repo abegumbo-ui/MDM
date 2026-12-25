@@ -20,10 +20,25 @@
     HTMLVideoElement.prototype.webkitEnterFullscreen = fs;
   } catch (e) {}
 
+  // The layer sits right behind the video in the page, above its picture and under the player's own buttons and titles, and goes away with it.
+  // left, top, width, height: where it has to be in the window.
+  function put(layer, video, left, top, width, height) {
+    if (layer.parentNode !== video.parentNode || layer.previousSibling !== video) video.parentNode.insertBefore(layer, video.nextSibling);
+    var z = getComputedStyle(video).zIndex, s = layer.style;
+    if (s.zIndex !== z) s.zIndex = z;
+    if (width < 1) { s.width = '0'; return; }
+    var now = layer.getBoundingClientRect(), k = layer.offsetWidth > 0 && now.width > 0 ? now.width / layer.offsetWidth : 1; // the player may be drawn smaller or larger
+    if (!(k > 0.05 && k < 20)) k = 1;
+    s.width = width / k + 'px'; s.height = height / k + 'px';
+    var x = (parseFloat(s.left) || 0) + (left - now.left) / k, y = (parseFloat(s.top) || 0) + (top - now.top) / k;
+    if (Math.abs(left - now.left) > 0.3) s.left = x + 'px';
+    if (Math.abs(top - now.top) > 0.3) s.top = y + 'px';
+  }
+
   function guard(video) {
     if (video.__mdmNude) return;
     var layer = document.createElement('div');
-    layer.style.cssText = 'position:fixed;pointer-events:none;z-index:2147483647;left:0;top:0;width:0;height:0;background:#9e9e9e;';
+    layer.style.cssText = 'position:absolute;pointer-events:none;left:0;top:0;width:0;height:0;margin:0;padding:0;border:0;max-width:none;max-height:none;background:#9e9e9e;';
     var work = document.createElement('canvas');
     var st = { layer: layer, covered: true, clean: 0, checked: false, busy: false, blocked: false, lastTime: -1 };
     video.__mdmNude = st;
@@ -32,17 +47,12 @@
     // Keep the layer exactly over the picture (videos keep their shape: "contain").
     function place() {
       if (!video.isConnected) { layer.remove(); return false; }
-      var host = document.fullscreenElement || document.webkitFullscreenElement || document.documentElement;
-      if (layer.parentNode !== host) host.appendChild(layer);
       var r = video.getBoundingClientRect(), vw = video.videoWidth, vh = video.videoHeight;
-      if (!st.covered || r.width < 2 || r.height < 2 || getComputedStyle(video).visibility === 'hidden') { layer.style.width = '0'; return true; }
+      if (!st.covered || r.width < 2 || r.height < 2 || getComputedStyle(video).visibility === 'hidden') { put(layer, video, 0, 0, 0, 0); return true; }
       var fit = getComputedStyle(video).objectFit;
       var s = !vw || !vh ? 0 : fit === 'cover' ? Math.max(r.width / vw, r.height / vh) : fit === 'fill' ? 0 : Math.min(r.width / vw, r.height / vh);
       var dw = s ? vw * s : r.width, dh = s ? vh * s : r.height;
-      layer.style.left = (r.left + (r.width - dw) / 2) + 'px';
-      layer.style.top = (r.top + (r.height - dh) / 2) + 'px';
-      layer.style.width = dw + 'px';
-      layer.style.height = dh + 'px';
+      put(layer, video, r.left + (r.width - dw) / 2, r.top + (r.height - dh) / 2, dw, dh);
       return true;
     }
     function frame() {

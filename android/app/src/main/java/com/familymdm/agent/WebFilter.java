@@ -172,9 +172,9 @@ final class WebFilter {
         }
     }
 
-    /** An adult site no list has yet: its name says it (AdultName), or the family servers did (FamilyDns). */
+    /** An adult site no list has yet: its name says it (AdultName), the family servers did (FamilyDns), or its own page (PageLook). */
     private static boolean adultBesides(Context c, String host) {
-        return host != null && closes(c, "adult") && (com.familymdm.agent.sitepolicy.AdultName.says(host) || FamilyDns.known(host));
+        return host != null && closes(c, "adult") && (com.familymdm.agent.sitepolicy.AdultName.says(host) || FamilyDns.known(host) || PageLook.known(c, host));
     }
 
     /** The YouTube setting from the dashboard: "restricted" (search, no recommendations) or "channels" (default). */

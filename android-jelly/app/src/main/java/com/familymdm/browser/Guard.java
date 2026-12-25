@@ -837,9 +837,24 @@ public final class Guard {
         return out == null ? "" : InlinePicture.dataUri(out.length == 0 ? HiddenPicture.of(60, 60) : out);
     }
 
+    private static java.lang.reflect.Method videoLook;
+    private static boolean noVideoLook;
+
+    /** Where the skin is in a frame of a video, for video_skin.js: asked of LockGuard, which this Browser is a part of. "{}" when it stands alone. */
+    public static String videoLook(Context c, String frame) {
+        if (noVideoLook) return "{}";
+        try {
+            if (videoLook == null) videoLook = Class.forName("com.familymdm.agent.VideoSkin").getMethod("look", Context.class, String.class);
+            return (String) videoLook.invoke(null, c.getApplicationContext(), frame);
+        } catch (Throwable e) {
+            noVideoLook = true;
+            return "{}";
+        }
+    }
+
     private static volatile String videoSkinJs;
 
-    /** "Cover skin" also covers skin in videos (assets/video_skin.js), or null when that setting is off. */
+    /** "Cover skin" also covers skin in videos (video_skin.js, one copy for everything), or null when that setting is off. */
     public static String videoScript(Context ctx) {
         return videoScript(ctx, null);
     }
@@ -855,14 +870,7 @@ public final class Guard {
         String site = FilterStore.siteMode(c, true, pageHost, null);
         if (!"skin".equals(site != null ? site : FilterStore.pictureGuard(c))) return null;
         if (videoSkinJs == null) {
-            try (java.io.InputStream in = c.getAssets().open("video_skin.js")) {
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                byte[] b = new byte[8192];
-                for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
-                videoSkinJs = out.toString("UTF-8");
-            } catch (Exception e) {
-                return null;
-            }
+            videoSkinJs = com.familymdm.agent.sitepolicy.YoutubeScripts.load("video_skin.js");
         }
         return videoSkinJs;
     }

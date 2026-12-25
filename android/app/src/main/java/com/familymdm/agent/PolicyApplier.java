@@ -374,6 +374,7 @@ final class PolicyApplier {
             // On "Approved sites only" it is the ad servers alone ("ads"), so ads are blocked on every level.
             String withAds = !Protection.adsOn(policy) ? filterTier : "off".equals(filterTier) ? "ads" : filterTier + "+ads";
             WebFilter.setExtras(c, policy.optJSONArray("filterExtras")); // news, shopping... on top of the level
+            Agent.prefs(c).edit().putBoolean("pageLook", policy.optBoolean("pageLook", true)).apply();
             WebFilter.setPolicy(c, withAds, filterBase); // starts downloading the category lists if needed
             // "Approved sites only" applies in Chrome and every other browser too (BrowserCategoryFilter).
             Agent.prefs(c).edit().putBoolean("approvedOnlyBrowsers", "off".equals(filterTier)).apply();

@@ -1,0 +1,28 @@
+# Trains the page judge (tools/page-judge/train.py) on GitHub's computers. Started by hand, or by a push to the branch "page-judge-train".
+name: Page judge
+on:
+  workflow_dispatch:
+  push:
+    branches: [page-judge-train]
+permissions:
+  contents: read
+jobs:
+  train:
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install numpy scipy scikit-learn
+      - run: curl -fsSL -o adult.bin https://github.com/${{ github.repository }}/releases/download/blocklists/adult.bin
+      - run: python tools/page-judge/train.py CC-MAIN-2026-51 340 0.012
+      - uses: actions/upload-artifact@v4
+        with:
+          name: page-judge
+          path: |
+            page-judge.bin
+            report.json
+            cases.json
+          retention-days: 2

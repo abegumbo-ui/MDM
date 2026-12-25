@@ -268,6 +268,11 @@ final class TlsInspection {
                 : null);
     }
 
+    /** The page for a site whose own words closed it (PageLook). */
+    static String closedPage(Context c, String url) {
+        return blocked(c, url, "This site is closed on this phone.");
+    }
+
     /** How long a code may open a site for. */
     private static String codeTimes(Context c) {
         int max = UnlockCode.isSet(c) ? UnlockCode.maxMinutes(c) : 240;
@@ -322,6 +327,8 @@ final class TlsInspection {
         if (c != null) SitePages.look(c);
         if (r.path.startsWith("/nudity")) return nudityAnswer(c, r);
         if (r.path.startsWith("/picture")) return pictureAnswer(r);
+        if (r.path.startsWith("/skin")) return "OPTIONS".equals(r.method) || c == null ? InspectProxy.Response.json(200, "{}")
+                : InspectProxy.Response.json(200, VideoSkin.look(c, new String(r.body, java.nio.charset.StandardCharsets.ISO_8859_1)));
         if (r.path.startsWith("/unlock")) return unlockAnswer(c, r);
         try {
             java.util.Map<String, String> f = sent(r);
@@ -494,6 +501,7 @@ final class TlsInspection {
         }
         rules = new YoutubeInspector("restricted".equals(policy.optString("youtubeMode", "channels")), bypass,
                 policy.optBoolean("blockImages", false), imagesAllow, words);
+        rules.setPageCheck(policy.optBoolean("pageLook", true) ? new PageLook(c) : null);
         rules.setBlockImageSearch(policy.optBoolean("blockImageSearch", false));
         rules.setMusicPictures(!"hide".equals(policy.optString("musicPictures", "allowed")));
         String restrictDns = policy.optString("youtubeDns", "off"); // YouTube's Restricted Mode, forced from the dashboard: also for YouTube Music
