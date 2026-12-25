@@ -155,6 +155,11 @@ final class SealedDns {
         if (l == null || l.dead) opened(vpn);
     }
 
+    boolean isOpen() {
+        Line l = line;
+        return l != null && !l.dead;
+    }
+
     /** The phone is on another network: this connection is of no use any more, and there the port may be open. */
     void moved() {
         Line l = line;

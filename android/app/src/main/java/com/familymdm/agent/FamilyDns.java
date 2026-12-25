@@ -101,7 +101,41 @@ final class FamilyDns {
         if (now - warmedAt < 1500) return;
         warmedAt = now;
         watch(c);
-        if (!Protection.paused(c) && WebFilter.closes(c, "adult")) FAMILY.warm(vpn);
+        if (Protection.paused(c) || !WebFilter.closes(c, "adult")) return;
+        tryStraight(vpn);
+        FAMILY.warm(vpn);
+    }
+
+    /** Cloudflare's own name for trying this out: the family servers say "nowhere", all others give its address. */
+    private static final String TRY = "nudity.testcategory.com";
+    private static final int STRAIGHT = 1, OTHERS = 2;
+    private static volatile int straight;
+    private static volatile long triedAt;
+    private static final java.util.concurrent.atomic.AtomicBoolean trying = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Does an ordinary question get to the family servers on this network, or does somebody on the way answer everything himself? Where it gets there, a site
+     * can be asked about without the encrypted connection when that is not open: right after a pause that saves its opening. Looked at once for each network.
+     */
+    private static void tryStraight(final VpnService vpn) {
+        if (straight != 0 && android.os.SystemClock.elapsedRealtime() - triedAt < 30 * 60_000L || !trying.compareAndSet(false, true)) return;
+        WHERE.execute(() -> {
+            try {
+                byte[] a = one("1.1.1.3", SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), TRY), 1500, vpn);
+                int is = a != null && SafeSearchDns.saysNowhere(a) ? STRAIGHT : OTHERS;
+                if (is != straight) android.util.Log.i("MdmAgent", "family lookups on this network: " + (is == STRAIGHT ? "ordinary ones get there" : a == null ? "no answer to ordinary ones" : "somebody else answers the ordinary ones"));
+                straight = is;
+                triedAt = android.os.SystemClock.elapsedRealtime();
+            } finally {
+                trying.set(false);
+            }
+        });
+    }
+
+    /** The shortest way to a verdict: the open connection, else an ordinary question where that gets there, else the connection once it is open. */
+    private static byte[] verdict(SealedDns sealed, String ip, byte[] query, VpnService vpn) {
+        byte[] a = !sealed.isOpen() && straight == STRAIGHT ? one(ip, query, 900, vpn) : null;
+        return a != null ? a : sealed.ask(query, 3500, vpn);
     }
 
     /** Another Wi-Fi, or mobile internet: the connections of the old one are given up at once, not after a lookup got lost in them. */
@@ -127,6 +161,7 @@ final class FamilyDns {
     }
 
     private static void moved() {
+        straight = 0;
         FAMILY.moved();
         HARMFUL.moved();
     }
@@ -134,19 +169,24 @@ final class FamilyDns {
     /** One question to the first server, and to the second when that one stays silent. Null: neither answered. vpn: the filter itself, null anywhere else in LockGuard. */
     static byte[] ask(String[] servers, byte[] query, VpnService vpn) {
         for (int i = 0; i < servers.length; i++) {
-            try (DatagramSocket s = new DatagramSocket()) {
-                if (vpn != null) vpn.protect(s);
-                s.setSoTimeout(i == 0 ? 1800 : 3200);
-                s.send(new DatagramPacket(query, query.length, InetAddress.getByName(servers[i]), 53));
-                byte[] b = new byte[4096];
-                DatagramPacket p = new DatagramPacket(b, b.length);
-                s.receive(p);
-                return Arrays.copyOf(b, p.getLength());
-            } catch (Exception silent) {
-                // the next one
-            }
+            byte[] a = one(servers[i], query, i == 0 ? 1800 : 3200, vpn);
+            if (a != null) return a;
         }
         return null;
+    }
+
+    private static byte[] one(String server, byte[] query, int ms, VpnService vpn) {
+        try (DatagramSocket s = new DatagramSocket()) {
+            if (vpn != null) vpn.protect(s);
+            s.setSoTimeout(ms);
+            s.send(new DatagramPacket(query, query.length, InetAddress.getByName(server), 53));
+            byte[] b = new byte[4096];
+            DatagramPacket p = new DatagramPacket(b, b.length);
+            s.receive(p);
+            return Arrays.copyOf(b, p.getLength());
+        } catch (Exception silent) {
+            return null;
+        }
     }
 
     /** What the family servers made of a lookup. */
@@ -166,14 +206,14 @@ final class FamilyDns {
         String h = clean(host);
         if (holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
         Future<byte[]> where = vpn == null ? null : WHERE.submit((Callable<byte[]>) () -> ask(PLAIN, query, vpn));
-        byte[] a = FAMILY.ask(query, 3500, vpn);
+        byte[] a = verdict(FAMILY, "1.1.1.3", query, vpn);
         long until = System.currentTimeMillis() + KEEP_MS;
         if (a == null) return new Verdict(got(where), false); // a network that lets nobody near them: the list on the phone still counts
         if (!SafeSearchDns.saysNowhere(a)) {
             FINE.put(h, until);
             return new Verdict(got(where), false);
         }
-        byte[] b = HARMFUL.ask(query, 3500, vpn);
+        byte[] b = verdict(HARMFUL, "1.1.1.2", query, vpn);
         if (b != null && SafeSearchDns.saysNowhere(b)) { // harmful, not adult
             if (WebFilter.closes(c, "scams")) return new Verdict(null, true);
             FINE.put(h, until);
