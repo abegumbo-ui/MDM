@@ -81,6 +81,13 @@ test("requests from the phone's menu arrive once, can be dismissed, and Play Sto
   const self = (await device()).appRequests.filter((r) => r.kind === "selfinstall");
   assert.deepEqual(self.map((r) => [r.key, r.label]), [["selfinstall:com.parsharec", "Parsha Recorder"]]);
   await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("selfinstall:com.parsharec")}`, { method: "DELETE", headers: { cookie } });
+  // A file opened in another app: the request is about the app in the file, and the yes goes to the phone with its name.
+  await sync({ appRequests: [{ kind: "filein", pkg: "com.cool.game", label: "Cool Game", by: "Files by Google", named: true }] });
+  const inFile = (await device()).appRequests.find((r) => r.kind === "filein");
+  assert.deepEqual([inFile.key, inFile.label, inFile.by, inFile.named], ["filein:com.cool.game", "Cool Game", "Files by Google", true]);
+  await req(`/api/devices/${d.id}/command`, { method: "POST", headers: { ...J, cookie }, body: JSON.stringify({ type: "letIn", args: { app: "com.cool.game", name: "Cool Game", junk: 1 } }) });
+  assert.deepEqual((await sync({})).commands.map((c) => [c.type, c.args]), [["letIn", { app: "com.cool.game", name: "Cool Game" }]]);
+  await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent("filein:com.cool.game")}`, { method: "DELETE", headers: { cookie } });
   // An app installed with a code (no dashboard command) still waits; one the parent installed from the dashboard is allowed.
   await sync({ results: [{ id: "r1", type: "install-result", ok: true, msg: "com.codeapp: done" }] });
   assert.equal(((await device()).config.apps || {})["com.codeapp"], undefined, "installed with a code: no rule, so it waits");
