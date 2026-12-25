@@ -274,7 +274,7 @@ function essApps(box,dv){
  if(pend.size){
   const pc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Waiting for your approval ('+pend.size+')'),h('div',{class:'mute'},'New apps stay hidden on the phone until you decide.'));
   for(const [pkg,label] of pend){
-   pc.append(h('div',{class:'app'},appIconEl({p:pkg},40),h('div',{class:'grow'},h('div',{style:'font-weight:500'},label),h('div',{class:'mute small mono'},pkg),
+   pc.append(h('div',{class:'app'},appIconEl({p:pkg},40),h('div',{class:'grow'},h('div',{style:'font-weight:500'},label),h('div',{class:'mute small mono'},pkg),((dv.info||{}).heldWhy||{})[pkg]?h('div',{style:'margin-top:4px;color:var(--bad)'},'Closed by the phone: '+dv.info.heldWhy[pkg]+'.'):null,
     h('div',{class:'row',style:'margin-top:8px'},
      btn('Allow','',async function(){c.apps[pkg]={mode:'allow',label:label};await save('Allowed '+label+'. It appears on the phone '+pickup()+'.')}),
      btn('Block','danger',async function(){c.apps[pkg]={mode:'block',label:label};await save('Blocked '+label+'.')})))))}

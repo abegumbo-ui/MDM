@@ -13,13 +13,13 @@ const SIMPLE_LOCKS=[['factoryResetDisabled','Factory reset'],['safeBootDisabled'
  ['dateTimeDisabled','Changing the date and time'],['addUserDisabled','Another user on the phone'],['addManagedProfileDisabled','A work profile'],['addCloneProfileDisabled','A second copy of an app'],['addPrivateProfileDisabled','A private space'],
  ['installUnknownSourcesDisabled','Apps from outside the Play Store'],['networkResetDisabled','Resetting the network'],['oemUnlockDisabled','Unlocking the phone’s software']];
 function simpleLocks(col,d){
- const c=d.config,r=c.restrictions||{},open_=SIMPLE_LOCKS.filter(function(x){return !r[x[0]]}),n=open_.length;
+ const c=d.config,r=c.restrictions||{},files=!!d.plan&&d.plan.id==='porn',open_=SIMPLE_LOCKS.filter(function(x){return !r[x[0]]&&!(files&&x[0]==='installUnknownSourcesDisabled')}),n=open_.length; // that plan lets them install app files
  const paused=(c.restrictionsOffUntil||0)>Date.now(),bad=n||paused;
  const det=h('details',{class:'locks'+(bad?' part':''),open:open['simple-locks']?'':null});det.ontoggle=function(){open['simple-locks']=det.open};
  det.append(h('summary',null,svgIcon('lock','currentColor'),h('span',{class:'grow'},h('span',{class:'ct'},paused?'All rules are off right now':n?(n===1?'1 way around the filter is open':n+' ways around the filter are open'):'Locked'),
   h('span',null,paused?'Until '+hl(c.restrictionsOffUntil):n?'Tap to see and close '+(n===1?'it':'them'):'The known ways around the filter are closed'))));
  const list=h('ul');
- for(const x of SIMPLE_LOCKS)list.append(h('li',{class:r[x[0]]?'':'no'},x[1]));
+ for(const x of SIMPLE_LOCKS)if(!(files&&x[0]==='installUnknownSourcesDisabled'))list.append(h('li',{class:r[x[0]]?'':'no'},x[1]));
  det.append(list);
  if(n&&can('security')){
   if(!r.debuggingDisabled)det.append(h('div',{class:'small'},'Locking debugging also stops a computer from working with this phone.'));
@@ -49,6 +49,7 @@ function simpleAppsPage(box,d){
   for(const a of list)rows.append(h('div',{class:'papp','data-find':((a.l||'')+' '+a.p).toLowerCase()},appIconEl(a,40),h('div',{class:'grow'},h('div',{class:'ct'},a.l||a.p)),
    sw(on(a),function(v){c.apps=Object.assign({},c.apps);if(v)c.apps[a.p]={mode:'allow',label:a.l||a.p};else delete c.apps[a.p];saveConfigFor(d,(a.l||a.p)+(v?' is open.':' is closed.')).catch(function(e){snack(e.message,1);load()})})));
   box.append(rows,h('div',{class:'mute small planhint'},'Phone, messages, camera and clock always work.'))}
+ renderFileInstalls(box,d);
  simpleMore(box,'What they can ask for',function(){goTo('apps','blocking')});
  simpleMore(box,'One app at a time, time limits, installing',function(){goTo('apps','main')})}
 

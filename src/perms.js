@@ -23,7 +23,7 @@ export const DEFAULT_SIGNUP_PERMS = ["apps", "time", "browser", "youtube", "call
 const G = (group, keys) => Object.fromEntries(keys.split(/\s+/).filter(Boolean).map((k) => [k, group]));
 // A setting that two groups both own (allowed channels and songs live in "sites"; Restricted Mode is YouTube's and the web's) may be changed by either.
 export const KEY_GROUPS = {
-  ...G("apps", "assistKey selfUpdateApps appUpdates store blockAppeal askOff phonePlan fileAppsOpen fileAppsLet storeBackground blockLooks blockMessages apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
+  ...G("apps", "fileNoAsk blockNotes assistKey selfUpdateApps appUpdates store blockAppeal askOff phonePlan fileAppsOpen fileAppsLet storeBackground blockLooks blockMessages apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
   ...G("time", "plans chores quietMode focusTimes modes modeNow screenTime restrictionsOffUntil restrictionsOffSince"),
   ...G("browser", "abeAutoApprove blockPageColor blockPageMessage adsAllowedApps adsAutoCoverOff adsCoveredSites adsOffUntil adsYoutubeOff adultListOff blockAds blockImageSearch blockImages blockVideos blockedWords browserAddonEnabled browserFilter browserLook networkFilterOff chromePolicy filterExtras filterKinds filterSchedule imagesAllow inAppBrowsers inAppExceptions inspectBypass inspectSkipGoogle noPictureSites openWeb pictureGuard coverWhole pictureChipOff pictureRemove pictureLevel pictureLevelApps siteSchedules restrictBrowsing safeSearch safeSearchOff searchOff skinWho tlsInspection tlsInspectionOff inspectionV mapsNoPictures wazeNoPictures"),
   ...G("youtube", "youtubeKindsOff youtubeOnlyApps musicArtists youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
@@ -40,7 +40,7 @@ export const KEY_GROUPS = {
 /** What each phone command needs. Anything not listed needs the administrator. */
 export const COMMAND_GROUPS = {
   addTime: "time",
-  openStore: "apps", closeStore: "apps", install: "apps", uninstall: "apps", grantAll: "apps", updateApp: "apps", installApp: "apps", listSystemApps: "apps", findScreen: "apps", installHeld: "apps", dropHeld: "apps",
+  openStore: "apps", closeStore: "apps", install: "apps", uninstall: "apps", grantAll: "apps", updateApp: "apps", installApp: "apps", listSystemApps: "apps", findScreen: "apps", installHeld: "apps", dropHeld: "apps", letIn: "apps",
   lock: "device", unlock: "device", locate: "device", message: "device", ring: "device", reboot: "device", sync: "device", checkUpdates: "device", updateAgent: "device",
   screenshot: "safety", live: "safety", control: "safety",
   deleteDownloads: "youtube", download: "youtube",

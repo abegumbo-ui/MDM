@@ -21,6 +21,10 @@ import java.util.Set;
  *    Update. Ahead of that, once per app, LockGuard switches its "Install unknown apps" on (that switch is greyed out while
  *    unknown sources is blocked, so the block is lifted for that minute too);
  *  - any other app: the dashboard is asked ("tried to install by itself"), with "Let it update itself".
+ *
+ * A file manager or a browser that installs a file is not updating itself: what counts is the app in the file. Android names it once the file has been read,
+ * a moment after the install began (2026-12-25: the parent was asked about "Files by Google", said yes, and something else came in). The parent is asked
+ * about that app, and their yes lets in only that one: whatever else is installed in the minutes that are open for it waits like a new app.
  */
 final class SelfUpdates {
     private SelfUpdates() {}
@@ -81,6 +85,7 @@ final class SelfUpdates {
             if (info == null) return;
             String installer = info.getInstallerPackageName();
             if (installer == null || installer.equals(c.getPackageName()) || SYSTEM.contains(installer)) return;
+            if (AppFiles.SELF.equals(AppFiles.mode(c))) return; // app files may be installed here
             String label = labelOf(c, installer);
             if (allowed(c).contains(installer)) {
                 Agent.prefs(c).edit().putLong("selfUpdateWindowUntil", System.currentTimeMillis() + WINDOW_MS).apply();
@@ -90,6 +95,67 @@ final class SelfUpdates {
                 Agent.addEvent(c, "install", label + " is updating itself (allowed): unknown sources lifted for 3 minutes");
                 return;
             }
+            if (System.currentTimeMillis() < Agent.prefs(c).getLong("letInUntil", 0)) return; // the parent just said yes
+            find(c, sessionId, installer, label, 0);
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** Which app is in it? Looked at again and again for a minute, until Android knows. */
+    private static void find(final Context c, final int sessionId, final String installer, final String label, final int tries) {
+        PackageInstaller.SessionInfo info = null;
+        try {
+            info = c.getPackageManager().getPackageInstaller().getSessionInfo(sessionId);
+        } catch (Exception ignored) {
+        }
+        String app = info == null ? null : info.getAppPackageName();
+        if (app == null && info != null && tries < 230) {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> find(c, sessionId, installer, label, tries + 1), tries < 80 ? 25 : 400); // a refusal ends it within a blink
+            return;
+        }
+        boolean opener = BrowserSites.isBrowser(installer) || (installer + " " + label).toLowerCase(java.util.Locale.ROOT).matches(".*(?:file|browser|explorer|documentsui|download|messag|whatsapp|telegram|drive).*");
+        if (installer.equals(app) || app == null && !opener) {
+            itself(c, installer, label);
+            return;
+        }
+        String file = BlockAccessibilityService.fileTapped(), name = info != null && info.getAppLabel() != null ? info.getAppLabel().toString() : file != null ? file : app == null ? "An app file" : app;
+        Agent.addFileRequest(c, app == null ? installer : app, name, label, app != null);
+        Agent.addEvent(c, "install", "Tried to install " + name + (app == null || app.equals(name) ? "" : " (" + app + ")") + " with " + label + ": waits for you");
+        ClosedNote.say(c, 5998, name + " needs your parent's OK", "They were asked just now.");
+        AgentService.requestSync();
+    }
+
+    /** The parent said yes. app: the only one that may come in; null when Android never named it (then it waits once more, under its real name). */
+    static String letIn(Context c, String app, String name) {
+        long until = System.currentTimeMillis() + LET_IN_MS;
+        android.content.SharedPreferences.Editor e = Agent.prefs(c).edit().putLong("letInUntil", until).putLong("selfUpdateWindowUntil", until);
+        e.putString("letInApp", app == null ? "" : app).apply();
+        PolicyApplier.applyStored(c);
+        new Handler(Looper.getMainLooper()).postDelayed(() -> new Thread(() -> PolicyApplier.applyStored(c), "let-in-close").start(), LET_IN_MS + 1500);
+        ClosedNote.say(c, 5998, (name == null || name.isEmpty() ? "The app" : name) + " may be installed now", "Open the file again in the next 15 minutes.");
+        return "open for 15 minutes; they have to open the file again";
+    }
+
+    private static final long LET_IN_MS = 15 * 60_000L;
+
+    static boolean letIn(Context c, String pkg) {
+        return pkg.equals(Agent.prefs(c).getString("letInApp", "")) && System.currentTimeMillis() < Agent.prefs(c).getLong("letInUntil", 0) + 60_000L;
+    }
+
+    /** Did this app come in through such an opening, without being the one it was opened for? */
+    static boolean slippedIn(Context c, String pkg) {
+        if (System.currentTimeMillis() > Agent.prefs(c).getLong("selfUpdateWindowUntil", 0) + 60_000L || AppFiles.SELF.equals(AppFiles.mode(c)) || letIn(c, pkg)) return false;
+        String by = null;
+        try {
+            by = c.getPackageManager().getInstallerPackageName(pkg);
+        } catch (Exception ignored) {
+        }
+        return !c.getPackageName().equals(by) && !"com.android.vending".equals(by) && !"com.sec.android.app.samsungapps".equals(by);
+    }
+
+    /** An app's own update button. */
+    private static void itself(Context c, String installer, String label) {
+        try {
             // Not allowed: Android will refuse it. The parent hears about it once per app per hour.
             long last = Agent.prefs(c).getLong("selfInstallAsked:" + installer, 0);
             if (System.currentTimeMillis() - last < 3600_000L) return;

@@ -194,7 +194,8 @@ public class AgentService extends Service {
                 // The Browser app just arrived: hand it the rules right away (it shows "connect" until it has them).
                 if (added && "com.familymdm.browser".equals(pkg)) Agent.prefs(context).edit().remove("browserConfigApplied").apply();
                 Agent.addEvent(context, "app", (added ? "App installed: " : "App removed: ") + pkg);
-                if (added) PolicyApplier.holdIfNew(context, pkg);
+                if (added) context.getSystemService(NotificationManager.class).cancel(5998); // "...needs your parent's OK"
+                if (added && !PolicyApplier.holdIfNew(context, pkg)) AppCheck.later(context, pkg);
                 wake();
             }
         };
@@ -353,6 +354,7 @@ public class AgentService extends Service {
         JSONObject upd = AppUpdatePolicy.report(this);
         if (upd != null) o.put("appUpdates", upd);
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));
+        o.put("heldWhy", AppCheck.reasons(this));
         o.put("installQueue", DashInstalls.report(this)); // the dashboard's install queue (apps sent from a Play link)
         o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));
         o.put("fileApps", AppOrigin.report()); // not from an app store: no internet until the parent says so
@@ -792,6 +794,9 @@ public class AgentService extends Service {
                     break;
                 case "installHeld": // the parent approved an app file another app tried to install (HeldInstalls)
                     msg = HeldInstalls.install(this, args.optString("id"));
+                    break;
+                case "letIn": // an app file that another app installs: this one may come in now
+                    msg = SelfUpdates.letIn(this, args.optString("app").isEmpty() ? null : args.optString("app"), args.optString("name"));
                     break;
                 case "dropHeld": // the parent said no: the held file is deleted
                     msg = HeldInstalls.drop(this, args.optString("id"));

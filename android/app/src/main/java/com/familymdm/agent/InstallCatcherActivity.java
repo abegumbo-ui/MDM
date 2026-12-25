@@ -36,9 +36,30 @@ public class InstallCatcherActivity extends Screen {
             build();
             return;
         }
+        final String mode = AppFiles.mode(this);
+        if (AppFiles.OFF.equals(mode)) {
+            problem = "Apps from a file can't be installed on this phone.";
+            build();
+            return;
+        }
         new Thread(() -> {
             try {
                 JSONObject o = HeldInstalls.hold(this, uri, fromPkg);
+                if (AppFiles.SELF.equals(mode)) { // nobody has to be asked
+                    String msg;
+                    try {
+                        HeldInstalls.install(this, o.optString("id"));
+                        msg = "Installing " + o.optString("label") + "…";
+                    } catch (Exception e) {
+                        msg = "Install failed: " + e.getMessage();
+                    }
+                    final String shown = msg;
+                    runOnUiThread(() -> {
+                        Say.it(this, shown, true);
+                        finish();
+                    });
+                    return;
+                }
                 // An app that may update itself: its new version goes in at once.
                 if (HeldInstalls.selfUpdateAllowed(this, o)) {
                     String msg;

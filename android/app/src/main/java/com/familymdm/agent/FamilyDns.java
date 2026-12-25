@@ -14,9 +14,11 @@ import java.util.LinkedHashMap;
 import java.util.Locale;
 import java.util.Map;
 import java.util.concurrent.Callable;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
 import java.util.concurrent.TimeUnit;
 
 /**
@@ -36,7 +38,7 @@ final class FamilyDns {
     private static final SealedDns FAMILY = new SealedDns("family.cloudflare-dns.com", "1.1.1.3", "1.0.0.3"), HARMFUL = new SealedDns("security.cloudflare-dns.com", "1.1.1.2", "1.0.0.2");
     private static final long KEEP_MS = 6 * 60 * 60_000L;
 
-    private static final Map<String, Long> ADULT = kept(500), FINE = kept(3000);
+    private static final Map<String, Long> ADULT = kept(500), HARM = kept(300), FINE = kept(3000);
     private static final ExecutorService ASKING = Executors.newFixedThreadPool(8, r -> {
         Thread t = new Thread(r, "mdm-family-dns");
         t.setDaemon(true);
@@ -92,22 +94,104 @@ final class FamilyDns {
                 && !DnsAllowlist.allows(c, host) && !DashboardHost.isDashboardHost(c, host) && !BrowserCategoryFilter.approvedSite(c, host);
     }
 
+    private static volatile long warmedAt;
+    private static boolean watching;
+
+    /**
+     * A browser is being used (a lookup, or somebody scrolls or types in it): the connection to the family servers is opened now if it is not open, so that no
+     * site has to wait for it. Only on a network that needs it. Returns at once.
+     */
+    static void warm(Context c, VpnService vpn) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - warmedAt < 1500) return;
+        warmedAt = now;
+        watch(c);
+        if (Protection.paused(c) || !WebFilter.closes(c, "adult")) return;
+        tryStraight(vpn);
+        if (straight != STRAIGHT) FAMILY.warm(vpn);
+    }
+
+    /** Cloudflare's own name for trying this out: the family servers say "nowhere", all others give its address. */
+    private static final String TRY = "nudity.testcategory.com";
+    private static final int STRAIGHT = 1, OTHERS = 2;
+    private static volatile int straight;
+    private static volatile long triedAt;
+    private static final java.util.concurrent.atomic.AtomicBoolean trying = new java.util.concurrent.atomic.AtomicBoolean();
+
+    /**
+     * Does an ordinary question get to the family servers on this network, or does somebody on the way answer everything himself? Where it gets there, a site
+     * can be asked about without the encrypted connection when that is not open: right after a pause that saves its opening. Looked at once for each network.
+     */
+    private static void tryStraight(final VpnService vpn) {
+        if (straight != 0 && android.os.SystemClock.elapsedRealtime() - triedAt < 30 * 60_000L || !trying.compareAndSet(false, true)) return;
+        WHERE.execute(() -> {
+            try {
+                byte[] a = one("1.1.1.3", SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), TRY), 1500, vpn);
+                int is = a != null && SafeSearchDns.saysNowhere(a) ? STRAIGHT : OTHERS;
+                if (is != straight) android.util.Log.i("MdmAgent", "family lookups on this network: " + (is == STRAIGHT ? "ordinary ones get there" : a == null ? "no answer to ordinary ones" : "somebody else answers the ordinary ones"));
+                straight = is;
+                triedAt = android.os.SystemClock.elapsedRealtime();
+            } finally {
+                trying.set(false);
+            }
+        });
+    }
+
+    /** The shortest way to a verdict: the open connection, else an ordinary question where that gets there, else the connection once it is open. */
+    private static byte[] verdict(SealedDns sealed, String ip, byte[] query, VpnService vpn) {
+        byte[] a = !sealed.isOpen() && straight == STRAIGHT ? one(ip, query, 900, vpn) : null;
+        return a != null ? a : sealed.ask(query, 3500, vpn);
+    }
+
+    /** Another Wi-Fi, or mobile internet: the connections of the old one are given up at once, not after a lookup got lost in them. */
+    private static synchronized void watch(Context c) {
+        if (watching) return;
+        watching = true;
+        try {
+            c.getApplicationContext().getSystemService(android.net.ConnectivityManager.class).registerNetworkCallback(new android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+                    new android.net.ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onAvailable(android.net.Network n) {
+                            moved();
+                        }
+
+                        @Override
+                        public void onLost(android.net.Network n) {
+                            moved();
+                        }
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void moved() {
+        straight = 0;
+        FAMILY.moved();
+        HARMFUL.moved();
+    }
+
     /** One question to the first server, and to the second when that one stays silent. Null: neither answered. vpn: the filter itself, null anywhere else in LockGuard. */
     static byte[] ask(String[] servers, byte[] query, VpnService vpn) {
         for (int i = 0; i < servers.length; i++) {
-            try (DatagramSocket s = new DatagramSocket()) {
-                if (vpn != null) vpn.protect(s);
-                s.setSoTimeout(i == 0 ? 1800 : 3200);
-                s.send(new DatagramPacket(query, query.length, InetAddress.getByName(servers[i]), 53));
-                byte[] b = new byte[4096];
-                DatagramPacket p = new DatagramPacket(b, b.length);
-                s.receive(p);
-                return Arrays.copyOf(b, p.getLength());
-            } catch (Exception silent) {
-                // the next one
-            }
+            byte[] a = one(servers[i], query, i == 0 ? 1800 : 3200, vpn);
+            if (a != null) return a;
         }
         return null;
+    }
+
+    private static byte[] one(String server, byte[] query, int ms, VpnService vpn) {
+        try (DatagramSocket s = new DatagramSocket()) {
+            if (vpn != null) vpn.protect(s);
+            s.setSoTimeout(ms);
+            s.send(new DatagramPacket(query, query.length, InetAddress.getByName(server), 53));
+            byte[] b = new byte[4096];
+            DatagramPacket p = new DatagramPacket(b, b.length);
+            s.receive(p);
+            return Arrays.copyOf(b, p.getLength());
+        } catch (Exception silent) {
+            return null;
+        }
     }
 
     /** What the family servers made of a lookup. */
@@ -125,28 +209,59 @@ final class FamilyDns {
     /** vpn: the filter, which needs the site's address as well; null when only the verdict is asked for (Inspection). */
     static Verdict look(Context c, String host, final byte[] query, final VpnService vpn) {
         String h = clean(host);
-        if (holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
+        boolean harm = holds(HARM, h);
+        if (holds(ADULT, h) || harm && WebFilter.closes(c, "scams")) return new Verdict(null, true);
+        if (harm || holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
         Future<byte[]> where = vpn == null ? null : WHERE.submit((Callable<byte[]>) () -> ask(PLAIN, query, vpn));
-        byte[] a = FAMILY.ask(query, 3500, vpn);
+        int is = judge(host, vpn);
+        if (is == IS_ADULT || is == IS_HARMFUL && WebFilter.closes(c, "scams")) return new Verdict(null, true);
+        return new Verdict(got(where), false);
+    }
+
+    private static final int DONT_KNOW = 0, IS_FINE = 1, IS_ADULT = 2, IS_HARMFUL = 3;
+    private static final Map<String, FutureTask<Integer>> ASKED = new ConcurrentHashMap<>();
+
+    /**
+     * What is this site? Asked once for all the lookups of it that come together (a browser sends three kinds at a time), and always by the kind that every
+     * site answers: an empty answer to another kind says nothing about the site.
+     */
+    private static int judge(String host, final VpnService vpn) {
+        final String name = host.toLowerCase(Locale.ROOT).replaceFirst("\\.$", "");
+        FutureTask<Integer> mine = new FutureTask<>(() -> judged(name, vpn)), asked = ASKED.putIfAbsent(name, mine);
+        if (asked == null) {
+            asked = mine;
+            try {
+                mine.run();
+            } finally {
+                ASKED.remove(name, mine);
+            }
+        }
+        try {
+            return asked.get(8, TimeUnit.SECONDS);
+        } catch (Exception e) {
+            return DONT_KNOW;
+        }
+    }
+
+    private static int judged(String name, VpnService vpn) {
+        byte[] q = SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), name), a = verdict(FAMILY, "1.1.1.3", q, vpn);
+        if (a == null) return DONT_KNOW; // a network that lets nobody near them: the list on the phone still counts
         long until = System.currentTimeMillis() + KEEP_MS;
-        if (a == null) return new Verdict(got(where), false); // a network that lets nobody near them: the list on the phone still counts
         if (!SafeSearchDns.saysNowhere(a)) {
-            FINE.put(h, until);
-            return new Verdict(got(where), false);
+            if (!SafeSearchDns.parseA(a).isEmpty()) FINE.put(clean(name), until); // no address: not there now, and asked about again next time
+            return IS_FINE;
         }
-        byte[] b = HARMFUL.ask(query, 3500, vpn);
-        if (b != null && SafeSearchDns.saysNowhere(b)) { // harmful, not adult
-            if (WebFilter.closes(c, "scams")) return new Verdict(null, true);
-            FINE.put(h, until);
-            return new Verdict(got(where), false);
-        }
-        ADULT.put(h, until);
-        return new Verdict(null, true);
+        byte[] b = verdict(HARMFUL, "1.1.1.2", q, vpn);
+        if (b == null) return IS_ADULT; // for now, and not remembered: with no second opinion it stays closed, and is asked about again next time
+        boolean harmful = SafeSearchDns.saysNowhere(b); // both close it: harmful, not adult
+        (harmful ? HARM : ADULT).put(clean(name), until);
+        return harmful ? IS_HARMFUL : IS_ADULT;
     }
 
     /** For browsers that go through Inspection, which looks the sites up itself: is this one adult? The first time it waits for the answer, a blink at most. */
     static boolean closes(final Context c, final String host) {
         if (known(host)) return true;
+        warm(c, null);
         if (host == null || holds(FINE, clean(host)) || host.matches("[0-9.]+|.*:.*") || !judges(c, null, host)) return false;
         final byte[] q = SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), clean(host));
         Future<Verdict> f = ASKING.submit((Callable<Verdict>) () -> look(c, host, q, null));

@@ -425,6 +425,23 @@ final class Agent {
         }
     }
 
+    /** An app file another app wants to install: pkg = the app in it (named), or the one that opened it when Android did not say. */
+    static synchronized void addFileRequest(Context c, String pkg, String label, String by, boolean named) {
+        try {
+            JSONArray arr = new JSONArray(prefs(c).getString("appRequests", "[]"));
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.getJSONObject(i);
+                if ("filein".equals(o.optString("kind")) && pkg.equals(o.optString("pkg")) && !o.optBoolean("cancelled")) return; // already queued
+            }
+            long until = AskLog.until(c, "filein", pkg);
+            askedAgain(c, requestKey("filein", pkg));
+            arr.put(new JSONObject().put("kind", "filein").put("pkg", pkg).put("label", label).put("by", by).put("named", named).put("until", until));
+            AskLog.asked(c, label, until, requestKey("filein", pkg));
+            prefs(c).edit().putString("appRequests", arr.toString()).apply();
+        } catch (JSONException ignored) {
+        }
+    }
+
     /** "Please update this app" from the Updates screen, for an app they may not update themselves. */
     static synchronized void addUpdateRequest(Context c, String pkg, String label) {
         try {

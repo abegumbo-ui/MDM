@@ -77,6 +77,8 @@ jobs:
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SafeSearchDns.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SafeSearchDnsCheck.java
           java -cp out com.familymdm.agent.sitepolicy.SafeSearchDnsCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/AdultName.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/NameServers.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/AdultNameCheck.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/NameServersCheck.java
+          javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/AppHosts.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/AppHostsCheck.java
+          java -cp out com.familymdm.agent.sitepolicy.AppHostsCheck
           java -cp out com.familymdm.agent.sitepolicy.AdultNameCheck
           java -cp out com.familymdm.agent.sitepolicy.NameServersCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/ScreenTimeRules.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/ScreenTimeRulesCheck.java

@@ -19,7 +19,8 @@ public final class NameServers {
             "nextdns.io", "adguard-dns.com", "adguard.com.dns", "dns.adguard.com", "dns-family.adguard.com", "dns-unfiltered.adguard.com", "cleanbrowsing.org", "controld.com", "mullvad.net.dns", "dns.mullvad.net",
             "doh.mullvad.net", "base.dns.mullvad.net", "all.dns.mullvad.net", "extended.dns.mullvad.net", "dns.sb", "doh.dns.sb", "doh.sb", "dns0.eu", "doh.libredns.gr", "doh.pub", "dot.pub", "dns.alidns.com",
             "doh.360.cn", "dns.twnic.tw", "doh.dnslify.com", "doh.xfinity.com", "doh.cox.net", "dns.njal.la", "doh.applied-privacy.net", "dnsforge.de", "dns.digitale-gesellschaft.ch", "ordns.he.net",
-            "anycast.dns.nextdns.io", "freedns.zone", "blahdns.com", "ahadns.net", "doh.tiar.app", "doh.tiarap.org", "jp.tiar.app", "dns.switch.ch", "dns.brahma.world", "common.dot.dns.yandex.net", "dns.yandex.net"));
+            "anycast.dns.nextdns.io", "freedns.zone", "blahdns.com", "ahadns.net", "doh.tiar.app", "doh.tiarap.org", "jp.tiar.app", "dns.switch.ch", "dns.brahma.world", "common.dot.dns.yandex.net", "dns.yandex.net",
+            "sec-tunnel.com", "opera-mini.net", "puffinbrowser.com", "cloudmosa.com")); // the last ones: Opera's built-in VPN, Opera Mini and Puffin fetch every page through these
 
     /** Their ordinary websites (nextdns.io, quad9.net...) are not in the way; only the names a lookup goes to. */
     private static final Set<String> ONLY_BELOW = new HashSet<>(Arrays.asList("quad9.net", "opendns.com", "umbrella.com", "nextdns.io", "cleanbrowsing.org", "controld.com"));

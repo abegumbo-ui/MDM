@@ -119,6 +119,29 @@ test("Only porn blocked: nothing else is closed, nothing slows the internet down
   }
 });
 
+test("Only porn blocked: they install app files themselves; leaving that plan locks it again", () => {
+  const locked = normalizeConfig(cleanStartConfig());
+  assert.equal(locked.restrictions.installUnknownSourcesDisabled, true, "a new phone starts locked");
+  const on = applyPlan(locked, [], { id: "porn" });
+  assert.equal(on.restrictions.installUnknownSourcesDisabled, false);
+  assert.equal(on.restrictions.vpnConfigDisabled, true, "and nothing else is unlocked");
+  assert.ok(planPreview(locked, [], { id: "porn" }).also.some((l) => /Installing an APK: they do it themselves/.test(l)));
+  assert.equal(applyPlan(on, [], { id: "filtered" }).restrictions.installUnknownSourcesDisabled, true);
+  // A phone that got the plan before this: shown as a difference, and one tap follows the plan.
+  const old = normalizeConfig({ ...on, restrictions: { ...on.restrictions, installUnknownSourcesDisabled: true } }), line = planInfo(old, []).changes.find((c) => /Installing an APK/.test(c.text));
+  assert.ok(line);
+  assert.equal(planUndo(old, [], line.k).restrictions.installUnknownSourcesDisabled, false);
+  assert.equal(planInfo(on, []).changes.some((c) => /Installing an APK/.test(c.text)), false);
+});
+
+test("a blocked app is announced on the phone unless the parent says no; app files can be refused outright", () => {
+  assert.equal(rules(normalizeConfig({})).blockNotes, true);
+  assert.equal(rules(normalizeConfig({ blockNotes: false })).blockNotes, false);
+  assert.equal(rules(normalizeConfig({ fileNoAsk: true })).fileNoAsk, true);
+  assert.equal(kindOf({ p: "com.opera.mini.native", l: "Opera Mini" }), "around");
+  for (const t of ["let him install apk files", "allow apks", "can he install an apk"]) assert.equal((assistantReply(t, { apps: [], config: {} }).links || [])[0]?.s, "get", t);
+});
+
 test("Android's own messages are cleared away only when the parent wants it, because that needs notification access", () => {
   assert.equal(normalizeConfig({}).clearSystemNotes, false);
   assert.equal(rules(normalizeConfig({})).clearSystemNotes, false);

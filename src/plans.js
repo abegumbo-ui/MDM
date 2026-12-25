@@ -70,7 +70,9 @@ const NAMED = {
   music: ["com.google.android.apps.youtube.music", "com.spotify.music", "com.pandora.android", "com.apple.android.music", "com.amazon.mp3", "app.tfs.prod", "com.calltheloop.app", "com.spotdlapp.spotdl"],
   photos: ["com.google.android.apps.photos"],
   // Other VPNs, a second copy of an app outside the rules, and tools that change how the phone works.
-  around: ["com.cloudflare.onedotonedotonedotone", "org.torproject.android", "com.psiphon3", "com.psiphon3.subscription", "com.wireguard.android", "com.tailscale.ipn", "com.oasisfeng.island", "net.typeblog.shelter",
+  // Browsers that fetch every page through their own servers count too: a filter that goes by the names of sites never hears of one.
+  around: ["org.torproject.torbrowser", "org.torproject.torbrowser_alpha", "com.opera.mini.native", "com.opera.mini.native.beta", "com.cloudmosa.puffin", "com.cloudmosa.puffinFree", "com.cloudmosa.puffinIncognito", "com.aloha.browser",
+    "com.cloudflare.onedotonedotonedotone", "org.torproject.android", "com.psiphon3", "com.psiphon3.subscription", "com.wireguard.android", "com.tailscale.ipn", "com.oasisfeng.island", "net.typeblog.shelter",
     "com.lbe.parallel.intl", "com.ludashi.dualspace", "com.applisto.appcloner", "moe.shizuku.privileged.api", "com.draco.ladb", "eu.sisik.hackendebug", "com.termux", "com.topjohnwu.magisk", "me.weishu.kernelsu"],
   // Parts of a Samsung or Google phone that Google Play does not file, but that are news, video or games all the same.
   news: ["com.samsung.android.app.spage", "com.google.android.apps.magazines", "flipboard.boxer.app"],
@@ -228,6 +230,7 @@ const SETTING = {
   mapsNoPictures: ["Pictures in Google Maps", (v) => (v ? "hidden" : "shown")],
   wazeNoPictures: ["Pictures in Waze", (v) => (v ? "hidden" : "shown")],
 };
+const FILES = "Installing an APK";
 const settingLine = (k, cfg) => SETTING[k][0] + ": " + SETTING[k][1](cfg[k]);
 
 const clone = (v) => JSON.parse(JSON.stringify(v));
@@ -264,7 +267,8 @@ export function applyPlan(before, packages, req) {
   const keep = req.keep === true && had.phonePlan && had.phonePlan.id === plan.id ? had : null;
   next.phonePlan = normalizePhonePlan({ id: plan.id, at: keep ? keep.phonePlan.at : Date.now(), look: req.look || (keep && keep.phonePlan.look) });
   const shut = (next.blockAppGroups = shutOf(KIND_IDS, keep ? keep.blockAppGroups : plan.closed, wanted(req.kinds)));
-  if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT);
+  if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT, { restrictions: { ...next.restrictions, installUnknownSourcesDisabled: true } });
+  if (!keep && plan.id === "porn") next.restrictions = { ...next.restrictions, installUnknownSourcesDisabled: false }; // a grown-up's phone: they install what they like (the phone looks into it: AppCheck)
   if (!keep) Object.assign(next, { approveNew: true }, clone(plan.set));
   if (plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), keep ? keep.filterKinds : plan.set.filterKinds, wanted(req.sites));
   // The parent's own list of channels and videos: a plan does not open YouTube wider than that, or throw it away. (Calls only has no YouTube at all.)
@@ -329,6 +333,7 @@ export function planPreview(before, packages, req, opts = {}) {
   const had = normalizeConfig(before), plan = planOf(next.phonePlan.id), apps = planApps(next, packages, null, had.approveNew ? opts : { ...opts, known: null }), count = {};
   for (const a of apps) if (KIND_NAME[a.kind]) count[a.kind] = (count[a.kind] || 0) + 1;
   const also = [...settingLines(had, next, [...Object.keys(plan.set), "approveNew"]).values()];
+  if (had.restrictions.installUnknownSourcesDisabled !== next.restrictions.installUnknownSourcesDisabled) also.push(FILES + ": " + (next.restrictions.installUnknownSourcesDisabled ? "waits for you" : "they do it themselves"));
   if (had.store.on && !next.store.on) also.push("LockGuard's app store: off");
   return {
     id: plan.id, name: plan.name, text: plan.text, only: !!plan.only, noInternet: !!plan.set.internetOnlyApps, look: next.phonePlan.look, kindsKnown: kindsKnown(packages), apps, also,
@@ -352,6 +357,7 @@ export function planInfo(cfg, packages, rules) {
     if (shut !== plan.set.filterKinds.includes(k)) changes.push({ k: "site:" + k, text: name + " websites: " + shutOpen(shut) });
   }
   for (const [name, line] of settingLines({ approveNew: true, ...plan.set }, cfg, [...Object.keys(plan.set), "approveNew"])) changes.push({ k: "set:" + name, text: line });
+  if (plan.id === "porn" && cfg.restrictions.installUnknownSourcesDisabled) changes.push({ k: "set:" + FILES, text: FILES + ": " + (cfg.fileNoAsk ? "off" : "waits for you") });
   for (const a of apps) {
     const opened = a.own === "allow" || a.own === "force", does = byPlan(plan, a.kind, cfg.blockAppGroups, known);
     if (!a.own || (opened && (does === "open" || plan.only)) || (!opened && does !== "open")) continue;
@@ -369,6 +375,7 @@ export function planUndo(before, packages, key) {
   if (what === "kind" && KIND_IDS.includes(name)) next.blockAppGroups = shutOf(KIND_IDS, next.blockAppGroups, { [name]: plan.closed.includes(name) ? "close" : "open" });
   else if (what === "site" && plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), next.filterKinds, { [name]: plan.set.filterKinds.includes(name) ? "close" : "open" });
   else if (what === "app") delete next.apps[name];
+  else if (what === "set" && name === FILES && plan.id === "porn") next.restrictions = { ...next.restrictions, installUnknownSourcesDisabled: false };
   else if (what === "set" && Object.values(SETTING).some((s) => s[0] === name)) for (const [k, v] of Object.entries(all)) { if (SETTING[k] && SETTING[k][0] === name) next[k] = clone(v); }
   else return null;
   return normalizeConfig(next);

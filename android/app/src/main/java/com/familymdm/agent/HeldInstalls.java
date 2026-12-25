@@ -161,7 +161,7 @@ final class HeldInstalls {
             msg = Installer.installFromStream(c, in, "held");
         }
         drop(c, id);
-        Agent.addEvent(c, "install", "Installing " + describe(o) + " (approved)");
+        Agent.addEvent(c, "install", "Installing " + describe(o) + (AppFiles.SELF.equals(AppFiles.mode(c)) ? "" : " (approved)"));
         return o.optString("label") + ": " + msg;
     }
 

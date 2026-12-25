@@ -43,7 +43,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld", "message", "ring"]);
+const COMMANDS = new Set(["letIn", "addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld", "message", "ring"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -1790,6 +1790,11 @@ async function adminApiInner(request, env, url, session) {
         if (!/^[a-z0-9]{6,20}$/.test(String(given.id || ""))) return json({ error: "Unknown app file" }, 400);
         args.id = given.id;
       }
+      // An app file that another app installs on the phone: this app may come in (no name: the phone could not tell which it is, so it waits again under its own).
+      if (body.type === "letIn") {
+        args.app = PKG_RE.test(String(given.app || "")) ? given.app : "";
+        args.name = String(given.name || "").slice(0, 80);
+      }
       // Extra screen time: lifts bedtime and the limits for this many minutes from when the phone gets it.
       if (body.type === "addTime") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 5), 240) : 15;
       // Opens the Play Store on the phone for a while (0 = until it is closed again from here).
@@ -2590,6 +2595,14 @@ async function agentApi(request, env, url, ctx) {
           add({ key: reqKey, kind: "selfinstall", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now });
           continue;
         }
+        // An app file that another app (Files, a browser) tried to install: pkg = the app in the file, or the one that opened it when Android did not say.
+        if (r && r.kind === "filein" && PKG_RE.test(r.pkg || "")) {
+          const reqKey = "filein:" + r.pkg;
+          if (keys.has(reqKey)) continue;
+          keys.add(reqKey);
+          add({ key: reqKey, kind: "filein", pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), by: String(r.by || "").slice(0, 60), named: r.named === true, at: now });
+          continue;
+        }
         // An app asked for in LockGuard's own store (outside the open categories, or the parent checks each one).
         if (r && r.kind === "storeapp" && PKG_RE.test(r.pkg || "")) {
           const reqKey = "storeapp:" + r.pkg;
@@ -2627,7 +2640,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: (r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}`) + (r.note ? `: "${r.note}"` : "") });
+        for (const r of added) toAlert.push({ kind: "requests", text: (r.kind === "filein" ? `Wants to install ${r.label}${r.named && r.label !== r.pkg ? " (" + r.pkg + ")" : ""}, a file opened in ${r.by}` : r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}`) + (r.note ? `: "${r.note}"` : "") });
         dirty = true;
       }
     }

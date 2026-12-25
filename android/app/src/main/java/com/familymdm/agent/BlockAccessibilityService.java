@@ -691,6 +691,14 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private String lastClickText = "";
+    private static volatile String file;
+    private static volatile long fileAt;
+    private static final java.util.regex.Pattern APK = java.util.regex.Pattern.compile("([^\\n/,]{1,80}\\.(?:apk|apkm|apks|xapk))\\b", java.util.regex.Pattern.CASE_INSENSITIVE);
+
+    /** The app file that was tapped in the last minute, by its name on the screen; null for none. */
+    static String fileTapped() {
+        return file != null && now0() - fileAt < 60_000 ? file : null;
+    }
     private long lastClickAt, lastFrozenEvent, lastQuietNoteAt, lastRateNoteAt;
 
     private static long now0() {
@@ -832,6 +840,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
+        if (BrowserSites.isBrowser(pkg)) FamilyDns.warm(this, null);
         if (feedDragged(pkg)) return;
         if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
@@ -840,6 +849,11 @@ public class BlockAccessibilityService extends AccessibilityService {
             for (CharSequence cs : event.getText()) cl.append(cs).append(' ');
             if (event.getContentDescription() != null) cl.append(event.getContentDescription());
             lastClickText = cl.toString();
+            java.util.regex.Matcher apk = lastClickText.toLowerCase(java.util.Locale.ROOT).contains(".apk") || lastClickText.toLowerCase(java.util.Locale.ROOT).contains(".xapk") ? APK.matcher(lastClickText) : null;
+            if (apk != null && apk.find()) {
+                file = apk.group(1).trim();
+                fileAt = now0();
+            }
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
             String locked = lockedIcon(event, pkg);

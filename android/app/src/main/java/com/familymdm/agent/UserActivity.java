@@ -44,7 +44,7 @@ public class UserActivity extends Screen {
         else if ("site".equals(act)) promptSiteRequest();
         else if ("app".equals(act)) promptAppRequest();
         else if ("code".equals(act)) codeMenu();
-        else if ("file".equals(act)) promptInstallCode();
+        else if ("file".equals(act)) pickApk();
         else if ("held".equals(act)) showHeld();
         else if ("message".equals(act)) promptMessage(!Agent.standalone(this) && Agent.prefs(this).getString("token", null) != null);
     }
@@ -87,6 +87,7 @@ public class UserActivity extends Screen {
         // Only what there is to ask for: a button for more time where nothing limits it only gets in the way.
         if (online && TimeRules.any(this)) tiles.add(Ui.tile(this, "More time", R.drawable.ic_schedule_tile, null, v -> askTime()));
         if (AskRules.someApp(this)) tiles.add(Ui.tile(this, "An app", R.drawable.ic_apps_tile, null, v -> promptAppRequest()));
+        if (AppFiles.ASK.equals(AppFiles.mode(this)) && AppFiles.shown(this)) tiles.add(Ui.tile(this, "An app file", R.drawable.ic_bag_tile, null, v -> pickApk()));
         if (AskRules.sites(this)) tiles.add(Ui.tile(this, "A website", R.drawable.ic_browser_tile, null, v -> promptSiteRequest()));
         if (menuOn("store") && (StoreAccess.hidden(this) || StoreAccess.open(this))) { // open all the time: it has its own icon
             int left = StoreAccess.open(this) ? StoreAccess.minutesLeft(this) : 0;
@@ -685,8 +686,8 @@ public class UserActivity extends Screen {
             return;
         }
         if (requestCode != PICK_APK || resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        if (System.currentTimeMillis() > Agent.prefs(this).getLong("installUntil", 0)) {
-            toast("The install code window has expired. Ask for a new code.");
+        if (System.currentTimeMillis() > Agent.prefs(this).getLong("installUntil", 0)) { // no code was typed: installed or asked for, as the parent has it
+            startActivity(new Intent(this, InstallCatcherActivity.class).setDataAndType(data.getData(), "application/vnd.android.package-archive").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION));
             return;
         }
         final android.net.Uri uri = data.getData();

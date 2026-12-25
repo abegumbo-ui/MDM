@@ -171,7 +171,10 @@ export function assistantReply(input0, ctx0) {
     // "He only wants to block porn": the plan that closes that and nothing else. Its page shows what it does; nothing changes from here.
     {
       const t = String(textO || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " "), P = (ctxO.planList || []).find((x) => x.id === "porn");
-      if (P && ONLY_PORN.test(t) && !/\b(?:un ?block|open|allow|turn off|stop blocking|not|dont|never)\b/.test(t)) return ctxO.plan && ctxO.plan.id === "porn"
+      // Installing app files: a lock, so he only shows where it is.
+  if (/\b(?:apks?|app files?|apps? from (?:a )?files?|sideload\w*)\b/.test(t) && /\b(?:let|allow|can|may|able|permit|want|install)\b/.test(t) && !/\b(?:dont|do not|not|never|stop|block|no)\b/.test(t))
+    return say("You choose that here: they install app files themselves, they ask you first, or not at all.", [], { links: [place("Installing an APK", "apps", "get")] });
+  if (P && ONLY_PORN.test(t) && !/\b(?:un ?block|open|allow|turn off|stop blocking|not|dont|never)\b/.test(t)) return ctxO.plan && ctxO.plan.id === "porn"
         ? say("That’s how this phone is set: " + P.name.toLowerCase() + ", everything else open.", [], { links: [place("Plan", "overview", "setup")] })
         : say("There’s a plan for exactly that, " + P.name + ": " + P.text.charAt(0).toLowerCase() + P.text.slice(1) + " Look it over, then press Use this plan. Nothing changes before that.", [], { links: [{ label: "See what it does", plan: "porn" }] });
     }
