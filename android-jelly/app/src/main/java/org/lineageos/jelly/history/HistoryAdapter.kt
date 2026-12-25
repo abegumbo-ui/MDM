@@ -20,7 +20,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class HistoryAdapter(context: Context) :
+class HistoryAdapter(private val context: Context) :
     ListAdapter<History, HistoryAdapter.HistoryHolder>(diffCallback) {
     var onRowClick: ((History) -> Unit) = { }
 
@@ -49,10 +49,21 @@ class HistoryAdapter(context: Context) :
             title.text = history.title.ifEmpty {
                 history.url.split("/").toTypedArray()[2]
             }
-            summary.text = historyDateFormat.format(Date(history.timestamp))
+            val host = android.net.Uri.parse(history.url).host?.removePrefix("www.")
+            summary.text = listOfNotNull(host, whenWords(history.timestamp)).joinToString("  ·  ")
             layout.setOnClickListener {
                 onRowClick(history)
             }
+        }
+    }
+
+    /** "18:06" today, "Yesterday 18:06", the full date before that. */
+    private fun whenWords(at: Long): String {
+        val time = android.text.format.DateFormat.getTimeFormat(context).format(Date(at))
+        return when {
+            android.text.format.DateUtils.isToday(at) -> time
+            android.text.format.DateUtils.isToday(at + android.text.format.DateUtils.DAY_IN_MILLIS) -> "Yesterday $time"
+            else -> historyDateFormat.format(Date(at))
         }
     }
 

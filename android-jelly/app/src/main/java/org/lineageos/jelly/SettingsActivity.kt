@@ -77,6 +77,12 @@ class SettingsActivity : AppCompatActivity() {
             // those two switches are not offered.
             findPreference<Preference>("key_javascript")?.isVisible = false
             findPreference<Preference>("key_web_debugging")?.isVisible = false
+            // For people who write apps, and pictures of pages to share: not offered.
+            for (k in listOf("key_advanced_share", "key_fullscreen_shortcuts", "key_dynamic_popup")) findPreference<Preference>(k)?.isVisible = false
+            if (requireContext().packageName.startsWith("com.familymdm.agent")) { // LockGuard updates itself, and this Browser with it
+                findPreference<Preference>("key_auto_update")?.isVisible = false
+                findPreference<Preference>("key_check_update")?.isVisible = false
+            }
             // Updates: on a phone run by the MDM app, the MDM app updates the Browser.
             findPreference<Preference>("key_check_update")?.setOnPreferenceClickListener {
                 activity?.let { a -> Updater.check(a, true) }

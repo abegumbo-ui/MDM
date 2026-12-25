@@ -146,6 +146,17 @@ internal class WebClient(
         }
     }
 
+    /** No internet, or a site that does not answer: a page of ours instead of the web view's own. */
+    override fun onReceivedError(view: WebView, request: WebResourceRequest, error: android.webkit.WebResourceError) {
+        super.onReceivedError(view, request, error)
+        if (!request.isForMainFrame) return
+        val url = request.url.toString()
+        if (!url.startsWith("http")) return
+        val net = context.getSystemService(android.net.ConnectivityManager::class.java)
+        val online = net?.getNetworkCapabilities(net.activeNetwork)?.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED) == true
+        view.post { Guard.showPage(view, url, Guard.notReached(url, online)) }
+    }
+
     override fun onReceivedSslError(view: WebView, handler: SslErrorHandler, error: SslError) {
         super.onReceivedSslError(view, handler, error) // refuses it: a bad certificate never loads
         // Only the page itself makes the address bar say "not trusted" (like Chrome). An ad or

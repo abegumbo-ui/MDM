@@ -1054,6 +1054,19 @@ public final class Guard {
         }
     }
 
+    /** The page for a site that could not be reached, in plain colours: nothing was refused here. */
+    public static String notReached(String url, boolean online) {
+        String host = SitePolicy.hostOf(url);
+        return "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><meta name=color-scheme content='light dark'><style>"
+                + "body{margin:0;min-height:90vh;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;padding:0 36px;box-sizing:border-box;font-family:Roboto,sans-serif;background:#fff;color:#202124}"
+                + "svg{width:88px;height:88px;fill:#9aa0a6}h1{font-size:21px;font-weight:500;margin:20px 0 8px}p{margin:0;font-size:15px;line-height:22px;color:#5f6368;overflow-wrap:anywhere}"
+                + "a{display:inline-block;margin-top:22px;height:40px;line-height:40px;padding:0 22px;border-radius:20px;background:#0b57d0;color:#fff;text-decoration:none;font-size:14px;font-weight:500}"
+                + "@media(prefers-color-scheme:dark){body{background:#202124;color:#e8eaed}p{color:#9aa0a6}a{background:#a8c7fa;color:#062e6f}}</style>"
+                + "<svg viewBox='0 0 24 24'><path d='M4.400 3.200L3.200 4.400l3 3A15 15 0 001 10l1.700 1.900a12.500 12.500 0 015.400-2.700l2.200 2.200a9.500 9.500 0 00-5.200 2.800l1.700 1.900a7 7 0 015.800-2.200L20 21.200 21.200 20zM12 17.200a2.200 2.200 0 100 4.400 2.200 2.200 0 000-4.400zM23 10a16 16 0 00-12.700-3.700l2.300 2.300A13.400 13.400 0 0121.300 11.900zM18.900 14.200a9.500 9.500 0 00-3.200-2.100l2.300 2.900z'/></svg>"
+                + "<h1>" + (online ? "This page didn't open" : "You're offline") + "</h1><p>" + (online ? esc(host == null ? "The site" : host) + " did not answer. Check the address, or try again in a while." : "Check the Wi-Fi or mobile data.") + "</p>"
+                + "<a href='" + esc(url) + "'>Try again</a>";
+    }
+
     /** The start page: the allowed sites, as buttons. */
     public static String startPage(Context ctx) {
         Context c = ctx.getApplicationContext();
