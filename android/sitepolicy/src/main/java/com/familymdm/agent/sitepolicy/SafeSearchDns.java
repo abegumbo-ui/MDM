@@ -7,7 +7,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Forces SafeSearch (Google, Bing, DuckDuckGo) and YouTube's Restricted Mode for every browser and
+ * Forces SafeSearch (Google, Bing, DuckDuckGo, Brave, Ecosia, Yandex, Pixabay) and YouTube's Restricted Mode for every browser and
  * app on the phone, the way the search engines themselves tell network filters to do it: when the
  * phone looks up, say, www.google.com, it is given the address of forcesafesearch.google.com
  * instead. The person cannot switch it off in the browser, and it needs no certificate.
@@ -15,6 +15,10 @@ import java.util.Locale;
  *   Google     www.google.com and country sites  ->  forcesafesearch.google.com
  *   Bing       www.bing.com                      ->  strict.bing.com
  *   DuckDuckGo duckduckgo.com                    ->  safe.duckduckgo.com
+ *   Brave      search.brave.com                  ->  forcesafe.search.brave.com
+ *   Ecosia     www.ecosia.org                    ->  strict-safe-search.ecosia.org
+ *   Yandex     yandex.com and country sites      ->  familysearch.yandex.ru
+ *   Pixabay    pixabay.com (pictures)            ->  safesearch.pixabay.com
  *   YouTube    www / m.youtube.com, youtubei.googleapis.com, youtube.googleapis.com,
  *              www.youtube-nocookie.com          ->  restrict.youtube.com (strict)
  *                                                    or restrictmoderate.youtube.com (moderate)
@@ -34,7 +38,11 @@ public final class SafeSearchDns {
         if (safeSearch) {
             if (h.matches("www\\.google\\.(com|[a-z]{2,3}|com?\\.[a-z]{2})")) return "forcesafesearch.google.com";
             if (h.equals("www.bing.com")) return "strict.bing.com";
-            if (h.equals("duckduckgo.com") || h.equals("www.duckduckgo.com")) return "safe.duckduckgo.com";
+            if (h.equals("duckduckgo.com") || h.equals("www.duckduckgo.com") || h.equals("start.duckduckgo.com")) return "safe.duckduckgo.com";
+            if (h.equals("search.brave.com")) return "forcesafe.search.brave.com";
+            if (h.equals("www.ecosia.org")) return "strict-safe-search.ecosia.org";
+            if (h.matches("(?:www\\.|m\\.)?yandex\\.(?:com|[a-z]{2}|com?\\.[a-z]{2})|(?:www\\.)?ya\\.ru")) return "familysearch.yandex.ru";
+            if (h.equals("pixabay.com") || h.equals("www.pixabay.com")) return "safesearch.pixabay.com";
         }
         if ("strict".equals(youtube) || "moderate".equals(youtube)) {
             if (h.equals("www.youtube.com") || h.equals("m.youtube.com") || h.equals("youtubei.googleapis.com")
@@ -51,6 +59,7 @@ public final class SafeSearchDns {
         if ("forcesafesearch.google.com".equals(target) || "restrict.youtube.com".equals(target)) out.add(new byte[] {(byte) 216, (byte) 239, 38, 120});
         else if ("restrictmoderate.youtube.com".equals(target)) out.add(new byte[] {(byte) 216, (byte) 239, 38, 119});
         else if ("strict.bing.com".equals(target)) out.add(new byte[] {(byte) 204, 79, (byte) 197, (byte) 220});
+        else if ("familysearch.yandex.ru".equals(target)) out.add(new byte[] {(byte) 213, (byte) 180, (byte) 193, 56});
         return out;
     }
 

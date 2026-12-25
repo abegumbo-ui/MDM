@@ -28,6 +28,10 @@ public class SafeSearchDnsCheck {
         check("forcesafesearch.google.com".equals(SafeSearchDns.target("www.google.com.au", true, "off")) && "forcesafesearch.google.com".equals(SafeSearchDns.target("www.google.de", true, "off")), "other country sites");
         check("strict.bing.com".equals(SafeSearchDns.target("www.bing.com", true, "off")), "Bing");
         check("safe.duckduckgo.com".equals(SafeSearchDns.target("duckduckgo.com", true, "off")), "DuckDuckGo");
+        check("forcesafe.search.brave.com".equals(SafeSearchDns.target("search.brave.com", true, "off")) && "strict-safe-search.ecosia.org".equals(SafeSearchDns.target("www.ecosia.org", true, "off"))
+                && "safesearch.pixabay.com".equals(SafeSearchDns.target("pixabay.com", true, "off")), "Brave, Ecosia and Pixabay");
+        for (String y : new String[] {"yandex.com", "www.yandex.com", "yandex.ru", "ya.ru", "yandex.com.tr", "yandex.co.il", "m.yandex.kz"}) check("familysearch.yandex.ru".equals(SafeSearchDns.target(y, true, "off")), "Yandex: " + y);
+        for (String leave : new String[] {"brave.com", "ecosia.org", "mail.yandex.ru", "disk.yandex.com", "cdn.pixabay.com"}) check(SafeSearchDns.target(leave, true, "off") == null, "left alone: " + leave);
         for (String leave : new String[] {"google.com", "mail.google.com", "maps.google.com", "www.googleapis.com", "accounts.google.com", "www.google.com.evil.example", "notwww.google.com", "bing.com", "example.com", "safe.duckduckgo.com"}) {
             check(SafeSearchDns.target(leave, true, "strict") == null, "left alone: " + leave);
         }
