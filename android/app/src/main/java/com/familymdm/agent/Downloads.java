@@ -52,19 +52,33 @@ final class Downloads {
         return null;
     }
 
+    /** The choices of the Download pop-up: what it is called, and the most lines the picture may have ("sound" = only the sound). */
+    static final String[][] QUALITIES = {{"1080", "Full HD (1080p)"}, {"720", "High (720p)"}, {"360", "Medium (360p)"}, {"sound", "Sound only"}};
+
+    /** What was chosen last time (High to begin with). */
+    static String quality(Context c) {
+        String q = Agent.prefs(c).getString("downloadQuality", "720");
+        for (String[] x : QUALITIES) if (x[0].equals(q)) return q;
+        return "720";
+    }
+
     /** Starts a download; returns null on success, otherwise what to tell the child. */
     static String request(Context c, String url) {
         return request(c, url, false);
     }
 
-    /** music = a YouTube Music song: only its sound is downloaded, and it is listed in the Music icon (not YouTube). */
     static String request(Context c, String url, boolean music) {
+        return request(c, url, music, quality(c));
+    }
+
+    /** music = a YouTube Music song: only its sound is downloaded, and it is listed in the Music icon (not YouTube). */
+    static String request(Context c, String url, boolean music, String quality) {
         String why = refusal(c, url);
         if (why != null) return why;
         String id = SitePolicy.youtubeVideoId(url);
         if (find(c, id) != null) return music ? "That song is already downloaded." : "That video is already downloaded.";
         if (DownloadService.isActive(id)) return "That is already downloading. See Downloads.";
-        Intent i = new Intent(c, DownloadService.class).putExtra("url", "https://www.youtube.com/watch?v=" + id).putExtra("music", music);
+        Intent i = new Intent(c, DownloadService.class).putExtra("url", "https://www.youtube.com/watch?v=" + id).putExtra("music", music).putExtra("quality", quality);
         try {
             c.startForegroundService(i);
         } catch (Exception e) {
@@ -92,21 +106,45 @@ final class Downloads {
         return null;
     }
 
-    static synchronized void add(Context c, String id, String title, String file, String thumb) {
-        add(c, id, title, file, thumb, false);
+    /** The phone's own copy of a video's picture (kept next to it, so the lists look the same without internet). */
+    static File picture(Context c, String id) {
+        return new File(dir(c), "pic_" + id + ".jpg");
     }
 
-    static synchronized void add(Context c, String id, String title, String file, String thumb, boolean music) {
+    /** Where watching stopped, in milliseconds (0 = from the start). */
+    static synchronized void position(Context c, String id, long ms) {
+        try {
+            JSONArray a = list(c);
+            for (int i = 0; i < a.length(); i++) {
+                JSONObject o = a.optJSONObject(i);
+                if (o == null || !id.equals(o.optString("id")) || o.optLong("pos", 0) == ms) continue;
+                o.put("pos", ms);
+                write(c, a);
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** First to a new file, then in place of the old one: a phone that turns off halfway keeps its list. */
+    private static void write(Context c, JSONArray a) throws java.io.IOException {
+        File now = index(c), next = new File(dir(c), "downloads.json.new");
+        try (FileOutputStream out = new FileOutputStream(next)) {
+            out.write(a.toString().getBytes(StandardCharsets.UTF_8));
+        }
+        if (!next.renameTo(now)) throw new java.io.IOException("list not saved");
+    }
+
+    /** channel, seconds and quality ("720p", "Sound") are what the lists show under the title. */
+    static synchronized void add(Context c, String id, String title, String file, String thumb, boolean music, String channel, long seconds, String quality) {
         try {
             JSONArray old = list(c), next = new JSONArray();
-            next.put(new JSONObject().put("id", id).put("t", title).put("file", file).put("i", thumb == null ? "" : thumb).put("k", music ? "music" : "video").put("at", System.currentTimeMillis()));
+            next.put(new JSONObject().put("id", id).put("t", title).put("file", file).put("i", thumb == null ? "" : thumb).put("k", music ? "music" : "video").put("at", System.currentTimeMillis())
+                    .put("c", channel == null ? "" : channel).put("d", seconds).put("q", quality == null ? "" : quality));
             for (int i = 0; i < old.length(); i++) {
                 JSONObject o = old.optJSONObject(i);
                 if (o != null && !id.equals(o.optString("id"))) next.put(o);
             }
-            try (FileOutputStream out = new FileOutputStream(index(c))) {
-                out.write(next.toString().getBytes(StandardCharsets.UTF_8));
-            }
+            write(c, next);
         } catch (Exception ignored) {
         }
     }
@@ -117,12 +155,13 @@ final class Downloads {
             for (int i = 0; i < old.length(); i++) {
                 JSONObject o = old.optJSONObject(i);
                 if (o == null) continue;
-                if (id.equals(o.optString("id"))) new File(dir(c), o.optString("file")).delete();
-                else next.put(o);
+                if (id.equals(o.optString("id"))) {
+                    new File(dir(c), o.optString("file")).delete();
+                    picture(c, id).delete();
+                    YtUi.forget(id);
+                } else next.put(o);
             }
-            try (FileOutputStream out = new FileOutputStream(index(c))) {
-                out.write(next.toString().getBytes(StandardCharsets.UTF_8));
-            }
+            write(c, next);
         } catch (Exception ignored) {
         }
     }
@@ -180,6 +219,21 @@ final class Downloads {
         return n == 0 ? "Nothing to delete" : "Deleted " + n + " download" + (n == 1 ? "" : "s") + " from the phone";
     }
 
+    /** The whole notes of what is downloaded, newest first (our Downloads page and player). */
+    static java.util.List<JSONObject> all(Context c, boolean music) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        JSONArray a = list(c);
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            if (o != null && "music".equals(o.optString("k")) == music && new File(dir(c), o.optString("file")).exists()) out.add(o);
+        }
+        return out;
+    }
+
+    static long bytes(Context c, JSONObject o) {
+        return new File(dir(c), o.optString("file")).length();
+    }
+
     /** For the YouTube home page and the Browser: [{id, t, i}] of what is downloaded (videos). */
     static JSONArray forPages(Context c) {
         return forPages(c, false);
@@ -194,7 +248,7 @@ final class Downloads {
             if (o == null || !new File(dir(c), o.optString("file")).exists()) continue;
             if ("music".equals(o.optString("k")) != music) continue;
             try {
-                out.put(new JSONObject().put("v", o.optString("id")).put("t", o.optString("t")).put("i", o.optString("i")));
+                out.put(new JSONObject().put("v", o.optString("id")).put("t", o.optString("t")).put("i", o.optString("i")).put("c", o.optString("c")).put("d", o.optLong("d", 0)));
             } catch (Exception ignored) {
             }
         }

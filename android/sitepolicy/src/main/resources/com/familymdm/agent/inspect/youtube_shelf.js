@@ -24,8 +24,10 @@
     rules([
       [' *', 'opacity:1'],
       [' h3', 'font-size:18px;font-weight:700;margin:8px 0 12px'],
-      [' .ask', 'display:inline-flex;align-items:center;gap:8px;margin:4px 8px 8px 0;padding:10px 18px;border-radius:20px;background:#f2f2f2;color:#0f0f0f;text-decoration:none;font-size:15px;font-weight:500;border:1px solid #d9d9d9'],
-      ['.dark .ask', 'background:#272727;color:#f1f1f1;border-color:#3f3f3f'],
+      [' .ask', 'display:inline-flex;align-items:center;gap:8px;margin:4px 8px 8px 0;height:36px;padding:0 14px;border-radius:18px;background:rgba(0,0,0,.06);color:#0f0f0f;text-decoration:none;font-size:14px;font-weight:500'],
+      ['.dark .ask', 'background:#272727;color:#f1f1f1'],
+      [' .ask svg', 'width:20px;height:20px;fill:currentColor;display:block'],
+      [' .ask:active', 'opacity:.6'],
       [' .row', 'display:flex;gap:14px;overflow-x:auto;padding-bottom:8px'],
       [' .ch', 'flex:0 0 auto;width:76px;text-align:center;color:inherit;text-decoration:none;font-size:12px'],
       [' .ch img', 'width:64px;height:64px;border-radius:50%;object-fit:cover;background:#ccc;display:block;margin:0 auto 6px'],
@@ -39,12 +41,17 @@
       [' .vids.m .v img', 'aspect-ratio:1/1;border-radius:8px'],
       [' .vids.m .v div', 'font-size:13px;line-height:18px;margin-top:6px'],
       [' .v div', 'font-size:14px;font-weight:500;line-height:20px;margin-top:8px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden'],
-      [' .dl', 'display:inline-block;margin:8px 0 2px;padding:7px 16px;border-radius:18px;background:#4F46E5;color:#fff;text-decoration:none;font-size:14px;font-weight:500'],
-      [' .dl.done', 'background:transparent;color:#8a8a8a;border:1px solid #8a8a8a;padding:6px 15px'],
-      [' .dl.del', 'background:transparent;color:#d93025;border:1px solid #d93025;padding:6px 15px;margin-left:8px'],
+      [' .dl', 'display:inline-block;margin:8px 0 2px;padding:7px 14px;border-radius:16px;background:rgba(0,0,0,.06);color:inherit;text-decoration:none;font-size:13px;font-weight:500'],
+      ['.dark .dl', 'background:#272727'],
+      [' .dl.done', 'background:none !important;color:#8a8a8a;padding:7px 0'],
     ]);
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }
   // Home, and for YouTube Music also Library (where the downloaded songs live).
+  function chip(path, text, href) {
+    var a = el('a', 'ask'), s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), p = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+    s.setAttribute('viewBox', '0 0 24 24'); p.setAttribute('d', path); p.setAttribute('fill-rule', 'evenodd'); s.appendChild(p); a.appendChild(s);
+    a.appendChild(el('span', null, text)); a.href = href; return a;
+  }
   function isHome() { var p = location.pathname; return p === '/' || p === '' || (music && (p === '/library' || p.indexOf('/library/') === 0)); }
   function isDark() {
     var h = document.documentElement;
@@ -79,8 +86,8 @@
   function dlAddress(id) { return (music ? 'https://music.youtube.com/watch?v=' : 'https://www.youtube.com/watch?v=') + id; }
   function dlButton(v) {
     if (!dlOn) return null;
-    if (have[v.v]) return el('span', 'dl done', '✓  Downloaded');
-    var a = el('a', 'dl', '⬇  Download');
+    if (have[v.v]) return el('span', 'dl done', 'Downloaded');
+    var a = el('a', 'dl', 'Download');
     a.href = 'mdmguard://download?u=' + encodeURIComponent(dlAddress(v.v)) + (music ? '&k=music' : '');
     return a;
   }
@@ -95,17 +102,8 @@
     if (withDownload) { var d = dlButton(v); if (d) w.appendChild(d); }
     return w;
   }
-  // A downloaded item can always be deleted from the phone here, whether or not new downloads are allowed.
-  function delButton(v) {
-    var a = el('a', 'dl del', '🗑  Delete');
-    a.href = 'mdmguard://delete?id=' + v.v;
-    return a;
-  }
-  function downloadedTile(v) {
-    var w = tile(v, 'mdmguard://play?id=' + v.v, false);
-    w.appendChild(delButton(v));
-    return w;
-  }
+  // Deleting is on the Downloads page (the three dots of each line).
+  function downloadedTile(v) { return tile(v, 'mdmguard://play?id=' + v.v, false); }
   function downloadedGrid() {
     var g = el('div', music ? 'vids m' : 'vids');
     data.downloads.forEach(function (v) { g.appendChild(downloadedTile(v)); });
@@ -162,12 +160,10 @@
     addCss();
     box = el('div'); box.id = 'mdm-shelf';
     if (data.ask) {
-      var ask = el('a', 'ask', music ? '＋  Ask for a song, album or artist' : '＋  Ask for a channel or video'); ask.href = 'mdmguard://ask';
-      box.appendChild(ask);
+      box.appendChild(chip('M11.2 5h1.6v6.200H19v1.600h-6.200V19h-1.600v-6.200H5v-1.600h6.200z', music ? 'Ask for a song, album or artist' : 'Ask for a channel or video', 'mdmguard://ask'));
     }
     if (dlOn || data.downloads.length) { // the Downloads screen: what is downloading (progress, Cancel) and what is downloaded (Play, Delete)
-      var dlb = el('a', 'ask', '⬇  Downloads'); dlb.href = 'mdmguard://downloads';
-      box.appendChild(dlb);
+      box.appendChild(chip('M11.2 3.8h1.6v12.3l5.1-5.1 1.1 1.1-7 7-7-7 1.1-1.1 5.1 5.1zM5 19.4h14V21H5z', 'Downloads', 'mdmguard://downloads'));
     }
     if (data.downloads.length) {
       box.appendChild(el('h3', null, 'Downloaded'));

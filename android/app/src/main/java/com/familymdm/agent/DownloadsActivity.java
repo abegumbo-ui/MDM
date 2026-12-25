@@ -1,47 +1,43 @@
 package com.familymdm.agent;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.Intent;
-import android.graphics.Color;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
 import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.Button;
+import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
 
-import org.json.JSONArray;
 import org.json.JSONObject;
 
-import java.io.File;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
 
 /**
- * "Downloads": what is being downloaded (with its progress and a Cancel button), and what is downloaded (Play, Delete).
- * The YouTube icon lists videos, the YouTube Music icon lists songs ("music" extra).
+ * "Downloads", laid out like the YouTube app's: what is downloading first (its progress on the picture), then what is here, newest first.
+ * Tapping a line plays it; the three dots have Delete. The YouTube icon lists videos, the YouTube Music icon lists songs ("music" extra).
  */
 public class DownloadsActivity extends Activity {
-    private static final int BG = 0xFF0F0F0F, CARD = 0xFF1E1E1E, TEXT = 0xFFF1F1F1, MUTED = 0xFFAAAAAA, ACCENT = 0xFF4F46E5, BAD = 0xFFE5484D;
-
     private boolean music;
     private LinearLayout list;
+    private TextView space;
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private String shown = "";
-    private final java.util.Map<String, ProgressBar> bars = new java.util.HashMap<>();
-    private final java.util.Map<String, TextView> labels = new java.util.HashMap<>();
+    private String shown;
+    private final Map<String, ProgressBar> bars = new HashMap<>();
+    private final Map<String, TextView> labels = new HashMap<>();
 
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
             refresh();
-            handler.postDelayed(this, 600);
+            handler.postDelayed(this, 500);
         }
     };
 
@@ -49,21 +45,39 @@ public class DownloadsActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         music = getIntent().getBooleanExtra("music", false);
+        YtUi.bars(this);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(YtUi.BG);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.addView(YtUi.button(this, R.drawable.ic_yt_back, "Back", v -> onBackPressed()));
+        TextView t = YtUi.text(this, music ? "Downloaded songs" : "Downloads", 20, YtUi.TEXT, true);
+        t.setPadding(YtUi.dp(this, 8), 0, 0, 0);
+        top.addView(t);
+        page.addView(top, new LinearLayout.LayoutParams(-1, YtUi.dp(this, 48)));
+
         ScrollView scroll = new ScrollView(this);
-        scroll.setBackgroundColor(BG);
+        scroll.setFillViewport(true);
         list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
-        int pad = dp(16);
-        list.setPadding(pad, dp(24), pad, dp(32));
-        scroll.addView(list, new ViewGroup.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        setContentView(scroll);
+        list.setPadding(0, YtUi.dp(this, 6), 0, YtUi.dp(this, 16));
+        scroll.addView(list);
+        page.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        space = YtUi.text(this, "", 12, YtUi.SOFT, false);
+        space.setGravity(Gravity.CENTER);
+        space.setPadding(0, YtUi.dp(this, 12), 0, YtUi.dp(this, 12));
+        page.addView(space, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(page);
         setTitle(music ? "Downloaded songs" : "Downloads");
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        shown = "";
+        shown = null; // drawn at least once, also when there is nothing
         tick.run();
     }
 
@@ -73,64 +87,13 @@ public class DownloadsActivity extends Activity {
         handler.removeCallbacks(tick);
     }
 
-    private int dp(int v) {
-        return Math.round(v * getResources().getDisplayMetrics().density);
-    }
-
-    private TextView text(String s, int size, int color, boolean bold) {
-        TextView t = new TextView(this);
-        t.setText(s);
-        t.setTextSize(size);
-        t.setTextColor(color);
-        if (bold) t.setTypeface(Ui.BOLD);
-        return t;
-    }
-
-    private Button button(String label, int color, View.OnClickListener l) {
-        Button x = new Button(this);
-        x.setText(label);
-        x.setAllCaps(false);
-        x.setTextColor(Color.WHITE);
-        x.setTextSize(14);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(color);
-        g.setCornerRadius(dp(18));
-        x.setBackground(g);
-        x.setPadding(dp(18), 0, dp(18), 0);
-        x.setMinHeight(dp(40));
-        x.setMinimumHeight(dp(40));
-        x.setOnClickListener(l);
-        return x;
-    }
-
-    private LinearLayout card() {
-        LinearLayout c = new LinearLayout(this);
-        c.setOrientation(LinearLayout.VERTICAL);
-        GradientDrawable g = new GradientDrawable();
-        g.setColor(CARD);
-        g.setCornerRadius(dp(14));
-        c.setBackground(g);
-        c.setPadding(dp(14), dp(12), dp(14), dp(12));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        c.setLayoutParams(lp);
-        return c;
-    }
-
-    private static String sizeOf(long bytes) {
-        if (bytes <= 0) return "";
-        double mb = bytes / 1048576.0;
-        return mb >= 1 ? String.format(java.util.Locale.US, "%.1f MB", mb) : (bytes / 1024) + " KB";
-    }
-
-    /** Rebuilds the list when something started, finished or was removed; otherwise only moves the progress bars. */
+    /** Built again when something started, finished or was removed; otherwise only the progress moves. */
     private void refresh() {
         List<DownloadService.Job> jobs = DownloadService.jobs(music);
-        JSONArray done = Downloads.forPages(this, music);
+        List<JSONObject> done = Downloads.all(this, music);
         StringBuilder sig = new StringBuilder();
-        for (DownloadService.Job j : jobs) sig.append(j.id).append(':').append(j.state).append(';');
-        sig.append('|');
-        for (int i = 0; i < done.length(); i++) sig.append(done.optJSONObject(i).optString("v")).append(';');
+        for (DownloadService.Job j : jobs) sig.append(j.id).append(j.state).append(j.title.isEmpty()).append(Downloads.picture(this, j.id).exists()).append(';');
+        for (JSONObject o : done) sig.append(o.optString("id")).append(o.optLong("pos", 0)).append(';');
         if (!sig.toString().equals(shown)) {
             shown = sig.toString();
             rebuild(jobs, done);
@@ -139,103 +102,116 @@ public class DownloadsActivity extends Activity {
             ProgressBar bar = bars.get(j.id);
             TextView label = labels.get(j.id);
             if (bar != null) {
-                if (j.percent < 0) bar.setIndeterminate(true);
-                else {
-                    bar.setIndeterminate(false);
-                    bar.setProgress(j.percent);
-                }
+                bar.setIndeterminate(j.percent < 0);
+                if (j.percent >= 0) bar.setProgress(j.percent);
             }
-            if (label != null) label.setText(statusOf(j));
+            if (label != null) label.setText(status(j));
         }
     }
 
-    private static String statusOf(DownloadService.Job j) {
-        if ("error".equals(j.state)) return "Did not work. Try again in a little while.";
-        if ("waiting".equals(j.state)) return "Waiting…";
-        return j.percent < 0 ? "Getting ready…" : j.percent + "%";
+    private static String status(DownloadService.Job j) {
+        if ("error".equals(j.state)) return "It did not work. Tap to try again.";
+        if ("waiting".equals(j.state)) return "Waiting";
+        return j.percent < 0 ? "Getting ready" : "Downloading · " + j.percent + "%";
     }
 
-    private void rebuild(List<DownloadService.Job> jobs, JSONArray done) {
+    private void rebuild(List<DownloadService.Job> jobs, List<JSONObject> done) {
         list.removeAllViews();
         bars.clear();
         labels.clear();
-        list.addView(text(music ? "Downloaded songs" : "Downloads", 24, TEXT, true));
-        TextView sub = text(music ? "Songs you downloaded play here, even without internet." : "Videos you downloaded play here, even without internet.", 14, MUTED, false);
-        sub.setPadding(0, dp(2), 0, dp(16));
-        list.addView(sub);
+        for (DownloadService.Job j : jobs) list.addView(jobRow(j));
+        long all = 0;
+        for (JSONObject o : done) {
+            all += Downloads.bytes(this, o);
+            list.addView(row(this, o, this::refresh));
+        }
+        space.setText(done.isEmpty() ? "" : YtUi.size(all) + " used · " + YtUi.size(getFilesDir().getUsableSpace()) + " free");
+        if (jobs.isEmpty() && done.isEmpty()) empty();
+    }
 
-        if (!jobs.isEmpty()) {
-            list.addView(text("Downloading", 17, TEXT, true));
-            for (DownloadService.Job j : jobs) {
-                final String id = j.id;
-                LinearLayout c = card();
-                String name = j.title.isEmpty() ? (music ? "Song" : "Video") : j.title;
-                c.addView(text(name, 15, TEXT, true));
-                boolean failed = "error".equals(j.state);
-                if (!failed) {
-                    ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
-                    bar.setMax(100);
-                    bar.setIndeterminate(j.percent < 0);
-                    bar.setProgress(Math.max(0, j.percent));
-                    bar.getProgressDrawable().setColorFilter(ACCENT, android.graphics.PorterDuff.Mode.SRC_IN);
-                    LinearLayout.LayoutParams bl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, dp(10));
-                    bl.topMargin = dp(10);
-                    c.addView(bar, bl);
-                    bars.put(id, bar);
-                }
-                TextView status = text(statusOf(j), 13, failed ? BAD : MUTED, false);
-                status.setPadding(0, dp(6), 0, dp(8));
-                c.addView(status);
-                labels.put(id, status);
-                Button cancel = button(failed ? "Remove" : "Cancel download", failed ? 0xFF555555 : BAD, v -> {
-                    DownloadService.cancel(this, id);
-                    refresh();
-                });
-                c.addView(cancel, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
-                list.addView(c);
-            }
-        }
+    /** One downloaded video or song (also under the player). */
+    static View row(Activity a, JSONObject o, Runnable changed) {
+        final String id = o.optString("id");
+        boolean song = "music".equals(o.optString("k"));
+        String q = o.optString("q"), size = YtUi.size(Downloads.bytes(a, o)), who = o.optString("c");
+        String about = (q.isEmpty() || "Sound".equals(q) && song ? "" : q + " · ") + size;
+        Runnable del = () -> {
+            Downloads.remove(a, id);
+            Say.it(a, "Deleted from downloads", false);
+            changed.run();
+        };
+        Runnable play = () -> a.startActivity(new Intent(a, DownloadPlayerActivity.class).putExtra("id", id));
+        return YtUi.row(a, o, who.isEmpty() ? about : who, who.isEmpty() ? YtUi.ago(o.optLong("at")) : about + " · " + YtUi.ago(o.optLong("at")), v -> play.run(),
+                v -> new YtUi.Pop(a).line(R.drawable.ic_yt_play, song ? "Play song" : "Play", null, play)
+                        .line(R.drawable.ic_yt_trash, "Delete from downloads", size, del).show());
+    }
 
-        TextView head = text("Downloaded", 17, TEXT, true);
-        head.setPadding(0, dp(jobs.isEmpty() ? 0 : 12), 0, dp(8));
-        list.addView(head);
-        if (done.length() == 0) {
-            list.addView(text(music ? "No songs yet. Open a song you are allowed to listen to and press Download song."
-                    : "No videos yet. Open a video you are allowed to watch and press Download.", 14, MUTED, false));
+    private View jobRow(DownloadService.Job j) {
+        final String id = j.id;
+        boolean failed = "error".equals(j.state);
+        JSONObject o = new JSONObject();
+        try {
+            o.put("id", id).put("t", j.title).put("k", music ? "music" : "video").put("d", j.seconds);
+        } catch (Exception ignored) {
         }
-        for (int i = 0; i < done.length(); i++) {
-            JSONObject o = done.optJSONObject(i);
-            if (o == null) continue;
-            final String id = o.optString("v");
-            JSONObject rec = Downloads.find(this, id);
-            LinearLayout c = card();
-            c.addView(text(o.optString("t").isEmpty() ? (music ? "Song" : "Video") : o.optString("t"), 15, TEXT, true));
-            if (rec != null) {
-                String size = sizeOf(new File(Downloads.dir(this), rec.optString("file")).length());
-                if (!size.isEmpty()) {
-                    TextView s = text(size, 13, MUTED, false);
-                    s.setPadding(0, dp(2), 0, dp(8));
-                    c.addView(s);
-                }
-            }
-            LinearLayout row = new LinearLayout(this);
-            row.setOrientation(LinearLayout.HORIZONTAL);
-            row.setGravity(Gravity.START);
-            Button play = button(music ? "Play song" : "Play", ACCENT, v -> startActivity(new Intent(this, DownloadPlayerActivity.class).putExtra("id", id)));
-            Button del = button("Delete", 0xFF555555, v -> new AlertDialog.Builder(this)
-                    .setMessage("Delete this download from the phone?")
-                    .setPositiveButton("Delete", (d, w) -> {
-                        Downloads.remove(this, id);
-                        refresh();
-                    })
-                    .setNegativeButton("Keep it", null)
-                    .show());
-            LinearLayout.LayoutParams pl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
-            pl.rightMargin = dp(10);
-            row.addView(play, pl);
-            row.addView(del, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40)));
-            c.addView(row);
-            list.addView(c);
+        Runnable stop = () -> {
+            DownloadService.cancel(this, id);
+            refresh();
+        };
+        Runnable again = () -> {
+            String url = "https://www.youtube.com/watch?v=" + id;
+            DownloadService.cancel(this, id);
+            Downloads.request(this, url, music, j.quality);
+            refresh();
+        };
+        LinearLayout r = YtUi.row(this, o, status(j), "", v -> {
+            if (failed) again.run();
+        }, v -> {
+            YtUi.Pop p = new YtUi.Pop(this);
+            if (failed) p.line(R.drawable.ic_yt_replay, "Try again", null, again);
+            p.line(failed ? R.drawable.ic_yt_trash : R.drawable.ic_yt_stop, failed ? "Remove from the list" : "Stop this download", null, stop).show();
+        });
+        TextView label = r.findViewWithTag("second");
+        label.setTextColor(failed ? 0xFFFF7A7A : YtUi.BLUE);
+        label.setMaxLines(2);
+        labels.put(id, label);
+        if (!failed) {
+            ProgressBar bar = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);
+            bar.setProgressTintList(android.content.res.ColorStateList.valueOf(YtUi.BLUE));
+            bar.setIndeterminateTintList(android.content.res.ColorStateList.valueOf(YtUi.BLUE));
+            bar.setProgressBackgroundTintList(android.content.res.ColorStateList.valueOf(0x99FFFFFF));
+            FrameLayout pic = (FrameLayout) r.getChildAt(0);
+            pic.getChildAt(0).setAlpha(0.55f);
+            FrameLayout.LayoutParams lp = new FrameLayout.LayoutParams(-1, YtUi.dp(this, 14), Gravity.BOTTOM);
+            lp.bottomMargin = -YtUi.dp(this, 5);
+            pic.addView(bar, lp);
+            bars.put(id, bar);
         }
+        return r;
+    }
+
+    private void empty() {
+        LinearLayout e = new LinearLayout(this);
+        e.setOrientation(LinearLayout.VERTICAL);
+        e.setGravity(Gravity.CENTER_HORIZONTAL);
+        e.setPadding(YtUi.dp(this, 40), YtUi.dp(this, 96), YtUi.dp(this, 40), 0);
+        ImageView i = new ImageView(this);
+        i.setImageResource(music ? R.drawable.ic_yt_note : R.drawable.ic_yt_save);
+        i.setColorFilter(0xFF717171);
+        e.addView(i, new LinearLayout.LayoutParams(YtUi.dp(this, 88), YtUi.dp(this, 88)));
+        TextView t = YtUi.text(this, music ? "No songs yet" : "No downloads yet", 20, YtUi.TEXT, true);
+        t.setPadding(0, YtUi.dp(this, 24), 0, YtUi.dp(this, 8));
+        t.setGravity(Gravity.CENTER);
+        e.addView(t);
+        TextView s = YtUi.lines(YtUi.text(this, Downloads.allowed(this) ? (music ? "Songs you download play here without internet." : "Videos you download play here without internet.") : "Downloads are turned off on this phone.", 15, YtUi.SOFT, false), 4, 21);
+        s.setGravity(Gravity.CENTER);
+        e.addView(s);
+        if (Downloads.allowed(this)) {
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(-2, -2);
+            lp.topMargin = YtUi.dp(this, 24);
+            e.addView(YtUi.pill(this, music ? "Find songs" : "Find videos", YtUi.BLUE, YtUi.BG, v -> onBackPressed()), lp);
+        }
+        list.addView(e);
     }
 }

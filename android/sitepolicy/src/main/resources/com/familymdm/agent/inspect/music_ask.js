@@ -4,8 +4,8 @@
 (function () {
   if (window.__mdmMusicAsk) return;
   window.__mdmMusicAsk = true;
-  var css = '.mdm-ask{display:inline-block;margin:6px 8px 6px 12px;padding:7px 16px;border-radius:18px;background:#4F46E5;color:#fff;font:500 13px Roboto,Arial,sans-serif;border:0;cursor:pointer}' +
-    '.mdm-ask.sent{background:#3a3a3a;color:#aaa}.mdm-askrow{display:block}';
+  var css = '.mdm-ask{display:inline-block;margin:6px 8px 6px 12px;padding:7px 16px;border-radius:18px;background:rgba(255,255,255,.1);color:#fff;font:500 13px Roboto,Arial,sans-serif;border:0;cursor:pointer}' +
+    '.mdm-ask.sent{background:none;color:#aaa}.mdm-askrow{display:block}';
   var ITEMS = 'ytmusic-responsive-list-item-renderer, ytmusic-two-row-item-renderer, ytmusic-card-shelf-renderer';
   var LINKS = 'a[href*="watch?v="], a[href*="/browse/"], a[href*="/channel/"], a[href*="playlist?list="]';
   function el(tag, cls, text) { var e = document.createElement(tag); if (cls) e.className = cls; if (text) e.textContent = text; return e; }

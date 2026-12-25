@@ -123,6 +123,7 @@ public class YoutubeAddonActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        YtUi.bars(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0F0F0F);
         web = makeWebView();
@@ -224,6 +225,10 @@ public class YoutubeAddonActivity extends Activity {
                 fullscreenDone = callback;
                 root.addView(view, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
                 web.setVisibility(View.GONE);
+                // Full screen turns a wide video sideways, as in the YouTube app; one filmed upright stays upright.
+                web.evaluateJavascript("(function(){var v=document.querySelector('video');return !!v&&v.videoWidth>=v.videoHeight})()", wide -> {
+                    if (fullscreen != null && "true".equals(wide)) setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_SENSOR_LANDSCAPE);
+                });
                 getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_FULLSCREEN | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
             }
 
@@ -232,7 +237,9 @@ public class YoutubeAddonActivity extends Activity {
                 if (fullscreen != null) root.removeView(fullscreen);
                 fullscreen = null;
                 web.setVisibility(View.VISIBLE);
+                setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_UNSPECIFIED);
                 getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_VISIBLE);
+                YtUi.bars(YoutubeAddonActivity.this);
                 if (fullscreenDone != null) fullscreenDone.onCustomViewHidden();
                 fullscreenDone = null;
             }
@@ -293,12 +300,16 @@ public class YoutubeAddonActivity extends Activity {
         if (QuietMode.closeOurs(this, ours())) hush();
         tickHandler.removeCallbacks(siteTick);
         tickHandler.postDelayed(siteTick, 1000);
+        told = "";
+        tickHandler.removeCallbacks(downloadTick);
+        tickHandler.post(downloadTick);
     }
 
     @Override
     protected void onPause() {
         super.onPause();
         away = true;
+        tickHandler.removeCallbacks(downloadTick);
         if (!music()) tickHandler.removeCallbacks(siteTick); // music may go on playing: its time still counts, and bedtime still stops it
         else {
             tickHandler.removeCallbacks(siteTick);
@@ -316,6 +327,49 @@ public class YoutubeAddonActivity extends Activity {
         }
         super.onDestroy();
     }
+
+    // ---------- the page's Download button and "You": told how the downloads are getting on ----------
+
+    private String told = "";
+    private final Runnable downloadTick = new Runnable() {
+        @Override
+        public void run() {
+            tellDownloads();
+            tickHandler.postDelayed(this, 700);
+        }
+    };
+
+    private void tellDownloads() {
+        String url = web == null ? null : web.getUrl();
+        if (url == null || !url.startsWith("http") || showingBlock || !(Downloads.allowed(this) || Downloads.list(this).length() > 0)) return;
+        try {
+            JSONObject all = new JSONObject();
+            for (JSONObject o : Downloads.all(this, music())) all.put(o.optString("id"), new JSONObject().put("s", "done"));
+            for (DownloadService.Job j : DownloadService.jobs(music()))
+                if (!"error".equals(j.state)) all.put(j.id, new JSONObject().put("s", "busy").put("p", Math.max(0, j.percent)));
+            String js = "window.__lgDl&&__lgDl(" + all + ");" + (music() ? "" : "window.__lgLook&&__lgLook(" + lookData() + ");window.lgHome&&lgHome.downloads&&lgHome.downloads(" + lookData().optJSONArray("downloads") + ");");
+            if (js.equals(told)) return;
+            told = js;
+            web.evaluateJavascript(js, null);
+        } catch (Exception ignored) {
+            // the button only does not show how far it is
+        }
+    }
+
+    /** What youtube_look.js needs to know: what is on this phone. */
+    private JSONObject lookData() throws org.json.JSONException {
+        JSONArray list = new JSONArray();
+        for (JSONObject o : Downloads.all(this, false)) {
+            if (list.length() == 12) break;
+            String id = o.optString("id");
+            list.put(new JSONObject().put("v", id).put("t", o.optString("t")).put("c", o.optString("c")).put("d", o.optLong("d", 0)).put("i", OWN_PICTURE.replace("ID", id)));
+        }
+        return new JSONObject().put("signIn", policy().optBoolean("youtubeSignIn", false)).put("dl", Downloads.allowed(this)).put("downloads", list)
+                .put("ask", !"open".equals(mode()) && AskRules.any(this));
+    }
+
+    /** Answered from the phone's own copy (shouldInterceptRequest), so it also shows without internet. */
+    private static final String OWN_PICTURE = "https://i.ytimg.com/vi/ID/lockguard.jpg";
 
     /** Out of sight (another app, or the screen off). Only Music does anything then. */
     private boolean away;
@@ -429,7 +483,7 @@ public class YoutubeAddonActivity extends Activity {
     // ---------- our own home page ("Only what I allow"): the allowed channels and their newest videos, without YouTube's own page ----------
 
     private boolean ownHome() {
-        return !music() && "channels".equals(mode());
+        return !music() && ("channels".equals(mode()) || "restricted".equals(mode()));
     }
 
     private static boolean isHome(String url) {
@@ -461,8 +515,8 @@ public class YoutubeAddonActivity extends Activity {
                 }
             }
             String page = YoutubeScripts.load("youtube_home.html");
-            if (page != null) html = page.replace("__LG_DATA__", new JSONObject().put("channels", channels).put("videos", videos).put("downloads", Downloads.forPages(this, false))
-                    .put("search", policy().optBoolean("youtubeSearch", true)).put("dl", Downloads.allowed(this)).toString().replace("</", "<\\/"));
+            if (page != null) html = page.replace("__LG_DATA__", new JSONObject().put("channels", channels).put("videos", videos).put("downloads", lookData().optJSONArray("downloads")).put("ask", AskRules.any(this)).put("open", "restricted".equals(mode()))
+                    .put("search", "restricted".equals(mode()) || policy().optBoolean("youtubeSearch", true)).put("dl", Downloads.allowed(this)).toString().replace("</", "<\\/"));
         } catch (Exception ignored) {
         }
         if (html == null) { // never leave the screen empty: YouTube's own page with the list on it, as before
@@ -596,6 +650,16 @@ public class YoutubeAddonActivity extends Activity {
             scripts(view, url);
         }
 
+        /** No internet: the phone's own page instead of Chrome's, with the way to what is on the phone. */
+        @Override
+        public void onReceivedError(WebView view, WebResourceRequest request, android.webkit.WebResourceError error) {
+            if (!request.isForMainFrame()) return;
+            int e = error.getErrorCode();
+            if (e != ERROR_HOST_LOOKUP && e != ERROR_CONNECT && e != ERROR_TIMEOUT && e != ERROR_IO) return;
+            boolean some = !Downloads.all(YoutubeAddonActivity.this, music()).isEmpty();
+            show(offlinePage(some));
+        }
+
         @Override
         public boolean onRenderProcessGone(WebView view, android.webkit.RenderProcessGoneDetail detail) {
             runOnUiThread(YoutubeAddonActivity.this::rebuildWeb);
@@ -619,6 +683,12 @@ public class YoutubeAddonActivity extends Activity {
         public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
             try {
                 String url = request.getUrl().toString();
+                if (url.endsWith("/lockguard.jpg")) {
+                    java.util.List<String> parts = request.getUrl().getPathSegments();
+                    java.io.File f = parts.size() == 3 && parts.get(1).matches("[A-Za-z0-9_-]{11}") ? Downloads.picture(YoutubeAddonActivity.this, parts.get(1)) : null;
+                    if (f == null || !f.exists()) return empty(404);
+                    return new WebResourceResponse("image/jpeg", null, 200, "OK", new HashMap<>(), new java.io.FileInputStream(f));
+                }
                 JSONObject p = policy();
                 if (adsOff(p) && YoutubeScripts.isAdRequest(url)) return empty(204);
                 String guard = p.optString("pictureGuard", "off");
@@ -669,6 +739,15 @@ public class YoutubeAddonActivity extends Activity {
         }
         if ("skin".equals(p.optString("pictureGuard", "off"))) { String v = YoutubeScripts.load("video_skin.js"); if (v != null) js.append(v); }
         if (Downloads.allowed(this)) { String d = YoutubeScripts.load("youtube_download.js"); if (d != null) js.append(d); }
+        if (!music()) {
+            String look = YoutubeScripts.load("youtube_look.js");
+            try {
+                if (look != null) js.append(look.replace("__MDM_DATA__", lookData().toString().replace("</", "<\\/")));
+            } catch (Exception ignored) {
+                // YouTube's page as it is
+            }
+        }
+        told = "";
         // Our own home page needs none of these: everything on it is allowed.
         view.evaluateJavascript(ownHome() && isHome(url) ? "if(!window.lgHome){" + js + "}" : js.toString(), null);
     }
@@ -740,8 +819,7 @@ public class YoutubeAddonActivity extends Activity {
             if ("1".equals(u.getQueryParameter("stay"))) Say.it(this, "Asked. Your parent gets it on the dashboard.", true); // from a search result: stay on the page
             else show(page("Sent", "Your parent sees it on the dashboard. Once it is allowed, it opens here.", homeButton()));
         } else if ("download".equals(what)) {
-            String why = Downloads.request(this, u.getQueryParameter("u"), music() || "music".equals(u.getQueryParameter("k")));
-            Say.it(this, why == null ? "Downloading… see it under Downloads." : why, true);
+            DownloadSheetActivity.open(this, u.getQueryParameter("u"), music() || "music".equals(u.getQueryParameter("k")));
         } else if ("delete".equals(what)) {
             final String delId = u.getQueryParameter("id");
             if (delId != null && delId.matches("[A-Za-z0-9_-]{11}")) {
@@ -764,6 +842,16 @@ public class YoutubeAddonActivity extends Activity {
         } else if ("back".equals(what)) {
             if (!backToAllowed()) finish();
         }
+    }
+
+    private String offlinePage(boolean downloads) {
+        String css = "body{margin:0;min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;background:#0f0f0f;color:#f1f1f1;font-family:Roboto,Arial,sans-serif;text-align:center;padding:0 40px;box-sizing:border-box}"
+                + "svg{width:96px;height:96px;fill:#717171}h1{font-size:20px;font-weight:500;margin:22px 0 8px}p{margin:0;color:#aaa;font-size:15px;line-height:21px}"
+                + "a{display:block;margin-top:14px;height:40px;line-height:40px;border-radius:20px;padding:0 18px;font-size:14px;font-weight:500;text-decoration:none;background:#3ea6ff;color:#0f0f0f}a.o{background:none;color:#3ea6ff;margin-top:6px}";
+        return "<!doctype html><meta name=viewport content='width=device-width,initial-scale=1'><style>" + css + "</style>"
+                + "<svg viewBox='0 0 24 24'><path d='M4.4 3.2L3.200 4.400l3 3A15 15 0 001 10l1.700 1.900a12.500 12.500 0 015.400-2.700l2.200 2.200a9.500 9.500 0 00-5.200 2.800l1.700 1.900a7 7 0 015.800-2.200L20 21.200 21.200 20zM12 17.200a2.200 2.200 0 100 4.400 2.200 2.200 0 000-4.400zM23 10a16 16 0 00-12.700-3.700l2.300 2.300A13.400 13.400 0 0121.300 11.900zM18.900 14.200a9.500 9.500 0 00-3.200-2.100l2.300 2.900z'/></svg>"
+                + "<h1>You're offline</h1><p>" + (downloads ? (music() ? "Your downloaded songs still play." : "Your downloads still play.") : "Check the Wi-Fi or mobile data.") + "</p>"
+                + (downloads ? "<a href='" + SCHEME + "://downloads'>Go to downloads</a><a class=o href='" + SCHEME + "://home'>Try again</a>" : "<a href='" + SCHEME + "://home'>Try again</a>");
     }
 
     private String askPage(String url) {
