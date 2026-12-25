@@ -194,6 +194,7 @@ public class AgentService extends Service {
                 // The Browser app just arrived: hand it the rules right away (it shows "connect" until it has them).
                 if (added && "com.familymdm.browser".equals(pkg)) Agent.prefs(context).edit().remove("browserConfigApplied").apply();
                 Agent.addEvent(context, "app", (added ? "App installed: " : "App removed: ") + pkg);
+                if (added) context.getSystemService(NotificationManager.class).cancel(5998); // "...needs your parent's OK"
                 if (added && !PolicyApplier.holdIfNew(context, pkg)) AppCheck.later(context, pkg);
                 wake();
             }

@@ -109,8 +109,8 @@ final class SelfUpdates {
         } catch (Exception ignored) {
         }
         String app = info == null ? null : info.getAppPackageName();
-        if (app == null && info != null && tries < 150) {
-            new Handler(Looper.getMainLooper()).postDelayed(() -> find(c, sessionId, installer, label, tries + 1), 400);
+        if (app == null && info != null && tries < 230) {
+            new Handler(Looper.getMainLooper()).postDelayed(() -> find(c, sessionId, installer, label, tries + 1), tries < 80 ? 25 : 400); // a refusal ends it within a blink
             return;
         }
         boolean opener = BrowserSites.isBrowser(installer) || (installer + " " + label).toLowerCase(java.util.Locale.ROOT).matches(".*(?:file|browser|explorer|documentsui|download|messag|whatsapp|telegram|drive).*");
