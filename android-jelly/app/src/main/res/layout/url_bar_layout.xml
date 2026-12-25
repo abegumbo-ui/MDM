@@ -15,21 +15,35 @@
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
         android:visibility="visible"
-        app:constraint_referenced_ids="urlCardView,allowListButton,moreButton" />
+        app:constraint_referenced_ids="homeButton,urlCardView,tabsButton,moreButton" />
+
+    <ImageButton
+        android:id="@+id/homeButton"
+        android:layout_width="44dp"
+        android:layout_height="48dp"
+        android:layout_marginStart="4dp"
+        android:background="?selectableItemBackgroundBorderless"
+        android:contentDescription="Home"
+        android:src="@drawable/ic_lg_home"
+        app:layout_constraintBottom_toBottomOf="parent"
+        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintTop_toTopOf="parent"
+        app:tint="?attr/colorOnSurfaceVariant" />
 
     <com.google.android.material.card.MaterialCardView
         android:id="@+id/urlCardView"
         android:layout_width="0dp"
         android:layout_height="0dp"
-        android:layout_marginStart="16dp"
+        android:layout_marginStart="4dp"
         android:layout_marginTop="8dp"
         android:layout_marginEnd="4dp"
         android:layout_marginBottom="8dp"
         android:backgroundTint="?attr/colorSurfaceVariant"
         app:cardCornerRadius="32dp"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintEnd_toStartOf="@+id/allowListButton"
-        app:layout_constraintStart_toStartOf="parent"
+        app:layout_constraintEnd_toStartOf="@+id/tabsButton"
+        app:layout_constraintStart_toEndOf="@+id/homeButton"
+        app:layout_goneMarginStart="12dp"
         app:layout_constraintTop_toTopOf="parent"
         app:strokeWidth="0dp">
 
@@ -54,8 +68,8 @@
 
             <ImageButton
                 android:id="@+id/secureButton"
-                android:layout_width="20dp"
-                android:layout_height="20dp"
+                android:layout_width="16dp"
+                android:layout_height="16dp"
                 android:layout_marginStart="12dp"
                 android:layout_marginEnd="4dp"
                 android:background="?selectableItemBackgroundBorderless"
@@ -65,14 +79,14 @@
                 app:layout_constraintStart_toEndOf="@+id/incognitoIcon"
                 app:layout_constraintTop_toTopOf="parent"
                 app:layout_goneMarginStart="14dp"
-                app:tint="?attr/colorOnSurface" />
+                app:tint="?attr/colorOnSurfaceVariant" />
 
             <org.lineageos.jelly.ui.AutoCompleteTextViewExt
                 android:id="@+id/autoCompleteTextView"
                 android:layout_width="0dp"
                 android:layout_height="0dp"
-                android:layout_marginStart="12dp"
-                android:layout_marginEnd="12dp"
+                android:layout_marginStart="10dp"
+                android:layout_marginEnd="4dp"
                 android:background="@android:color/transparent"
                 android:completionThreshold="1"
                 android:dropDownAnchor="@id/urlCardView"
@@ -89,30 +103,47 @@
                 android:textColor="?attr/colorOnSurface"
                 android:hint="@string/url_bar_auto_complete_hint"
                 app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintEnd_toStartOf="@+id/allowListButton"
                 app:layout_constraintStart_toEndOf="@+id/secureButton"
-                app:layout_constraintTop_toTopOf="parent" />
+                app:layout_constraintTop_toTopOf="parent"
+                app:layout_goneMarginStart="16dp" />
+
+            <!-- "Allow list": what is allowed and how long is left (com.familymdm.browser.AllowList) -->
+            <ImageButton
+                android:id="@+id/allowListButton"
+                android:layout_width="40dp"
+                android:layout_height="40dp"
+                android:padding="10dp"
+                android:scaleType="fitCenter"
+                android:background="?selectableItemBackgroundBorderless"
+                android:contentDescription="Allow list"
+                android:src="@drawable/ic_allow_list"
+                app:layout_constraintBottom_toBottomOf="parent"
+                app:layout_constraintEnd_toEndOf="parent"
+                app:layout_constraintTop_toTopOf="parent"
+                app:tint="?attr/colorOnSurfaceVariant" />
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
     </com.google.android.material.card.MaterialCardView>
 
-    <!-- "Allow list": what is allowed and how long is left (com.familymdm.browser.AllowList) -->
-    <ImageButton
-        android:id="@+id/allowListButton"
-        android:layout_width="44dp"
+    <TextView
+        android:id="@+id/tabsButton"
+        android:layout_width="40dp"
         android:layout_height="48dp"
         android:background="?selectableItemBackgroundBorderless"
-        android:contentDescription="Allow list"
-        android:src="@drawable/ic_allow_list"
+        android:contentDescription="Tabs"
+        android:gravity="center"
+        android:textColor="?attr/colorOnSurfaceVariant"
+        android:textSize="11sp"
+        android:textStyle="bold"
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toStartOf="@+id/moreButton"
-        app:layout_constraintTop_toTopOf="parent"
-        app:tint="?attr/colorOnSurfaceVariant" />
+        app:layout_constraintTop_toTopOf="parent" />
 
     <ImageButton
         android:id="@+id/moreButton"
-        android:layout_width="48dp"
+        android:layout_width="44dp"
         android:layout_height="48dp"
         android:layout_marginEnd="4dp"
         android:background="?selectableItemBackgroundBorderless"

@@ -124,9 +124,13 @@ final class PageLook implements YoutubeInspector.PageCheck {
 
     @Override
     public String instead(String url, String host, byte[] page) {
-        if (!adult(host, text(page, null))) return null;
+        if (!adult(host, text(page, null))) {
+            FINE.put(clean(host), System.currentTimeMillis() + 10 * 60_000L); // read here already: glance() need not
+            return null;
+        }
         close(c, host);
-        return TlsInspection.closedPage(c, url);
+        String why = BrowserCategoryFilter.refusal(c, host);
+        return TlsInspection.closedPage(c, url, why == null ? "This site is closed on this phone." : why);
     }
 
     // ---------- the others ----------
@@ -157,6 +161,11 @@ final class PageLook implements YoutubeInspector.PageCheck {
         if (fine != null && fine > System.currentTimeMillis()) return;
         READING.execute(() -> {
             if (!FamilyDns.judges(c, pkg, host)) return;
+            if (TlsInspection.running()) { // a browser that goes through it has its pages read on the way
+                SystemClock.sleep(2500);
+                Long seen = FINE.get(clean(host));
+                if (seen != null && seen > System.currentTimeMillis() || known(c, host)) return;
+            }
             long from = SystemClock.elapsedRealtime();
             Boolean adult = read("https://", host);
             if (adult == null) adult = read("http://", host); // an old site without a secure address

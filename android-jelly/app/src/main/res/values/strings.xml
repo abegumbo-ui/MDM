@@ -30,17 +30,17 @@
     <!-- Menu action: create new incognito tab -->
     <string name="menu_incognito">Incognito tab</string>
     <!-- Menu action: add current page to favorites -->
-    <string name="menu_fav_add">Add to favorites</string>
+    <string name="menu_fav_add">Bookmark this page</string>
     <!-- Menu action: share current page -->
     <string name="menu_share">Share</string>
     <!-- Menu action: show favorites list -->
-    <string name="menu_favorites">Favorites</string>
+    <string name="menu_favorites">Bookmarks</string>
     <!-- Menu action: show history list -->
     <string name="menu_history">History</string>
     <!-- Menu action: show downloads -->
     <string name="menu_downloads">Downloads</string>
     <!-- Menu action: add shortcut of the current page to the launcher -->
-    <string name="menu_shortcut">Add shortcut</string>
+    <string name="menu_shortcut">Add to Home screen</string>
     <!-- Menu action: manage desktop shortcuts -->
     <string name="menu_desktop_shortcuts">Desktop shortcuts</string>
     <!-- Menu action: manage background shortcuts -->
@@ -171,13 +171,13 @@
     <string name="history_snackbar_item_deleted_message">Undo</string>
 
     <!-- Favorite: title -->
-    <string name="favorite_title">Favorites</string>
+    <string name="favorite_title">Bookmarks</string>
     <!-- Favorite: snackBar message shown when an url is added to favorites -->
-    <string name="favorite_added">Added to favorites</string>
+    <string name="favorite_added">Bookmark added</string>
     <!-- Favorite: empty status text -->
-    <string name="favorite_empty">There\'s nothing here, add a favorite link to see it here</string>
+    <string name="favorite_empty">No bookmarks yet</string>
     <!-- Favorite: edit dialog title -->
-    <string name="favorite_edit_dialog_title">Edit favorite</string>
+    <string name="favorite_edit_dialog_title">Edit bookmark</string>
     <!-- Favorite: edit dialog: title of the favorite -->
     <string name="favorite_edit_title">Title</string>
     <!-- Favorite: edit dialog: url of the favorite-->

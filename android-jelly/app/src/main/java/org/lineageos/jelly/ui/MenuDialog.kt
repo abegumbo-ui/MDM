@@ -126,6 +126,8 @@ class MenuDialog(
         desktopShortcutsButton.setOnClickListener { triggerOption(Option.DESKTOP_SHORTCUTS) }
         backgroundShortcutsButton.setOnClickListener { triggerOption(Option.BACKGROUND_SHORTCUTS) }
         settingsButton.setOnClickListener { triggerOption(Option.SETTINGS) }
+        // Private tabs do not exist here, and the two shortcut lists are for people who write apps.
+        for (b in listOf(newPrivateTabButton, desktopShortcutsButton, backgroundShortcutsButton)) b.visibility = View.GONE
     }
 
     fun showAsDropdownMenu(anchor: View, isReachMode: Boolean = false) {
@@ -139,6 +141,9 @@ class MenuDialog(
         } else {
             0
         }
+        // Never higher than the screen: then it scrolls inside.
+        val room = popupWindow.getMaxAvailableHeight(anchor)
+        popupWindow.height = if (view.measuredHeight > room) room else RelativeLayout.LayoutParams.WRAP_CONTENT
         popupWindow.showAsDropDown(anchor, xOffset, yOffset)
     }
 

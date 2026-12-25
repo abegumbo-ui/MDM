@@ -45,6 +45,13 @@
         </activity>
 
         <activity
+            android:name="org.lineageos.jelly.TabsActivity"
+            android:label="Tabs"
+            android:excludeFromRecents="true"
+            android:taskAffinity="com.familymdm.agent.browser"
+            android:theme="@style/Theme.Jelly.NoActionBar" />
+
+        <activity
             android:name="org.lineageos.jelly.history.HistoryActivity"
             android:label="@string/history_title"
             android:taskAffinity="com.familymdm.agent.browser"

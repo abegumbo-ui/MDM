@@ -43,6 +43,8 @@ class UrlBarLayout @JvmOverloads constructor(
     private val incognitoIcon by lazy { findViewById<ImageButton>(R.id.incognitoIcon) }
     private val loadingProgressIndicator by lazy { findViewById<LinearProgressIndicator>(R.id.loadingProgressIndicator) }
     private val moreButton by lazy { findViewById<ImageButton>(R.id.moreButton)!! }
+    private val homeButton by lazy { findViewById<ImageButton>(R.id.homeButton)!! }
+    private val tabsButton by lazy { findViewById<TextView>(R.id.tabsButton)!! }
     private val allowListButton by lazy { findViewById<ImageButton>(R.id.allowListButton)!! }
     private val searchCancelButton by lazy { findViewById<ImageButton>(R.id.searchCancelButton) }
     private val searchClearButton by lazy { findViewById<ImageButton>(R.id.searchClearButton) }
@@ -64,6 +66,7 @@ class UrlBarLayout @JvmOverloads constructor(
             field = value
 
             urlBarLayoutGroupUrl.isVisible = value == UrlBarMode.URL
+            allowListButton.isVisible = value == UrlBarMode.URL
             urlBarLayoutGroupSearch.isVisible = value == UrlBarMode.SEARCH
 
             if (value == UrlBarMode.SEARCH) {
@@ -95,9 +98,24 @@ class UrlBarLayout @JvmOverloads constructor(
         set(value) {
             field = value
 
-            autoCompleteTextView.setText(value)
+            if (!autoCompleteTextView.hasFocus()) autoCompleteTextView.setText(short(value), false)
             secureButton.isVisible = value?.startsWith("https://") == true
         }
+
+    /** How many tabs are open, in the little square. */
+    var tabs: Int = 1
+        set(value) {
+            field = value
+
+            tabsButton.text = if (value > 99) ":D" else value.toString()
+        }
+
+    /** Only the site while reading ("en.wikipedia.org"); the whole address comes when it is pressed. */
+    private fun short(address: String?): String? {
+        if (address == null || !address.startsWith("http")) return address
+        val host = android.net.Uri.parse(address).host ?: return address
+        return host.removePrefix("www.").removePrefix("m.")
+    }
 
     private var certificate: SslCertificate? = null
     private var sslError: SslError? = null
@@ -124,6 +142,8 @@ class UrlBarLayout @JvmOverloads constructor(
     // Callbacks
     var onMoreButtonClickCallback: (() -> Unit)? = null
     var onAllowListClickCallback: (() -> Unit)? = null
+    var onHomeClickCallback: (() -> Unit)? = null
+    var onTabsClickCallback: (() -> Unit)? = null
     var onLoadUrlCallback: ((url: String) -> Unit)? = null
     var onStartSearchCallback: ((query: String) -> Unit)? = null
     var onSearchPositionChangeCallback: ((next: Boolean) -> Unit)? = null
@@ -152,6 +172,17 @@ class UrlBarLayout @JvmOverloads constructor(
     init {
         inflate(context, R.layout.url_bar_layout, this)
         viewTreeObserver.addOnGlobalLayoutListener(keyboardListener)
+        // The square with the number of tabs.
+        val d = resources.displayMetrics.density
+        val square = android.graphics.drawable.GradientDrawable().apply {
+            cornerRadius = 4 * d
+            setStroke((1.8f * d).toInt(), tabsButton.currentTextColor)
+        }
+        tabsButton.background = android.graphics.drawable.RippleDrawable(
+            android.content.res.ColorStateList.valueOf(0x22888888),
+            android.graphics.drawable.InsetDrawable(square, (11 * d).toInt(), (15 * d).toInt(), (11 * d).toInt(), (15 * d).toInt()), null
+        )
+        tabs = 1
     }
 
     override fun onViewRemoved(view: View?) {
@@ -204,6 +235,8 @@ class UrlBarLayout @JvmOverloads constructor(
 
         moreButton.setOnClickListener { onMoreButtonClickCallback?.invoke() }
         allowListButton.setOnClickListener { onAllowListClickCallback?.invoke() }
+        homeButton.setOnClickListener { onHomeClickCallback?.invoke() }
+        tabsButton.setOnClickListener { onTabsClickCallback?.invoke() }
 
         // Set secure button callback
         secureButton.setOnClickListener {
@@ -275,6 +308,16 @@ class UrlBarLayout @JvmOverloads constructor(
     }
 
     private fun onFocusChange(view: View, hasFocus: Boolean) {
+        // Room for the whole address while it is typed in.
+        if (view === autoCompleteTextView) {
+            homeButton.isVisible = !hasFocus
+            tabsButton.isVisible = !hasFocus
+            allowListButton.isVisible = !hasFocus
+            if (hasFocus) {
+                autoCompleteTextView.setText(url, false)
+                autoCompleteTextView.post { autoCompleteTextView.selectAll() }
+            } else autoCompleteTextView.setText(short(url), false)
+        }
         if (hasFocus) {
             UiUtils.showKeyboard(requireActivity().window, view)
         } else {

@@ -269,8 +269,8 @@ final class TlsInspection {
     }
 
     /** The page for a site whose own words closed it (PageLook). */
-    static String closedPage(Context c, String url) {
-        return blocked(c, url, "This site is closed on this phone.");
+    static String closedPage(Context c, String url, String why) {
+        return blocked(c, url, why);
     }
 
     /** How long a code may open a site for. */

@@ -6,7 +6,6 @@
 package org.lineageos.jelly
 
 import android.app.Application
-import com.google.android.material.color.DynamicColors
 import org.lineageos.jelly.database.FavoriteDatabase
 import org.lineageos.jelly.database.HistoryDatabase
 import org.lineageos.jelly.repository.FavoriteRepository
@@ -18,11 +17,4 @@ class JellyApplication : Application() {
 
     private val favoriteDatabase by lazy { FavoriteDatabase.getDatabase(this) }
     val favoriteRepository by lazy { FavoriteRepository(favoriteDatabase.favoriteDao()) }
-
-    override fun onCreate() {
-        super.onCreate()
-
-        // Observe dynamic colors changes (not inside the MDM app: its own screens keep their look)
-        if (packageName != "com.familymdm.agent") DynamicColors.applyToActivitiesIfAvailable(this)
-    }
 }

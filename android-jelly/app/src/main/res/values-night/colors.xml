@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="lg_page">#202124</color>
+    <color name="lg_field">#303134</color>
+    <color name="lg_text">#E8EAED</color>
+    <color name="lg_soft">#C4C7CC</color>
+    <color name="lg_blue">#A8C7FA</color>
+    <color name="lg_on_blue">#062E6F</color>
+    <color name="lg_line">#3C4043</color>
+    <color name="lg_tabs">#17181A</color>
+</resources>

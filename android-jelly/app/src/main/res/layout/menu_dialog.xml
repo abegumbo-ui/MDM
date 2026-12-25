@@ -14,8 +14,8 @@
         android:id="@+id/actionBarCardView"
         android:layout_width="wrap_content"
         android:layout_height="wrap_content"
-        app:cardBackgroundColor="?attr/colorSurfaceVariant"
-        app:cardCornerRadius="28dp"
+        app:cardBackgroundColor="?attr/colorSurface"
+        app:cardCornerRadius="16dp"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
@@ -49,7 +49,7 @@
                 android:id="@+id/addToFavoriteButton"
                 style="@style/Theme.Jelly.MenuTopBarIcon"
                 android:contentDescription="@string/menu_fav_add"
-                android:src="@drawable/ic_heart_plus" />
+                android:src="@drawable/ic_lg_star" />
 
             <ImageButton
                 android:id="@+id/shareButton"
@@ -63,9 +63,9 @@
     <androidx.cardview.widget.CardView
         android:layout_width="match_parent"
         android:layout_height="match_parent"
-        android:layout_marginTop="16dp"
+        android:layout_marginTop="8dp"
         app:cardBackgroundColor="?attr/colorSurface"
-        app:cardCornerRadius="4dp">
+        app:cardCornerRadius="16dp">
 
         <ScrollView
             android:layout_width="match_parent"
@@ -106,7 +106,7 @@
                     <TextView
                         style="@style/Theme.Jelly.MenuItemTitle"
                         android:text="@string/menu_favorites"
-                        app:drawableStartCompat="@drawable/ic_favorite" />
+                        app:drawableStartCompat="@drawable/ic_lg_star" />
                 </LinearLayout>
 
                 <LinearLayout
