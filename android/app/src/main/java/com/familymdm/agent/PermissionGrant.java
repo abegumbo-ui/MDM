@@ -440,8 +440,10 @@ final class PermissionGrant {
             List<AccessibilityNodeInfo> switches = new ArrayList<>();
             collectSwitches(root, switches, 0);
             if (NOTES.equals(j[1])) { // the switch, then Android asks once more
-                AccessibilityNodeInfo yes = switches.isEmpty() ? allowButton(root) : null;
-                if (yes != null ? clickUp(yes) : !switches.isEmpty() && !switches.get(0).isChecked() && switches.get(0).isEnabled() && clickUp(switches.get(0))) lastTapAt = now;
+                AccessibilityNodeInfo yes = switches.isEmpty() ? allowButton(root) : null, one = switches.size() == 1 ? switches.get(0) : null;
+                boolean tapped = yes != null ? clickUp(yes) : one != null ? !one.isChecked() && one.isEnabled() && clickUp(one)
+                        : switches.size() > 1 && openOwnRow(root, label(c, j[0])); // Samsung: the list of all apps, a switch in each row
+                if (tapped) lastTapAt = now;
                 return; // seen above (hasSpecial) once Android took it
             }
             // No switch yet on a page opened for this one app: it is still drawing. Wait (next() looks again every second)

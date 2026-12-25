@@ -293,7 +293,8 @@ final class Stage {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setDefaultFocusHighlightEnabled(false);
-        scroll.setBackgroundColor(color);
+        if (whole) scroll.setBackground(new Watermark(a, color, ink));
+        else scroll.setBackgroundColor(color);
         scroll.addView(root);
         if (panel == null) return scroll;
         FrameLayout page = new FrameLayout(a);

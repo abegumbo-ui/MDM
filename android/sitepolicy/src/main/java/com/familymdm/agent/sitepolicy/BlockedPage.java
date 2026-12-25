@@ -148,6 +148,10 @@ public final class BlockedPage {
         return "<label><input type=radio name=" + name + " value=" + value + (on ? " checked" : "") + "><span>" + label + "</span></label>";
     }
 
+    /** LockGuard's shield behind the page: big, faint, running off the lower right corner (in the app: Watermark). */
+    private static final String WATERMARK = "<svg class=w viewBox='0 0 24 24' aria-hidden=true><path fill='var(--i)' d='M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5z'/>"
+            + "<rect x='8.3' y='10.3' width='7.4' height='4.9' rx='.9' fill='var(--p)'/><path d='M10.2,12.3v-2a1.8,1.8 0 0 1 3.6,0v2' fill='none' stroke='var(--p)' stroke-width='1.05' stroke-linecap='round'/></svg>";
+
     private static String build(String mark, String title, String bodyHtml, String bottomHtml) {
         int p = customColor.isEmpty() ? page : Integer.parseInt(customColor.substring(1), 16), i = customColor.isEmpty() ? ink : readable(p);
         return "<!doctype html><html lang=en><head><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'><meta name=theme-color content='" + hex(p) + "'><title>" + esc(title) + "</title><style>"
@@ -155,6 +159,7 @@ public final class BlockedPage {
                 + "*{box-sizing:border-box}html,body{margin:0;background:var(--p);color:var(--i);font:17px/1.4 system-ui,Roboto,'Segoe UI',sans-serif;-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent}"
                 + "body{display:flex;flex-direction:column;min-height:100vh;min-height:100dvh;padding:28px 20px 20px}"
                 + "main{flex:1;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;width:100%;max-width:560px;margin:0 auto;padding:0 8px}footer{width:100%;max-width:560px;margin:28px auto 0}"
+                + ".w{position:fixed;z-index:0;width:min(130vw,78vh);height:min(130vw,78vh);right:calc(min(130vw,78vh)*-.24);bottom:calc(min(130vw,78vh)*-.1);opacity:.08;pointer-events:none}main,footer{position:relative;z-index:1}"
                 + ".m{margin-left:-7px}.k{position:relative;width:93px;height:92px}.k b{display:flex;align-items:center;justify-content:center;width:84px;height:84px;border-radius:24px;background:var(--f);font-size:40px;line-height:1}"
                 + ".k i{position:absolute;right:0;bottom:0;width:36px;height:36px;display:flex;align-items:center;justify-content:center;border-radius:18px;background:var(--i);color:var(--p);border:3px solid var(--p)}"
                 + "h1{font-size:36px;line-height:1.04;letter-spacing:-.028em;margin:24px 0 0;overflow-wrap:anywhere}h1.l{font-size:28px}p{color:var(--m);margin:12px 0 0;overflow-wrap:anywhere}"
@@ -167,7 +172,7 @@ public final class BlockedPage {
                 + ".p input,.p textarea,.p select{background:var(--s);color:var(--t);outline-color:var(--a)}.p ::placeholder{color:var(--t);opacity:.62}.p .b{background:var(--a);color:var(--o);margin-top:18px}"
                 + ".c{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}.c+.c{margin-top:10px}.c input{position:absolute;width:1px;height:1px;opacity:0;margin:0;padding:0}.c span{display:block;padding:0 15px;border-radius:19px;background:var(--s);font-size:14px;font-weight:600;line-height:38px}.c input:checked+span{background:var(--t);color:var(--b)}.c input:focus-visible+span{outline:2px solid var(--a)}"
                 + ".p u{display:block;width:36px;height:4px;margin:12px auto 10px;border-radius:2px;background:var(--t);opacity:.2}@media(prefers-reduced-motion:reduce){.p{animation:none}}"
-                + "</style></head><body><main>" + mark + "<h1" + (title.length() > 26 ? " class=l" : "") + ">" + esc(title) + "</h1>" + (bodyHtml == null ? "" : bodyHtml) + "</main>"
+                + "</style></head><body>" + WATERMARK + "<main>" + mark + "<h1" + (title.length() > 26 ? " class=l" : "") + ">" + esc(title) + "</h1>" + (bodyHtml == null ? "" : bodyHtml) + "</main>"
                 + (bottomHtml == null || bottomHtml.isEmpty() ? "" : "<footer>" + bottomHtml + "</footer>") + "</body></html>";
     }
 
