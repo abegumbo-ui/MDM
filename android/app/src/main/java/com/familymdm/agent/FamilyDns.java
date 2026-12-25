@@ -249,7 +249,8 @@ final class FamilyDns {
             return IS_FINE;
         }
         byte[] b = verdict(HARMFUL, "1.1.1.2", q, vpn);
-        boolean harmful = b != null && SafeSearchDns.saysNowhere(b); // both close it: harmful, not adult
+        if (b == null) return IS_ADULT; // for now, and not remembered: with no second opinion it stays closed, and is asked about again next time
+        boolean harmful = SafeSearchDns.saysNowhere(b); // both close it: harmful, not adult
         (harmful ? HARM : ADULT).put(clean(name), until);
         return harmful ? IS_HARMFUL : IS_ADULT;
     }
