@@ -61,33 +61,22 @@ final class AssistKey {
         set(c, "off".equals(rule) || app != null && locked.contains(app) || app == null && locked.contains(Protection.GOOGLE) || GeminiPass.on() && Protection.GOOGLE.equals(app));
     }
 
-    /** The bar at the bottom of the screen (or the home button) held down: Samsung's name for that switch, and Android's own. */
-    private static final String[] CIRCLE = {"touch_and_hold_to_search", "search_all_entrypoints_enabled"};
-    private static final String CIRCLE_WAS = "circleWas:";
+    /** The bar at the bottom of the screen (or the home button) held down: Samsung's name for that switch, or Android's own. */
+    private static final String CIRCLE = "samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? "touch_and_hold_to_search" : "search_all_entrypoints_enabled";
+    private static final String CIRCLE_OFF = "circleOff";
 
     /**
      * That is Circle to Search, and it belongs to Google. While Google is locked it could only bring up Android's "not allowed" box over whatever is open (the
      * S25, 2026-12-24: a page out of nowhere), so it is off until Google opens again. locked: null when LockGuard goes away.
+     * Android lets an app with this right set the switch but not read it, so all there is to go by is what LockGuard did itself; on is how every phone comes.
      */
     private static void circle(Context c, java.util.Set<String> locked) {
         try {
-            ContentResolver r = c.getContentResolver();
-            android.content.SharedPreferences p = Agent.prefs(c);
-            String app = Settings.Secure.getString(r, "contextual_search_package");
-            if (app == null || app.isEmpty()) app = Protection.GOOGLE;
-            boolean off = locked != null && (locked.contains(app) || GeminiPass.on() && Protection.GOOGLE.equals(app));
-            String key = CIRCLE[Settings.Secure.getString(r, CIRCLE[0]) != null || p.contains(CIRCLE_WAS + CIRCLE[0]) ? 0 : 1];
-            String now = Settings.Secure.getString(r, key);
-            if (off && !"0".equals(now)) {
-                p.edit().putString(CIRCLE_WAS + key, now == null ? "" : now).apply();
-                Settings.Secure.putString(r, key, "0");
-            } else if (!off && p.contains(CIRCLE_WAS + key)) { // only what LockGuard switched off comes back on
-                String was = p.getString(CIRCLE_WAS + key, "");
-                if ("0".equals(now)) Settings.Secure.putString(r, key, was.isEmpty() ? null : was);
-                p.edit().remove(CIRCLE_WAS + key).apply();
-            }
+            boolean off = locked != null && (locked.contains(Protection.GOOGLE) || GeminiPass.on()), was = Agent.prefs(c).getBoolean(CIRCLE_OFF, false);
+            if (off == was || !Settings.Secure.putString(c.getContentResolver(), CIRCLE, off ? "0" : "1")) return;
+            Agent.prefs(c).edit().putBoolean(CIRCLE_OFF, off).apply();
         } catch (Exception noRight) {
-            // the switch stays as it is
+            android.util.Log.i("AssistKey", "Circle to Search stays as it is: " + noRight);
         }
     }
 
