@@ -1502,7 +1502,7 @@ final class PolicyApplier {
 
     /** Undo everything this agent changed, then give up device-owner status. */
     static void release(Context c) {
-        AssistKey.set(c, false); // the assistant button is Google's again
+        AssistKey.release(c); // the assistant button is Google's again
         SelfSetup.released = true;
         SelfSetup.stopWatching(c);
         DevicePolicyManager dpm = Agent.dpm(c);

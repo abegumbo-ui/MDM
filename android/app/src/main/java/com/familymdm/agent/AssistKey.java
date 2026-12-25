@@ -51,6 +51,7 @@ final class AssistKey {
 
     /** Whose is the button now? locked: the apps that are frozen, or are about to be. Called whenever that changes, and when another assistant is picked. */
     static void check(Context c, java.util.Set<String> locked) {
+        circle(c, locked);
         watch(c);
         String rule = rule(c), app = owner(c);
         if ("gemini".equals(rule) && !Protection.GOOGLE.equals(app)) {
@@ -58,6 +59,42 @@ final class AssistKey {
             app = Protection.GOOGLE;
         }
         set(c, "off".equals(rule) || app != null && locked.contains(app) || app == null && locked.contains(Protection.GOOGLE) || GeminiPass.on() && Protection.GOOGLE.equals(app));
+    }
+
+    /** The bar at the bottom of the screen (or the home button) held down: Samsung's name for that switch, and Android's own. */
+    private static final String[] CIRCLE = {"touch_and_hold_to_search", "search_all_entrypoints_enabled"};
+    private static final String CIRCLE_WAS = "circleWas:";
+
+    /**
+     * That is Circle to Search, and it belongs to Google. While Google is locked it could only bring up Android's "not allowed" box over whatever is open (the
+     * S25, 2026-12-24: a page out of nowhere), so it is off until Google opens again. locked: null when LockGuard goes away.
+     */
+    private static void circle(Context c, java.util.Set<String> locked) {
+        try {
+            ContentResolver r = c.getContentResolver();
+            android.content.SharedPreferences p = Agent.prefs(c);
+            String app = Settings.Secure.getString(r, "contextual_search_package");
+            if (app == null || app.isEmpty()) app = Protection.GOOGLE;
+            boolean off = locked != null && (locked.contains(app) || GeminiPass.on() && Protection.GOOGLE.equals(app));
+            String key = CIRCLE[Settings.Secure.getString(r, CIRCLE[0]) != null || p.contains(CIRCLE_WAS + CIRCLE[0]) ? 0 : 1];
+            String now = Settings.Secure.getString(r, key);
+            if (off && !"0".equals(now)) {
+                p.edit().putString(CIRCLE_WAS + key, now == null ? "" : now).apply();
+                Settings.Secure.putString(r, key, "0");
+            } else if (!off && p.contains(CIRCLE_WAS + key)) { // only what LockGuard switched off comes back on
+                String was = p.getString(CIRCLE_WAS + key, "");
+                if ("0".equals(now)) Settings.Secure.putString(r, key, was.isEmpty() ? null : was);
+                p.edit().remove(CIRCLE_WAS + key).apply();
+            }
+        } catch (Exception noRight) {
+            // the switch stays as it is
+        }
+    }
+
+    /** LockGuard goes away: everything here is as it was. */
+    static void release(Context c) {
+        set(c, false);
+        circle(c, null);
     }
 
     /** Only Gemini may have it, and another assistant was picked (or none): Google is the phone's assistant again, as on a new phone. */
