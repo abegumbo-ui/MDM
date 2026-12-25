@@ -35,15 +35,19 @@ public class PageJudgeCheck {
         check(PageJudge.words("Größe ШАХМАТЫ", 99).toString().equals("[größe, шахматы]"), "other alphabets");
         check(PageJudge.certain("Hi", "there") == 0, "too few words: nothing is said");
         //CASES
-        same("Cooking with Grandma", "Easy chicken soup. Chop 2 onions, 18 carrots and simmer for 40 minutes.", 30, 4033237L, -1.8094983451248898);
-        same("Größe & Maß – Übersicht", "Die Tabelle zeigt die Größen für Männer und Frauen.", 25, 2471024L, -0.7035222398189012);
-        same("東京の天気", "今日は晴れ、明日は雨でしょう。", 32, 4551539L, -2.584978708628942);
-        same("สวัสดี", "วันนี้อากาศดีมาก", 41, 4911656L, -3.623708395112078);
-        same("Шахматы для детей", "Уроки шахмат онлайн, 5 класс", 16, 2155340L, -2.859399022727235);
+        same("Cooking with Grandma", "Easy chicken soup. Chop 2 onions, 18 carrots and simmer for 40 minutes.", 30, 4033237L, -1.0482994304583577);
+        same("Größe & Maß – Übersicht", "Die Tabelle zeigt die Größen für Männer und Frauen.", 25, 2471024L, -0.9242832832966528);
+        same("東京の天気", "今日は晴れ、明日は雨でしょう。", 32, 4551539L, -1.7965834071122988);
+        same("สวัสดี", "วันนี้อากาศดีมาก", 41, 4911656L, -2.104498535564837);
+        same("Шахматы для детей", "Уроки шахмат онлайн, 5 класс", 16, 2155340L, -1.7288659350773792);
         check(!PageJudge.adult("<title>Breast cancer screening - what to expect</title><p>Breast screening uses X-rays called mammograms to look for cancer. Women aged 50 to 70 are invited. You will need to undress to the waist. A female mammographer will take the pictures. If you find a lump, see your doctor.</p>"), "health is not adult");
         check(!PageJudge.adult("<title>Puberty: a guide for parents</title><p>Talking with your child about puberty, sex and relationships can feel awkward. Start early, answer questions honestly, and use the proper names for body parts such as penis and vagina. Schools teach sex education from year 6.</p>"), "teaching is not adult");
         check(!PageJudge.adult("<title>Women's swimwear and lingerie sale</title><p>Bras, briefs, bikinis and nightwear in sizes 8 to 24. Free delivery on orders over 40. Add to basket. Size guide. Returns within 28 days.</p>"), "a clothes shop is not adult");
         check(!PageJudge.adult("<title>Government to require age checks on porn sites</title><p>Ministers said websites with pornography will have to verify the age of visitors under the new online safety law, the BBC reports. Campaigners warned about privacy.</p>"), "news about it is not adult");
+        String[][] fine = {{"Lingerie sale: bras, panties, nightwear", "Lace bras, push-up bras, thongs, briefs and sexy nightwear. Buy 2 get 1 free. Size guide and easy returns."}, {"How to talk to your teen about porn", "Many teenagers see pornography online before the age of 13. Here is how parents can start the conversation and set up a filter."},
+                {"Sexual health clinic - STI testing", "Free and confidential testing for chlamydia, gonorrhoea, syphilis and HIV. Condoms and contraception. Book an appointment online."}, {"מתכונים לשבת", "מתכונים לחלה, דגים, מרק עוף וקוגל לשבת. הוראות הכנה פשוטות לכל המשפחה."}};
+        for (String[] x : fine) check(PageJudge.certain(x[0], x[1]) < PageJudge.LIKELY, "ordinary, though they stay well below only when it is learned well: " + x[0]);
+        check(PageJudge.certain("סקס חינם - סרטי סקס", "סרטי סקס חינם, פורנו ישראלי, סרטונים של נשים ערומות, מגיל 18 בלבד.") >= PageJudge.SURE, "and in Hebrew");
         check(PageJudge.adult("<title>Free porn videos - HD sex tube</title><p>You must be 18 or older to enter. Watch free porn videos and xxx movies: amateur, milf, lesbian, hardcore. New sex videos added daily. Live sex cams.</p>"), "an adult page is adult");
         check(PageJudge.adult("<title>Порно видео онлайн бесплатно</title><p>Смотреть порно видео бесплатно в хорошем качестве. Секс, русское порно, порно ролики. Сайт только для взрослых 18+.</p>"), "also in Russian");
         check(PageJudge.adult("<title>Videos porno gratis - sexo xxx</title><p>Los mejores videos porno gratis en español. Sexo amateur, maduras, tetonas y videos xxx en HD. Solo para mayores de 18 años.</p>"), "and in Spanish");

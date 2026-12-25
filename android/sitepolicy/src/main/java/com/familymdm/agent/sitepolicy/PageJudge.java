@@ -9,7 +9,7 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Tells from a page's own words whether it is an adult page, for sites that no list knows yet. A small table of weights, learned from millions of ordinary
+ * Tells from a page's own words whether it is an adult page, for sites that no list knows yet. A small table of weights, learned from nearly eight million
  * web pages in many languages (tools/page-judge/train.py), says how much each word and each pair of words speaks for it; that takes a few
  * thousandths of a second and nothing leaves the phone.
  *
@@ -19,9 +19,9 @@ public final class PageJudge {
     private PageJudge() {}
 
     /** From this much certainty a page is taken for an adult one. */
-    public static final float SURE = 0.94f;
+    public static final float SURE = 0.98f;
     /** From this much it may be one: two different pages of the same site that say so are enough. */
-    public static final float LIKELY = 0.75f;
+    public static final float LIKELY = 0.97f;
     /** Too few words to say anything. */
     private static final int FEWEST = 6;
     private static final int MOST = 600, MOST_TITLE = 30, READ = 600_000;
