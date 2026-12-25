@@ -186,6 +186,23 @@ export async function joinAdult(lists, voter, ranks, isAdult) {
   return { names: all, asked: both.length, dropped, added };
 }
 
+/** How many of the best-known sites a phone need not ask anybody about. */
+const KNOWN = 100000;
+
+/**
+ * The best-known sites that no list has a word against: a phone takes them as they are, without the live question to the family servers. Not one that
+ * other people's pages live under (blogspot.com, github.io): there a page can be anything.
+ */
+export function knownSites(ranks, lists, adult) {
+  const under = new Map();
+  for (const s of lists) for (const n of s) for (let d = n.slice(n.indexOf(".") + 1); d.includes("."); d = d.slice(d.indexOf(".") + 1)) if (ranks.has(d)) under.set(d, (under.get(d) || 0) + 1);
+  const out = [];
+  for (const [d, place] of ranks) if (place <= KNOWN && !covers(adult, d) && !lists.some((s) => covers(s, d)) && (under.get(d) || 0) < 2) out.push(d);
+  return out;
+}
+
+let known = null;
+
 async function adultLines() {
   const lists = [];
   for (const s of ADULT) {
@@ -205,6 +222,7 @@ async function adultLines() {
     console.log("left out: " + r.dropped.filter(plain).sort(by).slice(0, 90).join(" "));
     console.log("well known and closed: " + [...ranks.keys()].filter((d) => ranks.get(d) <= FAMOUS && covers(r.names, d) && plain(d)).slice(0, 160).join(" "));
   }
+  known = knownSites(ranks, [...lists, voter], r.names);
   return [...r.names, ...ADULT_SEEDS];
 }
 
@@ -304,6 +322,13 @@ async function main() {
     if (count < 50) throw new Error(`${name} has only ${count} entries; not publishing`);
     manifest.categories[name] = { label: cat.label, file, count, bytes: bin.length, sha256: crypto.createHash("sha256").update(bin).digest("hex") };
     console.log(`${name}: ${count} domains, ${(bin.length / 1048576).toFixed(1)} MB`);
+  }
+  // Not a kind of site to close, so not among the categories: phones from before 2026-12-25 do not know it and leave it alone.
+  if (known && known.length > KNOWN / 2) {
+    const bin = buildBinary(known);
+    fs.writeFileSync(path.join(outDir, "known.bin"), bin);
+    manifest.known = { label: "Well-known sites", file: "known.bin", count: (bin.length - 8) / 8, bytes: bin.length, sha256: crypto.createHash("sha256").update(bin).digest("hex") };
+    console.log(`known: ${manifest.known.count} sites, ${(bin.length / 1048576).toFixed(1)} MB`);
   }
   fs.writeFileSync(path.join(outDir, "manifest.json"), JSON.stringify(manifest, null, 1));
 }

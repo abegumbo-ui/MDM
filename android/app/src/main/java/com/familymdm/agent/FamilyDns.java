@@ -66,11 +66,11 @@ final class FamilyDns {
     }
 
     /**
-     * Are the family servers the ones to ask about this name? Not about a search engine: they would switch its SafeSearch on, and that is the parent's choice.
+     * Are the family servers the ones to ask about this name? Not about the best-known ordinary sites, which is nearly every lookup there is. Not about a search engine: they would switch its SafeSearch on, and that is the parent's choice.
      * Nor about what the parent opened, or an app left out of the filter.
      */
     static boolean judges(Context c, String pkg, String host) {
-        return host != null && !Protection.paused(c) && WebFilter.closes(c, "adult") && !Protection.skips(c, pkg)
+        return host != null && !Protection.paused(c) && WebFilter.closes(c, "adult") && !Protection.skips(c, pkg) && !WebFilter.wellKnown(c, host)
                 && SafeSearchDns.target(host, true, "off") == null && !com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeHost(host.toLowerCase(Locale.ROOT))
                 && !DnsAllowlist.allows(c, host) && !DashboardHost.isDashboardHost(c, host) && !BrowserCategoryFilter.approvedSite(c, host);
     }

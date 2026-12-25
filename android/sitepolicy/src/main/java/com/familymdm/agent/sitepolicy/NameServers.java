@@ -37,6 +37,15 @@ public final class NameServers {
             "194.242.2.2", "194.242.2.3", "194.242.2.4", // Mullvad
             "77.88.8.8", "77.88.8.1", "223.5.5.5", "223.6.6.6", "119.29.29.29", "1.12.12.12", "120.53.53.53", // Yandex, Alibaba, Tencent
     };
+    private static final String[] LONG_ADDRESSES = {
+            "2606:4700:4700::1111", "2606:4700:4700::1001", "2606:4700:4700::1112", "2606:4700:4700::1002", "2606:4700:4700::1113", "2606:4700:4700::1003", "2606:4700:4700::64", "2606:4700:4700::6400",
+            "2606:4700::6810:f8f9", "2606:4700::6810:f9f9", "2a06:98c1:52::4", "2803:f800:53::4", // Cloudflare
+            "2001:4860:4860::8888", "2001:4860:4860::8844", "2001:4860:4860::64", "2001:4860:4860::6464", // Google
+            "2620:fe::fe", "2620:fe::9", "2620:fe::10", "2620:fe::fe:10", "2620:fe::11", "2620:fe::fe:11", // Quad9
+            "2620:119:35::35", "2620:119:53::53", "2620:119:35::123", "2620:119:53::123", // OpenDNS
+            "2a10:50c0::ad1:ff", "2a10:50c0::ad2:ff", "2a10:50c0::bad1:ff", "2a10:50c0::bad2:ff", "2a10:50c0::1:ff", "2a10:50c0::2:ff", // AdGuard
+            "2a07:e340::2", "2a07:e340::3", "2a02:6b8::feed:ff", "2a02:6b8:0:1::feed:ff", // Mullvad, Yandex
+    };
     private static final Set<Integer> NUMBERS = new HashSet<>();
     static {
         for (String s : ADDRESSES) NUMBERS.add(number(s));
@@ -50,6 +59,11 @@ public final class NameServers {
 
     public static String[] addresses() {
         return ADDRESSES.clone();
+    }
+
+    /** The same servers' IPv6 addresses. */
+    public static String[] longAddresses() {
+        return LONG_ADDRESSES.clone();
     }
 
     /** Is this the address of one of them? */

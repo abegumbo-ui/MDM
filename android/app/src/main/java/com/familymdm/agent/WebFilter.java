@@ -358,20 +358,14 @@ final class WebFilter {
         if (need == null || (need.isEmpty() && !tier(c).startsWith("custom"))) throw new Exception("unknown level");
         for (Map.Entry<String, JSONObject> entry : need.entrySet()) {
             JSONObject cat = entry.getValue();
-            String file = cat.getString("file");
-            if (!file.matches("[a-z0-9_-]{1,40}\\.bin")) throw new Exception("bad file name");
-            String sha = cat.getString("sha256");
-            File dest = new File(dir(c), file);
-            if (dest.exists() && sha.equals(prefs(c).getString("sha:" + file, "")) && dest.length() == cat.getLong("bytes")) continue;
-            File tmp = new File(dir(c), file + ".tmp");
-            String got = download(base + "/" + file, tmp, cat.getLong("bytes"));
-            if (!got.equals(sha)) {
-                tmp.delete();
-                throw new Exception("checksum mismatch for " + file);
+            fetchList(c, base, cat);
+        }
+        if (need.containsKey("adult") && man.optJSONObject("known") != null) {
+            try {
+                fetchList(c, base, man.getJSONObject("known"));
+            } catch (Exception without) {
+                // it only saves time (wellKnown): the filter is complete without it
             }
-            if (dest.exists()) dest.delete();
-            if (!tmp.renameTo(dest)) throw new Exception("could not save " + file);
-            prefs(c).edit().putString("sha:" + file, sha).apply();
         }
         // Only now that every file is in place does the new manifest take effect.
         prefs(c).edit().putString("filterManifest", manifestText).putLong("filterChecked", System.currentTimeMillis()).apply();
@@ -379,6 +373,46 @@ final class WebFilter {
             loaded = null;
             loadedFor = "";
         }
+    }
+
+    /** One list file, if the phone does not have this very one already. */
+    private static void fetchList(Context c, String base, JSONObject cat) throws Exception {
+        String file = cat.getString("file");
+        if (!file.matches("[a-z0-9_-]{1,40}\\.bin")) throw new Exception("bad file name");
+        String sha = cat.getString("sha256");
+        File dest = new File(dir(c), file);
+        if (dest.exists() && sha.equals(prefs(c).getString("sha:" + file, "")) && dest.length() == cat.getLong("bytes")) return;
+        File tmp = new File(dir(c), file + ".tmp");
+        String got = download(base + "/" + file, tmp, cat.getLong("bytes"));
+        if (!got.equals(sha)) {
+            tmp.delete();
+            throw new Exception("checksum mismatch for " + file);
+        }
+        if (dest.exists()) dest.delete();
+        if (!tmp.renameTo(dest)) throw new Exception("could not save " + file);
+        prefs(c).edit().putString("sha:" + file, sha).apply();
+    }
+
+    private static BlockList known;
+    private static String knownFor;
+
+    /** One of the best-known ordinary sites, or a name under one: nobody has to be asked about it (FamilyDns). */
+    static boolean wellKnown(Context c, String host) {
+        BlockList l;
+        synchronized (LOCK) {
+            String sha = prefs(c).getString("sha:known.bin", "");
+            if (!sha.equals(knownFor)) {
+                knownFor = sha;
+                known = null;
+                try {
+                    if (!sha.isEmpty()) known = BlockList.open(new File(dir(c), "known.bin"));
+                } catch (Exception e) {
+                    // asked about like any other
+                }
+            }
+            l = known;
+        }
+        return l != null && l.blocks(host);
     }
 
     private static HttpURLConnection open(String url) throws Exception {

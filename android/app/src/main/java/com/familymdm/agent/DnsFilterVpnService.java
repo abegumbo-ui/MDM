@@ -179,6 +179,9 @@ public class DnsFilterVpnService extends VpnService {
             builder.addRoute(FAKE_DNS, 32); // only name lookups come here; the rest goes straight out
             // And what is meant for somebody else's name servers: a browser could ask those for every site the filter closes (NameServers).
             for (String ip : com.familymdm.agent.sitepolicy.NameServers.addresses()) builder.addRoute(ip, 32);
+            // The longer kind of addresses (IPv6) goes straight out as well, the way it does without a filter; only those same name servers do not.
+            builder.addAddress("fd6c:6f63:6b67::1", 126);
+            for (String ip : com.familymdm.agent.sitepolicy.NameServers.longAddresses()) builder.addRoute(ip, 128);
         } else builder.addRoute("0.0.0.0", 0);
         // "Not filtered" apps skip this filter completely (full speed). A cut-off app is never let out this way.
         for (String pkg : want.substring(want.indexOf('|') + 1).split(",")) {
@@ -418,7 +421,8 @@ public class DnsFilterVpnService extends VpnService {
             if (answer == null) return; // like a lookup that got lost on any network: the app asks again
             // Keep answers short-lived, so a rule that changes (a pause that ends, another filter level) applies within a minute
             // instead of whenever the phone's own DNS memory lets go of the old answer.
-            answer = com.familymdm.agent.sitepolicy.SafeSearchDns.capTtl(answer, 60);
+            // The light filter is there to cost nothing: five minutes, so that a page opened again asks nobody.
+            answer = com.familymdm.agent.sitepolicy.SafeSearchDns.capTtl(answer, shape.startsWith("dns") ? 300 : 60);
             writeDnsReply(origDstIp, origSrcIp, origDstPort, origSrcPort, answer);
         } catch (Exception e) {
             // An unanswered lookup here behaves exactly like one dropped on any flaky network --

@@ -249,6 +249,8 @@ final class Stage {
 
     private View panel;
     private PullDown pull;
+    /** The color and the shield are the window's (show), not the page's. */
+    private boolean behind;
 
     /** What can be pulled down over this page: with a button (pull()), or by swiping the page down. */
     Stage panel(View content) {
@@ -266,8 +268,9 @@ final class Stage {
     }
 
     void show() {
+        behind = true;
         a.setContentView(view(true));
-        a.getWindow().setBackgroundDrawable(new android.graphics.drawable.ColorDrawable(color));
+        a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink)); // the window's own: under the bars too
         Theme.bars(a, color, color);
     }
 
@@ -293,8 +296,8 @@ final class Stage {
         scroll.setFillViewport(true);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setDefaultFocusHighlightEnabled(false);
-        if (whole) scroll.setBackground(new Watermark(a, color, ink));
-        else scroll.setBackgroundColor(color);
+        if (!whole) scroll.setBackgroundColor(color);
+        else if (!behind) scroll.setBackground(new Watermark(a, color, ink));
         scroll.addView(root);
         if (panel == null) return scroll;
         FrameLayout page = new FrameLayout(a);

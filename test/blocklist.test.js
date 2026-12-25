@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
-import { buildBinary, covers, hash64, joinAdult, namesOf, parseLine, question, readRanks, readTarFile, TIERS, CATEGORIES, BROWSER_ONLY } from "../tools/build-blocklists.mjs";
+import { buildBinary, covers, hash64, joinAdult, knownSites, namesOf, parseLine, question, readRanks, readTarFile, TIERS, CATEGORIES, BROWSER_ONLY } from "../tools/build-blocklists.mjs";
 
 // A plain-JS reader of the same file format BlockList.java reads, to prove the builder's output is valid.
 function contains(bin, domain) {
@@ -103,6 +103,12 @@ test("a name that closes sites under it stays when those are adult, and leaves o
   const r = await joinAdult([namesOf("host.example\nfilms.example")], new Set(), ranks, async (names) => names.map((d) => d === "a.host.example" || d.endsWith("films.example")));
   assert.ok(!r.names.has("host.example") && r.names.has("a.host.example") && !covers(r.names, "b.host.example"));
   assert.ok(r.names.has("films.example") && covers(r.names, "y.films.example"));
+});
+
+test("a phone asks nobody about the best-known ordinary sites; about places where anybody can put a page it does", () => {
+  const ranks = new Map([["news.example", 1], ["pages.example", 2], ["bad.example", 3], ["named-once.example", 4], ["far-down.example", 100001]]);
+  const lists = [namesOf("bad.example\nx.pages.example\ny.pages.example"), namesOf("named-once.example\none.news.example")];
+  assert.deepEqual(knownSites(ranks, lists, namesOf("bad.example")), ["news.example"], "one wrong page under it does not make a newspaper a page host");
 });
 
 test("the places of the best-known sites are read from their zip, and a name-server question is built the way servers read it", () => {

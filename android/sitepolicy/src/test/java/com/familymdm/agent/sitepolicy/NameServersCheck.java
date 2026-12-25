@@ -23,6 +23,7 @@ public final class NameServersCheck {
         is("149.112.112.112", NameServers.is(new byte[] {(byte) 149, 112, 112, 112}), true);
         is("142.250.1.1:443", NameServers.hidden(new byte[] {(byte) 142, (byte) 250, 1, 1}, 443), false);
         for (String s : NameServers.addresses()) if (!NameServers.is(java.net.InetAddress.getByName(s).getAddress())) is(s, false, true);
+        for (String s : NameServers.longAddresses()) if (java.net.InetAddress.getByName(s).getAddress().length != 16) is(s, false, true);
         System.out.println(bad == 0 ? "ALL OK" : bad + " FAILED");
         if (bad != 0) System.exit(1);
     }
