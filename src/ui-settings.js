@@ -327,6 +327,9 @@ function renderDeviceCard(m,dv,part){
    dv.config.dnsFilterNotifTitle=t;dv.config.dnsFilterNotifText=x;
    try{await saveConfigFor(dv,'Saved. The phone applies it within about a minute.')}catch(e){snack(e.message,1)}render()})));
  m.append(notif);
+ if(!dv.isWindows&&!dv.isBrowser)m.append(h('div',{class:'card'},h('h2',null,'Messages from Android itself'),
+  simpleSwitch('Clear Android’s own messages','“Installed by your admin” after every app, and the certificate message after a restart. LockGuard needs notification access for this and switches it on by itself. The filter and the locks work without it.',!!dv.config.clearSystemNotes,async function(on){
+   dv.config.clearSystemNotes=on;try{await saveConfigFor(dv,on?'Cleared away from now on. The phone picks it up '+pickup()+'.':'Off. LockGuard gives notification access back.')}catch(e){snack(e.message,1)}render()})));
  // The administrator (master) code and the phone's own recovery code moved to the Lock tile's
  // "Administrator code" row -- every kind of lock lives together there now, not scattered.
 }

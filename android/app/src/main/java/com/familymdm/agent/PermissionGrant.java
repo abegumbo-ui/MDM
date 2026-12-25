@@ -136,7 +136,7 @@ final class PermissionGrant {
         List<String> queued = new ArrayList<>();
         if (withSpecial) {
             for (String[] s : SPECIAL) {
-                if (NOTES.equals(s[0]) ? !pkg.equals(c.getPackageName()) || Build.VERSION.SDK_INT < 30 || hasSpecial(c, pkg, s) : !askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
+                if (NOTES.equals(s[0]) ? !pkg.equals(c.getPackageName()) || Build.VERSION.SDK_INT < 30 || !QuietSystem.wanted(c) || hasSpecial(c, pkg, s) : !askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
                 if (!explicit && System.currentTimeMillis() - Agent.prefs(c).getLong("specialFail:" + pkg + ":" + s[0], 0) < 86400_000L) continue;
                 if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && blockedByPolicy(c)) {
                     out.append("; \"install apps\" stays off (your Block installing apps setting)");
