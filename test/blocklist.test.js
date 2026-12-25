@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import zlib from "node:zlib";
-import { buildBinary, hash64, parseLine, readTarFile, TIERS, CATEGORIES, BROWSER_ONLY } from "../tools/build-blocklists.mjs";
+import { buildBinary, covers, hash64, joinAdult, knownSites, namesOf, parseLine, question, readRanks, readTarFile, TIERS, CATEGORIES, BROWSER_ONLY } from "../tools/build-blocklists.mjs";
 
 // A plain-JS reader of the same file format BlockList.java reads, to prove the builder's output is valid.
 function contains(bin, domain) {
@@ -76,4 +76,47 @@ test("the topic lists (news, shopping, games, video, dating) are read from a UT1
   assert.ok(BROWSER_ONLY.includes("social"));
   for (const level of ["moderate", "strict"]) for (const c of TIERS[level]) assert.ok(CATEGORIES[c], level + " names a real category: " + c);
   assert.ok(!TIERS.moderate.includes("news") && !TIERS.strict.includes("shopping"), "the two levels do not silently include the new topics");
+});
+
+// ---- the joined adult list ----
+
+test("a well-known site needs a second opinion before it is closed as adult; an unknown one does not", async () => {
+  const lists = [namesOf("0.0.0.0 bigporn.example\nshop.example\nsmall-unknown.example\ncdn.example\ngov.example"), namesOf("bigporn.example\nmid.example\ncdn.example"), namesOf("bigporn.example\ncdn.example\nmid.example")];
+  const voter = namesOf("bigporn.example\nonly-voter.example\nnobody-says.example");
+  const ranks = new Map([["bigporn.example", 50], ["cdn.example", 60], ["shop.example", 70000], ["mid.example", 90000], ["only-voter.example", 300000], ["nobody-says.example", 300001], ["www2.gov.example", 900], ["tax.gov.example", 901], ["news.example", 5]]);
+  const asked = [];
+  const r = await joinAdult(lists, voter, ranks, async (names) => names.map((d) => { asked.push(d); return d === "only-voter.example"; }));
+  assert.ok(r.names.has("bigporn.example"), "three lists and a name that says it: nobody has to be asked");
+  assert.ok(!asked.includes("bigporn.example"));
+  assert.ok(!r.names.has("cdn.example"), "among the best known: closed only if a family filter says so, however many lists name it");
+  assert.ok(!r.names.has("shop.example"), "one list, nobody else: a mistake");
+  assert.ok(r.names.has("mid.example") && !asked.includes("mid.example"), "two lists agree");
+  assert.ok(r.names.has("small-unknown.example"), "not among the well-known ones: one list is enough");
+  assert.ok(r.names.has("only-voter.example") && !r.names.has("nobody-says.example"), "the voter's own finds only when a filter agrees");
+  assert.ok(!r.names.has("gov.example"), "a name that would close well-known sites under it");
+  assert.ok(!covers(r.names, "tax.gov.example") && !covers(r.names, "news.example"));
+  assert.deepEqual(r.added, ["only-voter.example"]);
+});
+
+test("a name that closes sites under it stays when those are adult, and leaves only the adult ones when most are not", async () => {
+  const ranks = new Map([["a.host.example", 30000], ["b.host.example", 30001], ["c.host.example", 30002], ["x.films.example", 30003], ["y.films.example", 30004]]);
+  const r = await joinAdult([namesOf("host.example\nfilms.example")], new Set(), ranks, async (names) => names.map((d) => d === "a.host.example" || d.endsWith("films.example")));
+  assert.ok(!r.names.has("host.example") && r.names.has("a.host.example") && !covers(r.names, "b.host.example"));
+  assert.ok(r.names.has("films.example") && covers(r.names, "y.films.example"));
+});
+
+test("a phone asks nobody about the best-known ordinary sites; about places where anybody can put a page it does", () => {
+  const ranks = new Map([["news.example", 1], ["pages.example", 2], ["bad.example", 3], ["named-once.example", 4], ["far-down.example", 100001]]);
+  const lists = [namesOf("bad.example\nx.pages.example\ny.pages.example"), namesOf("named-once.example\none.news.example")];
+  assert.deepEqual(knownSites(ranks, lists, namesOf("bad.example")), ["news.example"], "one wrong page under it does not make a newspaper a page host");
+});
+
+test("the places of the best-known sites are read from their zip, and a name-server question is built the way servers read it", () => {
+  const csv = Buffer.from("1,google.com\r\n2,Example.ORG\r\n"), z = zlib.deflateRawSync(csv), name = Buffer.from("top-1m.csv");
+  const head = Buffer.alloc(30);
+  head.writeUInt32LE(0x04034b50, 0); head.writeUInt16LE(8, 8); head.writeUInt32LE(z.length, 18); head.writeUInt32LE(csv.length, 22); head.writeUInt16LE(name.length, 26);
+  const ranks = readRanks(Buffer.concat([head, name, z]));
+  assert.equal(ranks.get("google.com"), 1);
+  assert.equal(ranks.get("example.org"), 2);
+  assert.deepEqual([...question("a.bc")], [0, 0, 1, 0, 0, 1, 0, 0, 0, 0, 0, 0, 1, 97, 2, 98, 99, 0, 0, 1, 0, 1]);
 });
