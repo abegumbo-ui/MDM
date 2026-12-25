@@ -348,6 +348,7 @@ public class DnsFilterVpnService extends VpnService {
             pkg = uidResolver.packageFor(uid);
         } catch (Exception ignored) {
         }
+        if (BrowserSites.isBrowser(pkg)) FamilyDns.warm(this, this);
         boolean blocked = qname != null && blockedForApp(this, pkg, qname);
         if (qname != null) TrafficLog.add(this, TrafficLog.KIND_DNS, qname, uid, uidResolver.labelFor(uid), blocked);
 

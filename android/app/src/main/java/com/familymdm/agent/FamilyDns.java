@@ -92,6 +92,45 @@ final class FamilyDns {
                 && !DnsAllowlist.allows(c, host) && !DashboardHost.isDashboardHost(c, host) && !BrowserCategoryFilter.approvedSite(c, host);
     }
 
+    private static volatile long warmedAt;
+    private static boolean watching;
+
+    /** A browser is being used: the connection to the family servers is opened now if it is not open, so that no site has to wait for it. Returns at once. */
+    static void warm(Context c, VpnService vpn) {
+        long now = android.os.SystemClock.elapsedRealtime();
+        if (now - warmedAt < 1500) return;
+        warmedAt = now;
+        watch(c);
+        if (!Protection.paused(c) && WebFilter.closes(c, "adult")) FAMILY.warm(vpn);
+    }
+
+    /** Another Wi-Fi, or mobile internet: the connections of the old one are given up at once, not after a lookup got lost in them. */
+    private static synchronized void watch(Context c) {
+        if (watching) return;
+        watching = true;
+        try {
+            c.getApplicationContext().getSystemService(android.net.ConnectivityManager.class).registerNetworkCallback(new android.net.NetworkRequest.Builder()
+                    .addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_INTERNET).addCapability(android.net.NetworkCapabilities.NET_CAPABILITY_NOT_VPN).build(),
+                    new android.net.ConnectivityManager.NetworkCallback() {
+                        @Override
+                        public void onAvailable(android.net.Network n) {
+                            moved();
+                        }
+
+                        @Override
+                        public void onLost(android.net.Network n) {
+                            moved();
+                        }
+                    });
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static void moved() {
+        FAMILY.moved();
+        HARMFUL.moved();
+    }
+
     /** One question to the first server, and to the second when that one stays silent. Null: neither answered. vpn: the filter itself, null anywhere else in LockGuard. */
     static byte[] ask(String[] servers, byte[] query, VpnService vpn) {
         for (int i = 0; i < servers.length; i++) {
@@ -147,6 +186,7 @@ final class FamilyDns {
     /** For browsers that go through Inspection, which looks the sites up itself: is this one adult? The first time it waits for the answer, a blink at most. */
     static boolean closes(final Context c, final String host) {
         if (known(host)) return true;
+        warm(c, null);
         if (host == null || holds(FINE, clean(host)) || host.matches("[0-9.]+|.*:.*") || !judges(c, null, host)) return false;
         final byte[] q = SafeSearchDns.buildQuery((int) (System.nanoTime() & 0xffff), clean(host));
         Future<Verdict> f = ASKING.submit((Callable<Verdict>) () -> look(c, host, q, null));

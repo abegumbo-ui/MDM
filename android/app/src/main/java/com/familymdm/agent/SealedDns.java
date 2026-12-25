@@ -12,8 +12,13 @@ import java.net.InetSocketAddress;
 import java.net.Socket;
 import java.net.URL;
 import java.util.Map;
+import java.util.concurrent.Callable;
+import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
@@ -24,8 +29,9 @@ import javax.net.ssl.SSLSocketFactory;
 /**
  * Name lookups through an encrypted connection to one name server. The ordinary ones (UDP 53) can be answered by anybody on the way: some home internet
  * boxes and hotels answer all of them themselves, whoever was asked (seen on the A16's Wi-Fi), and then a server for families never hears the question.
- * One connection stays open and carries many lookups at a time, so each takes one trip there and back, the same as an ordinary one. When it was closed
- * for want of use, the next lookup opens it again. A network that lets nobody use that port (853): the same over https.
+ * One connection stays open and carries many lookups at a time, so each takes one trip there and back, the same as an ordinary one. The server closes it when
+ * nobody asks for a while, and opening it again takes a few trips (0.6 s on a slow Wi-Fi). So it is opened ahead of need (warm), and never while others stand
+ * in line. A network that lets nobody use that port (853): the same over https.
  */
 final class SealedDns {
     private final String host;
@@ -33,7 +39,16 @@ final class SealedDns {
     private final AtomicInteger next = new AtomicInteger((int) (System.nanoTime() & 0x7fff));
     private final Object opening = new Object();
     private volatile Line line;
+    /** The connection that is being opened now. */
+    private Future<Line> soon;
+    /** The last time it could not be opened: nobody waits for the next try. */
+    private volatile boolean failed;
     private volatile long noPortUntil;
+    private static final ExecutorService OPENING = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "mdm-sealed-open");
+        t.setDaemon(true);
+        return t;
+    });
 
     SealedDns(String host, String... ips) {
         this.host = host;
@@ -50,6 +65,8 @@ final class SealedDns {
         final SSLSocket socket;
         final OutputStream out;
         final Map<Integer, Waiting> waiting = new ConcurrentHashMap<>();
+        final long since = SystemClock.elapsedRealtime();
+        final AtomicInteger asked = new AtomicInteger();
         volatile boolean dead;
 
         Line(SSLSocket s) throws Exception {
@@ -72,6 +89,7 @@ final class SealedDns {
             } catch (Exception closed) {
                 // the server hung up, or the phone changed networks
             }
+            if (!dead) Log.i("MdmAgent", "sealed lookups: hung up after " + (SystemClock.elapsedRealtime() - since) / 1000 + " s, " + asked + " asked");
             end();
         }
 
@@ -91,8 +109,7 @@ final class SealedDns {
         if (query == null || query.length < 12) return null;
         long until = SystemClock.elapsedRealtime() + ms;
         for (int i = 0; i < 2; i++) { // the second time on a new connection: the old one was dead without a word
-            if (SystemClock.elapsedRealtime() < noPortUntil) break;
-            Line l = line(vpn);
+            Line l = line(vpn, until - SystemClock.elapsedRealtime());
             if (l == null) break;
             byte[] a = over(l, query, Math.min(i == 0 ? 1300 : 2500, until - SystemClock.elapsedRealtime()));
             if (a != null) return a;
@@ -107,6 +124,7 @@ final class SealedDns {
         int id = next.incrementAndGet() & 0xffff;
         Waiting w = new Waiting();
         l.waiting.put(id, w);
+        l.asked.incrementAndGet();
         byte[] m = new byte[query.length + 2];
         m[0] = (byte) (query.length >> 8);
         m[1] = (byte) query.length;
@@ -131,41 +149,74 @@ final class SealedDns {
         return a;
     }
 
-    private Line line(VpnService vpn) {
+    /** A browser is being used: opens the connection if it is not open, and returns at once. */
+    void warm(VpnService vpn) {
+        Line l = line;
+        if (l == null || l.dead) opened(vpn);
+    }
+
+    /** The phone is on another network: this connection is of no use any more, and there the port may be open. */
+    void moved() {
+        Line l = line;
+        if (l != null) l.end();
+        failed = false;
+        noPortUntil = 0;
+    }
+
+    /** The open connection, or the one that is open in a moment; null when there is none for now (https then). */
+    private Line line(VpnService vpn, long ms) {
         Line l = line;
         if (l != null && !l.dead) return l;
-        synchronized (opening) {
-            l = line;
-            if (l != null && !l.dead) return l;
-            if (SystemClock.elapsedRealtime() < noPortUntil) return null;
-            for (String ip : ips) {
-                Socket raw = new Socket();
-                try {
-                    if (vpn != null) vpn.protect(raw);
-                    raw.setTcpNoDelay(true);
-                    raw.connect(new InetSocketAddress(ip, 853), 1500);
-                    raw.setSoTimeout(3000);
-                    SSLSocket s = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(raw, host, 853, true);
-                    s.startHandshake();
-                    if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, s.getSession())) throw new Exception("not " + host);
-                    s.setSoTimeout(0);
-                    final Line n = new Line(s);
-                    Thread t = new Thread(n::read, "mdm-sealed-dns");
-                    t.setDaemon(true);
-                    t.start();
-                    line = n;
-                    return n;
-                } catch (Exception e) {
-                    try {
-                        raw.close();
-                    } catch (Exception ignored) {
-                    }
-                    Log.i("MdmAgent", "sealed lookups: " + host + " at " + ip + ": " + e);
-                }
-            }
-            noPortUntil = SystemClock.elapsedRealtime() + 5 * 60_000L;
+        boolean before = failed;
+        Future<Line> f = opened(vpn);
+        if (f == null || before && !f.isDone()) return null;
+        try {
+            return f.get(Math.max(1, Math.min(1200, ms)), TimeUnit.MILLISECONDS);
+        } catch (Exception notYet) {
             return null;
         }
+    }
+
+    private Future<Line> opened(final VpnService vpn) {
+        synchronized (opening) {
+            if (soon != null && !soon.isDone()) return soon;
+            final Line l = line;
+            if (l != null && !l.dead) return CompletableFuture.completedFuture(l);
+            if (SystemClock.elapsedRealtime() < noPortUntil) return null;
+            return soon = OPENING.submit((Callable<Line>) () -> open(vpn));
+        }
+    }
+
+    private Line open(VpnService vpn) {
+        for (String ip : ips) {
+            Socket raw = new Socket();
+            try {
+                if (vpn != null) vpn.protect(raw);
+                raw.setTcpNoDelay(true);
+                raw.connect(new InetSocketAddress(ip, 853), 1500);
+                raw.setSoTimeout(3000);
+                SSLSocket s = (SSLSocket) ((SSLSocketFactory) SSLSocketFactory.getDefault()).createSocket(raw, host, 853, true);
+                s.startHandshake();
+                if (!HttpsURLConnection.getDefaultHostnameVerifier().verify(host, s.getSession())) throw new Exception("not " + host);
+                s.setSoTimeout(0);
+                final Line n = new Line(s);
+                Thread t = new Thread(n::read, "mdm-sealed-dns");
+                t.setDaemon(true);
+                t.start();
+                line = n;
+                failed = false;
+                return n;
+            } catch (Exception e) {
+                try {
+                    raw.close();
+                } catch (Exception ignored) {
+                }
+                Log.i("MdmAgent", "sealed lookups: " + host + " at " + ip + ": " + e);
+            }
+        }
+        failed = true;
+        noPortUntil = SystemClock.elapsedRealtime() + 5 * 60_000L;
+        return null;
     }
 
     private byte[] overHttps(byte[] query, int ms) {
