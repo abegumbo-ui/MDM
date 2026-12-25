@@ -27,7 +27,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","A
 ["Which apps can be used?","apps","rules","New and existing apps work until you block them."],
 ["New apps wait for my approval","apps","rules","Which apps can be used?. A new app stays hidden until you allow it."],
 ["Keep Settings closed","apps","rules","Which apps can be used?. Opening Settings goes back to the home screen. To use it yourself, pause everything first."],
-["Side button (assistant)","apps","rules","What comes up when the side button is held down. An assistant app you closed never comes up, whichever one is chosen on the phone: they get the block page. If Google is closed but"],
+["Side button (assistant)","apps","rules","What opens when the side button is held down. An assistant you blocked never opens, whichever one is chosen on the phone."],
 ["Holding the side button opens","apps","rules","Side button (assistant)."],
 ["Apps not from an app store","apps","rules","An app from a file can be anything, even a browser somebody built at home that goes around the filter."],
 ["No internet until I say so","apps","rules","Apps not from an app store. It opens, but stays offline until you let it online. Apps from an app store and the ones you send from here are not touched."],

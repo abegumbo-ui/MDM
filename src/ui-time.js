@@ -289,7 +289,7 @@ function renderAssistKey(m,dv){
  pick.value=c.assistKey||'';
  pick.onchange=function(){c.assistKey=pick.value;save(pick.value==='off'?'Holding the side button does nothing.':pick.value==='gemini'?'Holding the side button always opens Gemini.':'The side button opens the assistant that is set on the phone.')};
  m.append(h('div',{class:'card'},h('h2',null,'Side button (assistant)'),
-  h('div',{class:'mute',style:'margin-bottom:10px'},'What comes up when the side button is held down. An assistant app you closed never comes up, whichever one is chosen on the phone: they get the block page. If Google is closed but Gemini is not, Gemini’s small window opens.'),
+  h('div',{class:'mute',style:'margin-bottom:10px'},'What opens when the side button is held down. An assistant you blocked never opens, whichever one is chosen on the phone.'),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Holding the side button opens')),pick)))}
 /** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
 function renderFileApps(m,dv){

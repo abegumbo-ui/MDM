@@ -247,6 +247,23 @@ final class Protection {
         return yes;
     }
 
+    /** The name of this app's screen that came to the front last, in the last few seconds (Android's usage events); "" when there was none. */
+    static String lastScreen(Context c, String pkg) {
+        String last = "";
+        try {
+            android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            android.app.usage.UsageEvents ev = usm == null ? null : usm.queryEvents(now - 5000, now);
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                if (e.getEventType() == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED && pkg.equals(e.getPackageName()) && e.getClassName() != null) last = e.getClassName();
+            }
+        } catch (Exception ignored) {
+        }
+        return last;
+    }
+
     /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */
     static boolean googleScreenIsGemini(Context c) {
         try {

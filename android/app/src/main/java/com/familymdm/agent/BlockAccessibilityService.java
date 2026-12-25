@@ -863,7 +863,9 @@ public class BlockAccessibilityService extends AccessibilityService {
         // "let them ask" swaps it for LockGuard's screen with Ask; otherwise Android's box stays and it can't be opened.
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null
                 && (("android".equals(pkg) && clsCs.toString().contains("SuspendedAppActivity"))
-                    || ("com.android.settings".equals(pkg) && clsCs.toString().contains("ActionDisabledByAdmin")))) {
+                    || ("com.android.settings".equals(pkg) && (clsCs.toString().contains("ActionDisabledByAdmin")
+                        // Samsung's box can report itself as nothing but a dialog (started by another app, A16): then Android knows which screen it is on.
+                        || clsCs.toString().endsWith("AlertDialog") && Protection.lastScreen(this, pkg).contains("ActionDisabledByAdmin"))))) {
             if (geminiBox()) return;
             String frozen = frozenAppIn(event);
             if (frozen != null) {
