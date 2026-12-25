@@ -840,7 +840,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
         String pkg = pkgCs.toString();
-        if (BrowserSites.isBrowser(pkg)) FamilyDns.warm(this, null);
+        if (BrowserSites.isBrowser(pkg)) {
+            FamilyDns.warm(this, null);
+            PageLook.glance(this, pkg);
+        }
         if (feedDragged(pkg)) return;
         if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.

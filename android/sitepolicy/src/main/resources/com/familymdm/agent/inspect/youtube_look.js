@@ -18,7 +18,8 @@
     '#lg-down svg{width:24px;height:24px;fill:#fff;display:block;filter:drop-shadow(0 0 2px rgba(0,0,0,.6))}',
     '#player-control-overlay.fadein #lg-down{display:block}',
     // YouTube's big white "tap to unmute" square is not needed: the sound is on
-    'html.lg-watch .ytp-unmute{display:none!important}',
+    'html.lg-watch .ytp-unmute,html.lg-shorts .ytp-unmute{display:none!important}',
+    'html.lg-shorts ytm-home-logo{visibility:hidden}', // the app shows no logo over a Short
     // "You"
     '#lg-you{position:fixed;left:0;right:0;top:48px;z-index:3;overflow-y:auto;background:#0f0f0f;color:#f1f1f1;font-family:Roboto,Arial,sans-serif;box-sizing:border-box;padding-bottom:24px}',
     '#lg-you *{box-sizing:border-box}',
@@ -129,7 +130,9 @@
     var h = document.documentElement;
     h.classList.toggle('lg-watch', location.pathname === '/watch');
     h.classList.toggle('lg-nosign', !data.signIn);
-    if (location.pathname === '/watch') watch();
+    var short = /^\/shorts\//.test(location.pathname);
+    h.classList.toggle('lg-shorts', short);
+    if (short || location.pathname === '/watch') watch();
     you();
     noAppBox();
   }

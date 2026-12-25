@@ -362,12 +362,35 @@ final class SkinModel {
         return run(c, shape, how == AS_IS ? px : SkinShape.warm(how == EVEN ? SkinShape.even(px) : px), part);
     }
 
+    /** One frame of a video, made 256 x 256: where the skin is (SkinShape.video), or null when the model does not run here. */
+    static byte[] video(Context c, Bitmap frame) {
+        try {
+            int side = SkinShape.SIDE;
+            Bitmap b = frame.getWidth() == side && frame.getHeight() == side ? frame : Bitmap.createScaledBitmap(frame, side, side, true);
+            int[] px = new int[side * side];
+            b.getPixels(px, 0, side, 0, 0, side, side);
+            float[] y = answer(c, px, null);
+            return y == null ? null : SkinShape.video(y, whole);
+        } catch (Throwable e) {
+            Log.w(TAG, "a video could not be looked at", e);
+            return null;
+        }
+    }
+
     /** One look of the model at 256 x 256 pixels; what it says about them goes into the shape. */
     private static boolean run(Context c, SkinShape shape, int[] px, int[] part) throws InterruptedException {
+        float[] y = answer(c, px, shape);
+        if (y == null) return false;
+        shape.add(y, part);
+        return true;
+    }
+
+    /** What the model says about 256 x 256 pixels; null when it cannot run here. shape: of the picture they are from (null: of a video). */
+    private static float[] answer(Context c, int[] px, SkinShape shape) throws InterruptedException {
         int side = SkinShape.SIDE;
         float[] x = SkinShape.input(px), y = new float[side * side * SkinShape.KINDS];
         Runner r = take(c);
-        if (r == null) return false;
+        if (r == null) return null;
         if (r instanceof Chip) {
             boolean fine = false;
             try {
@@ -378,12 +401,11 @@ final class SkinModel {
             }
             if (fine) {
                 giveBack(r);
-                shape.add(y, part);
-                return true;
+                return y;
             }
             y = new float[y.length]; // the chip may still be writing in the old one
             r = take(c);
-            if (r == null) return false;
+            if (r == null) return null;
         }
         long nanos = System.nanoTime();
         try {
@@ -392,8 +414,7 @@ final class SkinModel {
             giveBack(r);
         }
         nanos = System.nanoTime() - nanos;
-        shape.add(y, part);
-        if (chipWanted && chipState == NONE && shape.somebody()) startChip(c, x, y, nanos);
-        return true;
+        if (chipWanted && chipState == NONE && SkinShape.somebody(y)) startChip(c, x, y, nanos);
+        return y;
     }
 }

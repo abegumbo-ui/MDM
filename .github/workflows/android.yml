@@ -38,6 +38,8 @@ jobs:
           java -cp json.jar:out com.familymdm.agent.sitepolicy.SiteCategoryCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/TimerText.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/TimerTextCheck.java
           java -cp out com.familymdm.agent.sitepolicy.TimerTextCheck
+          javac -encoding UTF-8 -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/PageJudge.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/PageJudgeCheck.java
+          java -cp out:android/sitepolicy/src/main/resources com.familymdm.agent.sitepolicy.PageJudgeCheck
           javac -cp json.jar -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SiteSchedule.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SiteScheduleCheck.java
           java -cp json.jar:out com.familymdm.agent.sitepolicy.SiteScheduleCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/SkinMask.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/FaceKind.java android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/NudeDetect.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/SkinMaskCheck.java

@@ -123,6 +123,17 @@ class WebViewExt @JvmOverloads constructor(
     }
 
     /** Pictures written into the page itself are checked by the app (inline_pictures.js asks, the page is answered when it is done). */
+    inner class SkinBridge {
+        @android.webkit.JavascriptInterface
+        fun look(id: String?, frame: String?) {
+            if (id == null || frame == null || id.isEmpty() || id.length > 9 || !id.all { it.isDigit() }) return
+            pictureChecks.execute {
+                val said = Guard.videoLook(context, frame)
+                post { evaluateJavascript("window.__mdmSkinSaid&&__mdmSkinSaid($id,$said)", null) }
+            }
+        }
+    }
+
     inner class PicturesBridge {
         @android.webkit.JavascriptInterface
         fun check(id: String?, data: String?) {
@@ -270,6 +281,7 @@ class WebViewExt @JvmOverloads constructor(
 
         addJavascriptInterface(AdsBridge(), "MdmAds")
         addJavascriptInterface(PicturesBridge(), "MdmPics")
+        addJavascriptInterface(SkinBridge(), "MdmSkin")
         syncPictures()
         if (settings.javaScriptEnabled) {
             addJavascriptInterface(
