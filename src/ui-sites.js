@@ -269,7 +269,7 @@ function renderAdsTuning(m,dv){
    h('div',{class:'mute small'},'Pause all ad blocking for a while. It comes back by itself, even if you forget.')),
    h('div',{class:'row',style:'flex:1 1 100%;margin-top:8px'},btn('1 hour','outline',until(3600e3)),btn('Until tonight','outline',function(){c.adsOffUntil=tonight.getTime();save('Ad blocking paused until tonight.')}),btn('1 day','outline',until(86400e3)),btn('1 week','outline',until(7*86400e3)))));
  }
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Remove YouTube ads'),h('div',{class:'mute small'},'In YouTube on the web and in the YouTube icon. Switch off if videos will not play.')),
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Remove YouTube ads'),h('div',{class:'mute small'},(c.tlsInspection&&!c.tlsInspectionOff?'In our own YouTube, and on YouTube’s website in browsers.':'In our own YouTube. On YouTube’s website it needs Inspection, which is off on this phone.')+' The YouTube app always shows its ads: Android lets nobody change what is inside another app. Switch off if videos will not play.')),
   sw(!c.adsYoutubeOff,function(on){c.adsYoutubeOff=!on;save(on?'YouTube ads are removed.':'YouTube shows its ads again; the rest stay blocked.')})));
  // Apps that may show ads.
  const allowed=c.adsAllowedApps||[],labelOf=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return a?(a.l||p):p};

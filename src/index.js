@@ -403,7 +403,7 @@ const putJSON = (env, key, val, opts) => {
 // there, like a sideloaded tool) must never show up as a starting default on an unrelated phone.
 async function configOf(env, d) {
   if (d.config) return { cfg: normalizeConfig(d.config), seeded: false };
-  // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with nothing on; older records keep the old defaults.
+  // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with the clean start (cleanStartConfig); older records keep the old defaults.
   const cfg = normalizeConfig(d.seedAutoUpdate ? cleanStartConfig() : {});
   d.config = cfg;
   return { cfg, seeded: true };

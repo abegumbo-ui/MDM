@@ -132,7 +132,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","A
 ["Safe browsing","browser","main","Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as adult sites are"],
 ["SafeSearch","browser","main","Safe browsing. Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as"],
 ["Block image search","browser","main","Safe browsing. The Images tab of Google, Bing and DuckDuckGo is refused."],
-["Block ads","browser","main","Safe browsing. No ads on web pages or in YouTube."],
+["Block ads","browser","main","Safe browsing. No ads on web pages and in our own YouTube. The YouTube app keeps its ads."],
 ["Abe approves safe pages by himself","browser","main","Safe browsing. Experimental. When a page is asked for, the phone reads it. A clearly harmless learning, reference or government page opens right away, and you see it under Requests"],
 ["No incognito tabs","browser","main","Safe browsing. Chrome cannot open a private tab, so everything stays in its history."],
 ["Your \"not allowed\" page","browser","main","What the phone shows when a site is closed: in the Browser, in YouTube and in Chrome. Say it your way."],

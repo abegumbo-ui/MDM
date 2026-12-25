@@ -1094,8 +1094,8 @@ export function closedVideoKinds(cfg) {
 
 /**
  * What a phone enrolled from now on starts with: LOCKED against getting around LockGuard (NEW_PHONE_LOCKS: factory reset, safe mode, Developer
- * options, other VPNs, private DNS, the clock...; asked for 2026-12-21), but nothing else chosen for the administrator: the whole web open
- * with no kind of site closed, YouTube as it is, no Browser extras (adult-site list, forced SafeSearch), and the phone not closing its own Settings
+ * options, other VPNs, private DNS, the clock...; asked for 2026-12-21), and with porn closed: adult sites, and SafeSearch (2026-12-25: a
+ * phone was open to it until a plan was chosen). Nothing else is chosen for the administrator: every other site open, YouTube as it is, and the phone not closing its own Settings
  * pages. Inspection is on (asked for 2026-12-24): without it nothing can be filtered inside Chrome and the other browsers. The administrator switches on what they want (or applies a ready-made setup). Phones enrolled
  * before keep exactly what they have: this is only used for a record that has never had a saved config (see configOf in index.js).
  */
@@ -1104,11 +1104,12 @@ export const NEW_PHONE_LOCKS = ["factoryResetDisabled", "safeBootDisabled", "deb
 export function cleanStartConfig() {
   return {
     restrictions: Object.fromEntries(Object.keys(RESTRICTIONS).map((k) => [k, NEW_PHONE_LOCKS.includes(k)])),
-    browserFilter: "custom", // "Open web": nothing is closed unless a kind of site is chosen...
-    filterKinds: [], // ...and none is chosen
-    openWeb: true,
-    adultListOff: true,
-    safeSearchOff: true,
+    browserFilter: "custom", // "Open web": only the chosen kinds of site are closed
+    filterKinds: ["adult"],
+    openWeb: false,
+    adultListOff: false,
+    safeSearch: true,
+    safeSearchOff: false,
     youtubeMode: "open",
     protectScreens: false,
     autoUpdate: true,
