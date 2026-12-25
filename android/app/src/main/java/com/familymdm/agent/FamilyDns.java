@@ -21,15 +21,16 @@ import java.util.concurrent.TimeUnit;
 
 /**
  * A second opinion on every site, besides the list on the phone: Cloudflare has name servers for families, free and for anyone, that say "nowhere" (0.0.0.0) for an
- * adult site, and they know the new ones within hours. It costs no time. Somebody has to be asked where a site is anyway, and these are the same servers as
- * the plain ones, asked instead of them. Only while adult sites are closed on this phone. They also close harmful sites (phishing...); whether those are closed
+ * adult site, and they know the new ones within hours. It costs next to no time. Somebody has to be asked where a site is anyway, and these are the same servers
+ * as the plain ones, asked instead of them, through a connection that nobody on the way can answer on (SealedDns). A site they found nothing wrong with is not
+ * asked about again for some hours. Only while adult sites are closed on this phone. They also close harmful sites (phishing...); whether those are closed
  * here is the parent's own choice, so a third server, which only closes the harmful ones, tells the two apart.
  */
 final class FamilyDns {
     private FamilyDns() {}
 
     static final String[] PLAIN = {"1.1.1.1", "1.0.0.1"};
-    private static final String[] FAMILY = {"1.1.1.3", "1.0.0.3"}, HARMFUL = {"1.1.1.2", "1.0.0.2"};
+    private static final SealedDns FAMILY = new SealedDns("family.cloudflare-dns.com", "1.1.1.3", "1.0.0.3"), HARMFUL = new SealedDns("security.cloudflare-dns.com", "1.1.1.2", "1.0.0.2");
     private static final long KEEP_MS = 6 * 60 * 60_000L;
 
     private static final Map<String, Long> ADULT = kept(500), FINE = kept(3000);
@@ -105,15 +106,16 @@ final class FamilyDns {
     }
 
     static Verdict look(Context c, String host, byte[] query, VpnService vpn) {
-        byte[] a = ask(FAMILY, query, vpn);
         String h = clean(host);
+        if (holds(FINE, h)) return new Verdict(ask(PLAIN, query, vpn), false);
+        byte[] a = FAMILY.ask(query, 3500, vpn);
         long until = System.currentTimeMillis() + KEEP_MS;
         if (a == null) return new Verdict(ask(PLAIN, query, vpn), false); // a network that lets nobody near them: the list on the phone still counts
         if (!SafeSearchDns.saysNowhere(a)) {
             FINE.put(h, until);
             return new Verdict(a, false);
         }
-        byte[] b = ask(HARMFUL, query, vpn);
+        byte[] b = HARMFUL.ask(query, 3500, vpn);
         if (b != null && SafeSearchDns.saysNowhere(b)) { // harmful, not adult
             if (WebFilter.closes(c, "scams")) return new Verdict(null, true);
             FINE.put(h, until);
