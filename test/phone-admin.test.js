@@ -24,7 +24,7 @@ test("settings changed on the phone's Administrator screen reach the dashboard, 
   const dev = async () => (await (await req("/api/devices", { headers: { cookie } })).json())[0];
 
   const first = await sync({});
-  assert.equal(first.config.safeSearch, false, "the phone gets the dashboard's settings");
+  assert.equal(first.config.safeSearch, true, "the phone gets the dashboard's settings");
   assert.equal(first.configPatchRev, 0);
 
   // The dashboard inside the phone is off to begin with: nothing changed there counts.

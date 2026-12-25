@@ -3,25 +3,27 @@ import assert from "node:assert/strict";
 import worker from "../src/index.js";
 import { NEW_PHONE_LOCKS, cleanStartConfig, normalizeConfig, buildAgentPolicy, RESTRICTIONS } from "../src/policy.js";
 
-// A phone enrolled now starts locked against getting around LockGuard (asked for 2026-12-21), with the web and YouTube still open.
+// A phone enrolled now starts locked against getting around LockGuard (asked for 2026-12-21), with porn closed and everything else on the web still open.
 // Phones enrolled before keep what they have.
-test("the clean start has the protective locks and Inspection, and nothing else chosen", () => {
+test("the clean start has the protective locks, Inspection and porn closed, and nothing else chosen", () => {
   const cfg = normalizeConfig(cleanStartConfig());
   assert.ok(Object.keys(RESTRICTIONS).length > 5);
   for (const k of Object.keys(RESTRICTIONS)) assert.equal(cfg.restrictions[k], NEW_PHONE_LOCKS.includes(k), "restriction: " + k);
   for (const k of NEW_PHONE_LOCKS) assert.ok(RESTRICTIONS[k], "a real restriction: " + k);
   assert.equal(cfg.browserFilter, "custom");
-  assert.deepEqual(cfg.filterKinds, [], "no kind of site is closed");
+  assert.deepEqual(cfg.filterKinds, ["adult"], "adult sites are closed from the first minute, and no other kind");
+  assert.equal(cfg.openWeb, false);
   assert.equal(cfg.youtubeMode, "open");
   assert.equal(cfg.tlsInspection, true, "Inspection is on by itself: without it nothing is filtered inside Chrome");
   assert.equal(cfg.autoUpdate, true, "automatic updates are still on for a new phone");
   assert.equal(cfg.blockImages, false);
-  assert.equal(cfg.safeSearch, false);
+  assert.equal(cfg.safeSearch, true);
   const policy = buildAgentPolicy(cfg, [], {});
   assert.deepEqual([...policy.restrictions].sort(), [...NEW_PHONE_LOCKS.map((k) => RESTRICTIONS[k].key), "no_config_credentials"].sort(), "only the locks are sent to the phone, and the one that keeps Inspection's certificate on it");
   for (const r of ["no_factory_reset", "no_safe_boot", "no_debugging_features", "no_config_vpn", "disallow_config_private_dns"]) assert.ok(policy.restrictions.includes(r), r);
   assert.equal(policy.youtubeMode, "open");
-  assert.ok(!policy.filterBase || policy.filterBase.length === 0, "no blocklist is sent");
+  assert.equal(policy.safeSearch, true);
+  assert.deepEqual(policy.filterExtras, ["adult"]);
 });
 
 function boot() {
@@ -49,6 +51,7 @@ test("a phone that enrolls now gets the clean start; a phone enrolled before kee
   assert.equal(sync.policy.restrictions.length, NEW_PHONE_LOCKS.length + 1, "a new phone starts with the protective locks, and the certificate's");
   assert.equal(sync.policy.tlsInspection, true);
   assert.equal(sync.policy.youtubeMode, "open");
+  assert.deepEqual([sync.policy.filterExtras, sync.policy.safeSearch], [["adult"], true], "porn is closed in the very first answer it gets");
   assert.equal(sync.policy.autoUpdate, true);
 
   const oldId = "0123456789abcdef";
