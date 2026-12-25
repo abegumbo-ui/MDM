@@ -119,6 +119,14 @@ test("Only porn blocked: nothing else is closed, nothing slows the internet down
   }
 });
 
+test("Android's own messages are cleared away only when the parent wants it, because that needs notification access", () => {
+  assert.equal(normalizeConfig({}).clearSystemNotes, false);
+  assert.equal(rules(normalizeConfig({})).clearSystemNotes, false);
+  assert.equal(rules(normalizeConfig({ clearSystemNotes: true })).clearSystemNotes, true);
+  assert.equal(PLANS.some((p) => p.set && "clearSystemNotes" in p.set), false, "no plan switches it on");
+  assert.ok(summarizeConfigChange(normalizeConfig({}), normalizeConfig({ clearSystemNotes: true })).some((l) => /cleared away/.test(l)));
+});
+
 test("the assistant button: the phone's own, always Gemini, or nothing", () => {
   assert.equal(normalizeConfig({}).assistKey, "");
   assert.equal(normalizeConfig({ assistKey: "bixby" }).assistKey, "");

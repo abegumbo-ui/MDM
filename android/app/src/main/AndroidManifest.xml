@@ -143,9 +143,11 @@
             android:windowSoftInputMode="adjustResize"
             android:exported="false" />
 
-        <!-- Clears away two messages of Android itself that come again and again (QuietSystem). LockGuard switches this on by itself. -->
+        <!-- Clears away two messages of Android itself that come again and again (QuietSystem). Off, and not in Android's list of apps with notification access,
+             until the parent chooses it (clearSystemNotes); then LockGuard switches it on by itself. -->
         <service
             android:name=".QuietSystem"
+            android:enabled="false"
             android:exported="true"
             android:label="LockGuard"
             android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">

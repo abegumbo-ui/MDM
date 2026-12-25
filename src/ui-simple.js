@@ -171,6 +171,10 @@ function renderSimple(m,d){
  col.append(wait);
  simpleLocks(col,d);
  const list=h('div',{class:'ctls'});
+ if(!d.isBrowser&&!d.isWindows&&(d.plan||canPlan())){
+  const p=d.plan,n=p?p.changes.length+p.more:0;
+  const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon('shield','currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},'Plan'),h('span',{class:'mute'},p?p.name+(n?' · '+(n===1?'1 change':n+' changes')+' by you':''):'Choose one: it sets the whole phone')),h('span',{class:'mute'},'›'));
+  b.onclick=function(){if(p){planUi=null;goTo('overview','setup');window.scrollTo(0,0)}else planOpen(d,'pick')};list.append(b)}
  for(const r of SIMPLE_ROWS){
   if(!can(r[3]))continue;
   const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon(r[1],'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},r[2]),h('span',{class:'mute'},r[4](d))),h('span',{class:'mute'},'›'));

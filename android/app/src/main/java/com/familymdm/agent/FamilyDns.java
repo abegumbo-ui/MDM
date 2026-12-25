@@ -25,6 +25,9 @@ import java.util.concurrent.TimeUnit;
  * as the plain ones, asked instead of them, through a connection that nobody on the way can answer on (SealedDns). A site they found nothing wrong with is not
  * asked about again for some hours. Only while adult sites are closed on this phone. They also close harmful sites (phishing...); whether those are closed
  * here is the parent's own choice, so a third server, which only closes the harmful ones, tells the two apart.
+ *
+ * Only their verdict counts, never the address they give: for some sites that is another one (YouTube's Restricted Mode, SafeSearch), and those are the parent's
+ * choice too. Where the site is, a plain server says; it is asked at the same moment, so this costs no time either.
  */
 final class FamilyDns {
     private FamilyDns() {}
@@ -39,6 +42,20 @@ final class FamilyDns {
         t.setDaemon(true);
         return t;
     });
+
+    private static final ExecutorService WHERE = Executors.newCachedThreadPool(r -> {
+        Thread t = new Thread(r, "mdm-where");
+        t.setDaemon(true);
+        return t;
+    });
+
+    private static byte[] got(Future<byte[]> where) {
+        try {
+            return where == null ? null : where.get(5500, TimeUnit.MILLISECONDS);
+        } catch (Exception silent) {
+            return null;
+        }
+    }
 
     private static Map<String, Long> kept(final int most) {
         return Collections.synchronizedMap(new LinkedHashMap<String, Long>(64, 0.75f, true) {
@@ -71,7 +88,7 @@ final class FamilyDns {
      */
     static boolean judges(Context c, String pkg, String host) {
         return host != null && !Protection.paused(c) && WebFilter.closes(c, "adult") && !Protection.skips(c, pkg) && !WebFilter.wellKnown(c, host)
-                && SafeSearchDns.target(host, true, "off") == null && !com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeHost(host.toLowerCase(Locale.ROOT))
+                && SafeSearchDns.target(host, true, "strict") == null && !com.familymdm.agent.sitepolicy.ConnectivityProbe.isProbeHost(host.toLowerCase(Locale.ROOT))
                 && !DnsAllowlist.allows(c, host) && !DashboardHost.isDashboardHost(c, host) && !BrowserCategoryFilter.approvedSite(c, host);
     }
 
@@ -105,21 +122,23 @@ final class FamilyDns {
         }
     }
 
-    static Verdict look(Context c, String host, byte[] query, VpnService vpn) {
+    /** vpn: the filter, which needs the site's address as well; null when only the verdict is asked for (Inspection). */
+    static Verdict look(Context c, String host, final byte[] query, final VpnService vpn) {
         String h = clean(host);
-        if (holds(FINE, h)) return new Verdict(ask(PLAIN, query, vpn), false);
+        if (holds(FINE, h)) return new Verdict(vpn == null ? null : ask(PLAIN, query, vpn), false);
+        Future<byte[]> where = vpn == null ? null : WHERE.submit((Callable<byte[]>) () -> ask(PLAIN, query, vpn));
         byte[] a = FAMILY.ask(query, 3500, vpn);
         long until = System.currentTimeMillis() + KEEP_MS;
-        if (a == null) return new Verdict(ask(PLAIN, query, vpn), false); // a network that lets nobody near them: the list on the phone still counts
+        if (a == null) return new Verdict(got(where), false); // a network that lets nobody near them: the list on the phone still counts
         if (!SafeSearchDns.saysNowhere(a)) {
             FINE.put(h, until);
-            return new Verdict(a, false);
+            return new Verdict(got(where), false);
         }
         byte[] b = HARMFUL.ask(query, 3500, vpn);
         if (b != null && SafeSearchDns.saysNowhere(b)) { // harmful, not adult
             if (WebFilter.closes(c, "scams")) return new Verdict(null, true);
             FINE.put(h, until);
-            return new Verdict(ask(PLAIN, query, vpn), false);
+            return new Verdict(got(where), false);
         }
         ADULT.put(h, until);
         return new Verdict(null, true);

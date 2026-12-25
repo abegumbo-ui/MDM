@@ -51,6 +51,7 @@ final class AssistKey {
 
     /** Whose is the button now? locked: the apps that are frozen, or are about to be. Called whenever that changes, and when another assistant is picked. */
     static void check(Context c, java.util.Set<String> locked) {
+        circle(c, locked);
         watch(c);
         String rule = rule(c), app = owner(c);
         if ("gemini".equals(rule) && !Protection.GOOGLE.equals(app)) {
@@ -58,6 +59,31 @@ final class AssistKey {
             app = Protection.GOOGLE;
         }
         set(c, "off".equals(rule) || app != null && locked.contains(app) || app == null && locked.contains(Protection.GOOGLE) || GeminiPass.on() && Protection.GOOGLE.equals(app));
+    }
+
+    /** The bar at the bottom of the screen (or the home button) held down: Samsung's name for that switch, or Android's own. */
+    private static final String CIRCLE = "samsung".equalsIgnoreCase(android.os.Build.MANUFACTURER) ? "touch_and_hold_to_search" : "search_all_entrypoints_enabled";
+    private static final String CIRCLE_OFF = "circleOff";
+
+    /**
+     * That is Circle to Search, and it belongs to Google. While Google is locked it could only bring up Android's "not allowed" box over whatever is open (the
+     * S25, 2026-12-24: a page out of nowhere), so it is off until Google opens again. locked: null when LockGuard goes away.
+     * Android lets an app with this right set the switch but not read it, so all there is to go by is what LockGuard did itself; on is how every phone comes.
+     */
+    private static void circle(Context c, java.util.Set<String> locked) {
+        try {
+            boolean off = locked != null && (locked.contains(Protection.GOOGLE) || GeminiPass.on()), was = Agent.prefs(c).getBoolean(CIRCLE_OFF, false);
+            if (!off && !was || !Settings.Secure.putString(c.getContentResolver(), CIRCLE, off ? "0" : "1") || off == was) return; // "off" every time: somebody may have put it on again
+            Agent.prefs(c).edit().putBoolean(CIRCLE_OFF, off).apply();
+        } catch (Exception noRight) {
+            android.util.Log.i("AssistKey", "Circle to Search stays as it is: " + noRight);
+        }
+    }
+
+    /** LockGuard goes away: everything here is as it was. */
+    static void release(Context c) {
+        set(c, false);
+        circle(c, null);
     }
 
     /** Only Gemini may have it, and another assistant was picked (or none): Google is the phone's assistant again, as on a new phone. */
