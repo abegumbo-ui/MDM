@@ -24,17 +24,17 @@
     '.ytp-pause-overlay,.ytp-videowall-still,.ytp-upnext,.ytm-autonav-bar,ytm-autonav-renderer{display:none !important}' +
     '#mdm-block{position:fixed;left:0;top:0;right:0;bottom:0;z-index:2147483647;background:#f4f4fb;display:flex;align-items:center;justify-content:center;padding:24px;box-sizing:border-box;font-family:Roboto,Arial,sans-serif;color:#1d1b20}' +
     '#mdm-block .c{background:#fff;border-radius:20px;padding:28px 22px;max-width:440px;width:100%;box-sizing:border-box;text-align:center;box-shadow:0 6px 24px rgba(0,0,0,.08)}' +
-    '#mdm-block .bd{width:64px;height:64px;border-radius:18px;background:#4F46E5;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}' +
+    '#mdm-block .bd{width:64px;height:64px;border-radius:32px;background:#606060;display:flex;align-items:center;justify-content:center;margin:0 auto 16px}' +
     '#mdm-block h1{font-size:22px;margin:0 0 10px}#mdm-block p{color:#5f6368;font-size:15px;line-height:1.5;margin:6px 0}' +
-    '#mdm-block a{display:block;margin-top:12px;padding:14px;border-radius:24px;background:#4F46E5;color:#fff;text-decoration:none;font-size:16px;cursor:pointer}' +
-    '#mdm-block a.o{background:transparent;color:#4F46E5;border:1px solid #4F46E5}' +
+    '#mdm-block a{display:block;margin-top:12px;padding:14px;border-radius:24px;background:#0f0f0f;color:#fff;text-decoration:none;font-size:16px;cursor:pointer}' +
+    '#mdm-block a.o{background:rgba(127,127,127,.18);color:inherit}' +
     // Search results that may be asked for: the title stays, the picture does not, and an "Ask for access" button.
     // (with "skin" the pictures stay: the Browser covers the skin in them)
     '.mdm-ask:not(.mdm-skin) img,.mdm-ask:not(.mdm-skin) yt-image,.mdm-ask video,.mdm-ask:not(.mdm-skin) ytm-thumbnail-overlay-time-status-renderer,.mdm-ask:not(.mdm-skin) .video-thumbnail-img{visibility:hidden !important}' +
-    '.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) a#thumbnail,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background:' + logo('#4F46E5') + ' center/34px 34px no-repeat,#ececf4 !important}' +
-    '.mdm-ask-btn{display:inline-block;margin:6px 12px 12px;padding:10px 18px;border-radius:20px;border:0;background:#4F46E5;color:#fff;font:500 14px Roboto,Arial,sans-serif;cursor:pointer}' +
+    '.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) a#thumbnail,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background:' + logo('#8a8a8a') + ' center/28px 28px no-repeat,#e5e5e5 !important}' +
+    '.mdm-ask-btn{display:inline-block;margin:2px 12px 14px 64px;height:32px;padding:0 14px;border-radius:16px;border:0;background:rgba(0,0,0,.06);color:#0f0f0f;font:500 13px Roboto,Arial,sans-serif;cursor:pointer}.mdm-ask-btn:active{opacity:.6}' +
     'html[dark] .mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,html[dark] .mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,html[dark] .mdm-ask:not(.mdm-skin) a#thumbnail,html[dark] .mdm-ask:not(.mdm-skin) .compact-media-item-image,html[darker-dark-theme] .mdm-ask:not(.mdm-skin) .media-item-thumbnail-container{background-color:#1f1f1f !important}' +
-      '@media(prefers-color-scheme:dark){.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background-color:#1f1f1f !important}#mdm-block{background:#111318;color:#e6e1e5}#mdm-block .c{background:#1b1d24}#mdm-block p{color:#a8a8b3}}';
+      '@media(prefers-color-scheme:dark){.mdm-ask:not(.mdm-skin) .media-item-thumbnail-container,.mdm-ask:not(.mdm-skin) ytm-thumbnail-cover,.mdm-ask:not(.mdm-skin) .compact-media-item-image{background-color:#1f1f1f !important}#mdm-block{background:#0f0f0f;color:#f1f1f1}#mdm-block .c{background:#212121}#mdm-block p{color:#aaa}#mdm-block a{background:#f1f1f1;color:#0f0f0f}.mdm-ask-btn{background:#272727;color:#f1f1f1}}';
 
   var TILE = ['ytm-video-with-context-renderer', 'ytm-compact-video-renderer', 'ytm-video-card-renderer', 'ytm-media-item',
     'ytm-shorts-lockup-view-model', 'ytm-shorts-lockup-view-model-v2', 'ytm-reel-item-renderer', 'ytm-playlist-video-renderer',

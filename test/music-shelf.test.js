@@ -14,7 +14,7 @@ function page(songIds, at, { downloads = [], dl = false } = {}) {
   const mk = (tag) => { const e = { tag, children: [], style: {}, className: "", textContent: "", appendChild(c) { this.children.push(c); return c; }, setAttribute() {}, getAttribute() { return null; }, remove() {}, isConnected: true, getBoundingClientRect: () => ({ bottom: 48, top: 0 }) }; created.push(e); return e; };
   const moves = [];
   const location = { pathname: "/watch", origin: "https://music.youtube.com", search: "?v=" + at, replace(u) { moves.push(u); } };
-  const doc = { createElement: mk, getElementById: () => null, querySelector: (s) => (s === "video" ? video : null), body: mk("body"), head: mk("head"), documentElement: { hasAttribute: () => false }, addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); } };
+  const doc = { createElement: mk, createElementNS: (ns, tag) => mk(tag), getElementById: () => null, querySelector: (s) => (s === "video" ? video : null), body: mk("body"), head: mk("head"), documentElement: { hasAttribute: () => false }, addEventListener(t, fn) { (listeners[t] = listeners[t] || []).push(fn); } };
   const data = { channels: [], videos: songIds.map((v) => ({ v, t: "Song " + v, i: "" })), ask: true, downloads, music: true, dl, nopics: false };
   const ctx = vm.createContext({ document: doc, window: {}, location, innerHeight: 800, matchMedia: () => ({ matches: true }), setInterval: (fn) => timers.push(fn), __MDM_DATA__: data });
   vm.runInContext(src.replace("__MDM_DATA__", "JSON.parse(" + JSON.stringify(JSON.stringify(data)) + ")"), ctx);
@@ -59,11 +59,12 @@ test("YouTube Music: with one approved song it plays again and again", () => {
   assert.equal(p.moves.length, 0, "no page change");
 });
 
-test("downloaded items can be deleted from the phone even when new downloads are off", () => {
+test("downloaded items stay listed when new downloads are off", () => {
   const p = page(["AAAAAAAAAAA"], "AAAAAAAAAAA", { downloads: [{ v: "DDDDDDDDDDD", t: "Saved song", i: "" }], dl: false });
   p.tick();
   const links = p.created.filter((e) => e.tag === "a");
-  assert.ok(links.some((a) => a.className === "dl del"), "a Delete link sits under the downloaded item");
+  assert.ok(links.some((a) => a.href === "mdmguard://play?id=DDDDDDDDDDD"), "it is listed and plays");
+  assert.ok(!links.some((a) => (a.href || "").startsWith("mdmguard://download?")), "nothing new can be downloaded");
 });
 
 // ---- YouTube Music clean-up and Ask buttons (music_clean.js, music_ask.js) against a small stand-in page ----
@@ -173,12 +174,13 @@ test("YouTube Music: the song list stops above the bar of the song that is playi
   const mk = (tag) => { const e = { tag, children: [], style: {}, className: "", textContent: "", appendChild(c) { this.children.push(c); return c; }, setAttribute() {}, getAttribute() { return null; }, remove() {}, isConnected: true, getBoundingClientRect: () => ({ bottom: 48, top: 0, height: 50 }) }; created.push(e); return e; };
   const body = mk("body");
   const bars = { "ytmusic-pivot-bar-renderer": { top: 740, height: 60 }, "ytmusic-player-bar": { top: 650, height: 90 } };
-  const doc = { createElement: mk, getElementById: () => null, querySelector: (s) => (bars[s] ? { getBoundingClientRect: () => bars[s] } : null), body, head: mk("head"), documentElement: { hasAttribute: () => false }, addEventListener() {} };
+  const doc = { createElement: mk, createElementNS: (ns, tag) => mk(tag), getElementById: () => null, querySelector: (s) => (bars[s] ? { getBoundingClientRect: () => bars[s] } : null), body, head: mk("head"), documentElement: { hasAttribute: () => false }, addEventListener() {} };
   const data = { channels: [], videos: [{ v: "AAAAAAAAAAA", t: "A", i: "" }], ask: true, downloads: [{ v: "DDDDDDDDDDD", t: "Saved", i: "" }], music: true, dl: false, nopics: false };
   const ctx = vm.createContext({ document: doc, window: {}, location: { pathname: "/library", origin: "https://music.youtube.com", search: "" }, innerHeight: 800, matchMedia: () => ({ matches: true }), setInterval: (fn) => timers.push(fn), __MDM_DATA__: data });
   vm.runInContext(src.replace("__MDM_DATA__", "JSON.parse(" + JSON.stringify(JSON.stringify(data)) + ")"), ctx);
   const box = created.find((e) => e.id === "mdm-shelf");
   assert.ok(box, "the panel is built on the Library page");
   assert.equal(box.style.bottom, "150px", "800 - 650: above the higher of the two bars");
-  assert.ok(created.some((e) => e.tag === "a" && e.className === "dl del"), "the downloaded song is listed, with Delete");
+  assert.ok(created.some((e) => e.tag === "a" && e.href === "mdmguard://play?id=DDDDDDDDDDD"), "the downloaded song is listed");
+  assert.ok(created.some((e) => e.tag === "a" && e.href === "mdmguard://downloads"), "and the Downloads page, where it can be deleted, is one tap away also when new downloads are off");
 });

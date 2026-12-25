@@ -17,7 +17,6 @@ public class DownloadReceiver extends BroadcastReceiver {
             Say.it(c, "Download cancelled.", false);
             return;
         }
-        String why = Downloads.request(c, i.getStringExtra("url"));
-        Say.it(c, why == null ? "Downloading…" : why, true);
+        DownloadSheetActivity.open(c, i.getStringExtra("url"), false);
     }
 }
