@@ -80,6 +80,47 @@ public class AppBlockedActivity extends Screen {
         }
     }
 
+    /** A website the filter refused by name, over the browser that wanted it (see SiteShut). why: the kind of site. */
+    static void site(Context c, String host, String why) {
+        try {
+            c.startActivity(new Intent(c, AppBlockedActivity.class).putExtra("site", host).putExtra("why", why)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP | Intent.FLAG_ACTIVITY_SINGLE_TOP | Intent.FLAG_ACTIVITY_NO_ANIMATION));
+        } catch (Exception ignored) {
+        }
+    }
+
+    /** The same page a browser shows itself when it goes through Inspection (BlockedPage). */
+    private void closedSite(String host, String why) {
+        Stage s = Stage.plain(this).site(host);
+        page = s;
+        s.title(host + " is blocked");
+        if (why != null && !why.startsWith("This site")) s.text(why);
+        final String url = "https://" + host + "/";
+        boolean canAsk = AskRules.site(this, url), canCode = UnlockCode.siteCodesPossible(this) && UnlockCode.adultRefusal(this, url) == null;
+        ask = null;
+        if (canAsk || canCode) {
+            s.panel(AskBox.site(this, url, canAsk, canCode ? this::back : null, () -> {
+                page.pushUp();
+                paintSite(url);
+            }));
+            ask = s.mainOrClose(canAsk ? "Ask to open it" : "I have a code", v -> page.pull(), v -> back());
+            if (canAsk) paintSite(url);
+        } else s.main("Back", v -> back());
+        s.show();
+    }
+
+    private void paintSite(String url) {
+        if (ask == null) return;
+        if (AskBox.siteWaiting(this, url) != null) page.rest(ask, "Asked", R.drawable.ic_check);
+        else page.wake(ask, "Ask to open it");
+    }
+
+    /** Back to the browser, and one page back in it: what it still stands on is the closed site. */
+    private void back() {
+        finish();
+        BlockAccessibilityService.backSoon();
+    }
+
     /** A browser no website opens in on this phone (see BrowserCheck). */
     static void browser(Context c, String pkg) {
         try {
@@ -130,7 +171,9 @@ public class AppBlockedActivity extends Screen {
 
     @Override
     public void onBackPressed() {
-        if (page == null || !page.pushUp()) leave();
+        if (page != null && page.pushUp()) return;
+        if (getIntent().getStringExtra("site") != null) back();
+        else leave();
     }
 
     @Override
@@ -188,6 +231,10 @@ public class AppBlockedActivity extends Screen {
     }
 
     private void build() {
+        if (getIntent().getStringExtra("site") != null) {
+            closedSite(getIntent().getStringExtra("site"), getIntent().getStringExtra("why"));
+            return;
+        }
         final String pkg = getIntent().getStringExtra("pkg");
         String l = pkg == null ? null : MyAppsActivity.labelOf(getPackageManager(), pkg);
         final String label = l == null ? "This app" : l;

@@ -43,6 +43,9 @@ import java.util.Set;
 final class PermissionGrant {
     private PermissionGrant() {}
 
+    /** Not a permission of Android's: LockGuard's own notification access, to clear two messages of the system away (QuietSystem). Never for another app. */
+    private static final String NOTES = "lockguard.NOTES";
+
     /** {permission the app asks for, app-op, the screen with its one switch}. */
     private static final String[][] SPECIAL = {
             {"android.permission.SYSTEM_ALERT_WINDOW", "android:system_alert_window", Settings.ACTION_MANAGE_OVERLAY_PERMISSION, "draw over other apps"},
@@ -52,6 +55,7 @@ final class PermissionGrant {
             {"android.permission.WRITE_SETTINGS", "android:write_settings", Settings.ACTION_MANAGE_WRITE_SETTINGS, "change system settings"},
             {"android.permission.SCHEDULE_EXACT_ALARM", "android:schedule_exact_alarm", "android.settings.REQUEST_SCHEDULE_EXACT_ALARM", "alarms and reminders"},
             {"android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS", null, Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, "unrestricted battery"},
+            {NOTES, null, "android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS", "notification access"},
     };
 
     private static final ArrayDeque<String[]> todo = new ArrayDeque<>(); // {pkg, permission, action, label}
@@ -132,7 +136,7 @@ final class PermissionGrant {
         List<String> queued = new ArrayList<>();
         if (withSpecial) {
             for (String[] s : SPECIAL) {
-                if (!askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
+                if (NOTES.equals(s[0]) ? !pkg.equals(c.getPackageName()) || Build.VERSION.SDK_INT < 30 || hasSpecial(c, pkg, s) : !askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
                 if (!explicit && System.currentTimeMillis() - Agent.prefs(c).getLong("specialFail:" + pkg + ":" + s[0], 0) < 86400_000L) continue;
                 if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && blockedByPolicy(c)) {
                     out.append("; \"install apps\" stays off (your Block installing apps setting)");
@@ -200,6 +204,7 @@ final class PermissionGrant {
     }
 
     static boolean hasSpecial(Context c, String pkg, String[] s) {
+        if (NOTES.equals(s[0])) return QuietSystem.on(c);
         try {
             if (s[1] == null) return c.getSystemService(PowerManager.class).isIgnoringBatteryOptimizations(pkg);
             int uid = c.getPackageManager().getApplicationInfo(pkg, 0).uid;
@@ -334,7 +339,8 @@ final class PermissionGrant {
             try {
                 // Usage access: the list, then this app's row. Samsung sends the per-app shortcut to App info, whose one switch
                 // ("remove permissions if unused") is the wrong one.
-                Intent i = (Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(mine[2]) ? new Intent(mine[2]) : new Intent(mine[2], Uri.parse("package:" + mine[0]))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
+                Intent i = (NOTES.equals(mine[1]) ? new Intent(mine[2]).putExtra("android.provider.extra.NOTIFICATION_LISTENER_COMPONENT_NAME", QuietSystem.name(c).flattenToString())
+                        : Settings.ACTION_USAGE_ACCESS_SETTINGS.equals(mine[2]) ? new Intent(mine[2]) : new Intent(mine[2], Uri.parse("package:" + mine[0]))).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_NO_HISTORY | Intent.FLAG_ACTIVITY_CLEAR_TASK); // a fresh Settings window: an old one (another page, a search typed in it) hid the switch
                 c.startActivity(i);
             } catch (Exception e) {
                 done(c, false, "this phone has no screen for it");
@@ -433,6 +439,13 @@ final class PermissionGrant {
             // the wrong app's switch).
             List<AccessibilityNodeInfo> switches = new ArrayList<>();
             collectSwitches(root, switches, 0);
+            if (NOTES.equals(j[1])) { // the switch, then Android asks once more
+                AccessibilityNodeInfo yes = switches.isEmpty() ? allowButton(root) : null, one = switches.size() == 1 ? switches.get(0) : null;
+                boolean tapped = yes != null ? clickUp(yes) : one != null ? !one.isChecked() && one.isEnabled() && clickUp(one)
+                        : switches.size() > 1 && openOwnRow(root, label(c, j[0])); // Samsung: the list of all apps, a switch in each row
+                if (tapped) lastTapAt = now;
+                return; // seen above (hasSpecial) once Android took it
+            }
             // No switch yet on a page opened for this one app: it is still drawing. Wait (next() looks again every second)
             // instead of tapping the app's name, which is the page's title here and opens App info.
             android.util.Log.i("PermissionGrant", "on " + pkg + " (root " + root.getPackageName() + " " + root.getClassName() + "): " + switches.size() + " switch(es)"
@@ -452,6 +465,16 @@ final class PermissionGrant {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    /** The "Allow" of Android's question: the button that says so, or in another language the last one of the two. */
+    private static AccessibilityNodeInfo allowButton(AccessibilityNodeInfo root) {
+        List<AccessibilityNodeInfo> hits = root.findAccessibilityNodeInfosByText("Allow");
+        for (AccessibilityNodeInfo b : hits == null ? new ArrayList<AccessibilityNodeInfo>() : hits) {
+            if (b.getText() != null && b.getText().toString().trim().equalsIgnoreCase("allow") && b.isVisibleToUser()) return b;
+        }
+        List<AccessibilityNodeInfo> last = root.findAccessibilityNodeInfosByViewId("android:id/button1");
+        return last == null || last.isEmpty() ? null : last.get(0);
     }
 
     private static int listTries;

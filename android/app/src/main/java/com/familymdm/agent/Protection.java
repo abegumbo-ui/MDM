@@ -43,6 +43,7 @@ final class Protection {
                 .remove("crashPlain") // until 2026-12-24: apps that showed only Android's box
                 .putString("crashClose", join(policy.optJSONArray("crashClose")))
                 .putBoolean("filterFast", policy.optBoolean("filterFast", false))
+                .putString("assistKey", policy.optString("assistKey", ""))
                 .putBoolean("freezeOnVpnDrop", policy.optBoolean("freezeOnVpnDrop", false))
                 .putBoolean("filterLockdown", policy.optBoolean("filterLockdown", false))
                 .putInt("autoShotEvery", policy.optInt("autoShotEvery", 0))
@@ -110,7 +111,7 @@ final class Protection {
             if (!on.isEmpty()) for (String f : dpm.setPackagesSuspended(Agent.admin(c), on.toArray(new String[0]), true)) failed.add(f);
             want.removeAll(failed);
             if (!want.equals(had)) Agent.putSet(c, "heldSuspend", want);
-            AssistKey.set(c, want.contains(GOOGLE) || GeminiPass.on()); // the side button is Google's: with Google locked it opens Gemini
+            AssistKey.check(c, want); // the side button, when the assistant is one of them (Google's: it opens Gemini)
         } catch (Exception ignored) {
         }
     }
@@ -190,6 +191,8 @@ final class Protection {
     private static boolean mustFilter(Context c, String pkg) {
         String own = Agent.prefs(c).getString("filterSkipOwn", "");
         if (own.isEmpty() || own.contains("," + pkg + ",")) return false; // the parent's own choice (or a dashboard that does not say which are)
+        // "Faster internet": only name lookups come to the filter. That slows no app down, so every app is in it: a page opened inside one is covered as well.
+        if (Agent.prefs(c).getBoolean("filterFast", false)) return true;
         return BrowserCategoryFilter.isBrowser(c, pkg) || AppOrigin.watched(c, pkg);
     }
 
@@ -242,6 +245,23 @@ final class Protection {
         }
         GOOGLE_SCREENS.put(cls, yes);
         return yes;
+    }
+
+    /** The name of this app's screen that came to the front last, in the last few seconds (Android's usage events); "" when there was none. */
+    static String lastScreen(Context c, String pkg) {
+        String last = "";
+        try {
+            android.app.usage.UsageStatsManager usm = (android.app.usage.UsageStatsManager) c.getSystemService(Context.USAGE_STATS_SERVICE);
+            long now = System.currentTimeMillis();
+            android.app.usage.UsageEvents ev = usm == null ? null : usm.queryEvents(now - 5000, now);
+            android.app.usage.UsageEvents.Event e = new android.app.usage.UsageEvents.Event();
+            while (ev != null && ev.hasNextEvent()) {
+                ev.getNextEvent(e);
+                if (e.getEventType() == android.app.usage.UsageEvents.Event.ACTIVITY_RESUMED && pkg.equals(e.getPackageName()) && e.getClassName() != null) last = e.getClassName();
+            }
+        } catch (Exception ignored) {
+        }
+        return last;
     }
 
     /** True if the Google screen that most recently came to the front (Android's usage events, exact screen names) is one of Gemini's. */

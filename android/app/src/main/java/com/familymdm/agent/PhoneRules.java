@@ -334,7 +334,7 @@ final class PhoneRules {
                 new String[]{"off", "moderate", "strict", "custom"},
                 new String[]{"Approved sites only", "Moderate: blocks adult, gambling, drugs, scams, piracy", "Strict: Moderate plus social media", "Open: close only the kinds I choose"}, "off", rebuild);
         if ("custom".equals(c.optString("browserFilter", "off"))) kinds(a, card, c, rebuild);
-        toggle(a, card, c, "safeSearch", "Force SafeSearch", "Google, Bing and DuckDuckGo show filtered results only, in every browser and app.", rebuild);
+        toggle(a, card, c, "safeSearch", "Force SafeSearch", "Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app.", rebuild);
         choice(a, card, c, "youtubeDns", "YouTube Restricted Mode", "YouTube's own filter, everywhere, the YouTube app included.",
                 new String[]{"off", "moderate", "strict"}, new String[]{"Off", "Moderate", "Strict"}, "off", rebuild);
         toggle(a, card, c, "blockAds", "Block ads", "Ad servers are blocked in every app and browser (with Moderate or Strict). A few apps may show empty boxes where ads were.", rebuild);

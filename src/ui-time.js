@@ -281,6 +281,16 @@ async function letOnline(dv,a,always){
  await saveConfigFor(dv,(a.l||a.p)+' may go online '+pickup()+'.')}
 /** A phone that does not say what it has from a file runs a LockGuard from before this. */
 function needsNewest(dv){return dv.info&&dv.info.build&&!Array.isArray(dv.info.fileApps)?h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Works once this phone has the newest LockGuard.'):null}
+/** The side button held down (or a swipe from the corner): whose is it? */
+function renderAssistKey(m,dv){
+ const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const pick=h('select',{'aria-label':'Side button (assistant)'});
+ for(const o of [['','The phone’s own assistant'],['gemini','Always Gemini'],['off','Nothing']])pick.append(h('option',{value:o[0]},o[1]));
+ pick.value=c.assistKey||'';
+ pick.onchange=function(){c.assistKey=pick.value;save(pick.value==='off'?'Holding the side button does nothing.':pick.value==='gemini'?'Holding the side button always opens Gemini.':'The side button opens the assistant that is set on the phone.')};
+ m.append(h('div',{class:'card'},h('h2',null,'Side button (assistant)'),
+  h('div',{class:'mute',style:'margin-bottom:10px'},'What opens when the side button is held down. An assistant you blocked never opens, whichever one is chosen on the phone.'),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Holding the side button opens')),pick)))}
 /** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
 function renderFileApps(m,dv){
  const c=dv.config,i=dv.info||{},all=Array.isArray(i.fileApps)?i.fileApps:[],bad=Array.isArray(i.badBrowsers)?i.badBrowsers:[];

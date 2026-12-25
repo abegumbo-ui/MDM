@@ -93,6 +93,11 @@ final class TcpRelay {
         if (isSyn && !isAck) {
             Tcb existing = tcbs.get(key);
             if (existing != null) removeAndClose(existing);
+            // Somebody else's name server, asked in a way the filter cannot see: refused at once, so the app asks the ordinary way (NameServers).
+            if (com.familymdm.agent.sitepolicy.NameServers.hidden(dstIp, dstPort) && BrowserCategoryFilter.byName(context)) {
+                writer.write(NetUtil.buildTcpPacket(dstIp, srcIp, dstPort, srcPort, 0, (seq + 1) & 0xFFFFFFFFL, NetUtil.TCP_RST | NetUtil.TCP_ACK, 0, null));
+                return;
+            }
             Tcb tcb = new Tcb(key, srcIp, srcPort, dstIp, dstPort);
             tcb.ack = (seq + 1) & 0xFFFFFFFFL;
             tcb.seq = rand.nextInt(Integer.MAX_VALUE) & 0xFFFFFFFFL;

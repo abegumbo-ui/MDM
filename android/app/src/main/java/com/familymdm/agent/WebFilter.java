@@ -161,7 +161,20 @@ final class WebFilter {
             ensureLoaded(c);
             l = loaded;
         }
-        return l != null && BlockList.anyBlocks(l, host);
+        return l != null && (BlockList.anyBlocks(l, host) || adultBesides(c, host));
+    }
+
+    /** Is this kind of site ("adult", "scams"...) closed on this phone right now? */
+    static boolean closes(Context c, String kind) {
+        synchronized (LOCK) {
+            ensureLoaded(c);
+            return loaded != null && loadedCats.contains(kind);
+        }
+    }
+
+    /** An adult site no list has yet: its name says it (AdultName), or the family servers did (FamilyDns). */
+    private static boolean adultBesides(Context c, String host) {
+        return host != null && closes(c, "adult") && (com.familymdm.agent.sitepolicy.AdultName.says(host) || FamilyDns.known(host));
     }
 
     /** The YouTube setting from the dashboard: "restricted" (search, no recommendations) or "channels" (default). */
@@ -192,7 +205,7 @@ final class WebFilter {
             l = loaded;
             names = loadedCats;
         }
-        if (l == null || host == null) return false;
+        if (l == null || host == null || adultBesides(c, host)) return false;
         boolean ad = false;
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (!l.get(i).blocks(host)) continue;
@@ -218,7 +231,7 @@ final class WebFilter {
             if (!"ads".equals(names.get(i))) return names.get(i);
             found = "ads";
         }
-        return found;
+        return adultBesides(c, host) ? "adult" : found;
     }
 
     /** A list name in words for the blocked page. */
@@ -250,7 +263,7 @@ final class WebFilter {
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (bo.contains(names.get(i)) == browserOnly && l.get(i).blocks(host)) return true;
         }
-        return false;
+        return !browserOnly && adultBesides(c, host);
     }
 
     // ---------- loading what is already on disk ----------
@@ -345,20 +358,14 @@ final class WebFilter {
         if (need == null || (need.isEmpty() && !tier(c).startsWith("custom"))) throw new Exception("unknown level");
         for (Map.Entry<String, JSONObject> entry : need.entrySet()) {
             JSONObject cat = entry.getValue();
-            String file = cat.getString("file");
-            if (!file.matches("[a-z0-9_-]{1,40}\\.bin")) throw new Exception("bad file name");
-            String sha = cat.getString("sha256");
-            File dest = new File(dir(c), file);
-            if (dest.exists() && sha.equals(prefs(c).getString("sha:" + file, "")) && dest.length() == cat.getLong("bytes")) continue;
-            File tmp = new File(dir(c), file + ".tmp");
-            String got = download(base + "/" + file, tmp, cat.getLong("bytes"));
-            if (!got.equals(sha)) {
-                tmp.delete();
-                throw new Exception("checksum mismatch for " + file);
+            fetchList(c, base, cat);
+        }
+        if (need.containsKey("adult") && man.optJSONObject("known") != null) {
+            try {
+                fetchList(c, base, man.getJSONObject("known"));
+            } catch (Exception without) {
+                // it only saves time (wellKnown): the filter is complete without it
             }
-            if (dest.exists()) dest.delete();
-            if (!tmp.renameTo(dest)) throw new Exception("could not save " + file);
-            prefs(c).edit().putString("sha:" + file, sha).apply();
         }
         // Only now that every file is in place does the new manifest take effect.
         prefs(c).edit().putString("filterManifest", manifestText).putLong("filterChecked", System.currentTimeMillis()).apply();
@@ -366,6 +373,46 @@ final class WebFilter {
             loaded = null;
             loadedFor = "";
         }
+    }
+
+    /** One list file, if the phone does not have this very one already. */
+    private static void fetchList(Context c, String base, JSONObject cat) throws Exception {
+        String file = cat.getString("file");
+        if (!file.matches("[a-z0-9_-]{1,40}\\.bin")) throw new Exception("bad file name");
+        String sha = cat.getString("sha256");
+        File dest = new File(dir(c), file);
+        if (dest.exists() && sha.equals(prefs(c).getString("sha:" + file, "")) && dest.length() == cat.getLong("bytes")) return;
+        File tmp = new File(dir(c), file + ".tmp");
+        String got = download(base + "/" + file, tmp, cat.getLong("bytes"));
+        if (!got.equals(sha)) {
+            tmp.delete();
+            throw new Exception("checksum mismatch for " + file);
+        }
+        if (dest.exists()) dest.delete();
+        if (!tmp.renameTo(dest)) throw new Exception("could not save " + file);
+        prefs(c).edit().putString("sha:" + file, sha).apply();
+    }
+
+    private static BlockList known;
+    private static String knownFor;
+
+    /** One of the best-known ordinary sites, or a name under one: nobody has to be asked about it (FamilyDns). */
+    static boolean wellKnown(Context c, String host) {
+        BlockList l;
+        synchronized (LOCK) {
+            String sha = prefs(c).getString("sha:known.bin", "");
+            if (!sha.equals(knownFor)) {
+                knownFor = sha;
+                known = null;
+                try {
+                    if (!sha.isEmpty()) known = BlockList.open(new File(dir(c), "known.bin"));
+                } catch (Exception e) {
+                    // asked about like any other
+                }
+            }
+            l = known;
+        }
+        return l != null && l.blocks(host);
     }
 
     private static HttpURLConnection open(String url) throws Exception {

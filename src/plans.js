@@ -168,7 +168,18 @@ export const PLANS = [
     id: "filtered", name: "Filtered internet", text: "Everything, with a filter.", unknown: "open", closed: ["around", "dating"],
     set: { ...WEB, browserFilter: "custom", filterKinds: ["adult", "gambling", "drugs", "scams", "piracy", "dating"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "moderate", internetOnlyApps: false, blockUnlisted: false },
   },
+  {
+    // Everything that makes the internet slower or closes anything else is off. Only the names of websites are looked at (filterFast): what an app loads never
+    // passes through LockGuard. What gets around a filter (VPN, Tor, app cloners) stays closed, or it would hold nobody.
+    id: "porn", name: "Only porn blocked", text: "Everything else open, full speed.", unknown: "open", closed: ["around"],
+    set: {
+      ...WEB, blockImageSearch: false, browserFilter: "custom", filterKinds: ["adult"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "off", internetOnlyApps: false, blockUnlisted: false, approveNew: false,
+      filterFast: true, tlsInspectionOff: true, tlsInspection: false, inspectionV: 2, pictureGuard: "off", fileAppsOpen: true, blockAds: false,
+    },
+  },
 ];
+/** Back to how a phone is without a plan, when "Only porn blocked" is left for a plan that needs the whole filter. */
+const NOT_LIGHT = { filterFast: false, tlsInspectionOff: false, tlsInspection: true, fileAppsOpen: false };
 /** The kinds that can't be asked for as the plan has it (no plan: the usual ones): {apps, sites}. */
 export function planNoAsk(plan) {
   const own = (plan && plan.noAsk) || {};
@@ -209,6 +220,11 @@ const SETTING = {
   blockImageSearch: ["Image search", shutOpen],
   youtubeMode: ["YouTube", (v) => ({ auto: "open", open: "open", restricted: "search only", channels: "only what you allow", blocked: "off" })[v]],
   youtubeDns: ["YouTube Restricted Mode", (v) => (v === "off" ? "off" : v)],
+  filterFast: ["Internet speed", (v) => (v ? "full, only website names are checked" : "normal, everything passes the filter")],
+  tlsInspectionOff: ["Looking inside websites (Inspection)", offOn],
+  pictureGuard: ["Pictures on websites", (v) => ({ off: "all shown", nudity: "nudity removed", skin: "skin covered" })[v]],
+  fileAppsOpen: ["Apps from a file", (v) => (v ? "online" : "no internet until you say so")],
+  blockAds: ["Ads", (v) => (v ? "blocked" : "shown")],
   mapsNoPictures: ["Pictures in Google Maps", (v) => (v ? "hidden" : "shown")],
   wazeNoPictures: ["Pictures in Waze", (v) => (v ? "hidden" : "shown")],
 };
@@ -248,13 +264,14 @@ export function applyPlan(before, packages, req) {
   const keep = req.keep === true && had.phonePlan && had.phonePlan.id === plan.id ? had : null;
   next.phonePlan = normalizePhonePlan({ id: plan.id, at: keep ? keep.phonePlan.at : Date.now(), look: req.look || (keep && keep.phonePlan.look) });
   const shut = (next.blockAppGroups = shutOf(KIND_IDS, keep ? keep.blockAppGroups : plan.closed, wanted(req.kinds)));
-  if (!keep) Object.assign(next, clone(plan.set), { approveNew: true });
+  if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT);
+  if (!keep) Object.assign(next, { approveNew: true }, clone(plan.set));
   if (plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), keep ? keep.filterKinds : plan.set.filterKinds, wanted(req.sites));
   // The parent's own list of channels and videos: a plan does not open YouTube wider than that, or throw it away. (Calls only has no YouTube at all.)
   if (had.youtubeMode === "channels" && plan.id !== "calls") next.youtubeMode = "channels";
   // YouTube off is for videos: where music stays open, our own Music icon keeps what it had (left on "the same as YouTube" it would go off too).
   if (next.youtubeMode === "blocked" && had.musicMode === "auto" && had.youtubeMode !== "blocked" && !shut.includes("music")) next.musicMode = effectiveYoutubeMode(had);
-  if (!keep) next.chromePolicy = { ...next.chromePolicy, noIncognito: true };
+  if (!keep && plan.id !== "porn") next.chromePolicy = { ...next.chromePolicy, noIncognito: true }; // there incognito gets around nothing
   if (plan.id === "calls" && !keep) next.store = { ...next.store, on: false }; // no internet: nothing to install from
   const planDoes = (p) => byPlan(plan, kinds[p], shut, known);
   if (req.reset) for (const p of Object.keys(next.apps)) if (!(next.apps[p].schedule && next.apps[p].mode === "allow" && planDoes(p) === "open")) delete next.apps[p]; // set hours of an app that stays open are not the plan's business
@@ -334,7 +351,7 @@ export function planInfo(cfg, packages, rules) {
     const shut = cfg.filterKinds.includes(k);
     if (shut !== plan.set.filterKinds.includes(k)) changes.push({ k: "site:" + k, text: name + " websites: " + shutOpen(shut) });
   }
-  for (const [name, line] of settingLines({ ...plan.set, approveNew: true }, cfg, [...Object.keys(plan.set), "approveNew"])) changes.push({ k: "set:" + name, text: line });
+  for (const [name, line] of settingLines({ approveNew: true, ...plan.set }, cfg, [...Object.keys(plan.set), "approveNew"])) changes.push({ k: "set:" + name, text: line });
   for (const a of apps) {
     const opened = a.own === "allow" || a.own === "force", does = byPlan(plan, a.kind, cfg.blockAppGroups, known);
     if (!a.own || (opened && (does === "open" || plan.only)) || (!opened && does !== "open")) continue;
@@ -348,7 +365,7 @@ export function planUndo(before, packages, key) {
   const had = normalizeConfig(before), plan = had.phonePlan && planOf(had.phonePlan.id), i = String(key || "").indexOf(":"), what = String(key || "").slice(0, i), name = String(key || "").slice(i + 1);
   if (!plan) return null;
   if (key === "all") return applyPlan({ ...had, youtubeMode: "auto" }, packages, { id: plan.id, look: had.phonePlan.look, reset: !plan.only }); // the apps picked under "Chosen apps" are the plan, not a change
-  const next = clone(had), all = { ...plan.set, approveNew: true };
+  const next = clone(had), all = { approveNew: true, ...plan.set };
   if (what === "kind" && KIND_IDS.includes(name)) next.blockAppGroups = shutOf(KIND_IDS, next.blockAppGroups, { [name]: plan.closed.includes(name) ? "close" : "open" });
   else if (what === "site" && plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), next.filterKinds, { [name]: plan.set.filterKinds.includes(name) ? "close" : "open" });
   else if (what === "app") delete next.apps[name];

@@ -263,6 +263,31 @@ public class BlockAccessibilityService extends AccessibilityService {
         });
     }
 
+    private int quietLooks, quietBacks;
+    /** Android's box away without a page of ours: a step back as soon as it is really in front (one that comes too early is lost), and once more if it stayed. */
+    private final Runnable quietBox = new Runnable() {
+        @Override
+        public void run() {
+            String front = frontPkg();
+            boolean box = "com.android.settings".equals(front) || "android".equals(front);
+            if (box) {
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                quietBacks++;
+            }
+            if (++quietLooks < 14 && quietBacks < 5 && (box || quietBacks == 0)) main.postDelayed(this, box ? 450 : 150);
+        }
+    };
+
+    static BlockAccessibilityService running() {
+        return instance;
+    }
+
+    /** One step back in the app that comes to the front now: our page over a browser was closed. */
+    static void backSoon() {
+        final BlockAccessibilityService s = instance;
+        if (s != null) s.main.postDelayed(() -> s.performGlobalAction(GLOBAL_ACTION_BACK), 350);
+    }
+
     static void pageIsUp() {
         BlockAccessibilityService s = instance;
         if (s != null) s.main.postDelayed(s.uncover, 250);
@@ -838,7 +863,9 @@ public class BlockAccessibilityService extends AccessibilityService {
         // "let them ask" swaps it for LockGuard's screen with Ask; otherwise Android's box stays and it can't be opened.
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null
                 && (("android".equals(pkg) && clsCs.toString().contains("SuspendedAppActivity"))
-                    || ("com.android.settings".equals(pkg) && clsCs.toString().contains("ActionDisabledByAdmin")))) {
+                    || ("com.android.settings".equals(pkg) && (clsCs.toString().contains("ActionDisabledByAdmin")
+                        // Samsung's box can report itself as nothing but a dialog (started by another app, A16): then Android knows which screen it is on.
+                        || clsCs.toString().endsWith("AlertDialog") && Protection.lastScreen(this, pkg).contains("ActionDisabledByAdmin"))))) {
             if (geminiBox()) return;
             String frozen = frozenAppIn(event);
             if (frozen != null) {
@@ -851,8 +878,17 @@ public class BlockAccessibilityService extends AccessibilityService {
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
             if (!lockedByUs(event)) return;
-            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", "Tried to open a locked app (frozen: it never started)" + pressed());
+            boolean byItself = lastClickAt == 0 || now0() - lastClickAt > 3000;
+            if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", byItself
+                    ? "Something tried to open a locked app by itself while " + frontBefore + " was open (the assistant is " + AssistKey.owner(this) + "): stopped, nothing shown"
+                    : "Tried to open a locked app (frozen: it never started)" + pressed());
             lastFrozenEvent = now0();
+            if (byItself) { // nobody opened anything: away with Android's box, and the person stays where they were
+                quietLooks = quietBacks = 0;
+                main.removeCallbacks(quietBox);
+                main.postDelayed(quietBox, 100);
+                return;
+            }
             pageOverBox(null);
             return;
         }

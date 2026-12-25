@@ -167,6 +167,14 @@ export function assistantReply(input0, ctx0) {
     const until = (n) => nowO + n * 60000;
     const place = (label, gr, tab, extra) => ({ label, g: gr, s: tab, ...(extra || {}) });
     const say = (s, actions, more) => ({ say: s, actions: actions || [], ...(more || {}) });
+    const ONLY_PORN = /\b(?:only|just) (?:wants? |want |needs? |need |have )?(?:it |him |her |them )?(?:to )?(?:be )?(?:block(?:s|ed|ing)? |close |stop |filter )?(?:the )?(?:porn\w*|adult(?: (?:sites?|content|stuff|websites?))?)\b|\b(?:block|filter|close|stop)(?:s|ed|ing)? (?:only|just|nothing but|nothing except|nothing other than|nothing else but) (?:the )?(?:porn\w*|adult)|\bporn\w* (?:only|and nothing else|and thats it|thats all|thats it)\b/;
+    // "He only wants to block porn": the plan that closes that and nothing else. Its page shows what it does; nothing changes from here.
+    {
+      const t = String(textO || "").toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " "), P = (ctxO.planList || []).find((x) => x.id === "porn");
+      if (P && ONLY_PORN.test(t) && !/\b(?:un ?block|open|allow|turn off|stop blocking|not|dont|never)\b/.test(t)) return ctxO.plan && ctxO.plan.id === "porn"
+        ? say("That’s how this phone is set: " + P.name.toLowerCase() + ", everything else open.", [], { links: [place("Plan", "overview", "setup")] })
+        : say("There’s a plan for exactly that, " + P.name + ": " + P.text.charAt(0).toLowerCase() + P.text.slice(1) + " Look it over, then press Use this plan. Nothing changes before that.", [], { links: [{ label: "See what it does", plan: "porn" }] });
+    }
     // ---- Follow-ups: "actually only on weekdays", "and Instagram too", "make it an hour", "block the third one", "no, keep the icon".
     // The last request is kept as one full sentence (history: asked); the new piece goes into it, and the old change is swapped for the new one.
     if (!ctxO.__fu) {
@@ -316,13 +324,14 @@ export function assistantReply(input0, ctx0) {
           calls: /\b(?:calls?(?: and texts?)? only|only calls?(?: and texts?)?|just calls?(?: and texts?)?|dumb ?phone|basic phone)\b/,
           chosen: /\bchosen apps?\b|\bonly (?:the )?apps (?:that )?i (?:pick|picked|choose|chose)\b/,
           apps: /\b(?:no|without(?: an?| the)?) (?:web ?)?browsers?\b/,
+          porn: ONLY_PORN,
           filtered: /\bfiltered(?: internet| web)?\b/,
         };
         const aPlan = /\bplans?\b/.test(g) && !/\b(?:planned|data plan|payment|price|cost|schedule)\b/.test(g);
         if (list.length && !timed) {
           if (mine && aPlan && /^(?:what|which|show(?: me)?)\b.*\b(?:change|changed|changes|different)\b/.test(g)) return linkTo(mine.changes.length ? "Changed by you: " + mine.changes.map((x) => x.text).join("; ") + "." : "Nothing: this phone is on " + mine.name + " exactly as it is.", place("Plan", "overview", "setup"));
           const id = Object.keys(NAMED_PLAN).find((k) => NAMED_PLAN[k].test(g)), P = id && list.find((x) => x.id === id);
-          if (P && (aPlan || (id !== "filtered" && /\bphone\b|^(?:make|put|set|switch|change)\b/.test(g))) && !/\b(?:contacts?|numbers?|list)\b/.test(g)) {
+          if (P && (aPlan || id === "porn" || (id !== "filtered" && /\bphone\b|^(?:make|put|set|switch|change)\b/.test(g))) && !/\b(?:contacts?|numbers?|list)\b/.test(g)) {
             if (mine && mine.id === id) return linkTo("This phone is on " + P.name + " already.", place("Plan", "overview", "setup"));
             return linkTo(P.name + ": " + P.text + " Look over what it closes on this phone, then press Use this plan. Nothing changes before that.", seen(id, "See what it does"));
           }
