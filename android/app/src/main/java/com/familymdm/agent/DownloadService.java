@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
  */
 public class DownloadService extends Service {
     private static final String CHANNEL = "downloads";
+    private static final int NOTE = 71; // its own number: with the filter's (2) it took the place of the filter's message and stayed for good
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor();
     private static boolean ready;
 
@@ -90,6 +91,7 @@ public class DownloadService extends Service {
 
     /** Stops a download (or removes a failed one from the list) and deletes its partial file. */
     static void cancel(android.content.Context c, String id) {
+        Downloads.ended(c, id);
         Job j = JOBS.remove(id);
         if (j == null) return;
         j.cancelled = true;
@@ -103,11 +105,11 @@ public class DownloadService extends Service {
         clear(c, id);
         if (Downloads.find(c, id) == null) Downloads.picture(c, id).delete();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (JOBS.isEmpty()) nm.cancel(2);
+        if (JOBS.isEmpty()) nm.cancel(NOTE);
     }
 
     /** Everything of this download that is not a finished file. */
-    private static void clear(android.content.Context c, String id) {
+    static void clear(android.content.Context c, String id) {
         File[] parts = Downloads.dir(c).listFiles((d, name) -> name.startsWith(id + ".") && !isFinishedName(c, id, name));
         if (parts != null) for (File f : parts) f.delete();
     }
@@ -119,26 +121,54 @@ public class DownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(2, note("Getting ready…", -1, null));
+        startForeground(NOTE, note("Getting ready…", -1, null));
         final String url = intent == null ? null : intent.getStringExtra("url");
         final boolean music = intent != null && intent.getBooleanExtra("music", false);
         final String wanted = intent == null ? null : intent.getStringExtra("quality");
-        final int id = startId;
         final String vid = url == null ? null : SitePolicy.youtubeVideoId(url);
         if (vid == null || isActive(vid)) { // a failed one can be tried again
-            if (JOBS.isEmpty()) stopSelf(id);
+            restIfDone();
             return START_NOT_STICKY;
         }
         final Job job = new Job(vid, music, wanted == null ? Downloads.quality(this) : wanted);
         JOBS.put(vid, job);
+        Downloads.begun(this, vid, music, job.quality);
         POOL.execute(() -> {
             try {
                 if (!job.cancelled) download(url, job);
             } finally {
-                if (JOBS.isEmpty()) stopSelf(id);
+                restIfDone();
             }
         });
         return START_NOT_STICKY;
+    }
+
+    private static boolean running() {
+        for (Job j : JOBS.values()) if (!"error".equals(j.state)) return true;
+        return false;
+    }
+
+    /** Nothing is being downloaded any more (one that did not work stays in the list): the service ends, and its message goes with it. */
+    private void restIfDone() {
+        final Handler main = new Handler(Looper.getMainLooper());
+        final NotificationManager nm = getSystemService(NotificationManager.class);
+        // A message that is still on its way when the service ends stays there for good, and only Android could take it away.
+        main.postDelayed(() -> {
+            if (running()) return;
+            stopForeground(true);
+            nm.cancel(NOTE);
+            stopSelf();
+        }, Math.max(0, told + 900 - System.currentTimeMillis()));
+    }
+
+    private volatile long told;
+
+    /** The message with the progress, once a second at most (Android drops them when there are more). */
+    private void tell(Job job, int percent) {
+        long now = System.currentTimeMillis();
+        if (job.cancelled || percent > 0 && now - told < 1000) return;
+        told = now;
+        getSystemService(NotificationManager.class).notify(NOTE, note(job.title, percent, job.id));
     }
 
     private void toast(final String s) {
@@ -200,20 +230,17 @@ public class DownloadService extends Service {
             }
             if (job.cancelled) return;
             JOBS.remove(job.id);
+            Downloads.ended(this, job.id);
             Agent.addEvent(this, "app", (job.music ? "Downloaded a YouTube Music song: " : "Downloaded a YouTube video: ") + job.title);
             toast("Downloaded: " + job.title);
         } catch (Exception e) {
             if (job.cancelled) return; // cancelled on purpose: nothing went wrong
             clear(this, job.id);
+            Downloads.ended(this, job.id);
             job.state = "error";
             job.error = reason(e.getMessage());
             Agent.addEvent(this, "error", "A download did not work: " + job.error);
             toast("The download did not work. Try again in a little while.");
-        } finally {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            boolean running = false;
-            for (Job j : JOBS.values()) if ("downloading".equals(j.state) || "waiting".equals(j.state)) running = true;
-            if (!running) nm.cancel(2);
         }
     }
 
@@ -237,8 +264,7 @@ public class DownloadService extends Service {
         job.title = info.optString("title", job.music ? "Song" : "Video");
         job.channel = info.optString("channel", info.optString("uploader", "")).replaceFirst(" - Topic$", "");
         job.seconds = Math.round(info.optDouble("duration", 0));
-        final NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.notify(2, note(job.title, 0, vid));
+        tell(job, 0);
         String pic = savePicture(vid, info.optString("thumbnail", ""));
 
         File notes = new File(dir, vid + ".info");
@@ -274,7 +300,7 @@ public class DownloadService extends Service {
         int p = Math.max(0, Math.min(100, (int) Math.round(100 * whole)));
         if (p == job.percent) return;
         job.percent = p;
-        if (!job.cancelled) getSystemService(NotificationManager.class).notify(2, note(job.title, p, job.id));
+        tell(job, p);
     }
 
     /** One file, in pieces side by side; its part of the whole goes from "at" to "at + share". The slow way when YouTube refuses that. */

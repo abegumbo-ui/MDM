@@ -99,8 +99,8 @@
     try { st.at = points(video); } catch (e) { return; }
     var now = Date.now(), nude = now - (st.nudeAt || 0) > NUDE_EVERY;
     if (off && !nude || st.asking || now - (st.asked || 0) < EVERY || video.readyState < 2) return;
-    if (video.paused && st.known && video.currentTime === st.time && !changed(st.seen, st.at)) { st.known = now; return; } // the same still picture
-    st.asking = true; st.asked = now; st.time = video.currentTime;
+    if (video.paused && st.still && st.known && video.currentTime === st.time && !changed(st.seen, st.at)) { st.known = now; return; } // the same still picture
+    st.asking = true; st.asked = now; st.time = video.currentTime; st.still = video.paused;
     var seen = st.at, data;
     if (nude) st.nudeAt = now;
     try {
@@ -219,8 +219,12 @@
     var loop = function () {
       draw();
       if (!video.isConnected) return;
-      if (video.requestVideoFrameCallback && !video.paused) video.requestVideoFrameCallback(loop);
-      else requestAnimationFrame(loop);
+      if (video.requestVideoFrameCallback && !video.paused) {
+        // After the last frame before a stop no other one comes: then the still picture is looked at all the same.
+        var gone = false, next = function () { if (gone) return; gone = true; loop(); };
+        video.requestVideoFrameCallback(next);
+        setTimeout(next, 200);
+      } else requestAnimationFrame(loop);
     };
     loop();
   }
