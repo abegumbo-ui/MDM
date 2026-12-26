@@ -34,6 +34,7 @@ import java.util.concurrent.Executors;
  */
 public class DownloadService extends Service {
     private static final String CHANNEL = "downloads";
+    private static final int NOTE = 71; // its own number: with the filter's (2) it took the place of the filter's message and stayed for good
     private static final ExecutorService POOL = Executors.newSingleThreadExecutor();
     private static boolean ready;
 
@@ -104,7 +105,7 @@ public class DownloadService extends Service {
         clear(c, id);
         if (Downloads.find(c, id) == null) Downloads.picture(c, id).delete();
         NotificationManager nm = c.getSystemService(NotificationManager.class);
-        if (JOBS.isEmpty()) nm.cancel(2);
+        if (JOBS.isEmpty()) nm.cancel(NOTE);
     }
 
     /** Everything of this download that is not a finished file. */
@@ -120,7 +121,7 @@ public class DownloadService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
-        startForeground(2, note("Getting ready…", -1, null));
+        startForeground(NOTE, note("Getting ready…", -1, null));
         final String url = intent == null ? null : intent.getStringExtra("url");
         final boolean music = intent != null && intent.getBooleanExtra("music", false);
         final String wanted = intent == null ? null : intent.getStringExtra("quality");
@@ -155,7 +156,7 @@ public class DownloadService extends Service {
         main.postDelayed(() -> {
             if (running()) return;
             stopForeground(true);
-            nm.cancel(2);
+            nm.cancel(NOTE);
             stopSelf();
         }, Math.max(0, told + 900 - System.currentTimeMillis()));
     }
@@ -167,7 +168,7 @@ public class DownloadService extends Service {
         long now = System.currentTimeMillis();
         if (job.cancelled || percent > 0 && now - told < 1000) return;
         told = now;
-        getSystemService(NotificationManager.class).notify(2, note(job.title, percent, job.id));
+        getSystemService(NotificationManager.class).notify(NOTE, note(job.title, percent, job.id));
     }
 
     private void toast(final String s) {
