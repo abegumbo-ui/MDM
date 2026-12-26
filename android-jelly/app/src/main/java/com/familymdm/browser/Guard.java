@@ -496,8 +496,9 @@ public final class Guard {
             reportOnce(c, url);
             return Decision.yes(noPics);
         }
-        if (FilterStore.open(c)) return Decision.yes(noPics);
-        if (FilterStore.active(c) && host != null && !FilterStore.blocks(c, host)) return Decision.yes(noPics);
+        boolean adult = lockGuard("closed", c, host, false); // no list has it, but its name, the family servers or its own page said what it is
+        if (!adult && FilterStore.open(c)) return Decision.yes(noPics);
+        if (!adult && FilterStore.active(c) && host != null && !FilterStore.blocks(c, host)) return Decision.yes(noPics);
         String note = "";
         if (FilterStore.waitingForLists(c)) {
             FilterStore.refreshAsync(c, true);
@@ -507,6 +508,50 @@ public final class Guard {
         return Decision.no(note.isEmpty() && host != null
                 ? com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(url, null, com.familymdm.agent.sitepolicy.BlockedPage.ask(may ? SCHEME + "://request" : null, null, null, url, asked.contains(url) || asked.contains("https://" + host + "/"), SCHEME + "://back"))
                 : notAllowed(url, null, note + (may ? askButton(url, "Ask for this site") : "") + homeButton()));
+    }
+
+    private static java.lang.reflect.Method askClosed, askWords;
+    private static boolean alone;
+
+    /** Asks LockGuard, which this Browser is a part of (BrowserHelp); always false in the separate Browser app. */
+    private static boolean lockGuard(String what, Context c, Object... rest) {
+        if (alone || rest[0] == null) return false;
+        try {
+            if (askClosed == null) {
+                Class<?> k = Class.forName("com.familymdm.agent.BrowserHelp");
+                askWords = k.getMethod("words", Context.class, String.class, String.class, String.class);
+                askClosed = k.getMethod("closed", Context.class, String.class, boolean.class);
+            }
+            Context app = c.getApplicationContext();
+            return (Boolean) ("closed".equals(what) ? askClosed.invoke(null, app, rest[0], rest[1]) : askWords.invoke(null, app, rest[0], rest[1], rest[2]));
+        } catch (ClassNotFoundException e) {
+            alone = true;
+            return false;
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** A page begins to load (not on the screen's own thread): may its site be shown? The family servers are asked here. */
+    public static boolean refusedOnTheWay(Context c, String url) {
+        String host = SitePolicy.hostOf(url);
+        return host != null && !SitePolicy.isYoutubeHost(host) && SitePolicy.matching(url, sites(c)) == null && !browseWindow(c) && lockGuard("closed", c, host, true);
+    }
+
+    /** The page's title and words, for wordsRefused(). */
+    public static final String WORDS_SCRIPT = "(function(){var m=document.querySelector('meta[name=\"description\"]'),l=document.querySelector('meta[name=\"rating\" i]'),r=l&&(l.content||'');"
+            + "return JSON.stringify([document.title||'',((m&&m.content)||'')+' '+((document.body&&document.body.innerText)||'').slice(0,12000),/^(adult|RTA-5042-1996-1400-1577-RTA)$/i.test(r||'')?1:0])})()";
+
+    /** Do this page's own words say that it is an adult one? raw: what WORDS_SCRIPT answered. */
+    public static boolean wordsRefused(Context c, String url, String raw) {
+        try {
+            String host = SitePolicy.hostOf(url);
+            if (host == null || SitePolicy.isYoutubeHost(host) || SitePolicy.matching(url, sites(c)) != null || browseWindow(c)) return false;
+            org.json.JSONArray a = new org.json.JSONArray(new org.json.JSONArray("[" + raw + "]").getString(0));
+            return lockGuard("words", c, host, a.optString(0), a.optInt(2) == 1 ? "RTA-5042-1996-1400-1577-RTA" : a.optString(1)); // a site that labels itself
+        } catch (Exception e) {
+            return false;
+        }
     }
 
     private static boolean isYoutubeAddress(String url) {
@@ -837,9 +882,24 @@ public final class Guard {
         return out == null ? "" : InlinePicture.dataUri(out.length == 0 ? HiddenPicture.of(60, 60) : out);
     }
 
+    private static java.lang.reflect.Method videoLook;
+    private static boolean noVideoLook;
+
+    /** Where the skin is in a frame of a video, for video_skin.js: asked of LockGuard, which this Browser is a part of. "{}" when it stands alone. */
+    public static String videoLook(Context c, String frame) {
+        if (noVideoLook) return "{}";
+        try {
+            if (videoLook == null) videoLook = Class.forName("com.familymdm.agent.VideoSkin").getMethod("look", Context.class, String.class);
+            return (String) videoLook.invoke(null, c.getApplicationContext(), frame);
+        } catch (Throwable e) {
+            noVideoLook = true;
+            return "{}";
+        }
+    }
+
     private static volatile String videoSkinJs;
 
-    /** "Cover skin" also covers skin in videos (assets/video_skin.js), or null when that setting is off. */
+    /** "Cover skin" also covers skin in videos (video_skin.js, one copy for everything), or null when that setting is off. */
     public static String videoScript(Context ctx) {
         return videoScript(ctx, null);
     }
@@ -855,14 +915,7 @@ public final class Guard {
         String site = FilterStore.siteMode(c, true, pageHost, null);
         if (!"skin".equals(site != null ? site : FilterStore.pictureGuard(c))) return null;
         if (videoSkinJs == null) {
-            try (java.io.InputStream in = c.getAssets().open("video_skin.js")) {
-                java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
-                byte[] b = new byte[8192];
-                for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
-                videoSkinJs = out.toString("UTF-8");
-            } catch (Exception e) {
-                return null;
-            }
+            videoSkinJs = com.familymdm.agent.sitepolicy.YoutubeScripts.load("video_skin.js");
         }
         return videoSkinJs;
     }

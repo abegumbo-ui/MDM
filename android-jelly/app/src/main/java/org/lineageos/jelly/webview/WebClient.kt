@@ -43,6 +43,8 @@ import org.lineageos.jelly.utils.IntentUtils
 import org.lineageos.jelly.utils.UrlUtils
 import java.net.URISyntaxException
 
+private val WORDS = java.util.concurrent.Executors.newSingleThreadExecutor()
+
 internal class WebClient(
     private val context: Context,
     private val urlBarLayout: UrlBarLayout,
@@ -78,6 +80,14 @@ internal class WebClient(
     override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
         // An allowed YouTube channel or video shows as it is (no picture covering).
         val ext = view as? WebViewExt
+        // A page begins: is it a site that LockGuard knows better than the lists do?
+        if (request.isForMainFrame && request.method == "GET") {
+            val url = request.url.toString()
+            if (url.startsWith("http") && Guard.refusedOnTheWay(context, url)) {
+                view.post { ext?.openChecked(url) }
+                return WebResourceResponse("text/plain", "utf-8", 200, "OK", emptyMap(), java.io.ByteArrayInputStream(ByteArray(0)))
+            }
+        }
         if (ext?.trustedPage == true) return Guard.interceptFilterOnly(context, request) ?: super.shouldInterceptRequest(view, request)
         return Guard.intercept(context, request, ext?.pageHost) ?: super.shouldInterceptRequest(view, request)
     }
@@ -99,8 +109,19 @@ internal class WebClient(
         }
     }
 
+    /** The words on the page say what it is, also when no list knows the site. */
+    private fun readWords(view: WebView, url: String) {
+        if (!url.startsWith("http") || !view.settings.javaScriptEnabled) return
+        view.evaluateJavascript(Guard.WORDS_SCRIPT) { raw ->
+            WORDS.execute {
+                if (raw != null && Guard.wordsRefused(context, url, raw)) view.post { if (view.url == url) (view as? WebViewExt)?.openChecked(url) }
+            }
+        }
+    }
+
     override fun onPageCommitVisible(view: WebView, url: String) {
         super.onPageCommitVisible(view, url)
+        readWords(view, url)
         // Also here, for phones that cannot run it before the page's own scripts (it only runs once per page).
         if (Uri.parse(url).host?.endsWith("youtube.com") == true) Guard.adBlockScript(context)?.let { view.evaluateJavascript(it, null) }
         // Pictures inside the page: also here, for phones that cannot run it before the page's own scripts (it only runs once per page).
@@ -111,6 +132,7 @@ internal class WebClient(
 
     override fun onPageFinished(view: WebView, url: String) {
         super.onPageFinished(view, url)
+        readWords(view, url) // once more, with what its scripts wrote
         Guard.afterLoadScript(context, url)?.let { view.evaluateJavascript(it, null) }
         val trusted = (view as? WebViewExt)?.trustedPage == true
         view.evaluateJavascript("window.__mdmTrusted=$trusted;", null)

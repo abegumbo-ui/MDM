@@ -536,9 +536,29 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         return ua != null && ua.contains("MDMAddon/");
     }
 
+    /** Looks at the words of a page from a site nobody knows yet, before the browser gets it. */
+    public interface PageCheck {
+        boolean wants(String host);
+
+        /** The page to show instead of this one, or null when it may be shown. */
+        String instead(String url, String host, byte[] page);
+    }
+
+    private volatile PageCheck pageCheck;
+
+    public void setPageCheck(PageCheck p) {
+        pageCheck = p;
+    }
+
+    private boolean checked(InspectProxy.Request r) {
+        PageCheck p = pageCheck;
+        return p != null && isDocument(r) && p.wants(r.host);
+    }
+
     @Override
     public boolean wantsIdentity(InspectProxy.Request r) {
         if (isAddon(r)) return false;
+        if (checked(r)) return true;
         if (kinds(r)) return true;
         if (isDocument(r) && videosBlockedOn(r.host)) return true;
         return isDocument(r) && (((restricted || youtubeAdScript != null || channelScripts != null) && isYoutube(r.host)) || pageScriptFor(r) != null);
@@ -548,6 +568,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     public boolean rewrites(InspectProxy.Request r, String contentType) {
         if (filtersPicture(r, contentType)) return true;
         if (isAddon(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return false;
+        if (contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html") && checked(r)) return true;
         if (kinds(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
         if (videosBlockedOn(r.host) && isDocument(r) && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
         if (pageScriptFor(r) != null && contentType.toLowerCase(java.util.Locale.ROOT).startsWith("text/html")) return true;
@@ -572,6 +593,16 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
             }
         }
         if (isAddon(r)) return body; // the icon's own scripts do all of this
+        PageCheck words = pageCheck;
+        if (words != null && !looksLikePicture(body) && checked(r)) {
+            String instead = null;
+            try {
+                instead = words.instead(r.url(), r.host, body);
+            } catch (RuntimeException e) {
+                // a page that could not be read is shown as before
+            }
+            if (instead != null) return instead.getBytes(StandardCharsets.UTF_8);
+        }
         boolean yt = restricted && isYoutube(r.host);
         String ads = youtubeAdScript != null && isYoutube(r.host) ? youtubeAdScript : null;
         String js = pageScriptFor(r);

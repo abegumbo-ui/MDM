@@ -1245,6 +1245,8 @@ export function normalizeConfig(input) {
     openWeb: c.openWeb === true,
     safeSearchOff: c.safeSearchOff === true,
     adultListOff: c.adultListOff === true,
+    // Sites no list knows yet are judged by the words on their own page (PageLook.java). Only while adult sites are closed.
+    pageLookOff: c.pageLookOff === true,
     searchOff: c.searchOff === true,
     // How our Browser looks: "classic" (dark, tabs on top) or "chrome" (white bar like Chrome).
     browserLook: c.browserLook === "chrome" ? "chrome" : "classic",
@@ -1685,6 +1687,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.chromePolicy = cfg.chromePolicy;
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
+  out.pageLook = !cfg.pageLookOff;
   out.assistKey = cfg.assistKey;
   out.clearSystemNotes = cfg.clearSystemNotes;
   out.fileNoAsk = cfg.fileNoAsk;
@@ -1957,6 +1960,7 @@ export function summarizeConfigChange(before, after) {
   if ((before.assistKey || "") !== (after.assistKey || "")) lines.push("Assistant button: " + ({ gemini: "only Gemini", off: "off" }[after.assistKey] || "the phone's own assistant"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
+  if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
   if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));
   if (JSON.stringify(before.fileAppsLet || {}) !== JSON.stringify(after.fileAppsLet || {})) lines.push("Apps from a file that may go online: " + (Object.keys(after.fileAppsLet || {}).join(", ") || "none"));
   if (!!before.inspectSkipGoogle !== !!after.inspectSkipGoogle) lines.push("Inspecting Google: " + (after.inspectSkipGoogle ? "skipped" : "on"));

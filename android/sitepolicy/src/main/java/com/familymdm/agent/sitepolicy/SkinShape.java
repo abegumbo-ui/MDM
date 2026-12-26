@@ -231,6 +231,16 @@ public final class SkinShape {
         return people > 0.05f;
     }
 
+    /** The same, straight from the model's answer. */
+    public static boolean somebody(float[] out) {
+        int n = 0;
+        for (int i = 0; i < SIDE * SIDE; i++) for (int k = 1; k < KINDS; k++) if (out[i * KINDS + k] > out[i * KINDS]) {
+            n++;
+            break;
+        }
+        return n > 0.05f * SIDE * SIDE;
+    }
+
     /** Two answers of the model about the same picture: for which share of the points do they name another kind (0..1)? */
     public static float different(float[] a, float[] b) {
         int n = Math.min(a.length, b.length) / KINDS, other = 0;
@@ -297,6 +307,28 @@ public final class SkinShape {
                 thing[i] = Math.max(thing[i], at(t, SIDE, SIDE, u, v));
             }
         }
+    }
+
+    /** One frame of a video: how certain each of VIDEO x VIDEO spots is skin (0..255). whole: of a person, clothes and hair too. */
+    public static final int VIDEO = 64;
+
+    public static byte[] video(float[] out, boolean whole) {
+        int k = SIDE / VIDEO;
+        byte[] spots = new byte[VIDEO * VIDEO];
+        for (int v = 0; v < VIDEO; v++) for (int u = 0; u < VIDEO; u++) {
+            double all = 0;
+            for (int y = 0; y < k; y++) for (int x = 0; x < k; x++) {
+                int i = ((v * k + y) * SIDE + u * k + x) * KINDS;
+                float max = out[i];
+                for (int n = 1; n < KINDS; n++) max = Math.max(max, out[i + n]);
+                if (out[i] >= max + 0f && max - Math.max(out[i + BODY], out[i + FACE]) > 6 && !whole) continue; // plainly not
+                double sum = 0;
+                for (int n = 0; n < KINDS; n++) sum += Math.exp(out[i + n] - max);
+                all += whole ? 1 - Math.exp(out[i] - max) / sum : (Math.exp(out[i + BODY] - max) + Math.exp(out[i + FACE] - max)) / sum;
+            }
+            spots[v * VIDEO + u] = (byte) Math.round(255 * all / (k * k));
+        }
+        return spots;
     }
 
     /** Where the marked points begin or end along one side (0..1), leaving out the outermost hundredth: stray points. */

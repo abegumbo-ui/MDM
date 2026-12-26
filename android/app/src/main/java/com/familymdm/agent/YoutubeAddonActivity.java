@@ -217,6 +217,7 @@ public class YoutubeAddonActivity extends Activity {
         CookieManager.getInstance().setAcceptCookie(true);
         CookieManager.getInstance().setAcceptThirdPartyCookies(w, true);
         w.setBackgroundColor(0xFF0F0F0F);
+        w.addJavascriptInterface(new SkinBridge(w), "MdmSkin");
         w.setWebViewClient(new Client());
         w.setWebChromeClient(new WebChromeClient() {
             @Override
@@ -245,6 +246,32 @@ public class YoutubeAddonActivity extends Activity {
             }
         });
         return w;
+    }
+
+    private static final java.util.concurrent.ExecutorService LOOKS = java.util.concurrent.Executors.newSingleThreadExecutor();
+
+    /** video_skin.js asks here where the skin is in a frame of the video. It gets an answer and nothing else, so any page may ask. */
+    private static final class SkinBridge {
+        private final WebView w;
+
+        SkinBridge(WebView w) {
+            this.w = w;
+        }
+
+        @android.webkit.JavascriptInterface
+        public void look(String id, String frame) {
+            if (id == null || !id.matches("\\d{1,9}")) return;
+            LOOKS.execute(() -> {
+                String said = VideoSkin.look(w.getContext(), frame);
+                w.post(() -> {
+                    try {
+                        w.evaluateJavascript("window.__mdmSkinSaid&&__mdmSkinSaid(" + id + "," + said + ")", null);
+                    } catch (Exception gone) {
+                        // the page was closed meanwhile
+                    }
+                });
+            });
+        }
     }
 
     // Where "back" goes from a page that did not open: the last page that did (not the web view's history,

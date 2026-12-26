@@ -355,6 +355,7 @@ public class AgentService extends Service {
         if (upd != null) o.put("appUpdates", upd);
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));
         o.put("heldWhy", AppCheck.reasons(this));
+        o.put("pageClosed", PageLook.report(this)); // sites closed because of their own words, for the dashboard's Open button
         o.put("installQueue", DashInstalls.report(this)); // the dashboard's install queue (apps sent from a Play link)
         o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));
         o.put("fileApps", AppOrigin.report()); // not from an app store: no internet until the parent says so

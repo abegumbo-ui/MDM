@@ -59,6 +59,7 @@ public class DownloadPlayerActivity extends Activity {
     private ScrollView below;
     private LinearLayout info, speedPill;
     private TextureView screen;
+    private VideoCover cover; // "Cover skin" or "No nudity"; null when videos are shown as they are
     private ImageView art, playButton, fullButton, leaveButton;
     private TextView clockText, topTitle, jumpLeft, jumpRight, speedText;
     private Line line;
@@ -135,6 +136,8 @@ public class DownloadPlayerActivity extends Activity {
             public void onSurfaceTextureUpdated(SurfaceTexture t) {
             }
         });
+        cover = VideoCover.of(this, screen);
+        if (cover != null) stage.addView(cover, new FrameLayout.LayoutParams(-1, -1, Gravity.CENTER));
         art = new ImageView(this);
         art.setScaleType(ImageView.ScaleType.FIT_CENTER);
         stage.addView(art, new FrameLayout.LayoutParams(-1, -1));
@@ -272,6 +275,7 @@ public class DownloadPlayerActivity extends Activity {
         lp.height = nh;
         lp.gravity = Gravity.CENTER;
         screen.setLayoutParams(lp);
+        if (cover != null) cover.setLayoutParams(new FrameLayout.LayoutParams(nw, nh, Gravity.CENTER));
     }
 
     private OrientationEventListener turn;
@@ -389,6 +393,10 @@ public class DownloadPlayerActivity extends Activity {
         videoW = videoH = 0;
         setTitle(o.optString("t"));
         screen.setVisibility(pictureless ? View.INVISIBLE : View.VISIBLE);
+        if (cover != null) {
+            cover.setVisibility(pictureless ? View.GONE : View.VISIBLE);
+            cover.fresh();
+        }
         art.setVisibility(View.VISIBLE); // until the first picture of the video is there
         YtUi.picture(art, id);
         line.set(0, 1);
@@ -607,6 +615,7 @@ public class DownloadPlayerActivity extends Activity {
     protected void onResume() {
         super.onResume();
         front = true;
+        if (cover != null) cover.start();
         registerReceiver(unplugged, new IntentFilter(AudioManager.ACTION_AUDIO_BECOMING_NOISY));
         main.removeCallbacks(quietCheck);
         main.removeCallbacks(modeCheck);
@@ -619,6 +628,7 @@ public class DownloadPlayerActivity extends Activity {
     protected void onPause() {
         super.onPause();
         front = false;
+        if (cover != null) cover.stop();
         main.removeCallbacks(modeCheck);
         keepPlace();
         boolean dark = !getSystemService(PowerManager.class).isInteractive();
