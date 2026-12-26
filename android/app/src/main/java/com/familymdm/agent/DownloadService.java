@@ -124,10 +124,9 @@ public class DownloadService extends Service {
         final String url = intent == null ? null : intent.getStringExtra("url");
         final boolean music = intent != null && intent.getBooleanExtra("music", false);
         final String wanted = intent == null ? null : intent.getStringExtra("quality");
-        final int id = startId;
         final String vid = url == null ? null : SitePolicy.youtubeVideoId(url);
         if (vid == null || isActive(vid)) { // a failed one can be tried again
-            if (JOBS.isEmpty()) stopSelf(id);
+            restIfDone();
             return START_NOT_STICKY;
         }
         final Job job = new Job(vid, music, wanted == null ? Downloads.quality(this) : wanted);
@@ -137,10 +136,30 @@ public class DownloadService extends Service {
             try {
                 if (!job.cancelled) download(url, job);
             } finally {
-                if (JOBS.isEmpty()) stopSelf(id);
+                restIfDone();
             }
         });
         return START_NOT_STICKY;
+    }
+
+    private static boolean running() {
+        for (Job j : JOBS.values()) if (!"error".equals(j.state)) return true;
+        return false;
+    }
+
+    /** Nothing is being downloaded any more (one that did not work stays in the list): the service ends, and its message goes with it. */
+    private void restIfDone() {
+        final Handler main = new Handler(Looper.getMainLooper());
+        final NotificationManager nm = getSystemService(NotificationManager.class);
+        main.post(() -> {
+            if (running()) return;
+            stopForeground(true);
+            nm.cancel(2);
+            stopSelf();
+        });
+        main.postDelayed(() -> { // the last progress may still have been on its way
+            if (!running()) nm.cancel(2);
+        }, 1500);
     }
 
     private void toast(final String s) {
@@ -213,11 +232,6 @@ public class DownloadService extends Service {
             job.error = reason(e.getMessage());
             Agent.addEvent(this, "error", "A download did not work: " + job.error);
             toast("The download did not work. Try again in a little while.");
-        } finally {
-            NotificationManager nm = getSystemService(NotificationManager.class);
-            boolean running = false;
-            for (Job j : JOBS.values()) if ("downloading".equals(j.state) || "waiting".equals(j.state)) running = true;
-            if (!running) nm.cancel(2);
         }
     }
 
