@@ -151,15 +151,23 @@ public class DownloadService extends Service {
     private void restIfDone() {
         final Handler main = new Handler(Looper.getMainLooper());
         final NotificationManager nm = getSystemService(NotificationManager.class);
-        main.post(() -> {
+        // A message that is still on its way when the service ends stays there for good, and only Android could take it away.
+        main.postDelayed(() -> {
             if (running()) return;
             stopForeground(true);
             nm.cancel(2);
             stopSelf();
-        });
-        main.postDelayed(() -> { // the last progress may still have been on its way
-            if (!running()) nm.cancel(2);
-        }, 1500);
+        }, Math.max(0, told + 900 - System.currentTimeMillis()));
+    }
+
+    private volatile long told;
+
+    /** The message with the progress, once a second at most (Android drops them when there are more). */
+    private void tell(Job job, int percent) {
+        long now = System.currentTimeMillis();
+        if (job.cancelled || percent > 0 && now - told < 1000) return;
+        told = now;
+        getSystemService(NotificationManager.class).notify(2, note(job.title, percent, job.id));
     }
 
     private void toast(final String s) {
@@ -255,8 +263,7 @@ public class DownloadService extends Service {
         job.title = info.optString("title", job.music ? "Song" : "Video");
         job.channel = info.optString("channel", info.optString("uploader", "")).replaceFirst(" - Topic$", "");
         job.seconds = Math.round(info.optDouble("duration", 0));
-        final NotificationManager nm = getSystemService(NotificationManager.class);
-        nm.notify(2, note(job.title, 0, vid));
+        tell(job, 0);
         String pic = savePicture(vid, info.optString("thumbnail", ""));
 
         File notes = new File(dir, vid + ".info");
@@ -292,7 +299,7 @@ public class DownloadService extends Service {
         int p = Math.max(0, Math.min(100, (int) Math.round(100 * whole)));
         if (p == job.percent) return;
         job.percent = p;
-        if (!job.cancelled) getSystemService(NotificationManager.class).notify(2, note(job.title, p, job.id));
+        tell(job, p);
     }
 
     /** One file, in pieces side by side; its part of the whole goes from "at" to "at + share". The slow way when YouTube refuses that. */
