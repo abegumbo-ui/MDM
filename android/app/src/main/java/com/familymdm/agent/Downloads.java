@@ -87,6 +87,84 @@ final class Downloads {
         return null;
     }
 
+    // ---------- downloads that were cut off (LockGuard updated itself, or the phone was turned off) ----------
+
+    private static final String OPEN = "downloadsOpen";
+    private static final int TRIES = 3;
+
+    private static JSONArray open(Context c) {
+        try {
+            return new JSONArray(Agent.prefs(c).getString(OPEN, "[]"));
+        } catch (Exception e) {
+            return new JSONArray();
+        }
+    }
+
+    /** This download was begun: written down until it is done, so that it can go on later. */
+    static synchronized void begun(Context c, String id, boolean music, String quality) {
+        try {
+            JSONArray a = open(c);
+            for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) return;
+            a.put(new JSONObject().put("id", id).put("music", music).put("q", quality));
+            Agent.prefs(c).edit().putString(OPEN, a.toString()).apply();
+        } catch (Exception ignored) {
+            // then it does not go on by itself
+        }
+    }
+
+    /** Done, cancelled, or it did not work and the person was told. */
+    static synchronized void ended(Context c, String id) {
+        JSONArray a = open(c), left = new JSONArray();
+        for (int i = 0; i < a.length(); i++) if (!id.equals(a.optJSONObject(i).optString("id"))) left.put(a.optJSONObject(i));
+        if (left.length() != a.length()) Agent.prefs(c).edit().putString(OPEN, left.toString()).apply();
+    }
+
+    private static boolean online(Context c) {
+        android.net.ConnectivityManager m = c.getSystemService(android.net.ConnectivityManager.class);
+        android.net.NetworkCapabilities n = m == null ? null : m.getNetworkCapabilities(m.getActiveNetwork());
+        return n != null && n.hasCapability(android.net.NetworkCapabilities.NET_CAPABILITY_VALIDATED);
+    }
+
+    private static final android.os.Handler LATER = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    /** LockGuard has just started: what was cut off goes on a little later, once there is internet, and only if it may still be downloaded. */
+    static void goOn(Context context) {
+        final Context c = context.getApplicationContext();
+        LATER.removeCallbacksAndMessages(null);
+        if (open(c).length() > 0) LATER.postDelayed(() -> goOnNow(c), 20_000);
+    }
+
+    private static void goOnNow(Context c) {
+        JSONArray a = open(c);
+        if (a.length() == 0) return;
+        if (!online(c)) {
+            LATER.postDelayed(() -> goOnNow(c), 60_000);
+            return;
+        }
+        for (int i = 0; i < a.length(); i++) {
+            JSONObject o = a.optJSONObject(i);
+            String id = o == null ? "" : o.optString("id");
+            if (id.isEmpty() || DownloadService.job(id) != null) continue;
+            DownloadService.clear(c, id); // the pieces of last time
+            if (o.optInt("tries") >= TRIES || find(c, id) != null) {
+                ended(c, id);
+                continue;
+            }
+            tried(c, id);
+            String why = request(c, "https://www.youtube.com/watch?v=" + id, o.optBoolean("music"), o.optString("q", quality(c)));
+            if (why != null) ended(c, id);
+        }
+    }
+
+    private static synchronized void tried(Context c, String id) {
+        try {
+            JSONArray a = open(c);
+            for (int i = 0; i < a.length(); i++) if (id.equals(a.getJSONObject(i).optString("id"))) a.getJSONObject(i).put("tries", a.getJSONObject(i).optInt("tries") + 1);
+            Agent.prefs(c).edit().putString(OPEN, a.toString()).commit();
+        } catch (Exception ignored) {
+        }
+    }
+
     static synchronized JSONArray list(Context c) {
         try (FileInputStream in = new FileInputStream(index(c))) {
             byte[] b = new byte[(int) index(c).length()];

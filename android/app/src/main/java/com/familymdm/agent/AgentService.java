@@ -94,6 +94,7 @@ public class AgentService extends Service {
         AppOrigin.start(this, before != 0); // apps that did not come from an app store
         AppBlocklist.start(this);
         ScreenTime.start(this);
+        Downloads.goOn(this); // a video that was being downloaded when this app was updated
         SelfSetup.watch(this); // the accessibility switch cannot be left off
         SelfSetup.connectSoon(this); // and on has to mean connected, also after an update
         FilterGuard.start(this); // the website filter cannot stay down (it did after an update, on the S25)

@@ -90,6 +90,7 @@ public class DownloadService extends Service {
 
     /** Stops a download (or removes a failed one from the list) and deletes its partial file. */
     static void cancel(android.content.Context c, String id) {
+        Downloads.ended(c, id);
         Job j = JOBS.remove(id);
         if (j == null) return;
         j.cancelled = true;
@@ -107,7 +108,7 @@ public class DownloadService extends Service {
     }
 
     /** Everything of this download that is not a finished file. */
-    private static void clear(android.content.Context c, String id) {
+    static void clear(android.content.Context c, String id) {
         File[] parts = Downloads.dir(c).listFiles((d, name) -> name.startsWith(id + ".") && !isFinishedName(c, id, name));
         if (parts != null) for (File f : parts) f.delete();
     }
@@ -131,6 +132,7 @@ public class DownloadService extends Service {
         }
         final Job job = new Job(vid, music, wanted == null ? Downloads.quality(this) : wanted);
         JOBS.put(vid, job);
+        Downloads.begun(this, vid, music, job.quality);
         POOL.execute(() -> {
             try {
                 if (!job.cancelled) download(url, job);
@@ -200,11 +202,13 @@ public class DownloadService extends Service {
             }
             if (job.cancelled) return;
             JOBS.remove(job.id);
+            Downloads.ended(this, job.id);
             Agent.addEvent(this, "app", (job.music ? "Downloaded a YouTube Music song: " : "Downloaded a YouTube video: ") + job.title);
             toast("Downloaded: " + job.title);
         } catch (Exception e) {
             if (job.cancelled) return; // cancelled on purpose: nothing went wrong
             clear(this, job.id);
+            Downloads.ended(this, job.id);
             job.state = "error";
             job.error = reason(e.getMessage());
             Agent.addEvent(this, "error", "A download did not work: " + job.error);
