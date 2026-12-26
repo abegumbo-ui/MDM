@@ -370,15 +370,6 @@ class MainActivity : WebViewExtActivity(), SharedPreferences.OnSharedPreferenceC
                 }
             })
         }
-        urlBarLayout.onHomeClickCallback = {
-            UiUtils.hideKeyboard(window, urlBarLayout)
-            webView.followUrl(sharedPreferencesExt.homePage)
-        }
-        urlBarLayout.onTabsClickCallback = {
-            UiUtils.hideKeyboard(window, urlBarLayout)
-            TabsActivity.keepPicture(this, webView)
-            startActivity(Intent(this, TabsActivity::class.java).putExtra(TabsActivity.FROM, taskId))
-        }
         urlBarLayout.onMoreButtonClickCallback = {
             UiUtils.hideKeyboard(window, urlBarLayout)
             menuDialog.adsLabel = Guard.adsMenuLabel(this, webView.pageHost)
@@ -466,7 +457,6 @@ class MainActivity : WebViewExtActivity(), SharedPreferences.OnSharedPreferenceC
     public override fun onPause() {
         Guard.setPageView(null)
         Guard.pause()
-        if (::webView.isInitialized) TabsActivity.keepPicture(this, webView)
         if (backgroundShortcutId == null) webView.onPause()
         super.onPause()
     }
@@ -474,7 +464,6 @@ class MainActivity : WebViewExtActivity(), SharedPreferences.OnSharedPreferenceC
     override fun onResume() {
         super.onResume()
         Guard.resume(this)
-        urlBarLayout.tabs = TabsActivity.count(this)
         Guard.setPageView(webView) // the page on screen: its time counts toward the site's daily allowance
         Updater.maybeCheck(this)
         if (backgroundShortcutId == null) webView.onResume()
@@ -532,7 +521,18 @@ class MainActivity : WebViewExtActivity(), SharedPreferences.OnSharedPreferenceC
     }
 
     private fun registerShortcuts() {
-        shortcutManager.removeAllDynamicShortcuts() // there was one for a private tab, which does not exist here
+        shortcutManager.dynamicShortcuts = listOf(
+            ShortcutInfo.Builder(this, "new_incognito_tab_shortcut")
+                .setShortLabel(getString(R.string.shortcut_new_incognito_tab))
+                .setLongLabel(getString(R.string.shortcut_new_incognito_tab))
+                .setIcon(Icon.createWithResource(this, R.drawable.shortcut_incognito))
+                .setIntent(
+                    Intent(this, MainActivity::class.java)
+                        .putExtra("extra_incognito", true)
+                        .setAction(Intent.ACTION_VIEW)
+                )
+                .build()
+        )
     }
 
     private fun showSearch() {
