@@ -14,10 +14,15 @@ final class Watermark extends Drawable {
     private final Drawable shield, lock;
 
     Watermark(Context c, int color, int ink) {
+        this(c, color, ink, false);
+    }
+
+    /** open: the padlock on the shield is open (the page that says that an app is unlocked). */
+    Watermark(Context c, int color, int ink, boolean open) {
         this.color = color;
         shield = c.getDrawable(R.drawable.ic_shield).mutate();
         shield.setTint(ink);
-        lock = c.getDrawable(R.drawable.ic_mark_lock).mutate();
+        lock = c.getDrawable(open ? R.drawable.ic_mark_unlock : R.drawable.ic_mark_lock).mutate();
         lock.setTint(color);
     }
 

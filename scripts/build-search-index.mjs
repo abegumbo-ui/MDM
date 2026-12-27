@@ -40,6 +40,9 @@ function collect(el, g, s, out, cardTitle) {
   const own = el.attrs && el.attrs["data-index"];
   if (own) { out.push([own, g, s, el.attrs["data-about"] || ""]); return; }
   let title = cardTitle;
+  // A line of the time rules (Bedtime, School time...): its name, and what is set.
+  const rule = el.attrs && el.attrs["data-rule"];
+  if (rule) { out.push([rule, g, s, el.attrs["data-about"] || ""]); title = rule; }
   if (cls.includes(" card ")) collect.label = ""; // a name from outside the card is never a drop-down's name
   if (cls.includes(" card ")) {
     const h2 = find(el, (c) => c.tagName === "h2");

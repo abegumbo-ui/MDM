@@ -79,7 +79,7 @@ final class ClosedTime {
             if (pause != null) {
                 long from = pause.optLong("from"), until = pause.optLong("until");
                 int m = (int) Math.max(1, Math.round((until - from) / 60000.0));
-                return new ClosedTime("Time for a break", "Your parent paused " + label + " for " + Requests.words(m) + ". It opens again by itself.", from, until);
+                return new ClosedTime("Time for a break", "You have been on " + label + " for a while. Take a breather: " + Requests.words(m) + " without it. It opens again by itself.", from, until);
             }
             JSONObject schedules = policy.optJSONObject("schedules"), w = schedules == null ? null : schedules.optJSONObject(pkg);
             if (w != null && !PolicyApplier.withinSchedule(w)) {
@@ -98,7 +98,7 @@ final class ClosedTime {
             JSONObject st = policy.optJSONObject("screenTime");
             int limit = SchedulesActivity.limitToday(st, pkg, dow);
             boolean usedUp = limit > 0 && SchedulesActivity.usedByApp(c).optInt(pkg, 0) >= limit;
-            JSONObject school = st == null ? null : st.optJSONObject("schoolTime");
+            JSONObject school = ScreenTime.at(st, "schoolTime", dow, Calendar.getInstance().get(Calendar.HOUR_OF_DAY) * 60 + Calendar.getInstance().get(Calendar.MINUTE));
             if (!usedUp && school != null && Agent.prefs(c).getBoolean("schoolNow", false)) {
                 long from = midnight + SchedulesActivity.minutesOf(school.optString("from")) * 60_000L, until = midnight + SchedulesActivity.minutesOf(school.optString("to")) * 60_000L;
                 if (until <= now) until += 86400_000L;
@@ -143,12 +143,15 @@ final class ClosedTime {
         final TextView left = Ui.text(a, "", 64, true, s.ink);
         left.setFontFeatureSettings("tnum");
         left.setIncludeFontPadding(false);
-        left.setSingleLine(true);
-        box.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        // As large as fits on one line: "9:41", but also "1 day 10:14:22".
+        left.setMaxLines(1);
+        left.setGravity(Gravity.BOTTOM | Gravity.START);
+        left.setAutoSizeTextTypeUniformWithConfiguration(24, 64, 1, android.util.TypedValue.COMPLEX_UNIT_SP);
+        box.addView(left, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, Math.round(android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 74, a.getResources().getDisplayMetrics()))));
         boolean today = android.text.format.DateUtils.isToday(until);
         String when = until - System.currentTimeMillis() > 86400_000L ? new java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(new java.util.Date(until)) + " at " : "";
         String end = !today && when.isEmpty() && midnight(until) ? "midnight" : when + Ui.time(a, until);
-        TextView word = Ui.text(a, "until it opens, at " + end, 15, false, s.soft(0.66f));
+        TextView word = Ui.text(a, "until it opens, " + (when.isEmpty() ? "at " : "") + end, 15, false, s.soft(0.66f));
         Ui.add(box, word, 6);
         final FrameLayout track = new FrameLayout(a);
         track.setBackground(Ui.shape(s.soft(0.16f), Ui.dp(a, 3), 0, 0));
@@ -196,10 +199,10 @@ final class ClosedTime {
         return c.get(Calendar.HOUR_OF_DAY) == 0 && c.get(Calendar.MINUTE) == 0;
     }
 
-    /** "9:41", "3:12:08", "2 days 4 h". */
+    /** "9:41", "3:12:08", "1 day 10:14:22". */
     static String words(long ms) {
         long s = (ms + 999) / 1000, h = s / 3600;
-        if (h >= 48) return h / 24 + " days" + (h % 24 > 0 ? " " + h % 24 + " h" : "");
+        if (h >= 24) return h / 24 + (h < 48 ? " day " : " days ") + String.format(java.util.Locale.US, "%d:%02d:%02d", h % 24, s / 60 % 60, s % 60);
         return h > 0 ? String.format(java.util.Locale.US, "%d:%02d:%02d", h, s / 60 % 60, s % 60) : String.format(java.util.Locale.US, "%d:%02d", s / 60, s % 60);
     }
 

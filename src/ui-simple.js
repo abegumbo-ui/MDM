@@ -163,18 +163,10 @@ function simpleYtPage(box,d){
 
 /* ----- time ----- */
 function simpleTimePage(box,d){
- const c=d.config,st=c.screenTime||(c.screenTime={}),bed=st.bedtime;
- const card=h('div',{class:'card'});
- card.append(simpleSwitch('Bedtime','The phone closes. The apps below still open.',!!bed,function(on){st.bedtime=on?{days:[0,1,2,3,4,5,6],from:'22:00',to:'07:00'}:null;simpleSave(d,on?'Bedtime is on: 10:00 PM to 7:00 AM.':'No bedtime.')}));
- if(bed)bedEditor(card,d,function(msg){return simpleSave(d,msg)});
- const lim=h('select',{'aria-label':'Time each day'}),have=[[0,'No limit'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
- if(st.dailyLimit&&!have.some(function(x){return x[0]===st.dailyLimit}))have.push([st.dailyLimit,fmtMin(st.dailyLimit)]);
- for(const o of have)lim.append(new Option(o[1],o[0]));lim.value=String(st.dailyLimit||0);
- lim.onchange=function(){if(!limitOk(d,Number(lim.value))){lim.value=String(st.dailyLimit||0);return}st.dailyLimit=Number(lim.value);simpleSave(d,st.dailyLimit?fmtMin(st.dailyLimit)+' a day.':'No daily limit.')};
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time each day'),h('div',{class:'mute'},(usedToday(d)?'Used today: '+fmtMin(usedToday(d))+'. ':'')+'When it is used up, the phone closes until midnight.')),lim));
- box.append(card);
- const locked=h('div',{class:'card'},h('h2',null,'Apps on the locked screen'));lockPicker(locked,d,function(msg){return simpleSave(d,msg)});box.append(locked);
- simpleMore(box,'School time, single apps, other days',function(){goTo('time','limits')})}
+ timeRows(box,d,function(msg){return simpleSave(d,msg)});
+ simpleMore(box,'Websites, shared time, focus times and chores',function(){goTo('time','limits')});
+ const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
+ if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
 function simpleMore(box,text,go){const b=h('button',{type:'button',class:'ctl slim more1'},h('span',{class:'grow'},text),h('span',{class:'mute'},'›'));b.onclick=function(){go();window.scrollTo(0,0)};box.append(b)}
 

@@ -116,7 +116,7 @@ function controlsList(d){
  const parental=[
   {title:'Screen time per day',on:!!st.dailyLimit,text:st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No daily limit',group:'time',go:g('time','limits')},
   {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+bedText(st.bedtime):'Not set',group:'time',go:g('time','hours')},
-  {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','hours')},
+  {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only some apps '+bedText(st.schoolTime):'Not set',group:'time',go:g('time','hours')},
   {title:'Time limits for single apps',on:nLimits>0,text:nLimits?word(nLimits,'app has','apps have')+' a limit':'None set',group:'apps',go:g('apps')},
   {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time','limits')},
   {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'kind of app','kinds of apps'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
@@ -292,7 +292,7 @@ function renderSchedules(box,dv){
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
  const hours=function(){goTo('time','limits');window.scrollTo(0,0)};
  if(st.bedtime)rows.push(['Bedtime','Locked '+bedText(st.bedtime),hours]);
- if(st.schoolTime)rows.push(['School time','Only the basics '+hoursText(st.schoolTime),hours]);
+ if(st.schoolTime)rows.push(['School time','Only the basics '+bedText(st.schoolTime),hours]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goTo('internet','appnet')}])}
  for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser','sites');window.scrollTo(0,0)}]);

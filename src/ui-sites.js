@@ -207,7 +207,7 @@ function pauseButton(d){
  const paused=(c.restrictionsOffUntil||0)>now||(c.pauseUntil||0)>now;
  const left=Math.max(c.restrictionsOffUntil||0,c.pauseUntil||0);
  const b=h('button',{type:'button',class:'pp'+(paused?' on':''),title:paused?'Everything is paused until '+hhmm(left)+'. Tap to turn it all back on.':'Pause every restriction on this phone for a while'},
-  paused?'▶':'⏸',h('span',{class:'t'},paused?' Resume (until '+hhmm(left)+')':' Pause'));
+  svgIcon(paused?'resume':'pausebars','currentColor'),h('span',{class:'t'},paused?' Resume (until '+hhmm(left)+')':' Pause'));
  if(!can('time')&&!can('internet'))return h('span');
  b.onclick=async function(){
   try{

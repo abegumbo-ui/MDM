@@ -206,7 +206,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
     vm.runInContext("appQuick(devices[0],{p:'com.q.allowed',l:'Allowed App'},'block',__save)", ctx);
     assert.equal(vm.runInContext("devices[0].config.apps['com.q.allowed'].mode", ctx), "block", "the cross blocks an allowed app");
     vm.runInContext("appQuick(devices[0],{p:'com.q.blocked',l:'Blocked App'},'schedule',__save)", ctx);
-    assert.equal(vm.runInContext("JSON.stringify(devices[0].config.apps['com.q.blocked'].schedule.days)", ctx), "[1,2,3,4,5]", "the clock allows it on weekdays to start with");
+    assert.equal(vm.runInContext("JSON.stringify([devices[0].config.apps['com.q.blocked'].schedule,schedDraft['com.q.blocked'].days.length,__saved.length])", ctx), "[null,7,2]", "the clock lets the parent choose the hours; nothing is sent before that");
     assert.equal(vm.runInContext("appSel", ctx), "com.q.blocked", "and opens its settings to change the hours");
     vm.runInContext("(function(){var s=JSON.parse(__snap2),d=devices[0];d.packages=s.p;d.config.apps=s.a;appSel=null})()", ctx);
   }

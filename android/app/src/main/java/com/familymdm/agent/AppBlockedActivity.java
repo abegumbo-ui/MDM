@@ -336,8 +336,9 @@ public class AppBlockedActivity extends Screen {
         Drawable d = MyAppsActivity.iconOf(getPackageManager(), pkg);
         if (d != null) s.openApp(d);
         String l = MyAppsActivity.labelOf(getPackageManager(), pkg);
-        s.title((l == null ? "It" : l) + " is open");
-        s.mainOrClose("Open", v -> {
+        s.title((l == null ? "It" : l) + " is unlocked");
+        s.text("You can use it now.");
+        s.mainOrClose("Open " + (l == null || l.length() > 18 ? "it" : l), v -> {
             startActivity(go.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
             finish();
         }, v -> leave());
