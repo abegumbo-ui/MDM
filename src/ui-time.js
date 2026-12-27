@@ -278,7 +278,7 @@ function renderSiteLimits(m,dv,st,save){
  const today=Object.keys(dv.usage||{}).sort().pop();
  for(const s of ((dv.usage||{})[today]||{}).sites||[])used[s.h]=s.m;
  const card=h('div',{class:'card'},h('h2',null,'Time on a site, every day'),
-  h('div',{class:'mute'},'Give a site an allowance that starts again every morning: for example YouTube for 2 hours every day (not 2 hours from when you approved it). When it is used up a full screen says "Your time is up", with a button to ask you for more, until midnight. Counted on the phone while the site is on screen in our YouTube icon, our Browser, Chrome, Samsung Internet, Firefox, Edge, Brave and Opera.'));
+  h('div',{class:'mute'},'For example YouTube, 2 hours every day (not 2 hours from when you approved it). Then it closes until midnight, and they can ask for more. Counted in our apps, Chrome, Samsung Internet, Firefox, Edge, Brave and Opera.'));
  const times=[[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours']];
  const words=function(mins){const t=times.find(function(x){return x[0]===mins});return t?t[1]:mins+' minutes'};
  // YouTube, everywhere: one allowance shared by the YouTube app, Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser above.
@@ -469,7 +469,7 @@ function renderStore(m,dv){
   sw(blocked,async function(v){
    if(v)dv.config.apps[PKG]={mode:'block',label:'Google Play Store'};else delete dv.config.apps[PKG];
    try{await saveConfigFor(dv,v?'The Play Store closes '+pickup()+'.':'The Play Store is no longer blocked.')}catch(e){snack(e.message,1)}render()})));
- if(blocked)card.append(simpleSwitch('Keep it working in the background','Some apps ask the Play Store something each time they open (bank apps, Techloq) and stop with "Something went wrong" when it is gone. With this on those apps work. The Play Store stays closed: its icon shows your block page, and nothing can be installed from it.',!!dv.config.storeBackground,async function(on){dv.config.storeBackground=on;try{await saveConfigFor(dv,on?'The closed Play Store keeps working in the background.':'The closed Play Store is completely off again.')}catch(e){snack(e.message,1)}render()}));
+ if(blocked)card.append(simpleSwitch('Keep it working in the background','For apps that say “Something went wrong” without the Play Store, like some bank apps. The store itself stays closed.',!!dv.config.storeBackground,async function(on){dv.config.storeBackground=on;try{await saveConfigFor(dv,on?'The closed Play Store keeps working in the background.':'The closed Play Store is completely off again.')}catch(e){snack(e.message,1)}render()}));
  const send=function(label,type,args){return btn(label,'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone does it '+pickupNext()+'.');load()})};
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Open it for a while'),
   h('div',{class:'row',style:'margin-top:8px'},send('15 minutes','openStore',{minutes:15}),send('1 hour','openStore',{minutes:60}),send('2 hours','openStore',{minutes:120}),timeBtn('Other time…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('Play Store opens for '+fmtMin(m)+'. The phone does it '+pickupNext()+'.');load()}),send('Until I close it','openStore',{minutes:0}),send('Close now','closeStore')));
@@ -479,7 +479,7 @@ function renderStore(m,dv){
   h('div',{class:'row',style:'margin-top:8px'},mins,btn('Get a code','',async function(){
    const r=await call('POST','/api/codes',{type:'playstore',deviceId:dv.id,minutes:parseInt(mins.value,10)});
    out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens the Play Store for '+r.minutes+' minutes.'))})),out);
- card.append(h('div',{class:'mute small',style:'margin-top:10px'},'While it is open, the phone also lifts "block installing apps" if you had that on, and puts it back afterwards. With "approve new apps" on, anything they install stays hidden until you approve it.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Installing apps works while it is open. With “approve new apps” on, what they install waits for you.'));
  m.append(card)}
 
 /* ---------- which buttons the person sees on the phone's own menu ---------- */
@@ -499,9 +499,9 @@ function renderInspection(m,dv){
  if(dv.isBrowser){m.append(h('div',{class:'card'},h('div',{class:'mute'},'This only applies to phones managed by the Agent app.')));return}
  const on=dv.config.tlsInspectionOff!==true;
  const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},'Browser inspection (advanced)'),h('span',{class:'chip '+(on?'warn':'')},on?'On':'Off')),
-  h('div',{class:'mute'},'Lets this phone filter what is on a web page, not just which site it is, in Chrome and other browsers (not only our own). Today that means Restricted YouTube everywhere: set it under Websites → What opens, and it then also applies in Chrome.'));
+  h('div',{class:'mute'},'Filters what is on a page, not just which site it is, in Chrome and other browsers.'));
  const row=h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Look inside browsers\' secure pages on this phone'),
-  h('div',{class:'mute'},'On by itself on every phone, so the filter can look inside browsers\' secure pages (what it does with them is set under Filter level). Only you can turn it off, here. The Agent gives this phone its own certificate and runs a small filter inside the Agent. While it is on the child cannot remove the certificate (Android then also stops them changing their own screen lock: set it from Locks and codes → Locks). Android shows a "network may be monitored" notice; apps cannot hide it.')),
+  h('div',{class:'mute'},'On by itself. Only you can turn it off, here. It puts LockGuard’s own certificate on the phone, so Android says the “network may be monitored”, and the child can’t change the screen lock there: set it under Locks and codes.')),
   sw(on,async function(v){
    if(v&&!confirm('Turn on browser inspection for this phone?\n\n• The Agent installs a certificate of its own, made on this phone. Its key cannot be copied off the phone.\n• While on, the filter can see everything in browsers on this phone, including passwords typed on web pages, except sites on the skip list below.\n• Some sites and apps may stop working or show certificate warnings. Apps other than browsers are mostly not affected.\n• Turning it off removes the certificate again.\n\nThis is untested on real phones so far: try it on one phone first.')){render();return}
    dv.config.tlsInspection=v;dv.config.tlsInspectionOff=!v;
@@ -509,16 +509,16 @@ function renderInspection(m,dv){
    render()}));
  card.append(row);
  card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Do not look inside Google (stops "are you a robot?")'),
-  h('div',{class:'mute small'},'Through the filter Google can think the phone is a robot and keep asking. With this on, Google (search, Gmail, Drive) is left alone. SafeSearch is still forced and a bad search is still caught on the phone\'s screen. Switch it off if you need the Images tab blocked in Chrome.')),
+  h('div',{class:'mute small'},'Google is left alone, so it stops asking. SafeSearch stays on. Switch this off to block the Images tab in Chrome.')),
   sw(dv.config.inspectSkipGoogle!==false,async function(v){dv.config.inspectSkipGoogle=v;try{await saveConfigFor(dv,v?'Google is left alone.':'Google is looked inside again.')}catch(e){snack(e.message,1)}render()})));
  const ta=h('textarea',{rows:4,style:'width:100%;margin-top:8px',placeholder:'one site per line, e.g. mybank.com'});
  ta.value=(dv.config.inspectBypass||[]).join('\n');
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Never look inside these sites'),
-  h('div',{class:'mute'},'Banks, payment sites and anything that stops working when inspected. Common bank and payment sites (Chase, Bank of America, Wells Fargo, PayPal, Venmo, Zelle, IRS and others) are already skipped; add more here.'),ta,
+  h('div',{class:'mute'},'For banks and sites that stop working. The common banks and payment sites are already on it.'),ta,
   h('div',{style:'margin-top:8px'},btn('Save list','tonal',async function(){
    dv.config.inspectBypass=ta.value.split(/\s+/).map(function(x){return x.trim().toLowerCase()}).filter(Boolean);
    await saveConfigFor(dv,'Saved. The Agent picks it up at its next check-in.');render()})));
- card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Needs the phone to be managed by the Agent (device owner). Check Activity → Phone log for "Browser inspection turned on". If browsing ever fails on the phone, turn this off.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},'If pages stop opening on the phone, turn this off.'));
  m.append(card)}
 /** What can be chosen for the pictures and, separately, the videos of one allowed site. Filter = checked on the phone before it shows, skin covered. */
 /** In plain words, how much of the web an allowed site opens. */
@@ -537,7 +537,7 @@ function renderSitesEditor(m,dv){
   if(channel){await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+channel,id:channel,label:'YouTube channel '+channel});url.value='';return}
   if(isYoutubeUrl(link)&&type.value==='domain'&&!confirm('This would allow ALL of YouTube, including its home page, search and every video. To allow only one channel, paste the channel\'s @handle link instead; to allow one video, paste the video link and choose "Exact page only". Allow all of YouTube anyway?'))return;
   await addSite(dv,{type:type.value,url:link,label:hostOfUrl(link)});url.value=''})),allowForPicker());
- top.append(h('div',{class:'mute small',style:'margin-top:8px'},'YouTube: paste a channel link like youtube.com/@channelname to allow that channel\'s videos only, or a video link (with "Exact page only") to allow just that video. Anything else on YouTube stays blocked.'));
+ top.append(h('div',{class:'mute small',style:'margin-top:8px'},'For YouTube, paste a channel link to allow the channel, or a video link with “Exact page only” for one video.'));
  m.append(top);
 
  const list=h('div',{class:'card'});
@@ -587,7 +587,7 @@ function renderSiteCode(m,dv){
  const out=h('div',{style:'margin-top:10px'});
  const mins=h('select',null,...[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['1440','A whole day']].map(function(o){return h('option',{value:o[0],selected:o[0]==='60'},o[1])}));
  m.append(h('div',{class:'card'},h('h2',null,'Website code'),
-  h('div',{class:'mute'},'Make a code that opens one blocked website for a while. On the phone they tap "I have a code" on the blocked page (or Ask → I have a code → Open a website) and type it. Works once, only on this phone, for one hour after you make it. Adult sites never open with a code.'),
+  h('div',{class:'mute'},'They type it on the blocked page. It works once, on this phone, within an hour. Adult sites never open with a code.'),
   h('div',{class:'row',style:'margin-top:8px;align-items:center;gap:8px'},h('span',null,'Open for'),mins,
    btn('Make a website code','',async function(){
     try{const r=await call('POST','/api/codes',{type:'freebrowse',deviceId:dv.id,minutes:parseInt(mins.value,10)});
@@ -847,15 +847,15 @@ function renderYoutubeBrowser(m,dv){
  m.append(card);
  if(picks){renderYtAllowed(m,dv);renderYoutubeSearch(m,dv)}
  if(picks)m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Let them search YouTube and ask for videos'),
-  h('div',{class:'mute'},'With "Only what I allow": YouTube search works. Videos that are not allowed show only their title, no picture, with an "Ask for access" button that sends you a request. Off: search is blocked.')),
+  h('div',{class:'mute'},'Search shows only the titles of videos you did not allow, with a button to ask. Off: no search.')),
   sw(!c.youtubeSearchOff,function(on){c.youtubeSearchOff=!on;save(on?'They can search YouTube and ask for videos.':'YouTube search is blocked.')})),
   c.youtubeSearchOff?null:(function(){const seg=h('div',{class:'choice'});
    for(const [v,l] of YT_SEARCH_PICS){const b=h('button',{type:'button',class:(c.youtubeSearchPictures||'hide')===v?'on':''},l);
     b.onclick=function(){c.youtubeSearchPictures=v;save(YT_SEARCH_PICS_SAVED[v])};seg.append(b)}
    return h('div',null,h('div',{class:'mute small',style:'margin-top:10px'},'Pictures (thumbnails) of the videos in search results that are not allowed yet:'),seg,
-    h('div',{class:'mute small',style:'margin-top:6px'},'"Show them as they are" is plain YouTube search: every result shows its normal picture and title. A video that is not allowed still cannot be played; it has an "Ask for access" button.'))})()));
+    h('div',{class:'mute small',style:'margin-top:6px'},'Every result shows its picture and title. A video you did not allow still can’t be played.'))})()));
  if(!dv.isWindows)m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Allow signing in to YouTube'),
-  h('div',{class:'mute'},'Off by default: the Sign in button leads to "This part of YouTube is not allowed". Turn it on only when the child may sign in with their account (in our Browser and the YouTube icon).')),
+  h('div',{class:'mute'},'Off: signing in is closed. Turn it on only if the child may use their own account.')),
   sw(c.youtubeSignIn===true,function(on){c.youtubeSignIn=on;save(on?'Signing in to YouTube is allowed.':'Signing in to YouTube is not allowed.')}))));
  const msg=h('input',{type:'text',class:'grow',maxlength:'200',placeholder:'Sorry, YouTube is not available right now. Ask your administrator to open it.',value:c.youtubeOffMessage||''});
  if(eff==='blocked')m.append(h('div',{class:'card'},h('h2',null,'When YouTube is off'),h('div',{class:'mute'},'What the child sees instead of YouTube. Leave empty for the standard message.'),

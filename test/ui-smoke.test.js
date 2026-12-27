@@ -387,7 +387,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   // Pages that fill themselves in after asking the server: open them again and read them once that is done.
   for (const page of ["templates", "settings"]) {
     tryRender(page, `tab='${page}';openId=null;openBrowserId=null;render()`);
-    await new Promise((r) => setTimeout(r, 200));
+    await new Promise((r) => setTimeout(r, 200)); for (let i = 0; i < 100 && reg.get("main").textContent.includes("Loading…"); i++) await new Promise((r) => setTimeout(r, 50)); // a busy computer needs longer
     seen[page] = reg.get("main").textContent;
   }
   assert.deepEqual(errors, [], "no tab threw an error");

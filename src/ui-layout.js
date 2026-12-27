@@ -147,7 +147,7 @@ function renderApkInstall(m,dv){
 /** Every permission for an app that is already on the phone. */
 function renderGivePermissions(m,dv){
   const permBox=h('div',{class:'card'},h('h2',null,'Give an app every permission'),
-   h('div',{class:'mute'},'Camera, microphone, location, contacts, call log, notifications and the rest are given and locked (they cannot be taken back on the phone). Its accessibility service and notification access are switched on. Special access that Android lets no manager give directly (draw over other apps, usage access, all files, change settings, alarms, battery) is switched on by the phone itself: it opens that switch and flips it, so the screen needs to be on and unlocked; a locked phone does it the next time it is unlocked. The result shows in the activity log.'));
+   h('div',{class:'mute'},'The app gets everything it can ask for, and it can’t be taken back on the phone. Some of it needs the screen on and unlocked; the phone finishes by itself. The result is in the activity log.'));
   const permSel=h('select',{style:'flex:1;min-width:200px'});permSel.append(new Option('Choose an app…',''));
   for(const a of (dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}).slice().sort(function(x,y){return String(x.l||x.p).localeCompare(String(y.l||y.p))}))permSel.append(new Option((a.l||a.p)+' ('+a.p+')',a.p));
   permBox.append(h('div',{class:'row',style:'margin-top:10px;gap:8px;flex-wrap:wrap'},permSel,btn('Give every permission','',async function(){
@@ -180,7 +180,7 @@ function renderPhoneCodes(m,dv){
 function renderKiosk(m,dv){
   const hsCard=h('div',{class:'card'},h('h2',null,'Home screen mode'));
   hsCard.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only allowed apps can be opened'),
-   h('div',{class:'mute'},'The agent becomes this phone\'s home screen and shows only the apps you set to Allow, with your logo and your custom icons, plus a "Settings" tile that always shows regardless of the Allow list (see Settings Menu below -- it\'s the only way to reach any part of Settings while this is on). An app set to Block is fully switched off, same as always; one left at Default or set to Soft block just has no icon here and stays installed and running in the background. Calls and texts still work. On or off, nothing in between: the master code on the phone (Administrator) can turn it off there too, and that reaches this switch on the next sync, same as every other setting here.')),
+   h('div',{class:'mute'},'Only the apps you allow show on the home screen, plus Settings. Calls and texts still work. An app you did not allow has no icon but stays installed. The master code on the phone can turn this off too.')),
    sw(dv.config.homeScreen,async function(on){
     if(on&&!confirm('Turn on Home screen mode on this phone? First make sure the apps the person needs (phone, messages, maps…) are set to Allow on the Apps tab, because only those will appear.')){render();return}
     dv.config.homeScreen=on;
@@ -193,7 +193,7 @@ function renderKiosk(m,dv){
    sw(dv.config.hideKioskAdmin,async function(on){dv.config.hideKioskAdmin=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})));
   m.append(hsCard);
   const smCard=h('div',{class:'card'},h('h2',null,'Settings Menu'),
-   h('div',{class:'mute'},'The disguised "Settings" tile home screen mode always shows, whatever the Allow list says -- the only way to reach any part of Settings while it\'s on. Which categories it shows and where each one links to is set up on the phone itself (most need no setup at all; a few manufacturer-only screens need a one-time "Learn" there). Same place as Phone settings → Settings menu, shown here too since it\'s part of how home screen mode actually works.'));
+   h('div',{class:'mute'},'What opens under Settings on the home screen. It always shows, and it is the only way to Settings while this is on. Choose its parts on the phone itself.'));
   smCard.append(h('div',{style:'margin-top:8px'},btn('Open Phone settings → Settings menu','outline',function(){goTo('device','menu')})));
   m.append(smCard);
  if(!dv.config.homeScreen)return;

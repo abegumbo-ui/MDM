@@ -130,7 +130,7 @@ function renderSharedTime(m,dv){
  const minSel=function(v,onpick){const s=h('select');for(const o of DAY_MIN_CHOICES)s.append(new Option(o[1]+' a day',String(o[0])));
   if(v&&!DAY_MIN_CHOICES.some(function(o){return o[0]===v}))s.append(new Option(fmtMin(v)+' a day',String(v)));s.value=String(v||60);if(onpick)s.onchange=function(){onpick(parseInt(s.value,10))};return s};
  const appSel=function(skip){const s=h('select',{style:'flex:1;min-width:170px'});s.append(new Option('Choose an app…',''));for(const a of pkgs.filter(function(x){return !skip.includes(x.p)&&!x.s}))s.append(new Option(a.l||a.p,a.p));return s};
- const card=h('div',{class:'card'},h('h2',null,'Shared time for app groups'),h('div',{class:'mute'},'Several apps share one allowance, for example all games together 1 hour a day. When the group has used it, every app in the group closes until midnight. An app can still have its own limit as well.'));
+ const card=h('div',{class:'card'},h('h2',null,'Shared time for app groups'),h('div',{class:'mute'},'For example all games together, 1 hour a day. When it is used up they all close until midnight.'));
  list.forEach(function(g,i){
   const set=function(patch,msg){const n=list.slice();n[i]=Object.assign({},g,patch);save(n,msg)};
   const box=h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:14px;padding-top:12px'});
@@ -235,7 +235,7 @@ function renderAppSiteBlocks(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const map=c.appSiteBlocks||{},pkgs=Object.keys(map);
  const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
- const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'A site closed inside one app only, also in that app\'s built-in browser: for example youtube.com inside Instagram, while YouTube itself still works. The same lists are on each app\'s page under Apps.'));
+ const card=h('div',{class:'card'},h('h2',null,'Sites blocked in single apps ('+pkgs.length+')'),h('div',{class:'mute'},'For example youtube.com inside Instagram, while YouTube itself still works.'));
  for(const p of pkgs){
   const open=btn('App settings','outline',function(){appSel=p;goTo('apps');scrollToAppDetail()});
   card.append(h('div',{style:'border-top:1px solid var(--outline-variant);margin-top:12px;padding-top:10px'},h('div',{class:'row',style:'align-items:center'},h('div',{class:'grow',style:'font-weight:500'},labelOf(p)),open),appSitesEditor(dv,p,labelOf(p),save)))}
@@ -287,7 +287,7 @@ function renderDataLimits(m,dv){
  const c=dv.config,lim=c.dataLimits||{},save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
  const amount=function(mb){return mb>=1024?(Math.round(mb/102.4)/10)+' GB':mb+' MB'};
- const card=h('div',{class:'card'},h('h2',null,'Daily data limit per app'),h('div',{class:'mute'},'Wi-Fi and mobile data together. Once an app has used its amount for the day it has no internet until midnight; it still opens and works offline. A video app uses about 1 GB an hour.'));
+ const card=h('div',{class:'card'},h('h2',null,'Daily data limit per app'),h('div',{class:'mute'},'When an app has used its amount it has no internet until midnight. Video uses about 1 GB an hour.'));
  for(const p of Object.keys(lim))card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},labelOf(p)),h('div',{class:'mute small'},amount(lim[p])+' a day')),
   btn('Remove','outline',function(){const n=Object.assign({},lim);delete n[p];c.dataLimits=n;save(labelOf(p)+': no data limit.')})));
  const pick=h('select',{style:'flex:2;min-width:160px'});pick.append(new Option('Choose an app…',''));
@@ -360,7 +360,7 @@ function hoursText(s){if(!s||!s.days)return '';const d=s.days.slice().sort().joi
 /** Internet for each app: filtered, not filtered, none (it still opens and works offline), Wi-Fi only, or only at set hours. */
 function renderAppFilterModes(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Choose for each app. Whatever you choose, the app itself still opens and works offline: only its connection changes. "Not filtered" helps when the filter breaks an app you trust.'));
+ const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Only the app’s internet changes. The app itself still opens.'));
  const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{},ai=c.appInternet||{};
  const OPTS=[['normal','Filtered'],['skip','Not filtered'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
  const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:!appFiltered(c,p)?'skip':'normal'};
@@ -369,10 +369,10 @@ function renderAppFilterModes(m,dv){
   if(mode==='normal')fo.add(p);else if(mode==='skip')ns.add(p);else if(mode==='nonet')nb[p]={paused:false};else if(mode==='wifi')na[p]={mode:'wifi'};else if(mode==='hours')na[p]=Object.assign({mode:'hours'},hours);
   c.filterSkipApps=[...ns];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na};
  // No filter, no apps: off by default.
- card.append(simpleSwitch('Freeze apps if the filter stops','If the filter is off for more than 20 seconds, every app of their own stops opening until it’s back. Calls, texts, Settings and the apps set to Not filtered keep working.',
+ card.append(simpleSwitch('Freeze apps if the filter stops','Their apps close until the filter is back. Calls, texts, Settings and apps set to Not filtered keep working.',
   !!c.freezeOnVpnDrop,function(on){c.freezeOnVpnDrop=on;save(on?'Apps freeze if the filter stops.':'Apps keep working if the filter stops.')}));
  // The default for apps with no choice of their own.
- card.append(simpleSwitch('Apps are not filtered unless you choose','Every app goes online without the site filter, except web browsers and the apps you set to Filtered below. Off: every app is filtered unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
+ card.append(simpleSwitch('Apps are not filtered unless you choose','Browsers are always filtered. Off: every app is, unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
   function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Apps are not filtered unless you set them to Filtered (browsers still are).':'Every app is filtered unless you set it to Not filtered.')}));
  const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
  const row=function(a){
@@ -419,7 +419,7 @@ function renderInAppBrowsers(m,dv){
  if(dv.isBrowser)return;
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const mode=c.inAppBrowsers||'off',on=(dv.info||{}).accessibility;
- const card=h('div',{class:'card'},h('h2',null,'Web pages inside apps'),h('div',{class:'mute'},'When he taps a link inside an app like Instagram or Gmail, the page opens inside that app. Those pages are already filtered like Chrome; this closes them altogether, so links in apps do not open.'));
+ const card=h('div',{class:'card'},h('h2',null,'Web pages inside apps'),h('div',{class:'mute'},'A link in Instagram or Gmail opens inside that app. It is filtered like Chrome; this closes it altogether.'));
  const opts=[['off','Allowed','Links in apps open as usual (still filtered).'],['tabs','Close browser pages opened by apps','The page an app opens on top of itself (Chrome, Samsung Internet...). Chrome itself still works. Some apps\' "Sign in with Google" uses this page, so a sign-in may be stopped too.'],['all','Close every web page inside apps (strictest)','Also pages built into apps. Some apps show their own screens as web pages (logins, help, some whole apps): add those below so they keep working.']];
  for(const [v,l,d] of opts){const r=h('input',{type:'radio',name:'inapp'});r.checked=mode===v;r.onchange=function(){c.inAppBrowsers=v;save(v==='off'?'Links in apps open again.':'Saved. Applies at the next check-in.')};
   card.append(h('label',{class:'setting',style:'cursor:pointer'},r,h('div',{class:'grow',style:'margin-left:10px'},h('div',{style:'font-weight:500'},l),h('div',{class:'mute small'},d))))}
@@ -464,7 +464,7 @@ function renderSitesVisited(m,dv){
   sw(c.recordSites,async function(on){c.recordSites=on;try{await saveConfigFor(dv,on?'From the next check-in the phone keeps the list.':'Switched off.')}catch(e){snack(e.message,1)}render()}))));
  if(!dv.isWindows){
   const sc=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of searches'),
-   h('div',{class:'mute small'},'What is typed into search boxes in Google, YouTube, TikTok, Instagram and browsers. The child is told this is on. Uses LockGuard\'s accessibility, which it keeps on by itself.')),
+   h('div',{class:'mute small'},'What they type to search in Google, YouTube, TikTok, Instagram and browsers. The child is told this is on.')),
    sw(c.recordSearches,async function(on){c.recordSearches=on;try{await saveConfigFor(dv,on?'From the next check-in searches are kept.':'Switched off.')}catch(e){snack(e.message,1)}render()})));
   const srch=(dv.searches||[]).slice().reverse();
   if(srch.length){sc.append(h('div',{style:'margin-top:10px;font-weight:500'},'Searches ('+srch.length+')'));
@@ -498,7 +498,7 @@ function renderSitesVisited(m,dv){
 function renderInternetApps(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'Internet only for chosen apps'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only the apps ticked below can use the internet'),
-  h('div',{class:'mute small'},'Every other app still opens, but gets no internet. Calls and texts, notifications for the ticked apps, and Wi-Fi sign-in pages keep working. The phone shows a key (VPN) icon while this is on.')),
+  h('div',{class:'mute small'},'Every other app opens without internet. Calls and texts keep working. The phone shows a key icon.')),
   sw(c.internetOnlyApps,function(on){c.internetOnlyApps=on;save(on?'From the next check-in only the ticked apps have internet.':'Every app has internet again from the next check-in.')})));
  const chosen=new Set(c.internetApps||[]),count=h('div',{style:'font-weight:500;margin-top:12px'},chosen.size+' app(s) ticked');
  const list=h('div',{style:'margin-top:6px'});
@@ -518,14 +518,14 @@ function renderLocation(m,dv){
  const sel=h('select',null);for(const [v,l] of [[0,'Off'],[15,'Every 15 minutes'],[30,'Every 30 minutes'],[60,'Every hour']]){const o=new Option(l,v);if((c.locationEvery||0)===v)o.selected=true;sel.append(o)}
  sel.onchange=function(){c.locationEvery=Number(sel.value);save(c.locationEvery?'The phone notes its location every '+c.locationEvery+' minutes from the next check-in.':'Location history is off.')};
  m.append(h('div',{class:'card'},h('h2',null,'Location history'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Note where the phone is'),
-  h('div',{class:'mute small'},'The phone checks its location this often and sends it with its next check-in. It uses a little battery, and Location has to be on, on the phone. "Locate now" on the Overview still works either way.')),sel)));
+  h('div',{class:'mute small'},'How often the phone notes where it is. Location has to be on. It uses a little battery.')),sel)));
  const hist=(dv.locations||[]).slice().reverse();
  const hc=h('div',{class:'card'},h('h2',null,'Where it was'));
  if(!hist.length)hc.append(h('div',{class:'mute'},c.locationEvery?'Nothing yet. The first location arrives within a few check-ins.':'Switch on location history above to see where the phone has been.'));
  for(const f of hist.slice(0,40)){const p=placeAt(c.places,f);
   hc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},new Date(f.at).toLocaleString()+(p?' · '+p.name:'')+(f.why==='sos'?' · asked for help':'')),h('span',{class:'mute small'},f.acc?'within '+Math.round(f.acc)+' m':''),mapLink(f.lat,f.lon)))}
  m.append(hc);
- const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Save places like home or school and get an alert when the phone arrives or leaves. It is only as quick as the location history: “every 30 minutes” can be 30 minutes late.'));
+ const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Get an alert when the phone arrives at or leaves a place. It can be late by as long as the location check takes to come round.'));
  (c.places||[]).forEach(function(p,i){pc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},p.name+' · within '+p.r+' m'),mapLink(p.lat,p.lon),btn('Remove','danger',function(){c.places.splice(i,1);save('Place removed.')})))});
  const name=h('input',{type:'text',placeholder:'Name, e.g. Home',style:'flex:1;min-width:140px'});
  const where=h('input',{type:'text',placeholder:'Paste a Google Maps link or coordinates; empty = where the phone was last',style:'flex:2;min-width:240px'});
@@ -550,7 +550,7 @@ function renderBlockedWords(m,dv){
 
 /* ---------- templates: one phone's settings, saved under a name, applied to others ---------- */
 function renderTemplateCard(m,dv){
- const card=h('div',{class:'card'},h('h2',null,'Templates'),h('div',{class:'mute'},'Save everything set up for this phone (apps, filters, screen time, Chrome, safe search, menus...) under a name, then apply it to other phones in one go. Reset-protection accounts are never copied.'));
+ const card=h('div',{class:'card'},h('h2',null,'Templates'),h('div',{class:'mute'},'Save this phone’s settings under a name and use them on other phones. Reset accounts are never copied.'));
  const name=h('input',{type:'text',placeholder:'Template name, e.g. Teen phone',style:'flex:1;min-width:180px'});
  card.append(h('div',{class:'row',style:'margin-top:10px'},name,btn('Save as template','',async function(){
   if(!name.value.trim()){snack('Give it a name first.',1);return}
@@ -603,7 +603,7 @@ function renderTemplates(m){
 function renderChromeLock(m,dv){
  const cp=dv.config.chromePolicy=dv.config.chromePolicy||{};
  const save=async function(){try{await saveConfigFor(dv,'Saved. Chrome picks it up '+pickup()+' (the next time it starts).')}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Chrome'),h('div',{class:'mute'},'Locks settings inside Chrome itself, the way companies manage Chrome on work phones. He cannot change them in Chrome. To check on the phone, open chrome://policy in Chrome.'));
+ const card=h('div',{class:'card'},h('h2',null,'Chrome'),h('div',{class:'mute'},'Locks these inside Chrome, so they can’t be changed on the phone.'));
  const row=function(k,title,text){card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},text)),sw(cp[k],function(v){cp[k]=v;save()})))};
  row('noIncognito','No incognito tabs','Removes "New incognito tab", so everything opened in Chrome stays in its history.');
  row('adultFilter','Google\'s adult-site filter','Chrome checks each site with Google and blocks adult ones, on top of the filter level.');
@@ -624,7 +624,7 @@ function renderAddons(m,dv){const c=dv.config;
   h('div',{class:'mute small'},'A YouTube icon on the phone, built into the LockGuard app. Choose what is allowed in the YouTube tab (left menu): only what you allow, restricted, or off.')),
   sw(c.youtubeAddon,function(on){c.youtubeAddon=on;save(on?'YouTube goes on the phone at its next check-in.':'YouTube comes off the phone at its next check-in.')}))));
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music'),
-  h('div',{class:'mute small'},'A YouTube Music icon on the phone, built into the LockGuard app, under the same rules as YouTube (only what you allow, restricted, or off). Allow songs in the YouTube tab → YouTube Music.')),
+  h('div',{class:'mute small'},'Our YouTube Music, with the same rules as YouTube. Allow songs under YouTube Music.')),
   sw(c.youtubeMusicAddon===true,function(on){c.youtubeMusicAddon=on;save(on?'YouTube Music goes on the phone at its next check-in.':'YouTube Music comes off the phone at its next check-in.')}))));
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Browser'),
   h('div',{class:'mute small'},'Our Browser, with tabs, favorites and history, as its own icon on the phone. It follows every rule here.')),
@@ -639,7 +639,7 @@ function renderSearchPictures(m,dv){
   const yt=h('select',null,new Option('Off','off'),new Option('Moderate','moderate'),new Option('Strict','strict'));yt.value=c.youtubeDns||'off';
   yt.onchange=function(){c.youtubeDns=yt.value;save()};
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Restricted Mode everywhere'),
-   h('div',{class:'mute'},'Turns on YouTube\'s own Restricted Mode in every browser and in the YouTube app itself, and locks it. Strict hides more than Moderate, and both hide comments. This is YouTube\'s filter, so it is good but not perfect.')),yt));
+   h('div',{class:'mute'},'YouTube’s own filter, locked on in the app and every browser. It hides comments. Good, not perfect.')),yt));
  }
  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block pictures on web pages'),
   h('div',{class:'mute'},dv.isBrowser?'Pages load without any pictures in this browser.':'Pages load without pictures in our own browsers and in Chrome. Other browsers (Firefox, Samsung Internet...) only with Inspection (the last tab) on'+(c.tlsInspection?', which it is.':', which it is not right now.'))),
