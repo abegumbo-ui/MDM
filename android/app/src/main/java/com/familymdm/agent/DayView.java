@@ -213,21 +213,22 @@ final class DayView {
 
     /** The hours of school and bedtime today, behind the bars. */
     static void bands(JSONObject cfg, int dow, Hours chart) {
-        for (String[] k : new String[][]{{"schoolTime", "School"}, {"bedtime", "Bedtime"}}) {
-            JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
-            int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
+        for (Object[] k : ScreenTime.windows(cfg)) {
+            JSONObject w = (JSONObject) k[2];
+            String name = "bedtime".equals(k[0]) ? "Bedtime" : "School";
+            int from = SchedulesActivity.minutesOf(w.optString("from")), to = SchedulesActivity.minutesOf(w.optString("to"));
             if (from < 0 || to < 0 || from == to) continue;
-            int[] days = SchedulesActivity.intDays(w.optJSONArray("days"));
+            int[] days = (int[]) k[3];
             boolean today = days.length == 0, before = days.length == 0;
             for (int d : days) {
                 today |= d == dow;
                 before |= d == (dow + 6) % 7;
             }
             if (from < to) {
-                if (today) chart.band(from, to, k[1]);
+                if (today) chart.band(from, to, name);
             } else {
-                if (before) chart.band(0, to, k[1]); // last night's end is this morning
-                if (today) chart.band(from, 1440, k[1]);
+                if (before) chart.band(0, to, name); // last night's end is this morning
+                if (today) chart.band(from, 1440, name);
             }
         }
     }
@@ -295,16 +296,16 @@ final class DayView {
             String pkg = it.next();
             if (MyAppsActivity.labelOf(pm, pkg) != null && seen.add(pkg)) rows.add(appRow(a, pkg, true, "Paused", Ui.time(a, paused.optJSONObject(pkg).optLong("until"))));
         }
-        for (String[] k : new String[][]{{"schoolTime", "School time"}, {"bedtime", "Bedtime"}}) {
-            JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
-            int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
+        for (Object[] k : ScreenTime.windows(cfg)) {
+            JSONObject w = (JSONObject) k[2];
+            int from = SchedulesActivity.minutesOf(w.optString("from")), to = SchedulesActivity.minutesOf(w.optString("to"));
             if (from < 0 || to < 0 || from == to) continue;
-            int[] days = SchedulesActivity.intDays(w.optJSONArray("days"));
+            int[] days = (int[]) k[3];
             boolean today = days.length == 0;
             for (int d : days) today |= d == dow;
             boolean now = ScreenTimeRules.inWindow(days, from, to, dow, mins);
             String on = SchedulesActivity.daysText(w.optJSONArray("days"));
-            rows.add(Ui.item(a, Ui.badge(a, "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school, k[1]), k[1], Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to")) + ("every day".equals(on) ? "" : ", " + on),
+            rows.add(Ui.item(a, Ui.badge(a, "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school, (String) k[1]), (String) k[1], Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to")) + ("every day".equals(on) ? "" : ", " + on),
                     now ? Ui.end(a, "now") : today && from > mins ? Ui.end(a, "in " + Ui.span(from - mins)) : null, open));
         }
         for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {

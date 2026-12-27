@@ -39,10 +39,14 @@ final class LockedPhone {
 
     private static String dialer(Context c) {
         try {
-            return c.getSystemService(TelecomManager.class).getDefaultDialerPackage();
-        } catch (Exception e) {
-            return null;
+            String p = c.getSystemService(TelecomManager.class).getDefaultDialerPackage();
+            if (p != null && c.getPackageManager().getLaunchIntentForPackage(p) != null) return p;
+        } catch (Exception ignored) {
         }
+        // No phone app is chosen: the one that came with the phone.
+        for (android.content.pm.ResolveInfo r : c.getPackageManager().queryIntentActivities(new Intent(Intent.ACTION_DIAL), 0))
+            if (r.activityInfo != null && system(r.activityInfo.applicationInfo) && c.getPackageManager().getLaunchIntentForPackage(r.activityInfo.packageName) != null) return r.activityInfo.packageName;
+        return null;
     }
 
     /** Everything Android may show while it is locked. */
@@ -54,6 +58,12 @@ final class LockedPhone {
         // The screen of a call, also one that comes in.
         s.add("com.android.server.telecom");
         s.add("com.android.phone"); // the emergency keypad
+        // On a Samsung (and others) that keypad is an app of its own. Without it here Android says nothing and does nothing.
+        for (Intent i : new Intent[] {keypad(c), new Intent("com.android.phone.EmergencyDialer.DIAL")}) {
+            if (i == null) continue;
+            if (i.getPackage() != null) s.add(i.getPackage());
+            for (android.content.pm.ResolveInfo r : c.getPackageManager().queryIntentActivities(i, 0)) if (r.activityInfo != null && system(r.activityInfo.applicationInfo)) s.add(r.activityInfo.packageName);
+        }
         boolean own = false;
         for (String p : new String[] {"com.samsung.android.incallui", "com.android.incallui"}) if (here(c, p)) {
             s.add(p);
@@ -64,6 +74,19 @@ final class LockedPhone {
         // Samsung's phone app shows its contacts with the Contacts app.
         if (dialer != null && apps.contains(dialer)) for (String p : new String[] {"com.samsung.android.app.contacts", "com.google.android.contacts", "com.android.contacts"}) if (here(c, p)) s.add(p);
         return s.toArray(new String[0]);
+    }
+
+    private static boolean system(android.content.pm.ApplicationInfo i) {
+        return i != null && (i.flags & (android.content.pm.ApplicationInfo.FLAG_SYSTEM | android.content.pm.ApplicationInfo.FLAG_UPDATED_SYSTEM_APP)) != 0;
+    }
+
+    /** Android's own way to its emergency keypad, or null. */
+    private static Intent keypad(Context c) {
+        if (Build.VERSION.SDK_INT >= 29) try {
+            return (Intent) TelecomManager.class.getMethod("createLaunchEmergencyDialerIntent", String.class).invoke(c.getSystemService(TelecomManager.class), (Object) null);
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 
     private static boolean here(Context c, String pkg) {
@@ -96,11 +119,9 @@ final class LockedPhone {
     /** The phone's own emergency keypad: it only calls for help. */
     static void emergency(Activity a) {
         try {
-            Intent i = null;
-            if (Build.VERSION.SDK_INT >= 29) try {
-                i = (Intent) TelecomManager.class.getMethod("createLaunchEmergencyDialerIntent", String.class).invoke(a.getSystemService(TelecomManager.class), (Object) null);
-            } catch (Exception ignored) {
-            }
+            // A lock that began before an update still has the old list.
+            Agent.dpm(a).setLockTaskPackages(Agent.admin(a), packages(a));
+            Intent i = keypad(a);
             a.startActivity((i != null ? i : new Intent("com.android.phone.EmergencyDialer.DIAL")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
         } catch (Exception e) {
             Say.it(a, "The emergency keypad did not open. Turn the screen off and on, and press Emergency call there.", true);

@@ -66,3 +66,12 @@ test("Abe pauses an app and ends the pause", () => {
   }
   assert.deepEqual(go("unpause tiktok", { appPauses: { "com.tt": { until: now + 600e3, from: now } } }).actions, [{ type: "config", patch: { "appPauses/com.tt": null } }]);
 });
+
+test("bedtime: every night can have its own hours, and is in one set of them only", () => {
+  const bed = (b) => normalizeConfig({ screenTime: { bedtime: b } }).screenTime.bedtime;
+  assert.deepEqual(bed({ days: [0, 1, 2], from: "21:00", to: "07:00" }), { days: [0, 1, 2], from: "21:00", to: "07:00" }, "as before");
+  assert.deepEqual(bed({ days: [0, 1, 2, 5], from: "21:00", to: "07:00", more: [{ days: [2, 3], from: "22:00", to: "07:00" }, { days: [5], from: "23:00", to: "08:00" }, { days: [6], from: "00:30", to: "09:00" }] }),
+    { days: [0, 1, 2, 5], from: "21:00", to: "07:00", more: [{ days: [3], from: "22:00", to: "07:00" }, { days: [6], from: "00:30", to: "09:00" }] });
+  assert.deepEqual(bed({ days: [], from: "21:00", to: "07:00", more: [{ days: [4], from: "22:00", to: "07:00" }] }), { days: [4], from: "22:00", to: "07:00" });
+  assert.equal(bed({ days: [], more: [] }), null);
+});

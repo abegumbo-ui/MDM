@@ -121,7 +121,7 @@ test("one night, modes and plain questions: nothing is changed for longer or wid
   assert.equal(at([22, 30], "he can stay up till midnight tonight").actions[0].plan.minutes, 90);
   const two = at([15, 0], "move bedtime to 9 on school nights and 11 on weekends").actions;
   assert.equal(two[0].schedule.from, "21:00");
-  assert.deepEqual([two[1].patch.focusTimes[0].from, two[1].patch.focusTimes[0].days], ["23:00", [5, 6]]);
+  assert.deepEqual([two[0].schedule.more[0].from, two[0].schedule.more[0].days], ["23:00", [5, 6]], "Friday and Saturday have their own hours");
   const keep = at([15, 0], "keep our youtube open in school mode");
   assert.deepEqual(keep.actions, [], "asked first, and never opens all of YouTube");
   assert.deepEqual(keep.ask.options[0].reply.actions[0].patch.modes[0].allowApps, ["com.familymdm.agent.youtube"]);

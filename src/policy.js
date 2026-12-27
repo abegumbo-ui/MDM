@@ -333,6 +333,19 @@ export function normalizeSchedule(s) {
   return { days, from: s.from, to: s.to };
 }
 
+/** Bedtime: a schedule, and in "more" the nights that have hours of their own. Every night is in one of them at most. */
+export function normalizeBedtime(b) {
+  if (!b || typeof b !== "object") return null;
+  const taken = new Set(), out = [];
+  for (const w of [b, ...(Array.isArray(b.more) ? b.more.slice(0, 6) : [])]) {
+    const s = w && Array.isArray(w.days) ? normalizeSchedule({ ...w, days: w.days.filter((d) => !taken.has(d)) }) : null;
+    if (!s) continue;
+    s.days.forEach((d) => taken.add(d));
+    out.push(s);
+  }
+  return out.length > 1 ? { ...out[0], more: out.slice(1) } : out[0] || null;
+}
+
 const PKG_NAME = /^[A-Za-z0-9_.]{1,200}$/;
 /** {user: 'all'|'chosen'|'off', userApps: [pkg], never: [pkg], auto: 'off'|'night'}; defaults keep today's behaviour. */
 /** Play's app categories the store knows (GAME = every kind of game). */
@@ -855,7 +868,7 @@ export function normalizeScreenTime(raw) {
   // A break inside school time (lunch): the phone works normally then.
   const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
   const schoolBreak = c.schoolBreak && hm.test(c.schoolBreak.from) && hm.test(c.schoolBreak.to) && c.schoolBreak.from < c.schoolBreak.to ? { from: c.schoolBreak.from, to: c.schoolBreak.to } : null;
-  return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeSchedule(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
+  return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
 /** Is anything on this phone decided by the time of day or by minutes used? Then its clock must not be changeable (see buildAgentPolicy). */
@@ -1990,7 +2003,7 @@ export function summarizeConfigChange(before, after) {
   }
   const stB = normalizeScreenTime(before.screenTime), stA = normalizeScreenTime(after.screenTime);
   if (stB.dailyLimit !== stA.dailyLimit) lines.push("Daily screen time: " + (stA.dailyLimit ? stA.dailyLimit + " minutes" : "no limit"));
-  if (JSON.stringify(stB.bedtime) !== JSON.stringify(stA.bedtime)) lines.push("Bedtime: " + (stA.bedtime ? stA.bedtime.from + " to " + stA.bedtime.to : "off"));
+  if (JSON.stringify(stB.bedtime) !== JSON.stringify(stA.bedtime)) lines.push("Bedtime: " + (stA.bedtime ? [stA.bedtime, ...(stA.bedtime.more || [])].map((b) => b.from + " to " + b.to + (b.days.length < 7 ? " (" + b.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(" ") + ")" : "")).join(", ") : "off"));
   if (JSON.stringify(stB.siteLimits) !== JSON.stringify(stA.siteLimits)) lines.push("Daily time per site: " + (Object.entries(stA.siteLimits).map(([h, m]) => h + " " + m + " min").join(", ") || "none"));
   if (JSON.stringify(stB.groups || []) !== JSON.stringify(stA.groups || [])) lines.push("Shared time for app groups: " + ((stA.groups || []).map((g) => g.name).join(", ") || "none"));
   if (JSON.stringify(stB.dayLimits || null) !== JSON.stringify(stA.dayLimits || null) || JSON.stringify(stB.appDayLimits || {}) !== JSON.stringify(stA.appDayLimits || {}))

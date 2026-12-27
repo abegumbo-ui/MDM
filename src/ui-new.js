@@ -59,7 +59,7 @@ function homeSummary(d){
  const nCh=sites.filter(function(x){return x.type==='youtube'}).length,nSites=sites.length-nCh;
  const lvl={off:'Approved sites only',moderate:'Moderate filter',strict:'Strict filter',custom:'Open: only chosen kinds closed'}[c.browserFilter||'off']||'Approved sites only';
  const blocked=Object.values(c.apps||{}).filter(function(a){return a.mode==='block'}).length,grp=(c.blockAppGroups||[]).length;
- out.time=st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.bedtime?' · bedtime '+st.bedtime.from:''):(st.bedtime?'Bedtime '+st.bedtime.from+' to '+st.bedtime.to:'No limits set');
+ out.time=st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.bedtime?' · bedtime '+st.bedtime.from:''):(st.bedtime?'Bedtime '+bedText(st.bedtime):'No limits set');
  out.apps=(d.plan?d.plan.open+' open, '+d.plan.closed+' closed':[blocked?blocked+(blocked===1?' app':' apps')+' blocked':'',grp?grp+(grp===1?' kind':' kinds')+' closed':''].filter(Boolean).join(' · ')||'No apps blocked')+(c.approveNew?' · new apps wait for you':'');
  out.browser=lvl+' · '+nSites+(nSites===1?' site':' sites')+' approved'+(c.safeSearchOff?'':c.safeSearch?' · SafeSearch on':'');
  const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
@@ -115,7 +115,7 @@ function controlsList(d){
  const g=function(sec,sub){return function(){goTo(sec,sub);window.scrollTo(0,0)}};
  const parental=[
   {title:'Screen time per day',on:!!st.dailyLimit,text:st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No daily limit',group:'time',go:g('time','limits')},
-  {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+st.bedtime.from+' to '+st.bedtime.to:'Not set',group:'time',go:g('time','hours')},
+  {title:'Bedtime',on:!!st.bedtime,text:st.bedtime?'Locked '+bedText(st.bedtime):'Not set',group:'time',go:g('time','hours')},
   {title:'School time',on:!!st.schoolTime,text:st.schoolTime?'Only the basics '+st.schoolTime.from+' to '+st.schoolTime.to:'Not set',group:'time',go:g('time','hours')},
   {title:'Time limits for single apps',on:nLimits>0,text:nLimits?word(nLimits,'app has','apps have')+' a limit':'None set',group:'apps',go:g('apps')},
   {title:'Time on a site, every day',on:nSites>0,text:nSites?word(nSites,'site','sites'):'None set',group:'time',go:g('time','limits')},
@@ -291,7 +291,7 @@ function renderSchedules(box,dv){
  const c=dv.config,st=c.screenTime||{},rows=[];
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
  const hours=function(){goTo('time','limits');window.scrollTo(0,0)};
- if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),hours]);
+ if(st.bedtime)rows.push(['Bedtime','Locked '+bedText(st.bedtime),hours]);
  if(st.schoolTime)rows.push(['School time','Only the basics '+hoursText(st.schoolTime),hours]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goTo('internet','appnet')}])}
