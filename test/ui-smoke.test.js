@@ -383,7 +383,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["time/main"], /Give 15 minutes/);
   assert.match(seen["time/limits"], /Locked from 22:00 to 07:00/);
   assert.match(seen["time/limits"], /Apps that do not count/);
-  assert.match(seen["time/limits"], /What still opens while it is locked/);
+  assert.match(seen["time/limits"], /On the locked screen/);
   assert.doesNotMatch(Object.values(seen).join(" "), /Shabbos/);
   assert.match(seen["overview/status"], /Play Store open/);
   assert.match(seen["apps/rules"], /Kinds of apps/);

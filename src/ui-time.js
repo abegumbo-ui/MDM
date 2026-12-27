@@ -114,19 +114,20 @@ function renderTimeRules(m,dv){
  timeRule(phone,'tr-bed','lock','Bedtime',st.bedtime?'Locked '+hoursText(st.bedtime):'Off',!!st.bedtime,function(x){renderTimeLimits(x,dv,'bed')});
  timeRule(phone,'tr-school','doc','School time',st.schoolTime?'Only the basics '+hoursText(st.schoolTime):'Off',!!st.schoolTime,function(x){renderTimeLimits(x,dv,'school')});
  const chosen=c.lockApps||['phone'],lockName=function(p){return p==='phone'?'Phone':p==='messages'?'Messages':((dv.packages||[]).find(function(a){return a.p===p})||{}).l||p};
- timeRule(phone,'tr-lock','apps','What still opens while it is locked',chosen.length?chosen.map(lockName).join(', '):'Only emergency calls',chosen.length>0,function(x){
-  x.append(h('div',{class:'mute'},'At bedtime, or when the time is used up, these are on the locked screen. Nothing else opens, not even from inside them. Emergency calls always work.'));
-  const set=function(p,on){const l=chosen.filter(function(y){return y!==p});if(on)l.push(p);c.lockApps=l;save(lockName(p)+(on?' opens':' stays closed')+' while the phone is locked.')};
-  const line=function(p,icon){return h('div',{class:'papp','data-find':(lockName(p)+' '+p).toLowerCase()},icon,h('div',{class:'grow'},h('div',{class:'ct'},lockName(p))),sw(chosen.indexOf(p)>=0,function(on){set(p,on)}))};
-  const main=h('div',null,line('phone',h('span',{class:'tico on'},svgIcon('phone','currentColor'))),line('messages',h('span',{class:'tico on'},svgIcon('message','currentColor'))));
-  const others=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&((c.apps||{})[a.p]||{}).mode!=='block'&&((c.apps||{})[a.p]||{}).mode!=='broken'}).sort(function(a,b){return (chosen.indexOf(b.p)>=0?1:0)-(chosen.indexOf(a.p)>=0?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
-  for(const a of others.filter(function(a){return chosen.indexOf(a.p)>=0}))main.append(line(a.p,appIconEl(a,40)));
-  x.append(main);
-  const more=h('details',{class:'more',open:open['tr-lockmore']?'':null});more.ontoggle=function(){open['tr-lockmore']=more.open};more.append(h('summary',null,'Other apps'));
-  const box=h('div'),q=h('input',{type:'text',class:'planfind',placeholder:'Find an app'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of box.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};
-  for(const a of others.filter(function(a){return chosen.indexOf(a.p)<0}))box.append(line(a.p,appIconEl(a,40)));
-  more.append(q,box);x.append(more);
-  x.append(h('div',{class:'mute small',style:'margin-top:10px'},'An app with set hours of its own keeps them here too.'))});
+ timeRule(phone,'tr-lock','lock','On the locked screen',chosen.length?chosen.map(lockName).join(', ')+(chosen.length===1?' opens':' open'):'Nothing opens, only emergency calls',chosen.length>0,function(x){
+  x.append(h('div',{class:'mute'},'Tap one to lock or unlock it. Unlocked ones are on the locked screen, and only they open.'));
+  const set=function(p,on){const l=chosen.filter(function(y){return y!==p});if(on)l.push(p);c.lockApps=l;save(lockName(p)+(on?' is unlocked':' is locked')+' while the phone is locked.')};
+  const tile=function(p,icon){const on=chosen.indexOf(p)>=0,b=h('button',{type:'button',class:'ltile'+(on?' on':''),'data-find':(lockName(p)+' '+p).toLowerCase(),'aria-pressed':on?'true':'false'},h('span',{class:'lico'},icon,h('span',{class:'lbadge'},on?'🔓':'🔒')),h('span',{class:'lname'},lockName(p)));b.onclick=function(){set(p,!on)};return b};
+  const pic=function(n){return h('span',{class:'tico on big'},svgIcon(n,'currentColor'))};
+  const others=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&((c.apps||{})[a.p]||{}).mode!=='block'&&((c.apps||{})[a.p]||{}).mode!=='broken'}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+  const grid=h('div',{class:'ltiles'},tile('phone',pic('phone')),tile('messages',pic('message')));
+  for(const a of others.filter(function(a){return chosen.indexOf(a.p)>=0}))grid.append(tile(a.p,appIconEl(a,56)));
+  const plus=h('button',{type:'button',class:'ltile'},h('span',{class:'lico'},h('span',{class:'tico big'},'+')),h('span',{class:'lname'},open['tr-lockmore']?'Done':'Add an app'));plus.onclick=function(){open['tr-lockmore']=!open['tr-lockmore'];render()};
+  grid.append(plus);x.append(grid);
+  if(open['tr-lockmore']){
+   const box=h('div',{class:'ltiles'}),q=h('input',{type:'text',class:'planfind',placeholder:'Find an app'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of box.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};
+   for(const a of others.filter(function(a){return chosen.indexOf(a.p)<0}))box.append(tile(a.p,appIconEl(a,56)));
+   x.append(q,box)}});
  m.append(h('h2',{class:'planh'},'The phone'),phone);
  // ---- the apps ----
  const all=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&!a.prot}),has=all.filter(function(a){return appTimeWords(dv,a.p).length}),byName=function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)};

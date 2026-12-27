@@ -474,6 +474,13 @@ details.trule[open]>summary .chev{transform:rotate(90deg)}
 button.approw{width:100%;padding:12px 0;border-top:1px solid var(--outline-variant)}button.approw:first-child{border-top:0}
 button.approw .grow{display:flex;flex-direction:column;gap:2px;flex:1}
 .taddapp{max-width:620px}
+.ltiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:14px 8px;margin-top:14px}
+.ltile{background:none;border:0;padding:6px 2px;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
+.lico{position:relative;width:60px;height:60px;display:grid;place-items:center;opacity:.45}
+.ltile.on .lico,.ltile:last-child .lico{opacity:1}
+.tico.big{width:56px;height:56px;border-radius:16px;font-size:28px}.tico.big svg{width:28px;height:28px}
+.lbadge{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.lname{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .papp .ct{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .planfind{width:100%;margin-top:14px;border-radius:999px;padding:12px 18px}

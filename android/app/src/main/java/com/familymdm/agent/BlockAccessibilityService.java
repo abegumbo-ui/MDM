@@ -282,12 +282,15 @@ public class BlockAccessibilityService extends AccessibilityService {
     static void shutIfOpen(java.util.Set<String> pkgs) {
         final BlockAccessibilityService s = instance;
         if (s == null || pkgs.isEmpty()) return;
+        // Looked at now: a moment later Android has closed the frozen app by itself, and the home screen is in front (then no page came at all).
+        final String was = s.frontPkg();
+        if (was.isEmpty() || !pkgs.contains(was) || EmergencyUnlock.isActive(s)) return;
         s.main.postDelayed(() -> {
-            String front = s.frontPkg();
-            if (front.isEmpty() || !pkgs.contains(front) || EmergencyUnlock.isActive(s) || !Protection.crashes(s, front)) return;
+            if (!Protection.crashes(s, was) || s.inFront(s.getPackageName())) return;
             s.lastNoteAt = 0;
-            s.blockNow(front, front, System.currentTimeMillis());
-        }, 150);
+            if (s.inFront(was)) s.blockNow(was, was, System.currentTimeMillis());
+            else s.showStopped(was, System.currentTimeMillis());
+        }, 450);
     }
 
     static BlockAccessibilityService running() {
