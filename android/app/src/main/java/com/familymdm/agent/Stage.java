@@ -252,7 +252,10 @@ final class Stage {
         for (int i = 0; i < all.size(); i += 4) {
             LinearLayout row = new LinearLayout(a);
             row.setClipChildren(false);
-            for (int k = i; k < i + 4; k++) row.addView(k < all.size() ? all.get(k) : new View(a), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            for (int k = i; k < i + 4; k++) {
+                boolean one = k < all.size(); // an empty place has no height of its own: it would take all there is
+                row.addView(one ? all.get(k) : new View(a), new LinearLayout.LayoutParams(0, one ? ViewGroup.LayoutParams.WRAP_CONTENT : 1, 1f));
+            }
             Ui.add(rows, row, i == 0 ? 0 : 18);
         }
         Ui.add(middle, rows, 34);
