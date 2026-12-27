@@ -996,8 +996,8 @@ final class PhoneRules {
         Ui.add(card, box, 12);
     }
 
-    private static final String[] KIND_IDS = {"adult", "gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating"};
-    private static final String[] KIND_NAMES = {"Adult sites", "Gambling", "Drugs and vaping", "Scams and malware", "Piracy and torrents", "Social media", "News", "Shopping", "Games", "Video and streaming", "Dating"};
+    private static final String[] KIND_IDS = {"adult", "gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating", "ai"};
+    private static final String[] KIND_NAMES = {"Adult sites", "Gambling", "Drugs and vaping", "Scams and malware", "Piracy and torrents", "Social media", "News", "Shopping", "Games", "Video and streaming", "Dating", "AI websites"};
 
     /** The "Open" level: which kinds of site are closed (nothing saved yet means adult sites). Everything else stays open. */
     private static void kinds(Activity a, LinearLayout card, JSONObject c, Runnable rebuild) {

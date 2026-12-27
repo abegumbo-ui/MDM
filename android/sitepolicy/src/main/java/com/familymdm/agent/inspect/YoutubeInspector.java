@@ -34,7 +34,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     }
 
     private final java.util.List<String> blockedWords;
-    private volatile boolean blockImageSearch;
+    private volatile boolean blockImageSearch, blockAi;
 
     /**
      * "Pictures in our Browser" carried over to every browser that goes through Inspection: each
@@ -389,6 +389,10 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
     }
 
     /** The "Images" tab of Google, Bing and DuckDuckGo is refused (see ProtectionRules.isImageSearch). */
+    public void setBlockAi(boolean on) {
+        blockAi = on; // the AI inside search engines (AiSite.inside); whole websites are the filter's business
+    }
+
     public void setBlockImageSearch(boolean on) {
         blockImageSearch = on;
     }
@@ -505,6 +509,9 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
         }
         if (blockImageSearch && isDocument(r) && com.familymdm.agent.sitepolicy.ProtectionRules.isImageSearch(r.url())) {
             return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), "Image search is turned off on this phone.", null));
+        }
+        if (blockAi && isDocument(r) && com.familymdm.agent.sitepolicy.AiSite.inside(r.url())) {
+            return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), "AI is turned off on this phone.", null));
         }
         if (!blockedWords.isEmpty() && isDocument(r) && com.familymdm.agent.sitepolicy.WordFilter.match(r.url(), blockedWords) != null) {
             return InspectProxy.Response.html(403, com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(r.url(), "This page has a blocked word in it.", null));

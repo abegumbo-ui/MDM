@@ -161,7 +161,7 @@ final class WebFilter {
             ensureLoaded(c);
             l = loaded;
         }
-        return l != null && (BlockList.anyBlocks(l, host) || adultBesides(c, host));
+        return l != null && (BlockList.anyBlocks(l, host) || adultBesides(c, host) || aiBesides(c, host));
     }
 
     /** Is this kind of site ("adult", "scams"...) closed on this phone right now? */
@@ -175,6 +175,11 @@ final class WebFilter {
     /** An adult site no list has yet: its name says it (AdultName), the family servers did (FamilyDns), or its own page (PageLook). */
     private static boolean adultBesides(Context c, String host) {
         return host != null && closes(c, "adult") && (com.familymdm.agent.sitepolicy.AdultName.says(host) || FamilyDns.known(host) || PageLook.known(c, host));
+    }
+
+    /** An AI website no list has yet (AiLook), while AI websites are closed. */
+    private static boolean aiBesides(Context c, String host) {
+        return host != null && closes(c, "ai") && AiLook.known(c, host);
     }
 
     /** The YouTube setting from the dashboard: "restricted" (search, no recommendations) or "channels" (default). */
@@ -205,7 +210,7 @@ final class WebFilter {
             l = loaded;
             names = loadedCats;
         }
-        if (l == null || host == null || adultBesides(c, host)) return false;
+        if (l == null || host == null || adultBesides(c, host) || aiBesides(c, host)) return false;
         boolean ad = false;
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (!l.get(i).blocks(host)) continue;
@@ -231,7 +236,7 @@ final class WebFilter {
             if (!"ads".equals(names.get(i))) return names.get(i);
             found = "ads";
         }
-        return adultBesides(c, host) ? "adult" : found;
+        return adultBesides(c, host) ? "adult" : aiBesides(c, host) ? "ai" : found;
     }
 
     /** A list name in words for the blocked page. */
@@ -245,6 +250,7 @@ final class WebFilter {
             case "piracy": return "piracy (illegal downloads)";
             case "social": return "social media";
             case "ads": return "ads and tracking";
+            case "ai": return "AI websites";
             default: return name.replace('_', ' ').replace('-', ' ');
         }
     }
@@ -263,7 +269,7 @@ final class WebFilter {
         for (int i = 0; i < l.size() && i < names.size(); i++) {
             if (bo.contains(names.get(i)) == browserOnly && l.get(i).blocks(host)) return true;
         }
-        return !browserOnly && adultBesides(c, host);
+        return browserOnly ? aiBesides(c, host) : adultBesides(c, host);
     }
 
     // ---------- loading what is already on disk ----------

@@ -126,6 +126,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Games","browser","main","Also close these in every browser. Roblox, Steam, Fortnite, Minecraft and thousands more"],
 ["Video and streaming","browser","main","Also close these in every browser. Netflix, Hulu, Disney+, Twitch and more"],
 ["Dating","browser","main","Also close these in every browser. Dating sites"],
+["AI websites","browser","main","Also close these in every browser. ChatGPT, Gemini, Claude and more than 20,000 others"],
 ["Safe browsing","browser","main","Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as adult sites are"],
 ["SafeSearch","browser","main","Safe browsing. Google, Bing, DuckDuckGo, Brave, Ecosia and Yandex show clean results only, in every browser and app. When it is off, a search for porn is still stopped, as long as"],
 ["Check unknown websites","browser","main","Safe browsing. A site no list knows yet is judged by the words on its own page. The phone does this itself, and only adult sites close. Works while adult sites are blocked."],

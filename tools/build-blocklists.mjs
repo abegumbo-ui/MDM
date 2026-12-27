@@ -43,9 +43,30 @@ export const CATEGORIES = {
   games: { label: "Games", ut1: ["games"], seeds: GAMES_SEEDS },
   video: { label: "Video and streaming", ut1: ["audio-video"], seeds: VIDEO_SEEDS },
   dating: { label: "Dating", ut1: ["dating"], seeds: [] },
+  ai: { label: "AI websites", make: aiLines },
 };
 // Closed only inside browsers: a lookup does not say which app asked, and a filter must not break an app the person is allowed to use.
-export const BROWSER_ONLY = ["social", "news", "shopping", "games", "video", "dating"];
+export const BROWSER_ONLY = ["social", "news", "shopping", "games", "video", "dating", "ai"];
+
+// ---- AI websites ----
+
+const AI = "https://raw.githubusercontent.com/tbpatj/blocklists/main/lists/domains.txt"; // MIT, 21,000 sites
+const AI_TOO = "https://raw.githubusercontent.com/nullgen-inc/ai-blocklist/main/lists/ai.domains.txt"; // CC0, the best-known ones, every day
+/** Used when the list above is gone or broken: the copy of 2026-12-27 (MIT, see its first lines). The other lists must not wait for it. */
+const AI_KEPT = new URL("./ai-sites.txt", import.meta.url);
+/** On those lists, but not an AI: ordinary sites, and servers that Google's and Amazon's other pages need too. */
+const NOT_AI = new Set(("datacamp.com icons8.com terabox.com mobirise.com creativefabrica.com postermywall.com voicemod.net cyberlink.com anyclip.com readspeaker.com gliacloud.com elements.envato.com miricanvas.com coursehero.com bartleby.com "
+  + "nero.com pitch.com template.net chaport.com getbutton.io imobie.com whimsical.com pixpa.com adalo.com coder.com clipart-library.com img2go.com firework.com powtoon.com biteable.com logo.com factory.com").split(" "));
+const SHARED = /(?:^|\.)(?:googleapis\.com|clients\d*\.google\.com|gstatic\.com|amazonaws\.com|githubusercontent\.com|updatestar\.com)$/;
+const AI_SEEDS = "chatgpt.com openai.com claude.ai claude.com anthropic.com gemini.google.com gemini.google aistudio.google.com notebooklm.google.com notebooklm.google labs.google copilot.microsoft.com copilot.com m365.cloud.microsoft meta.ai muse.ai grok.com x.ai perplexity.ai deepseek.com character.ai poe.com duck.ai mistral.ai you.com replika.com huggingface.co hf.space".split(" ");
+
+export const aiNames = (lists) => [...new Set([...lists.flatMap((s) => [...s]), ...AI_SEEDS])].filter((d) => !NOT_AI.has(d) && !SHARED.test(d));
+
+async function aiLines() {
+  let main = await fetchOk(AI).then(namesOf).catch(() => new Set());
+  if (main.size < 15000) { console.log(`the AI list has ${main.size} names; using the kept copy`); main = namesOf(fs.readFileSync(AI_KEPT, "utf8")); }
+  return aiNames([main, await fetchOk(AI_TOO).then(namesOf).catch(() => new Set())]);
+}
 
 // ---- adult sites ----
 
@@ -293,7 +314,7 @@ async function main() {
   const manifest = {
     version: new Date().toISOString().replace(/[-:]/g, "").slice(0, 13), // e.g. 20261109T04
     builtAt: new Date().toISOString(),
-    credit: "Block List Project (https://github.com/blocklistproject/Lists), Unlicense; adult sites also: porn-domains (https://github.com/Bon-Appetit/porn-domains), CC BY-SA 4.0, StevenBlack/hosts and Sinfonietta/hostfiles, MIT; topic lists: UT1 blacklists, Universite Toulouse Capitole (https://dsi.ut-capitole.fr/blacklists/), CC BY-SA 4.0",
+    credit: "Block List Project (https://github.com/blocklistproject/Lists), Unlicense; adult sites also: porn-domains (https://github.com/Bon-Appetit/porn-domains), CC BY-SA 4.0, StevenBlack/hosts and Sinfonietta/hostfiles, MIT; AI websites: tbpatj/blocklists, MIT, and nullgen-inc/ai-blocklist, CC0; topic lists: UT1 blacklists, Universite Toulouse Capitole (https://dsi.ut-capitole.fr/blacklists/), CC BY-SA 4.0",
     tiers: TIERS,
     browserOnly: BROWSER_ONLY,
     categories: {},

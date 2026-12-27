@@ -77,7 +77,7 @@ function simpleAppsPage(box,d){
    const shut=(c.blockAppGroups||[]).indexOf(k[0])>=0,n=mine.filter(function(a){return appShut(d,a.p)}).length,real=['basic','builtin',''].indexOf(k[0])<0;
    const det=h('details',{class:'trule kindbox',open:open['sk-'+k[0]]?'':null});det.ontoggle=function(){open['sk-'+k[0]]=det.open};
    const icons=h('span',{class:'kicons'});for(const a of mine.slice(0,4))icons.append(appIconEl(a,26));
-   const s=real?sw(!shut,function(on){const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+' The phone picks it up '+pickup()+'.')}):null;
+   const s=real?sw(!shut,function(on){const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+(k[0]==='ai'?aiSitesToo(c,!on):'')+' The phone picks it up '+pickup()+'.')}):null;
    if(s)s.onclick=function(e){e.stopPropagation()};
    det.append(h('summary',null,icons,h('span',{class:'grow'},h('span',{class:'ct'},k[1]),h('span',{class:'mute'},mine.length+(mine.length===1?' app':' apps')+(n?', '+n+' closed':'')+(real?shut?' · all closed, new ones too':'':''))),s,h('span',{class:'chev'},'›')));
    const l=h('div',{class:'tbody'});for(const a of mine)l.append(simpleAppLine(d,a));det.append(l);lists.append(det)}}
@@ -93,7 +93,9 @@ function simpleAppsPage(box,d){
 /* ----- internet ----- */
 const SIMPLE_WEB=[['none','No websites','No browser and no web pages inside apps. The apps themselves keep working.'],['allow','Only sites I allow','Anything else can be asked for.'],['filter','Filtered','You choose which kinds of sites are closed.'],['open','Open, except adult sites','']];
 /** The kinds of sites, as the plans name them (SITE_KINDS in plans.js). */
-const SIMPLE_KINDS=[['adult','Adult'],['gambling','Gambling'],['drugs','Drugs'],['scams','Scams'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video'],['dating','Dating']];
+const SIMPLE_KINDS=[['adult','Adult'],['gambling','Gambling'],['drugs','Drugs'],['scams','Scams'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video'],['dating','Dating'],['ai','AI']];
+/** AI apps closed or opened: AI websites go along, where the filter has kinds to close. */
+function aiSitesToo(c,on){const f=c.browserFilter||'off';if(f==='off')return '';const key=f==='custom'?'filterKinds':'filterExtras',now=new Set(c[key]||(f==='custom'?['adult']:[]));if(now.has('ai')===on)return '';if(on)now.add('ai');else now.delete('ai');c[key]=[...now];return on?' AI websites are closed too.':' AI websites are open too.'}
 const SIMPLE_BAD=['adult','gambling','drugs','scams','piracy'];
 /** The kinds that are closed now, whichever of the filter levels does it. */
 function simpleKinds(c){const f=c.browserFilter||'off';if(f==='custom')return (c.filterKinds||['adult']).slice();

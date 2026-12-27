@@ -29,3 +29,20 @@ test("the phone's own rule for an AI: the first lines of its page on Google Play
   for (const s of ["Muse from Meta. Muse is your personal AI agent", "Chai: Chat AI Platform. Chat with AI friends", "Grok. Grok is an AI assistant by xAI"]) assert.ok(re.test(s), s);
   for (const s of ["Canva: AI Photo & Video Editor. Design anything", "Notion: AI Workspace. Write, plan, organize", "WhatsApp. Simple. Reliable. Private.", "Duolingo: Learn Languages. The world's most downloaded education app"]) assert.ok(!re.test(s), s);
 });
+
+test("AI websites are a kind of their own, and go along with the AI apps", async () => {
+  const { applyPlan, SITE_KINDS } = await import("../src/plans.js");
+  const { FILTER_KINDS } = await import("../src/policy.js");
+  const { aiNames, namesOf, CATEGORIES, BROWSER_ONLY, covers } = await import("../tools/build-blocklists.mjs");
+  assert.deepEqual(SITE_KINDS.map((k) => k[0]), FILTER_KINDS, "the same kinds everywhere");
+  assert.ok(CATEGORIES.ai && BROWSER_ONLY.includes("ai"));
+  const phone = [{ p: "com.openai.chatgpt", l: "ChatGPT", k: "PRODUCTIVITY" }];
+  const extras = (req) => buildAgentPolicy(applyPlan({}, phone, { id: "porn", ...req }), [], {}).filterExtras;
+  assert.ok(!extras({}).includes("ai"));
+  assert.ok(extras({ kinds: { ai: "close" } }).includes("ai"), "closing the apps closes the websites");
+  assert.ok(!extras({ kinds: { ai: "close" }, sites: { ai: "open" } }).includes("ai"), "unless the parent says otherwise");
+  const kept = namesOf(readFileSync(new URL("../tools/ai-sites.txt", import.meta.url), "utf8")), all = new Set(aiNames([kept, new Set(["jnn-pa.googleapis.com", "brand-new.example"])]));
+  assert.ok(all.size > 20000, String(all.size));
+  for (const d of ["chatgpt.com", "gemini.google.com", "claude.ai", "copilot.microsoft.com", "character.ai", "brand-new.example"]) assert.ok(covers(all, d), d);
+  for (const d of ["google.com", "www.google.com", "youtube.com", "microsoft.com", "bing.com", "github.com", "amazon.com", "wikipedia.org", "jnn-pa.googleapis.com", "x.com", "facebook.com", "duckduckgo.com", "canva.com", "khanacademy.org", "nytimes.com"]) assert.ok(!covers(all, d), d + " stays open");
+});

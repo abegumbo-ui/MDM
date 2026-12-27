@@ -85,7 +85,7 @@ function planSee(m,d,P){
    sw(a.state==='open',function(on){if(!(a.p in P.place))P.place[a.p]=a.state;P.apps[a.p]=on?'open':'close';a.state=on?'open':'closed';sub.textContent=on?'You opened it':'You closed it';planLook(d)}))};
  const part=function(title,help,list){if(!list.length)return;box.append(h('h2',{class:'planh'},title));if(help)box.append(h('div',{class:'mute small'},help));const c=h('div',{class:'papps'});for(const a of list)c.append(row(a));box.append(c)};
  const kinds=function(){
-  box.append(h('h2',{class:'planh'},'Kinds of apps'),h('div',{class:'mute small',style:'margin:-4px 0 10px'},'Tap one to close or open it.'),kindChips(x.kinds,P.moreKinds,function(){P.moreKinds=true;render()},function(k){P.kinds[k.id]=k.closed?'open':'close';k.closed=!k.closed;P.place={};render();planLook(d)}));
+  box.append(h('h2',{class:'planh'},'Kinds of apps'),h('div',{class:'mute small',style:'margin:-4px 0 10px'},'Tap one to close or open it.'),kindChips(x.kinds,P.moreKinds,function(){P.moreKinds=true;render()},function(k){P.kinds[k.id]=k.closed?'open':'close';if(k.id==='ai'){delete P.sites.ai;for(const y of x.sites||[])if(y.id==='ai')y.closed=!k.closed}k.closed=!k.closed;P.place={};render();planLook(d)}));
   if(x.sites)box.append(h('h2',{class:'planh'},'Kinds of websites'),kindChips(x.sites.map(function(s){return {id:s.id,name:s.name,n:0,closed:s.closed}}),true,null,function(s){P.sites[s.id]=s.closed?'open':'close';for(const y of x.sites)if(y.id===s.id)y.closed=!y.closed;render();planLook(d)},'Websites: '))};
 
  if(x.only){
@@ -209,6 +209,7 @@ function renderAppGroups(m,dv){
  card.append(kindChips(all.map(function(k){return {id:k[0],name:k[1],n:here[k[0]].length,closed:shut.has(k[0])}}),kindsMore,function(){kindsMore=true;render()},async function(k){
   if(k.closed)shut.delete(k.id);else shut.add(k.id);
   c.blockAppGroups=all.map(function(y){return y[0]}).filter(function(y){return shut.has(y)});
-  try{await saveConfigFor(dv,k.name+(k.closed?': open again.':' closed'+(here[k.id].length?': '+here[k.id].slice(0,6).join(', ')+(here[k.id].length>6?' and more':''):'')+'.')+' The phone picks it up '+pickup()+'.')}catch(e){snack(e.message,1)}load()}));
+  const also=k.id==='ai'?aiSitesToo(c,!k.closed):'';
+  try{await saveConfigFor(dv,k.name+(k.closed?': open again.':' closed'+(here[k.id].length?': '+here[k.id].slice(0,6).join(', ')+(here[k.id].length>6?' and more':''):'')+'.')+also+' The phone picks it up '+pickup()+'.')}catch(e){snack(e.message,1)}load()}));
  m.append(card)}
 `;
