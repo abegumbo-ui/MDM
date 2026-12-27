@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAgentPolicy, normalizeConfig, normalizeAppPauses, cleanStartConfig, rememberBack } from "../src/policy.js";
+import { buildAgentPolicy, normalizeConfig, normalizeAppPauses, cleanStartConfig, rememberBack, timeConflicts } from "../src/policy.js";
 import { appKinds, phoneApps } from "../src/plans.js";
 import { assistantReply } from "../src/assistant.js";
 
@@ -83,4 +83,20 @@ test("bedtime switched off keeps its hours, and the apps that stay open can diff
   const c = normalizeConfig({ lockApps: ["phone"], limitApps: ["phone", "com.maps", "no good!"], screenTime: { schoolApps: ["com.calc"] } });
   assert.deepEqual([c.limitApps, c.screenTime.schoolApps, normalizeConfig({}).limitApps], [["phone", "com.maps"], ["com.calc"], null]);
   assert.deepEqual(buildAgentPolicy(c, []).limitApps, ["phone", "com.maps"]);
+});
+
+test("time rules that contradict each other are found, ordinary ones are not", () => {
+  const all = [0, 1, 2, 3, 4, 5, 6], bedtime = { days: all, from: "21:00", to: "07:00" };
+  const ids = (c) => timeConflicts(normalizeConfig(c)).map((x) => x.id);
+  const app = (from, to, days = all) => ({ "com.a.b": { mode: "allow", label: "Chess", schedule: { days, from, to } } });
+  assert.deepEqual(ids({ screenTime: { bedtime, schoolTime: { days: [1, 2, 3, 4, 5], from: "08:00", to: "15:00" }, schoolBreak: { from: "12:00", to: "12:45" }, dailyLimit: 120, appLimits: { "com.a.b": 60 } }, apps: app("16:00", "22:00") }), []);
+  assert.deepEqual(ids({ screenTime: { bedtime }, apps: app("22:00", "23:00") }), ["bed:com.a.b"]);
+  assert.deepEqual(ids({ screenTime: { bedtime }, apps: app("01:00", "05:00", [3]) }), ["bed:com.a.b"], "the morning belongs to the night before");
+  assert.deepEqual(ids({ lockApps: ["com.a.b"], screenTime: { bedtime }, apps: app("22:00", "23:00") }), [], "it is one of the apps that open at night");
+  assert.deepEqual(ids({ screenTime: { bedtime, schoolTime: { days: [1], from: "06:30", to: "15:00" } } }), ["bed-school"]);
+  assert.deepEqual(ids({ screenTime: { bedtime: { ...bedtime, days: [6] }, schoolTime: { days: [0], from: "06:30", to: "15:00" } } }), ["bed-school"], "Saturday night runs into Sunday");
+  assert.deepEqual(ids({ screenTime: { bedtime: { ...bedtime, days: [6] }, schoolTime: { days: [1], from: "06:30", to: "15:00" } } }), []);
+  assert.deepEqual(ids({ screenTime: { schoolTime: { days: [1], from: "08:00", to: "11:00" }, schoolBreak: { from: "12:00", to: "12:45" } } }), ["break"]);
+  assert.deepEqual(ids({ screenTime: { dailyLimit: 60, appLimits: { "com.a.b": 120 } } }), ["limit:com.a.b"]);
+  assert.match(timeConflicts(normalizeConfig({ screenTime: { bedtime }, apps: app("22:00", "23:00") }))[0].text, /^Chess is set to open 10:00 PM to 11:00 PM, but on Sunday Bedtime \(9:00 PM to 7:00 AM\)/);
 });

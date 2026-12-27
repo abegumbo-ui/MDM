@@ -1,6 +1,6 @@
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { FILE_ID, rememberBack, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -1361,6 +1361,12 @@ async function adminApiInner(request, env, url, session) {
       if (lim) {
         const denied = deniedConfigKeys(before, next, lim);
         if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
+      }
+      // Two time rules that contradict each other are not saved; one that was there before does not stop other changes.
+      const old = new Set(timeConflicts(before).map((x) => x.id)), clash = timeConflicts(next).filter((x) => !old.has(x.id));
+      if (clash.length) {
+        const nameOf = (text) => text.replace(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/, (p) => ((d.packages || []).find((x) => x.p === p) || {}).l || p);
+        return json({ error: "Not saved. " + clash.slice(0, 3).map((x) => nameOf(x.text)).join(" "), conflict: true }, 409);
       }
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p); // everything installed now counts as already approved
       d.config = next;

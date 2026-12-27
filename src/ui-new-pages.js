@@ -150,12 +150,13 @@ const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 min
 const schedDraft={};
 function draftHours(p,had){schedDraft[p]=had?{days:(had.days||[]).slice(),from:had.from,to:had.to}:{days:[0,1,2,3,4,5,6],from:'08:00',to:'21:00'}}
 function schedEditor(dv,a,save){
- const c=dv.config,name=a.l||a.p,had=cur(dv,a.p).schedule;if(!schedDraft[a.p])draftHours(a.p,had);const s=schedDraft[a.p];
+ const c=dv.config,name=a.l||a.p,had=cur(dv,a.p).schedule;if(!schedDraft[a.p])draftHours(a.p,had);const s=schedDraft[a.p];if(had&&bedText(had)===bedText(s))delete schedDraft[a.p]; // saved, or not touched yet
  const box=h('div',{class:'schedbox'}),says=h('div',{class:'mute small',style:'margin:8px 0'}),days=h('div',{class:'days'});
- const ok=btn(had?'Save these hours':'Turn it on','',function(){delete schedDraft[a.p];c.apps[a.p]={mode:'allow',label:name,schedule:{days:s.days.slice(),from:s.from,to:s.to}};save(name+': open '+bedText(s)+'.')});
+ const ok=btn(had?'Save these hours':'Turn it on','',function(){c.apps[a.p]={mode:'allow',label:name,schedule:{days:s.days.slice(),from:s.from,to:s.to}};save(name+': open '+bedText(s)+'.')});
  const no=btn('Cancel','outline',function(){delete schedDraft[a.p];render()});
  const paint=function(){
   const fine=s.days.length&&s.from&&s.to&&s.from!==s.to,same=had&&bedText(had)===bedText(s);ok.disabled=!fine||same;no.style.display=same?'none':'';
+  if(same)delete schedDraft[a.p];else schedDraft[a.p]=s;
   says.textContent=!s.days.length?'Choose at least one day.':!fine?'Choose two different times.':same?'':inHours(s)?'With these hours it is open now.':'With these hours it closes now and opens '+nextOpen(s)+'.'};
  ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(function(t,i){const b=h('button',{type:'button',class:s.days.indexOf(i)>=0?'on':'','aria-label':NIGHTS[i]},t);b.onclick=function(){const on=s.days.indexOf(i)>=0;s.days=(on?s.days.filter(function(d){return d!==i}):s.days.concat(i)).sort();b.className=on?'':'on';paint()};days.append(b)});
  const from=h('input',{type:'time',value:s.from,'aria-label':'Opens'}),to=h('input',{type:'time',value:s.to,'aria-label':'Closes'});from.onchange=function(){s.from=from.value;paint()};to.onchange=function(){s.to=to.value;paint()};

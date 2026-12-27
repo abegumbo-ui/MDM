@@ -229,7 +229,7 @@ async function call(method,path,body){
  const r=await fetch(path,{method:method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
  const d=await r.json().catch(function(){return{}});
  if(r.status===401)location.reload();
- if(!r.ok)throw new Error(d.error||r.statusText);return d}
+ if(!r.ok){const e=new Error(d.error||r.statusText);e.conflict=!!d.conflict;throw e}return d}
 function btn(label,cls,fn){const b=h('button',{class:'btn '+(cls||'')},label);
  b.onclick=async function(){b.disabled=true;try{await fn()}catch(e){snack(e.message,1)}b.disabled=false};return b}
 function ago(t){if(!t)return 'never';const m=Math.round((Date.now()-t)/60000);return m<1?'just now':m<60?m+' min ago':m<1440?Math.round(m/60)+' h ago':Math.round(m/1440)+' d ago'}
@@ -321,11 +321,19 @@ async function saveConfigFor(d,msg){
   return r}
  catch(e){changedAt[d.id]=0;for(const k in tags)tags[k]='';throw e} // not saved: the page gets the real settings back
  finally{saving[d.id]--}}
+/** Two rules that contradict each other: said in a box, because it has to be read. */
+function conflictBox(text){
+ const dlg=h('dialog',{class:'m3dlg'}),ok=btn('OK','',function(){dlg.close();dlg.remove()});
+ dlg.append(h('h2',null,'These don’t go together'),h('div',{class:'mute',style:'margin:4px 0 16px;line-height:1.45'},text.replace(/^Not saved\. /,'')+' Nothing was saved. Change one of the two first.'),h('div',{class:'row',style:'justify-content:flex-end'},ok));
+ document.body.append(dlg);if(dlg.showModal)dlg.showModal()}
 async function sendConfig(d,msg){
  if(d.isWindows){const r=await call('PUT','/api/windevices/'+d.id+'/config',{config:d.config,filterOn:d.filterOn,win:d.win});snack(msg||'Saved. The computer applies it within a minute.');return r}
  // Only what was changed on this page goes to the server, on top of the newest settings: an older page never undoes a newer change.
  const now=JSON.parse(JSON.stringify(d.config)),base=d.__base?JSON.parse(d.__base):null;
- const r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now);d.__base=JSON.stringify(now);
+ let r;
+ try{r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now)}
+ catch(e){if(e.conflict){if(base)d.config=base;conflictBox(e.message);e.message='Not saved.'}throw e}
+ d.__base=JSON.stringify(now);
  const u=base?keepUndo(d,(r&&r.changes||[]).join(' · ')||msg||'Saved',base,now):null;
  snack(msg||'Saved. Phones update '+pickup()+'.',0,u?['Undo',function(){takeBack(u)}]:null);return r}
 /** What was changed on this page, newest last, with what puts the old values back. Kept until the browser is closed; older ones are in the history of the phone. */
