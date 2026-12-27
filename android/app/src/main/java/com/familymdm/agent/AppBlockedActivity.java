@@ -185,7 +185,10 @@ public class AppBlockedActivity extends Screen {
     @Override
     public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
-        if (has) BlockAccessibilityService.pageIsUp();
+        if (!has) return;
+        if (android.os.Build.VERSION.SDK_INT >= 29) getWindow().getDecorView().getViewTreeObserver().registerFrameCommitCallback(BlockAccessibilityService::pageIsUp);
+        getWindow().getDecorView().invalidate();
+        if (android.os.Build.VERSION.SDK_INT < 29) BlockAccessibilityService.pageIsUp();
     }
 
     @Override
@@ -244,22 +247,8 @@ public class AppBlockedActivity extends Screen {
         }
 
         JSONObject look = look(this, pkg);
-        ClosedTime closed = ClosedTime.of(this, pkg, label); // it opens again by itself
-        Stage s = closed != null ? Stage.in(this, ClosedTime.BLACK) : Stage.plain(this);
-        try {
-            if (!look.optString("color").isEmpty()) s = Stage.in(this, android.graphics.Color.parseColor(look.optString("color"))); // the parent's own color fills the page
-        } catch (Exception ignored) {
-        }
+        Stage s = face(this, pkg);
         page = s;
-        String picture = look.optString("icon");
-        Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
-        if (!picture.isEmpty() && !"none".equals(picture)) s.emoji(picture);
-        else if (d != null) s.app(d);
-        s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : closed != null ? closed.title : label + " is blocked");
-        // One line only when it says something: the parent's own words, or when it opens again.
-        String own = parentMessage(this, pkg), line = closed != null ? closed.text : own;
-        if (line != null) s.text(line);
-        if (closed != null && closed.until > System.currentTimeMillis()) s.middle(closed.countdown(this, s), 34);
 
         boolean canAsk = AskRules.app(this, pkg);
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
@@ -278,6 +267,56 @@ public class AppBlockedActivity extends Screen {
             }, v -> leave());
         } else s.main("OK", v -> leave());
         s.show();
+    }
+
+    /** What the page of a closed app says: its icon with a lock, a few words, and the countdown when it opens again by itself. */
+    private static Stage face(Context c, String pkg) {
+        String l = pkg == null ? null : MyAppsActivity.labelOf(c.getPackageManager(), pkg);
+        final String label = l == null ? "This app" : l;
+        JSONObject look = look(c, pkg);
+        ClosedTime closed = ClosedTime.of(c, pkg, label); // it opens again by itself
+        Stage s = closed != null ? Stage.in(c, ClosedTime.BLACK) : Stage.plain(c);
+        try {
+            if (!look.optString("color").isEmpty()) s = Stage.in(c, android.graphics.Color.parseColor(look.optString("color"))); // the parent's own color fills the page
+        } catch (Exception ignored) {
+        }
+        String picture = look.optString("icon");
+        Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(c.getPackageManager(), pkg);
+        if (!picture.isEmpty() && !"none".equals(picture)) s.emoji(picture);
+        else if (d != null) s.app(d);
+        s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : closed != null ? closed.title : label + " is blocked");
+        // One line only when it says something: the parent's own words, or when it opens again.
+        String own = parentMessage(c, pkg), line = closed != null ? closed.text : own;
+        if (line != null) s.text(line);
+        if (closed != null && closed.until > System.currentTimeMillis()) s.middle(closed.countdown(c, s), 34);
+        return s;
+    }
+
+    /**
+     * The same page as a picture, for the sheet the accessibility service puts up the moment a locked icon is tapped: the page is there at once, and the real
+     * one comes up behind it. (The sheet was plain black before, for almost half a second.) Null when it could not be drawn.
+     */
+    static android.view.View sheet(Context c, String pkg) {
+        try {
+            Context t = new android.view.ContextThemeWrapper(c, R.style.AppTheme);
+            Stage s = face(t, pkg);
+            boolean ask = AskRules.app(c, pkg), code = pkg != null && UserActivity.menuOn(c, "codes") && !look(c, pkg).optBoolean("noCode", false);
+            if (ask || code) {
+                Button b = s.mainOrClose(ask ? "Ask to open it" : "I have a code", v -> { }, v -> { });
+                if (ask && MyAppsActivity.asked(c, pkg)) s.rest(b, "Asked", R.drawable.ic_check);
+            } else s.main("OK", v -> { });
+            android.view.View v = s.view(true);
+            android.content.res.Resources r = c.getResources();
+            int top = r.getIdentifier("status_bar_height", "dimen", "android"), low = r.getIdentifier("navigation_bar_height", "dimen", "android");
+            android.widget.FrameLayout box = new android.widget.FrameLayout(t);
+            box.setBackground(v.getBackground()); // the color and the shield are the whole screen's, as on the page itself
+            v.setBackground(null);
+            box.setPadding(0, top > 0 ? r.getDimensionPixelSize(top) : 0, 0, low > 0 ? r.getDimensionPixelSize(low) : 0);
+            box.addView(v, new android.widget.FrameLayout.LayoutParams(android.view.ViewGroup.LayoutParams.MATCH_PARENT, android.view.ViewGroup.LayoutParams.MATCH_PARENT));
+            return box;
+        } catch (Throwable e) {
+            return null;
+        }
     }
 
     private void paintAsk(String pkg) {

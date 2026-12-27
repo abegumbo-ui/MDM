@@ -1,6 +1,7 @@
 package com.familymdm.agent;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
@@ -19,12 +20,13 @@ import android.widget.TextView;
  * a few big words and one line under them in the middle; what can be done about it at the bottom, where the thumb is.
  */
 final class Stage {
-    final Activity a;
+    final Context a;
     /** The color of the page and of everything written on it. */
     final int color, ink;
     private final LinearLayout middle, bottom;
 
-    Stage(Activity a, int color, int ink) {
+    /** a: the page's activity; or the accessibility service, for the same page drawn on its sheet (AppBlockedActivity.sheet), which only has a face. */
+    Stage(Context a, int color, int ink) {
         this.a = a;
         this.color = color;
         this.ink = ink;
@@ -35,12 +37,12 @@ final class Stage {
     }
 
     /** In any color: black or white words on it, whichever can be read. */
-    static Stage in(Activity a, int color) {
+    static Stage in(Context a, int color) {
         return new Stage(a, color, Theme.ink(color));
     }
 
     /** In the look's own strong color. */
-    static Stage plain(Activity a) {
+    static Stage plain(Context a) {
         Theme t = Theme.get(a);
         return new Stage(a, t.hero, t.onHero);
     }
@@ -74,7 +76,7 @@ final class Stage {
 
     /** A site: its first letter on a tile, with the same small lock. */
     Stage site(String host) {
-        TextView v = AskBox.letter(a, host, soft(0.15f), ink);
+        TextView v = AskBox.letter((Activity) a, host, soft(0.15f), ink);
         v.setTextSize(38);
         v.setBackground(Ui.shape(soft(0.15f), Ui.dp(a, 24), 0, 0));
         return badged(v, R.drawable.ic_lock_tile);
@@ -313,6 +315,7 @@ final class Stage {
     }
 
     void show() {
+        final Activity a = (Activity) this.a;
         behind = true;
         a.setContentView(view(true));
         a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink)); // the window's own: under the bars too
@@ -358,7 +361,7 @@ final class Stage {
         grip.setContentDescription("Pull down to ask");
         grip.setOnClickListener(v -> pull());
         page.addView(grip, new FrameLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 44), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        pull = new PullDown(a, page, scroll, panel, color, whole);
+        pull = new PullDown((Activity) a, page, scroll, panel, color, whole);
         return pull;
     }
 }

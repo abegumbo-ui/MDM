@@ -137,7 +137,7 @@ final class ClosedTime {
     /* ---------------- the countdown ---------------- */
 
     /** "9:41", large, when it is over, and a line that fills up. Goes on by itself while it is on the screen. */
-    View countdown(Activity a, Stage s) {
+    View countdown(Context a, Stage s) {
         final LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         final TextView left = Ui.text(a, "", 64, true, s.ink);
