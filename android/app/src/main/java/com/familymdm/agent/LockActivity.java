@@ -101,7 +101,6 @@ public class LockActivity extends Screen {
         shown = openNow();
         java.util.List<View> apps = new java.util.ArrayList<>();
         for (final String pkg : LockedPhone.apps(this)) {
-            if (apps.size() >= 8) break;
             String name = MyAppsActivity.labelOf(getPackageManager(), pkg);
             apps.add(s.openable(MyAppsActivity.iconOf(getPackageManager(), pkg), name == null ? "App" : name, !LockedPhone.shut(this, pkg), v -> LockedPhone.open(this, pkg)));
         }
@@ -129,10 +128,11 @@ public class LockActivity extends Screen {
             org.json.JSONObject st = DayView.policy(this).optJSONObject("screenTime");
             if (!ours || st == null) return null;
             if (night) {
-                org.json.JSONObject b = st.optJSONObject("bedtime");
+                java.util.Calendar now = java.util.Calendar.getInstance();
+                org.json.JSONObject b = ScreenTime.bedAt(st, now.get(java.util.Calendar.DAY_OF_WEEK) - 1, now.get(java.util.Calendar.HOUR_OF_DAY) * 60 + now.get(java.util.Calendar.MINUTE));
                 if (b == null) return null;
                 String days = SchedulesActivity.daysText(b.optJSONArray("days"));
-                return "The phone is closed from " + Ui.clock(this, b.optString("from")) + " to " + Ui.clock(this, b.optString("to")) + ("every day".equals(days) ? " every night." : ", " + days + ".");
+                return "The phone is closed from " + Ui.clock(this, b.optString("from")) + " to " + Ui.clock(this, b.optString("to")) + (ScreenTime.beds(st).size() > 1 ? " tonight." : "every day".equals(days) ? " every night." : ", " + days + ".");
             }
             int limit = SchedulesActivity.dailyLimitToday(st, java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1);
             return limit > 0 ? "You used your " + Requests.words(limit) + " for today." : null;

@@ -51,11 +51,15 @@ function setAppOpen(d,a,on){
  return simpleSave(d,(a.l||a.p)+(on?' is open. The phone picks it up ':' is closed. The phone picks it up ')+pickup()+'.')}
 function simpleAppLine(d,a){
  const b=h('button',{type:'button',class:'grow plain'},h('div',{class:'ct'},a.l||a.p),h('div',{class:'mute small'},appSays(d,a)));b.onclick=function(){appSel=a.p;sheetTop=0;render()};
- return h('div',{class:'papp','data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},appIconEl(a,44),b,sw(!appShut(d,a.p),function(on){return setAppOpen(d,a,on)}))}
+ return h('div',{class:'papp','data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},appIconEl(a,44),b,appEnd(d,a,b.onclick))}
+/** At the end of its line: a switch while it opens. A blocked app has no switch, it says what somebody sees who taps it. */
+function appEnd(d,a,go){
+ if(!appShut(d,a.p))return sw(true,function(on){return setAppOpen(d,a,on)});
+ const b=h('button',{type:'button',class:'shuttag'},((d.applied||{}).crashApps||[]).indexOf(a.p)>=0?'Blocked by our screen':'Hidden from the phone');b.onclick=go;return b}
 function simpleAppsPage(box,d){
  const c=d.config,cur=simpleAppsNow(c),apps=(d.packages||[]).filter(function(a){return a.p!=='com.familymdm.agent'&&!a.prot&&!a.protected}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
  const closed=apps.filter(function(a){return appShut(d,a.p)}).length;
- box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Switch one off to close it. Tap its name for time limits, set hours and a pause.'));
+ box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Switch one off to block it. Tap any app to open it again, or for limits, hours and a pause.'));
  const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app',value:simpleFind}),lists=h('div');
  const seg=h('div',{class:'seg'});for(const o of [['all','All apps'],['kind','By kind']]){const b=h('button',{type:'button',class:simpleBy===o[0]?'on':''},o[1]);b.onclick=function(){simpleBy=o[0];render()};seg.append(b)}
  const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
@@ -161,18 +165,15 @@ function simpleYtPage(box,d){
 function simpleTimePage(box,d){
  const c=d.config,st=c.screenTime||(c.screenTime={}),bed=st.bedtime;
  const card=h('div',{class:'card'});
- card.append(simpleSwitch('Bedtime','The phone closes. Calls still work.',!!bed,function(on){st.bedtime=on?{days:[0,1,2,3,4,5,6],from:'22:00',to:'07:00'}:null;simpleSave(d,on?'Bedtime is on: 10:00 PM to 7:00 AM.':'No bedtime.')}));
- if(bed){
-  const from=h('input',{type:'time',value:bed.from,'aria-label':'Bedtime starts'}),to=h('input',{type:'time',value:bed.to,'aria-label':'Bedtime ends'});
-  const put=function(){if(!from.value||!to.value||from.value===to.value||(from.value===bed.from&&to.value===bed.to))return;st.bedtime=Object.assign({},bed,{from:from.value,to:to.value});simpleSave(d,'Bedtime: '+from.value+' to '+to.value+'.')};
-  from.onchange=put;to.onchange=put;
-  card.append(h('div',{class:'row',style:'justify-content:flex-start;margin:4px 0 12px'},from,h('span',{class:'mute'},'to'),to),(bed.days||[]).length&&(bed.days||[]).length<7?h('div',{class:'mute small',style:'margin-bottom:8px'},'Only on some days: see All about time.'):'')}
+ card.append(simpleSwitch('Bedtime','The phone closes. The apps below still open.',!!bed,function(on){st.bedtime=on?{days:[0,1,2,3,4,5,6],from:'22:00',to:'07:00'}:null;simpleSave(d,on?'Bedtime is on: 10:00 PM to 7:00 AM.':'No bedtime.')}));
+ if(bed)bedEditor(card,d,function(msg){return simpleSave(d,msg)});
  const lim=h('select',{'aria-label':'Time each day'}),have=[[0,'No limit'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
  if(st.dailyLimit&&!have.some(function(x){return x[0]===st.dailyLimit}))have.push([st.dailyLimit,fmtMin(st.dailyLimit)]);
  for(const o of have)lim.append(new Option(o[1],o[0]));lim.value=String(st.dailyLimit||0);
- lim.onchange=function(){st.dailyLimit=Number(lim.value);simpleSave(d,st.dailyLimit?fmtMin(st.dailyLimit)+' a day.':'No daily limit.')};
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time each day'),h('div',{class:'mute'},'Then the phone closes until midnight.')),lim));
+ lim.onchange=function(){if(!limitOk(d,Number(lim.value))){lim.value=String(st.dailyLimit||0);return}st.dailyLimit=Number(lim.value);simpleSave(d,st.dailyLimit?fmtMin(st.dailyLimit)+' a day.':'No daily limit.')};
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time each day'),h('div',{class:'mute'},(usedToday(d)?'Used today: '+fmtMin(usedToday(d))+'. ':'')+'When it is used up, the phone closes until midnight.')),lim));
  box.append(card);
+ const locked=h('div',{class:'card'},h('h2',null,'Apps on the locked screen'));lockPicker(locked,d,function(msg){return simpleSave(d,msg)});box.append(locked);
  simpleMore(box,'School time, single apps, other days',function(){goTo('time','limits')})}
 
 function simpleMore(box,text,go){const b=h('button',{type:'button',class:'ctl slim more1'},h('span',{class:'grow'},text),h('span',{class:'mute'},'›'));b.onclick=function(){go();window.scrollTo(0,0)};box.append(b)}
@@ -184,7 +185,7 @@ const SIMPLE_ROWS=[
  ['web','globe','Internet','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
  ['pics','image','Pictures','browser',function(d){return wordOf(SIMPLE_PICS,simplePicsNow(d.config),picturesLine(d.config))},simplePicsPage,'What shows on web pages?'],
  ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,simpleYtNow(d.config),'')},simpleYtPage,'What plays?'],
- ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+st.bedtime.from+' to '+st.bedtime.to:'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
+ ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
 /** What they asked for, in a word each: the app or the site. */
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}
 function renderSimple(m,d){

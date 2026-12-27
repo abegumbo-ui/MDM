@@ -229,8 +229,7 @@ final class PhoneRules {
         JSONObject st = c.optJSONObject("screenTime");
         if (st != null) {
             if (st.optInt("dailyLimit", 0) > 0) rows.add("Daily screen time: " + fmt(st.optInt("dailyLimit")));
-            JSONObject bed = st.optJSONObject("bedtime");
-            if (bed != null) rows.add("Bedtime " + bed.optString("from") + " to " + bed.optString("to"));
+            for (JSONObject bed : ScreenTime.beds(st)) rows.add("Bedtime " + bed.optString("from") + " to " + bed.optString("to") + ", " + SchedulesActivity.daysText(bed.optJSONArray("days")));
             JSONObject sch = st.optJSONObject("schoolTime");
             if (sch != null) rows.add("School time " + sch.optString("from") + " to " + sch.optString("to"));
         }
@@ -454,7 +453,7 @@ final class PhoneRules {
 
         JSONObject bed = screen.optJSONObject("bedtime");
         boolean bedOn = bed != null;
-        Switch sw = sw(a, card, "Bedtime", bedOn ? "Every night " + bed.optString("from") + " to " + bed.optString("to") + ": only always-allowed apps open." : "Off.", bedOn);
+        Switch sw = sw(a, card, "Bedtime", bedOn ? "Locked " + bed.optString("from") + " to " + bed.optString("to") + ", " + SchedulesActivity.daysText(bed.optJSONArray("days")) + (bed.optJSONArray("more") != null ? "; other hours on the other nights." : ".") : "Off.", bedOn);
         sw.setOnCheckedChangeListener((b, on) -> {
             try {
                 if (on) {

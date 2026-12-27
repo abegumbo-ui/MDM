@@ -166,16 +166,17 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
 
         // ---- school and bedtime ----
         boolean first = true;
-        for (String[] k : new String[][]{{"schoolTime", "School time", "Only the basics open."}, {"bedtime", "Bedtime", "The phone is locked."}}) {
-            JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
-            if (w == null || minutesOf(w.optString("from")) < 0 || minutesOf(w.optString("to")) < 0) continue;
-            boolean now = ScreenTimeRules.inWindow(intDays(w.optJSONArray("days")), minutesOf(w.optString("from")), minutesOf(w.optString("to")), dow, mins);
+        for (Object[] k : ScreenTime.windows(cfg)) {
+            JSONObject w = (JSONObject) k[2];
+            String does = "bedtime".equals(k[0]) ? "The phone is locked." : "Only the basics open.";
+            if (minutesOf(w.optString("from")) < 0 || minutesOf(w.optString("to")) < 0) continue;
+            boolean now = ScreenTimeRules.inWindow((int[]) k[3], minutesOf(w.optString("from")), minutesOf(w.optString("to")), dow, mins);
             JSONObject brk = "schoolTime".equals(k[0]) ? cfg.optJSONObject("schoolBreak") : null;
             if (now && brk != null && mins >= minutesOf(brk.optString("from")) && mins < minutesOf(brk.optString("to"))) now = false; // lunch break
             if (first) page.put(Ui.section(this, "School and bedtime"), 22);
             first = false;
             String when = Ui.clock(this, w.optString("from")) + " to " + Ui.clock(this, w.optString("to")) + ", " + daysText(w.optJSONArray("days"));
-            page.put(Ui.item(this, Ui.badge(this, "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school, k[1]), k[1], now ? when + ". " + k[2] : when, now ? Ui.end(this, "now") : null, null), 0);
+            page.put(Ui.item(this, Ui.badge(this, "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school, (String) k[1]), (String) k[1], now ? when + ". " + does : when, now ? Ui.end(this, "now") : null, null), 0);
         }
 
         // ---- apps with a daily limit ----

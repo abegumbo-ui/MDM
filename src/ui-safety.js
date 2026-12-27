@@ -47,7 +47,7 @@ function whatsOnRows(d){
  if((c.internetOffUntil||0)>now)add('📵','Internet off until '+hl(c.internetOffUntil),'overview','status');
  if(c.internetOnlyApps)add('🔌','Internet only for '+(c.internetApps||[]).length+' chosen apps','internet','appnet');
  if(st.dailyLimit)add('⏱','Daily screen time: '+fmtMin(st.dailyLimit)+(st.weekendLimit?' ('+fmtMin(st.weekendLimit)+' on chosen days)':''),'time','limits');
- if(st.bedtime)add('🌙','Bedtime '+st.bedtime.from+' to '+st.bedtime.to,'time','hours');
+ if(st.bedtime)add('🌙','Bedtime '+bedText(st.bedtime),'time','hours');
  if(st.schoolTime)add('🏫','School time '+st.schoolTime.from+' to '+st.schoolTime.to,'time','hours');
  const al=Object.keys(st.appLimits||{}).length;if(al)add('⏳',al+' app'+(al===1?' has':'s have')+' its own time limit','time','limits');
  const groups=(c.blockAppGroups||[]).map(function(g){return kindName(g)});if(groups.length)add('🚫','Closed kinds of apps: '+groups.join(', '),'apps','rules');

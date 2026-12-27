@@ -110,6 +110,40 @@ final class ScreenTime {
         }
     }
 
+    /** Every set of bedtime hours: the usual ones, and those of the nights that have their own. */
+    static java.util.List<JSONObject> beds(JSONObject cfg) {
+        java.util.List<JSONObject> out = new java.util.ArrayList<>();
+        JSONObject bed = cfg == null ? null : cfg.optJSONObject("bedtime");
+        if (bed == null) return out;
+        out.add(bed);
+        JSONArray more = bed.optJSONArray("more");
+        for (int i = 0; more != null && i < more.length(); i++) if (more.optJSONObject(i) != null) out.add(more.optJSONObject(i));
+        return out;
+    }
+
+    /** The days those hours begin on. "Friday night at 12:30" is Saturday to the clock. */
+    static int[] bedDays(JSONObject w) {
+        int[] days = SchedulesActivity.intDays(w.optJSONArray("days"));
+        int from = SchedulesActivity.minutesOf(w.optString("from")), to = SchedulesActivity.minutesOf(w.optString("to"));
+        if (from >= 0 && from < 5 * 60 && from < to) for (int i = 0; i < days.length; i++) if (days[i] >= 0) days[i] = (days[i] + 1) % 7;
+        return days;
+    }
+
+    /** The bedtime this minute is in, or null. */
+    static JSONObject bedAt(JSONObject cfg, int dow, int mins) {
+        for (JSONObject w : beds(cfg)) if (ScreenTimeRules.inWindow(bedDays(w), SchedulesActivity.minutesOf(w.optString("from")), SchedulesActivity.minutesOf(w.optString("to")), dow, mins)) return w;
+        return null;
+    }
+
+    /** School time and every bedtime: {"schoolTime" or "bedtime", its name, its hours, the days they begin on}. */
+    static java.util.List<Object[]> windows(JSONObject cfg) {
+        java.util.List<Object[]> out = new java.util.ArrayList<>();
+        JSONObject s = cfg == null ? null : cfg.optJSONObject("schoolTime");
+        if (s != null) out.add(new Object[] {"schoolTime", "School time", s, SchedulesActivity.intDays(s.optJSONArray("days"))});
+        for (JSONObject b : beds(cfg)) out.add(new Object[] {"bedtime", "Bedtime", b, bedDays(b)});
+        return out;
+    }
+
     private static int minutesOf(String hhmm) {
         try {
             String[] p = hhmm.split(":");
@@ -216,25 +250,14 @@ final class ScreenTime {
         // A limit set for this day of the week wins over both (0 = no limit today).
         int todays = dayValue(cfg == null ? null : cfg.optJSONArray("dayLimits"), dow);
         if (todays >= 0) dailyLimit = todays;
-        JSONObject bed = cfg == null ? null : cfg.optJSONObject("bedtime");
-        boolean bedNow = false;
-        int bedTo = -1;
-        if (bed != null) {
-            JSONArray d = bed.optJSONArray("days");
-            int[] days = new int[d == null ? 0 : d.length()];
-            for (int i = 0; i < days.length; i++) days[i] = d.optInt(i, -1);
-            bedTo = minutesOf(bed.optString("to"));
-            bedNow = ScreenTimeRules.inWindow(days, minutesOf(bed.optString("from")), bedTo, dow, mins);
-        }
+        JSONObject bed = bedAt(cfg, dow, mins);
+        boolean bedNow = bed != null;
+        int bedTo = bed == null ? -1 : minutesOf(bed.optString("to"));
 
         // ---- a warning 10 minutes before ----
         int soonDow = mins + 10 >= 24 * 60 ? (dow + 1) % 7 : dow, soonMins = (mins + 10) % (24 * 60);
-        if (bed != null && !bedNow) {
-            JSONArray d = bed.optJSONArray("days");
-            int[] days = new int[d == null ? 0 : d.length()];
-            for (int i = 0; i < days.length; i++) days[i] = d.optInt(i, -1);
-            if (ScreenTimeRules.inWindow(days, minutesOf(bed.optString("from")), bedTo, soonDow, soonMins)) warnOnce(c, "bed:" + day, "Bedtime in 10 minutes", "The phone locks at " + bed.optString("from") + ".");
-        }
+        JSONObject soon = bedNow ? null : bedAt(cfg, soonDow, soonMins);
+        if (soon != null) warnOnce(c, "bed:" + day, "Bedtime in 10 minutes", "The phone locks at " + Ui.clock(c, soon.optString("from")) + ".");
         JSONObject schoolSoon = cfg == null ? null : cfg.optJSONObject("schoolTime");
         if (schoolSoon != null) {
             JSONArray d = schoolSoon.optJSONArray("days");
@@ -256,7 +279,7 @@ final class ScreenTime {
             if (!locked || ours) {
                 long until = reason == ScreenTimeRules.BEDTIME ? now + ScreenTimeRules.minutesToEnd(bedTo, mins) * 60_000L : nextMidnight;
                 String msg = reason == ScreenTimeRules.BEDTIME
-                        ? "Bedtime. The phone opens again at " + bed.optString("to") + "."
+                        ? "Bedtime. The phone opens again at " + Ui.clock(c, bed.optString("to")) + "."
                         : "Today's screen time is used up. The phone opens again tomorrow.";
                 long had = Agent.prefs(c).getLong("lockUntil", 0);
                 if (!locked || Math.abs(had - until) > 90_000L) {

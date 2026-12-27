@@ -480,7 +480,9 @@ details.kindbox>summary{padding:12px 14px}
 .ltiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:14px 8px;margin-top:14px}
 .ltile{background:none;border:0;padding:6px 2px;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
 .lico{position:relative;width:60px;height:60px;display:grid;place-items:center;opacity:.45}
-.ltile.on .lico,.ltile:last-child .lico{opacity:1}
+.ltile.on .lico,.ltile.lplus .lico{opacity:1}
+.beds{margin:2px 0 12px}.bedrow{padding:2px 0 12px}.bedrow+.bedrow{border-top:1px solid var(--outline);padding-top:10px}.bedrow .days{margin:4px 0 10px}.bedadd{margin-top:8px}
+.shuttag{border:0;background:var(--surface-2,rgba(120,130,150,.14));color:var(--on-surface);font:500 12.5px Inter,system-ui,sans-serif;border-radius:10px;padding:7px 10px;max-width:112px;text-align:center;line-height:1.25;cursor:pointer;flex:none}
 .tico.big{width:56px;height:56px;border-radius:16px;font-size:28px}.tico.big svg{width:28px;height:28px}
 .lbadge{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
 .lname{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

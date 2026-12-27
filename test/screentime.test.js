@@ -33,7 +33,7 @@ test("screen time settings are off by default and cleaned up", () => {
   assert.deepEqual(buildAgentPolicy({ screenTime: { dailyLimit: 120 } }, []).screenTime, { dailyLimit: 120, weekendLimit: 0, weekendDays: [0, 6], dayLimits: null, bedtime: null, schoolTime: null, schoolBreak: null, appLimits: {}, appDayLimits: {}, groups: [], siteLimits: {}, exempt: [] });
   const lines = summarizeConfigChange(normalizeConfig({}), normalizeConfig({ screenTime: { dailyLimit: 120, bedtime: { days: [1], from: "21:30", to: "06:30" }, appLimits: { "a.b": 15 } } }));
   assert.ok(lines.includes("Daily screen time: 120 minutes"));
-  assert.ok(lines.includes("Bedtime: 21:30 to 06:30"));
+  assert.ok(lines.includes("Bedtime: 21:30 to 06:30 (Mon)"));
   assert.ok(lines.includes("App time limits changed (1 app(s))"));
 });
 

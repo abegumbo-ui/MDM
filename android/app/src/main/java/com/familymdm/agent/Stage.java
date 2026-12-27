@@ -246,8 +246,32 @@ final class Stage {
         return Ui.springy(box);
     }
 
-    /** Those, four in a row, in the middle of the page. */
+    /** Those in the middle of the page: four in a row and two rows; more than eight are on the next pages, with a swipe to the side. */
     void apps(java.util.List<View> all) {
+        if (all.size() <= 8) {
+            Ui.add(middle, page(all), 34);
+            return;
+        }
+        final int wide = a.getResources().getDisplayMetrics().widthPixels - 2 * Ui.gutter(a) - 2 * Ui.dp(a, 8), pages = (all.size() + 7) / 8;
+        LinearLayout strip = new LinearLayout(a);
+        for (int i = 0; i < pages; i++) strip.addView(page(all.subList(i * 8, Math.min(all.size(), i * 8 + 8))), new LinearLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT));
+        final LinearLayout dots = new LinearLayout(a);
+        dots.setGravity(Gravity.CENTER);
+        for (int i = 0; i < pages; i++) {
+            View d = new View(a);
+            LinearLayout.LayoutParams dl = new LinearLayout.LayoutParams(Ui.dp(a, 7), Ui.dp(a, 7));
+            dl.leftMargin = dl.rightMargin = Ui.dp(a, 4);
+            dots.addView(d, dl);
+        }
+        Pages p = new Pages(a, wide, pages, n -> {
+            for (int i = 0; i < dots.getChildCount(); i++) dots.getChildAt(i).setBackground(Ui.shape(soft(i == n ? 1f : 0.32f), Ui.dp(a, 4), 0, 0));
+        });
+        p.addView(strip);
+        Ui.add(middle, p, 34);
+        Ui.add(middle, dots, 14);
+    }
+
+    private View page(java.util.List<View> all) {
         LinearLayout rows = new LinearLayout(a);
         rows.setOrientation(LinearLayout.VERTICAL);
         rows.setClipChildren(false);
@@ -260,7 +284,45 @@ final class Stage {
             }
             Ui.add(rows, row, i == 0 ? 0 : 18);
         }
-        Ui.add(middle, rows, 34);
+        return rows;
+    }
+
+    /** Pages side by side: a swipe goes to the next one and stops there. */
+    private static final class Pages extends android.widget.HorizontalScrollView {
+        private final int wide, pages;
+        private final java.util.function.IntConsumer shown;
+        private int at;
+
+        Pages(Context c, int wide, int pages, java.util.function.IntConsumer shown) {
+            super(c);
+            this.wide = wide;
+            this.pages = pages;
+            this.shown = shown;
+            setHorizontalScrollBarEnabled(false);
+            setOverScrollMode(OVER_SCROLL_NEVER);
+            shown.accept(0);
+        }
+
+        private void go(int n) {
+            at = Math.max(0, Math.min(pages - 1, n));
+            shown.accept(at);
+            post(() -> smoothScrollTo(at * wide, 0));
+        }
+
+        @Override
+        public void fling(int v) {
+            if (Math.abs(v) > 300) go(at + (v > 0 ? 1 : -1));
+        }
+
+        @Override
+        public boolean onTouchEvent(android.view.MotionEvent e) {
+            boolean r = super.onTouchEvent(e);
+            if ((e.getAction() == android.view.MotionEvent.ACTION_UP || e.getAction() == android.view.MotionEvent.ACTION_CANCEL) && getScrollX() != at * wide) {
+                int near = Math.round(getScrollX() / (float) wide);
+                if (near != at || Math.abs(getScrollX() - at * wide) < wide / 2) go(near == at ? at : near);
+            }
+            return r;
+        }
     }
 
     /** A round button with a small name under it, for a row of them (rounds()). */

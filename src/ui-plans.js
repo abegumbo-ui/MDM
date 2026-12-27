@@ -164,7 +164,7 @@ function planRows(d){
  if(c.browserFilter!=='off')row('browser','Websites',c.browserFilter==='custom'?((c.filterKinds||[]).length===1?(c.filterKinds[0]==='adult'?'Only adult sites are closed':'1 kind closed'):(c.filterKinds||[]).length+' kinds closed'):c.browserFilter==='strict'?'Strict filter':'Medium filter',function(){goTo('browser','main')});
  if(can('apps')){const off=askNow(d);row('apps','Asking',c.blockAppeal===false?'They can’t ask for anything':off.apps.length+(off.apps.length===1?' kind of app':' kinds of apps')+(off.sites.indexOf('*')>=0?' and every website':off.sites.length?' and '+off.sites.length+' kinds of websites':'')+' can’t be asked for',function(){goTo('apps','blocking')})}
  row('time','Screen time',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':'No limit',function(){goTo('time','limits')});
- row('time','Bedtime',st.bedtime?st.bedtime.from+' to '+st.bedtime.to:'Not set',function(){goTo('time','hours')});
+ row('time','Bedtime',st.bedtime?bedText(st.bedtime):'Not set',function(){goTo('time','hours')});
  row('youtube','YouTube',yt,function(){goTo('youtube','yt')});
  return list}
 /** Top of a phone's home, in both looks: the plan with its short page, or one line to choose one. */

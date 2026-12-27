@@ -381,9 +381,9 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["time/main"], /Instagram/);
   assert.match(seen["time/main"], /44 min of 30 min/);
   assert.match(seen["time/main"], /Give 15 minutes/);
-  assert.match(seen["time/limits"], /Locked from 22:00 to 07:00/);
+  assert.match(seen["time/limits"], /Locked .*10:00 PM to 7:00 AM/);
   assert.match(seen["time/limits"], /Apps that do not count/);
-  assert.match(seen["time/limits"], /On the locked screen/);
+  assert.match(seen["time/limits"], /Apps on the locked screen/);
   assert.doesNotMatch(Object.values(seen).join(" "), /Shabbos/);
   assert.match(seen["overview/status"], /Play Store open/);
   assert.match(seen["apps/rules"], /Kinds of apps/);
