@@ -10,7 +10,10 @@ import { fileURLToPath } from "node:url";
 import { El, setUp } from "../test/helpers/fake-page.mjs";
 import { dashboardPage } from "../src/ui.js";
 
-const SKIP = /(^|\s)(side|pills|pagehead|search|search-results|bulk|filters)(\s|$)/;
+const SKIP = /(^|\s)(side|pills|pagehead|search|search-results|bulk|filters|unused|noindex)(\s|$)/; // unused: settings shown grey, met where they work; noindex: said better elsewhere
+// Pages that show only what goes with the choice made: seen once for each choice, so that every setting is met. The sample phone is put back after each.
+const YT = "(function(){const d=devices[0],c=d.config;c.musicMode='channels';";
+const VIEWS = { "youtube/yt": [YT + "ytChoose(d,'ours');c.youtubeMode='open';c.blockAds=true})()", YT + "ytChoose(d,'ours');c.youtubeMode='channels'})()", YT + "ytChoose(d,'filtered')})()", YT + "ytChoose(d,'off')})()"] };
 
 function text(el) {
   return typeof el === "string" ? el : String(el.textContent || "");
@@ -174,8 +177,10 @@ async function buildIndexOffline() {
   const out = [];
   const switches = [], choices = [];
   for (const g of groups) {
-    for (const s of g.subs) {
+    for (const s of g.subs) for (const view of VIEWS[g.k + "/" + s] || [""]) {
+      const plain = vm.runInContext("JSON.stringify(devices[0].config||{})", ctx);
       try {
+        if (view) vm.runInContext(view, ctx);
         vm.runInContext(`goTo(${JSON.stringify(g.k)},${JSON.stringify(s)})`, ctx);
       } catch {
         continue; // the page test reports broken tabs; the index just skips them
@@ -221,9 +226,11 @@ async function buildIndexOffline() {
         } catch { /* skip it */ }
       }
       ctx.fetch = realFetch;
+      if (view) vm.runInContext("(function(b){devices[0].config=JSON.parse(b)})", ctx)(plain);
     }
   }
-  buildIndexOffline.switches = switches;
+  const seenS = new Set();
+  buildIndexOffline.switches = switches.filter((x) => { const k = x[0] + "|" + x[1] + "|" + x[2] + "|" + x[5]; if (VIEWS[x[1] + "/" + x[2]] && seenS.has(k)) return false; seenS.add(k); return true; });
   const seenC = new Set();
   buildIndexOffline.choices = choices.filter((c) => { const k = c[0] + "|" + c[3] + "|" + JSON.stringify(c[4].map((x) => x[0])); if (seenC.has(k)) return false; seenC.add(k); return true; });
   // The test phone's own things (its apps, places, contacts) are not settings: left out.

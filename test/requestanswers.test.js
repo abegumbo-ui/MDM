@@ -41,7 +41,17 @@ test("a request for a set time arrives with its minutes, and the parent's answer
   // A plain dismiss leaves no answer.
   await req(`/api/devices/${d.id}/site-requests?url=${encodeURIComponent("https://forever.example/")}`, { method: "DELETE", headers: { cookie } });
 
-  const reply = await sync({});
+  // Approved for an hour: the phone is told until when; for good: that too; more time: how much.
+  const put = (patch) => req(`/api/devices/${d.id}/config`, { method: "PUT", headers: { ...J, cookie }, body: JSON.stringify({ __mergePatch: patch }) });
+  const until = Date.now() + 3600e3;
+  await sync({ appRequests: [{ kind: "app", pkg: "com.hour", label: "Hour" }, { kind: "app", pkg: "com.good", label: "Good" }, { kind: "time", minutes: 30 }] });
+  await put({ apps: { "com.hour": { mode: "allow", label: "Hour", until }, "com.good": { mode: "allow", label: "Good" }, "app.x.youtube": { mode: "allow", label: "YouTube X", until }, "app.y.youtube": { mode: "allow", label: "YouTube Y" } }, youtubeOnlyApps: { on: true, allow: ["com.mine"] } });
+  for (const [key, more] of [["app:com.hour", ""], ["app:com.good", ""], ["time", "&minutes=30"]]) await req(`/api/devices/${d.id}/app-requests?key=${encodeURIComponent(key)}&answer=yes${more}`, { method: "DELETE", headers: { cookie } });
+  const spans = await sync({});
+  assert.deepEqual(spans.requestAnswers.slice(-3).map((a) => [a.what, a.until, a.always, a.minutes]), [["Hour", until, undefined, undefined], ["Good", undefined, true, undefined], ["more screen time", undefined, undefined, 30]]);
+  assert.deepEqual(spans.policy.ytOnly, ["com.mine", "app.x.youtube"], "a YouTube app allowed for an hour also reaches YouTube for that hour");
+
+  const reply = { requestAnswers: spans.requestAnswers.slice(0, 2) };
   assert.deepEqual(reply.requestAnswers.map((a) => [a.what, a.ok]), [["https://example.com/", true], ["Game", false]]);
   assert.ok(reply.requestAnswers[1].at > reply.requestAnswers[0].at, "each answer has its own time, so the phone shows each once");
   d = await device();

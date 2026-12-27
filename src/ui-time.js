@@ -227,10 +227,10 @@ function renderAppRequests(m,dv){
  const reqs=dv.appRequests||[];if(!reqs.length)return;
  const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for on the phone. One without an answer goes away after a day, or as soon as it has no point any more.'));
  for(const r of reqs){
-  const dismiss=async function(ans){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
+  const dismiss=async function(ans,minutes){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key)+(ans==='yes'||ans==='no'?'&answer='+ans:'')+(minutes>0?'&minutes='+minutes:''));load()};
   const row=h('div',{class:'row',style:'margin-top:8px'});
   if(r.kind==='time'){
-   const more=function(minutes){return btn('Give '+fmtMin(minutes)+(minutes===r.minutes?' (what they asked)':''),minutes===r.minutes||!r.minutes?'':'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('They get '+fmtMin(minutes)+' more from the phone\'s next check-in.');await dismiss('yes')})};
+   const more=function(minutes){return btn('Give '+fmtMin(minutes)+(minutes===r.minutes?' (what they asked)':''),minutes===r.minutes||!r.minutes?'':'tonal',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:minutes}});snack('They get '+fmtMin(minutes)+' more from the phone\'s next check-in.');await dismiss('yes',minutes)})};
    if(r.minutes>0)row.append(more(r.minutes));
    for(const n of [15,30,60])if(n!==r.minutes)row.append(more(n));
   }else if(r.kind==='filein'){
@@ -255,18 +255,19 @@ function renderAppRequests(m,dv){
   }else if(r.kind==='chore'){
    row.append(btn('Approve: give '+fmtMin(r.minutes||0),'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'addTime',args:{minutes:r.minutes||0}});snack('Approved. '+fmtMin(r.minutes||0)+' extra from the phone\'s next check-in.');await dismiss()}));
   }else if(r.kind==='store'){
-   const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss('yes')})};
+   const open=function(label,minutes){return btn(label,'',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:minutes}});snack('The Play Store opens at the phone\'s next check-in.');await dismiss('yes',minutes)})};
    // Asked to update one app: the phone can update just that app itself, without opening the Play Store at all.
    if(r.pkg)row.append(btn('Update '+(r.label||r.pkg)+' for them','',async function(){await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});snack('The phone updates '+(r.label||r.pkg)+' at its next check-in.');await dismiss('yes')}));
    // From the Updates screen: let them update this app themselves from now on.
    if(r.pkg&&r.update)row.append(btn('Always let them update it','tonal',async function(){const au=Object.assign({user:'all',userApps:[],never:[],auto:'off'},dv.config.appUpdates||{});if(au.user!=='all'){au.user='chosen';au.userApps=[...new Set([...(au.userApps||[]),r.pkg])]}au.never=(au.never||[]).filter(function(p){return p!==r.pkg});dv.config.appUpdates=au;
     await saveConfigFor(dv,(r.label||r.pkg)+' can be updated on the phone from now on.');await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:r.pkg}});await dismiss('yes')}));
    if(r.minutes>0&&r.minutes!==60&&r.minutes!==15)row.append(open('Open for '+fmtMin(r.minutes)+' (what they asked)',r.minutes));
-   row.append(open('Open for 1 hour'+(r.minutes===60?' (what they asked)':''),60),open('Open for 15 minutes'+(r.minutes===15&&!r.pkg?' (what they asked)':''),15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes')}),open('Open until I close it',0));
+   row.append(open('Open for 1 hour'+(r.minutes===60?' (what they asked)':''),60),open('Open for 15 minutes'+(r.minutes===15&&!r.pkg?' (what they asked)':''),15),timeBtn('Open for…',async function(m){await call('POST','/api/devices/'+dv.id+'/command',{type:'openStore',args:{minutes:m}});snack('The Play Store opens for '+fmtMin(m)+' at the phone\'s next check-in.');await dismiss('yes',m)}),open('Open until I close it',0));
   }else{
    // Always, or for a while: after the time is up the phone blocks it again by itself (appsUntil).
    const allowApp=function(label,minutes){return btn(label,minutes?'tonal':'',async function(){
     dv.config.apps[r.pkg]=minutes?{mode:'allow',label:r.label||r.pkg,until:Date.now()+minutes*60000}:{mode:'allow',label:r.label||r.pkg};
+    if(!minutes)ytLetThrough(dv,r.pkg);
     await saveConfigFor(dv,'Allowed'+(minutes?' for '+fmtMin(minutes):'')+'. It appears on the phone '+pickup()+'.');await dismiss('yes')})};
    if(r.minutes>0)row.append(allowApp('Allow for '+fmtMin(r.minutes)+' (what they asked)',r.minutes));
    row.append(allowApp('Allow always',0));
@@ -541,21 +542,6 @@ function ytWhichCard(m,dv,k){
  const mods=ytPkgs(dv,k).filter(function(p){return p!==a.pkg});
  if(mods.length){const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p};
   card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Other '+L+' apps on this phone, set the same way by the choice above: '+mods.map(function(p){return lab(p)+' ('+(((c.apps||{})[p]||{}).mode==='block'?'blocked':'allowed')+')'}).join(', ')+'.'))}
- if(k==='yt'){
-  // YouTube only in the apps the parent allows: everything else (modded YouTube apps, other players) can't reach YouTube.
-  const yo=c.youtubeOnlyApps||{on:false,allow:[]},allow=yo.allow||[];
-  const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||((c.apps||{})[p]||{}).label||p};
-  const box=h('div',{style:'margin-top:12px;border-top:1px solid var(--line,rgba(127,127,127,.25));padding-top:10px'});
-  box.append(simpleSwitch('YouTube only works in the apps I allow','No other app can reach YouTube, modded ones like Morphe and ReVanced too. Our YouTube and Music always work. Needs the website filter.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
-  if(yo.on){
-   box.append(h('div',{class:'small',style:'margin-top:6px;font-weight:500'},'Allowed: '+(['Our YouTube (LockGuard)'].concat(allow.map(lab)).join(', '))));
-   for(const p of allow)box.append(h('div',{class:'row',style:'margin-top:4px;gap:8px;align-items:center'},h('div',{class:'grow small'},lab(p)),btn('Remove','outline',function(){c.youtubeOnlyApps={on:true,allow:allow.filter(function(x){return x!==p})};save(lab(p)+' can’t reach YouTube any more.')})));
-   const pick=h('select',{style:'flex:1;min-width:0'},h('option',{value:''},'Add an app…'));
-   const cands=((dv.packages||[]).filter(function(x){return !x.s&&x.p!=='com.familymdm.agent'&&allow.indexOf(x.p)<0})).sort(function(x,y){const yx=/youtube/i.test(x.p+x.l)?0:1,yy=/youtube/i.test(y.p+y.l)?0:1;return yx-yy||String(x.l).localeCompare(String(y.l))});
-   for(const x of cands)pick.append(h('option',{value:x.p},x.l||x.p));
-   pick.onchange=function(){if(!pick.value)return;c.youtubeOnlyApps={on:true,allow:allow.concat(pick.value)};save(lab(pick.value)+' can reach YouTube.')};
-   box.append(h('div',{class:'row',style:'margin-top:6px'},pick))}
-  card.append(box)}
  if((cur==='free'||cur==='filtered')&&c[a.addon]===true)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Our '+L+' icon is also on the phone. Choosing one above turns the other off.'));
  if(cur==='filtered'&&k==='music')card.append(h('div',{class:'mute small',style:'margin-top:8px'},'How strict it is: YouTube tab, YouTube Restricted Mode.'));
  if(cur==='free'&&(c.youtubeDns||'off')!=='off')card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Restricted Mode is on for the rest of the phone. This app is exempt from it.'));
@@ -568,41 +554,133 @@ const YT_CHOICES=[
  ['restricted','Restricted','Search and watch. No home feed, no Shorts, no suggestions or comments. YouTube\'s own filtering is not perfect.'],
  ['channels','Only what I allow','Only the channels and videos listed below. Everything else on YouTube is blocked.'],
  ['blocked','Off','YouTube does not open at all.']];
-/** YouTube on a phone, all on one page: which one, what they can watch, what is allowed, and the switches. */
+/** What YouTube is set to, in a few words (home page, plans). */
+function ytSays(c){
+ const w=ytWhich(c,'yt');if(w!=='ours')return {free:'Regular, no filter',filtered:'Regular, filtered',off:'Closed'}[w];
+ return {channels:'Ours, only what you allow',restricted:'Ours, search and watch',open:'Ours, everything'}[ytModeOf({config:c})]||'Ours'}
+/** Our YouTube ('ours'), the real app ('free' or 'filtered') or closed ('off'), with the browsers going along where the old choice would say the opposite (the caller saves). */
+function ytChoose(dv,v){
+ const c=dv.config,eff=ytModeOf(dv);
+ if(v==='off'){
+  if(c.youtubeMusicAddon===true&&(c.musicMode||'auto')==='auto')c.musicMode=eff; // our YouTube Music keeps what it plays
+  pickYtWhich(dv,'yt','off');c.youtubeMode='blocked';return}
+ pickYtWhich(dv,'yt',v);
+ if(eff==='blocked')c.youtubeMode=v==='ours'?'channels':'restricted'}
+/** The other YouTube apps on this phone (Morphe, ReVanced...), by the names people know. */
+function ytMods(dv){
+ return ytPkgs(dv,'yt').slice(1).map(function(p){
+  const l=((dv.packages||[]).find(function(x){return x.p===p})||{}).l||p;
+  return [p,/morphe/i.test(p)&&!/morphe/i.test(l)?'YouTube Morphe':/revanced/i.test(p)&&!/revanced/i.test(l)?'YouTube ReVanced':l]})}
+/** Does this one work: opened, and let through to YouTube? */
+function ytModOn(c,p){const m=((c.apps||{})[p]||{}).mode,yo=c.youtubeOnlyApps||{};return m!=='block'&&m!=='broken'&&(!yo.on||(yo.allow||[]).indexOf(p)>=0)}
+/** Both at once: opening alone was not enough (it opened, and nothing played). */
+function setYtMod(c,p,label,on){
+ c.apps=c.apps||{};c.apps[p]=Object.assign({},c.apps[p]||{},{mode:on?'allow':'block',label:label});
+ const yo=c.youtubeOnlyApps||{on:false,allow:[]},allow=(yo.allow||[]).filter(function(x){return x!==p});
+ c.youtubeOnlyApps={on:yo.on===true,allow:on?allow.concat(p):allow};
+ if(on&&c.networkBlocklist&&c.networkBlocklist[p]){const nb=Object.assign({},c.networkBlocklist);delete nb[p];c.networkBlocklist=nb}}
+/** An app was allowed for good: a YouTube app is let through to YouTube too (allowed for a while: the policy does that by itself, for as long). */
+function ytLetThrough(dv,p){
+ const yo=dv.config.youtubeOnlyApps;if(!yo||!yo.on||(yo.allow||[]).indexOf(p)>=0||ytPkgs(dv,'yt').concat(ytPkgs(dv,'music')).indexOf(p)<0)return;
+ dv.config.youtubeOnlyApps={on:true,allow:(yo.allow||[]).concat(p)}}
+/** The settings that do nothing with what is chosen now: grey, at the bottom, each with the reason. rows = [[title, why, on or off (none: no switch)],...] */
+function ytUnused(m,rows){
+ if(!rows.length)return;
+ const card=h('div',{class:'card unused'},h('h2',null,'Not used with this choice'));
+ for(const r of rows){
+  const s=typeof r[2]==='boolean'?sw(r[2],function(){}):null;if(s)s.firstChild.disabled=true;
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r[0]),h('div',{class:'mute'},r[1])),s))}
+ m.append(card)}
+/** Which other apps may reach YouTube: modded ones and players are shut out. */
+function renderYtOtherApps(m,dv){
+ const c=dv.config,yo=c.youtubeOnlyApps||{on:false,allow:[]},allow=yo.allow||[];
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||((c.apps||{})[p]||{}).label||p};
+ const card=h('div',{class:'card'});
+ card.append(simpleSwitch('YouTube only works in the apps I allow','No other app can reach YouTube, modded ones like Morphe and ReVanced too. Our YouTube and Music always work. Needs the website filter.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
+ if(yo.on){
+  for(const p of allow)card.append(h('div',{class:'row',style:'margin-top:4px;gap:8px;align-items:center'},h('div',{class:'grow small'},lab(p)),btn('Remove','outline',function(){c.youtubeOnlyApps={on:true,allow:allow.filter(function(x){return x!==p})};save(lab(p)+' can’t reach YouTube any more.')})));
+  const pick=h('select',{style:'flex:1;min-width:0'},h('option',{value:''},'Add an app…'));
+  const cands=((dv.packages||[]).filter(function(x){return !x.s&&x.p!=='com.familymdm.agent'&&allow.indexOf(x.p)<0})).sort(function(x,y){const yx=/youtube/i.test(x.p+x.l)?0:1,yy=/youtube/i.test(y.p+y.l)?0:1;return yx-yy||String(x.l).localeCompare(String(y.l))});
+  for(const x of cands)pick.append(h('option',{value:x.p},x.l||x.p));
+  pick.onchange=function(){if(!pick.value)return;c.youtubeOnlyApps={on:true,allow:allow.concat(pick.value)};save(lab(pick.value)+' can reach YouTube.')};
+  card.append(h('div',{class:'row',style:'margin-top:6px'},pick))}
+ m.append(card)}
+/** YouTube on a phone, all on one page: which one, what they can watch, and only the settings that do something with that. The others are grey at the bottom. */
 function renderYoutube(m,dv){
  if(dv.isBrowser||dv.isWindows){renderYoutubeBrowser(m,dv);return}
- const c=dv.config,cur=c.youtubeMode||'auto',eff=ytModeOf(dv);
+ const c=dv.config,eff=ytModeOf(dv),which=ytWhich(c,'yt'),ours=which==='ours',app=which==='free'||which==='filtered',off=which==='off';
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- ytWhichCard(m,dv,'yt');renderRestrictedMode(m,dv);
- const card=h('div',{class:'card'},h('h2',null,'What can they watch?'),h('div',{class:'mute'},'In our YouTube and in the browsers.'));
- card.append(choiceList([
-  ['channels','Only what I allow','Only the channels and videos you pick below. No ads.'],
-  ['restricted','Search and watch','No home feed, Shorts, suggestions or comments.'],
-  ['open','Everything','YouTube as it is.'],
-  ['blocked','Nothing','YouTube does not open at all.'],
-  ['auto','The same as Websites','Now: '+({channels:'only what I allow',restricted:'search and watch',open:'everything'}[cur==='auto'?eff:ytModeOf({config:Object.assign({},c,{youtubeMode:'auto'})})]||'only what I allow')+'.']],cur,function(v){c.youtubeMode=v;save('YouTube: '+(YT_CHOICES.find(function(x){return x[0]===v})||[0,v])[1]+'.')}));
+ const nAllowed=Object.values(c.sites||{}).filter(function(s){return s.type==='youtube'||(isYoutubeUrl(s.url||'')&&!isMusicUrl(s.url||''))}).length;
+ const ONLY='Only used with "Only what I allow".',OURS='Only in our YouTube.',unused=[];
+ // 1. which one
+ const first=h('div',{class:'card'},h('h2',null,'Which YouTube do they use?'));
+ first.append(choiceList([
+  ['ours','Our YouTube','Looks like the real one, but you decide: what plays, ads, downloads.'],
+  ['app','Regular YouTube','The real app from Google. Only Google’s own filter works in it.'],
+  ['off','Closed','No YouTube on this phone.']],app?'app':which,function(v){
+   ytChoose(dv,v==='app'?'filtered':v);
+   if(v==='app'&&eff==='channels')c.youtubeMode='restricted'; // the browsers go along: else this page would still ask for channels
+   const too=ytMods(dv).map(function(x){return x[1]}).join(', ');save(v==='ours'?'Our YouTube goes on the phone and the regular app is closed'+(too?', and so is '+too:'')+'.':v==='app'?'Regular YouTube is on, with Google’s filter. Phones apply it '+pickup()+'.':'YouTube is closed. Phones apply it '+pickup()+'.')}));
+ if(app&&c.youtubeAddon===true)first.append(simpleSwitch('Our YouTube is on the phone too','Its icon is next to the regular one.',true,function(){c.youtubeAddon=false;save('Our YouTube icon is removed at the next check-in.')}));
+ if(!off)for(const x of ytMods(dv))first.append(simpleSwitch(x[1],'Another YouTube app on this phone.'+(ours?' What you choose here does not reach inside it.':''),ytModOn(c,x[0]),function(on){setYtMod(c,x[0],x[1],on);save(x[1]+(on?' opens and plays. Phones apply it ':' is closed. Phones apply it ')+pickup()+'.')}));
+ m.append(first);
+ // 2. what plays
+ const WATCH=[['channels','Only what I allow','The channels and videos you pick. Nothing else opens.'],['restricted','Search and watch','Everything can be searched. No home feed, Shorts, suggestions or comments.'],['open','Everything','YouTube as it is.']];
+ if(ours){
+  const card=h('div',{class:'card'},h('h2',null,'What can they watch?'),h('div',{class:'mute'},'The same goes for YouTube in the browsers.'));
+  card.append(choiceList(WATCH,eff,function(v){c.youtubeMode=v;save('YouTube: '+WATCH.find(function(x){return x[0]===v})[1]+'.')}));
+  if((c.youtubeMode||'auto')==='auto')card.append(h('div',{class:'mute small',style:'margin-top:8px'},'This follows how strict Websites is, until you pick one here.'));
+  m.append(card)}
+ else{
+  if(app){
+   const level=h('div',{class:'card'},h('h2',null,'How much is filtered?'));
+   level.append(choiceList([['free','Nothing','Every video plays.'],['moderate','Moderate','Google hides most adult videos. Good, not perfect.'],['strict','Strict','Hides more, and sometimes good videos too.']],which==='free'?'free':c.youtubeDns,function(v){
+    if(v!=='free')c.youtubeDns=v;ytChoose(dv,v==='free'?'free':'filtered');
+    save(v==='free'?'Regular YouTube is not filtered. Phones apply it '+pickup()+'.':'Google’s filter: '+v+'. Phones apply it '+pickup()+'.')}));
+   m.append(level)}
+  const web=h('select');for(const o of WATCH.concat([['blocked','Closed']]))web.append(new Option(o[1],o[0]));web.value=eff;
+  web.onchange=function(){c.youtubeMode=web.value;save('YouTube in the browsers: '+WATCH.concat([['blocked','Closed']]).find(function(x){return x[0]===web.value})[1]+'.')};
+  m.append(h('div',{class:'card noindex'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube in the browsers'),h('div',{class:'mute'},off&&eff!=='blocked'?'The app is closed, but the website still opens.':'What opens there.')),web)))}
+ // 3. what is allowed: only when only that plays
+ if(eff==='channels'){renderYtAllowed(m,dv);renderYoutubeSearch(m,dv)}
+ else unused.push(['Allowed channels and videos ('+nAllowed+')',ONLY]);
+ // 4. the switches of our YouTube
+ if(ours){
+  const box=h('div',{class:'card'},h('h2',null,'In our YouTube'));
+  const noAds=!c.adsYoutubeOff&&(eff==='channels'||c.blockAds===true);
+  box.append(simpleSwitch('No ads in our YouTube',eff==='channels'||c.blockAds?'YouTube’s ads are taken out.':'YouTube’s ads are taken out. This also turns on "Block ads" for the whole phone.',noAds,function(on){
+   if(on){c.adsYoutubeOff=false;if(eff!=='channels')c.blockAds=true}else c.adsYoutubeOff=true;save(on?'No more ads in our YouTube.':'Ads show in our YouTube again.')}));
+  box.append(simpleSwitch('They can download','On the phone it is the arrow under the video, next to Share. Downloads play with no internet.',c.downloadsOff!==true,function(on){c.downloadsOff=!on;if(!on)offerDeleteDownloads(dv);save(on?'Downloads are on.':'Downloads are off.')}));
+  box.append(simpleSwitch('They can sign in','Only if they may use their own account.',c.youtubeSignIn===true,function(on){c.youtubeSignIn=on;save(on?'Signing in to YouTube is allowed.':'Signing in to YouTube is not allowed.')}));
+  if(eff==='channels'){
+   box.append(simpleSwitch('They can search and ask','A video that is not allowed shows an "Ask for access" button. You get the request.',!c.youtubeSearchOff,function(on){c.youtubeSearchOff=!on;save(on?'They can search YouTube and ask for videos.':'YouTube search is blocked.')}));
+   if(!c.youtubeSearchOff){
+    const pic=h('select');for(const o of YT_SEARCH_PICS)pic.append(new Option(o[1],o[0]));pic.value=c.youtubeSearchPictures||'hide';
+    pic.onchange=function(){c.youtubeSearchPictures=pic.value;save(YT_SEARCH_PICS_SAVED[pic.value])};
+    box.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures in search results'),h('div',{class:'mute'},'Only for videos that are not allowed yet.')),pic))}}
+  else unused.push(['They can search and ask',ONLY,!c.youtubeSearchOff]);
+  m.append(box)}
+ else unused.push(['No ads in our YouTube',OURS,!c.adsYoutubeOff&&c.blockAds===true],['They can download',OURS,c.downloadsOff!==true],['They can sign in',OURS,c.youtubeSignIn===true],['They can search and ask',OURS,!c.youtubeSearchOff]);
+ // 5. kinds of videos: when more plays than what was picked
+ if(eff==='open'||eff==='restricted')renderVideoKinds(m,dv);
+ else unused.push(['Kinds of videos',eff==='channels'?'Only what you allow plays anyway.':'YouTube is closed.']);
+ // 6. what they see when it is closed
  if(eff==='blocked'){
   const msg=h('input',{type:'text',class:'grow',maxlength:'200',placeholder:'Sorry, YouTube is not available right now.',value:c.youtubeOffMessage||''});
-  card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'What they see instead'),h('div',{class:'row',style:'margin-top:8px'},msg,btn('Save','tonal',function(){c.youtubeOffMessage=msg.value.trim();save('Saved.')}))))}
- m.append(card);
- if(eff==='open'||eff==='restricted')renderVideoKinds(m,dv);
- if(eff!=='blocked'){renderYoutubeSearch(m,dv);renderYtAllowed(m,dv)}
- const sw2=h('div',{class:'card'},h('h2',null,'Our YouTube'));
- sw2.append(simpleSwitch('Icon on the phone','Opens inside LockGuard, so it works even when browsers are blocked.',!!c.youtubeAddon,function(on){c.youtubeAddon=on;save(on?'The YouTube icon appears at the next check-in.':'The YouTube icon is removed at the next check-in.')}));
- sw2.append(simpleSwitch('They can search and ask','A video that is not allowed shows an "Ask for access" button. You get the request.',!c.youtubeSearchOff,function(on){c.youtubeSearchOff=!on;save(on?'They can search YouTube and ask for videos.':'YouTube search is blocked.')}));
- if(!c.youtubeSearchOff){
-  const pic=h('select');for(const o of YT_SEARCH_PICS)pic.append(new Option(o[1],o[0]));pic.value=c.youtubeSearchPictures||'hide';
-  pic.onchange=function(){c.youtubeSearchPictures=pic.value;save(YT_SEARCH_PICS_SAVED[pic.value])};
-  sw2.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Pictures in search results'),h('div',{class:'mute'},'Only for videos that are not allowed yet.')),pic))}
- sw2.append(simpleSwitch('They can download','Videos and songs are kept on the phone and play with no internet.',c.downloadsOff!==true,function(on){c.downloadsOff=!on;if(!on)offerDeleteDownloads(dv);save(on?'Downloads are on.':'Downloads are off.')}));
- sw2.append(simpleSwitch('They can sign in','Only if they may use their own account.',c.youtubeSignIn===true,function(on){c.youtubeSignIn=on;save(on?'Signing in to YouTube is allowed.':'Signing in to YouTube is not allowed.')}));
- m.append(sw2);
- renderDownloadedCard(m,dv,false)}
+  m.append(h('div',{class:'card'},h('h2',null,'What they see instead'),h('div',{class:'row',style:'margin-top:8px'},msg,btn('Save','tonal',function(){c.youtubeOffMessage=msg.value.trim();save('Saved.')}))))}
+ else unused.push(['What they see instead','Only when YouTube is closed.']);
+ if(ours||(dv.downloads||[]).some(function(x){return x.k!=='music'}))renderDownloadedCard(m,dv,false);
+ // 7. rarely needed. Google's filter is said up here when it is on, because it closes videos the parent allowed.
+ const google=!app&&(c.youtubeDns||'off')!=='off';
+ if(google)renderRestrictedMode(m,dv);
+ fold(m,'ytmore','More',function(x){if(!app&&!google)renderRestrictedMode(x,dv);renderYtOtherApps(x,dv)});
+ ytUnused(m,unused)}
 /** YouTube's own kinds of videos (Music, Sports, Education...), closed or open with one tap. YouTube writes the kind into every video, so the phone reads it itself. */
 function renderVideoKinds(m,dv){
  const c=dv.config,all=state.videoKinds||[],off=new Set(c.youtubeKindsOff||[]);if(!all.length)return;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Kinds of videos'),h('div',{class:'mute',style:'margin-bottom:12px'},'Tap a kind to close or open it. The channels and videos you allow below always play.'));
+ const card=h('div',{class:'card'},h('h2',null,'Kinds of videos'),h('div',{class:'mute',style:'margin-bottom:12px'},'Tap a kind to close or open it.'));
  card.append(kindChips(all.map(function(k){return {id:k[0],name:k[1],n:0,closed:off.has(k[0])}}),true,null,function(k){
   if(k.closed)off.delete(k.id);else off.add(k.id);
   c.youtubeKindsOff=all.map(function(x){return x[0]}).filter(function(x){return off.has(x)});
@@ -626,7 +704,7 @@ function renderYtAllowed(m,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const sites=c.sites||{},keys=Object.keys(sites).filter(function(k){const s=sites[k];return s.type==='youtube'||(isYoutubeUrl(s.url||'')&&!isMusicUrl(s.url||''))});
  const lc=h('div',{class:'card'},h('h2',null,'Allowed channels and videos ('+keys.length+')'));
- lc.append(h('div',{class:'mute'},'Paste a channel link (youtube.com/@name), type @name, or paste a video link. Used when YouTube is on "Only what I allow" (or follows the level on Strict or Approved sites only).'));
+ lc.append(h('div',{class:'mute'},'Paste a channel link, type @name, or paste a video link. Or search below.'));
  const inp=h('input',{type:'text',placeholder:'youtube.com/@channel, @channel or a video link',class:'grow'});
  const add=async function(){let v=inp.value.trim();if(!v)return;if(/^@[A-Za-z0-9._-]{3,30}$/.test(v))v='https://www.youtube.com/'+v;
   const ch=ytChannelOf(v);
@@ -645,12 +723,13 @@ function renderYoutubeBrowser(m,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  ytRequestsCard(m,dv,false,true);
  const card=h('div',{class:'card'},h('h2',null,dv.isBrowser?'YouTube':'How our YouTube works'));
- const seg=h('div',{class:'seg'});
+ const seg=h('div',{class:'seg'}),eff=ytModeOf(dv),picks=eff==='channels';
  for(const [v,label] of YT_CHOICES){const x=h('button',{class:v===cur?'on':''},label);x.onclick=function(){c.youtubeMode=v;save('YouTube: '+label+'.')};seg.append(x)}
  card.append(seg,h('div',{class:'mute',style:'margin-top:10px'},(YT_CHOICES.find(function(x){return x[0]===cur})||YT_CHOICES[0])[2]));
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},dv.isBrowser?'In this Browser.':'In our Browser and our YouTube icon, and in Chrome, Samsung Internet and Edge when Inspection is on. Which YouTube they use (the real app or ours) is chosen in the card above.'));
  m.append(card);
- m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Let them search YouTube and ask for videos'),
+ if(picks){renderYtAllowed(m,dv);renderYoutubeSearch(m,dv)}
+ if(picks)m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Let them search YouTube and ask for videos'),
   h('div',{class:'mute'},'With "Only what I allow": YouTube search works. Videos that are not allowed show only their title, no picture, with an "Ask for access" button that sends you a request. Off: search is blocked.')),
   sw(!c.youtubeSearchOff,function(on){c.youtubeSearchOff=!on;save(on?'They can search YouTube and ask for videos.':'YouTube search is blocked.')})),
   c.youtubeSearchOff?null:(function(){const seg=h('div',{class:'choice'});
@@ -662,11 +741,13 @@ function renderYoutubeBrowser(m,dv){
   h('div',{class:'mute'},'Off by default: the Sign in button leads to "This part of YouTube is not allowed". Turn it on only when the child may sign in with their account (in our Browser and the YouTube icon).')),
   sw(c.youtubeSignIn===true,function(on){c.youtubeSignIn=on;save(on?'Signing in to YouTube is allowed.':'Signing in to YouTube is not allowed.')}))));
  const msg=h('input',{type:'text',class:'grow',maxlength:'200',placeholder:'Sorry, YouTube is not available right now. Ask your administrator to open it.',value:c.youtubeOffMessage||''});
- m.append(h('div',{class:'card'},h('h2',null,'When YouTube is off'),h('div',{class:'mute'},'What the child sees instead of YouTube. Leave empty for the standard message.'),
+ if(eff==='blocked')m.append(h('div',{class:'card'},h('h2',null,'When YouTube is off'),h('div',{class:'mute'},'What the child sees instead of YouTube. Leave empty for the standard message.'),
   h('div',{class:'row',style:'margin-top:8px'},msg,btn('Save','tonal',function(){c.youtubeOffMessage=msg.value.trim();save('Saved.')}))));
- if(['open','restricted'].indexOf(ytModeOf(dv))>=0)renderVideoKinds(m,dv);
- renderYoutubeSearch(m,dv);
- renderYtAllowed(m,dv)}
+ const wide=eff==='open'||eff==='restricted',un=[];if(wide)renderVideoKinds(m,dv);
+ if(!picks)un.push(['Allowed channels and videos','Only used with "Only what I allow".'],['Let them search YouTube and ask for videos','Only used with "Only what I allow".',!c.youtubeSearchOff]);
+ if(!wide)un.push(['Kinds of videos',picks?'Only what you allow plays anyway.':'YouTube is closed.']);
+ if(eff!=='blocked')un.push(['When YouTube is off','Only when YouTube is closed.']);
+ ytUnused(m,un)}
 /** YouTube Music: approve songs, whole artists and albums; see what the phone asked for; whether song pictures show. */
 let musicResults=null,musicQuery='',musicMode='songs',musicPanel=null;
 function musicUrlFor(id){return 'https://music.youtube.com/watch?v='+id}

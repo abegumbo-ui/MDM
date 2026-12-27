@@ -369,7 +369,7 @@ final class DayView {
         Theme t = Ui.th(a);
         final String what = o.optString("w"), key = o.optString("k"), when = AskLog.when(o.optLong("at"));
         int s = o.optInt("s");
-        if (s != AskLog.WAITING) return Ui.item(a, null, what, when, s == AskLog.YES ? Ui.state(a, "Allowed", R.drawable.ic_check, t.good) : Ui.state(a, "No", R.drawable.ic_close, t.error), null);
+        if (s != AskLog.WAITING) return Ui.item(a, null, what, s == AskLog.YES && !o.optString("f").isEmpty() ? Character.toUpperCase(o.optString("f").charAt(0)) + o.optString("f").substring(1) : when, s == AskLog.YES ? Ui.state(a, "Allowed", R.drawable.ic_check, t.good) : Ui.state(a, "No", R.drawable.ic_close, t.error), null);
         android.widget.TextView no = key.isEmpty() ? null : Ui.small(a, "Cancel", false, v -> {
             Requests.cancel(a, key, what);
             changed.run();

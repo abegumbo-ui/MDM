@@ -38,7 +38,8 @@ final class AskLog {
         Agent.prefs(c).edit().putString("askLog", out.toString()).apply();
     }
 
-    static synchronized void answered(Context c, String what, boolean yes) {
+    /** span: for how long ("for 1 hour, until 8:08 PM"), or empty. */
+    static synchronized void answered(Context c, String what, boolean yes, String span) {
         try {
             long now = System.currentTimeMillis();
             JSONArray all = list(c);
@@ -47,9 +48,9 @@ final class AskLog {
             if (hit != null) {
                 // The answer stays a day too, unless what it is about ends before that.
                 boolean soon = ends(hit) < hit.optLong("at") + DAY - 60_000L;
-                hit.put("u", soon ? ends(hit) : now + DAY).put("s", yes ? YES : NO).put("at", now);
+                hit.put("u", soon ? ends(hit) : now + DAY).put("s", yes ? YES : NO).put("at", now).put("f", span);
             } else {
-                JSONArray out = new JSONArray().put(new JSONObject().put("w", what).put("at", now).put("s", yes ? YES : NO).put("u", now + DAY));
+                JSONArray out = new JSONArray().put(new JSONObject().put("w", what).put("at", now).put("s", yes ? YES : NO).put("u", now + DAY).put("f", span));
                 for (int i = 0; i < all.length() && out.length() < 20; i++) out.put(all.get(i));
                 all = out;
             }

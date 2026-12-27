@@ -111,13 +111,19 @@ function simplePicsPage(box,d){
  simpleMore(box,'Whose skin, videos, single sites',function(){goTo('pictures')})}
 
 /* ----- YouTube ----- */
-const SIMPLE_YT=[['off','Closed',''],['ours','Only what I allow','Our own YouTube, with the channels and videos you pick.'],['filtered','Restricted','The real app, with YouTube’s own strict mode. Good, not perfect.'],['free','Open','The real app, nothing filtered.']];
+const SIMPLE_YT=[['off','Closed',''],['ours','Only what I allow','Our own YouTube, with the channels and videos you pick.'],['oursall','Our YouTube, everything','Every video plays. No ads, and they can download.'],['filtered','Regular app, filtered','The real app, with Google’s own filter. Good, not perfect.'],['free','Regular app, open','The real app, nothing filtered.']];
+function simpleYtNow(c){const w=ytWhich(c,'yt');return w==='ours'&&ytModeOf({config:c})!=='channels'?'oursall':w}
+/** One choice for all of YouTube, the browsers too: before, "Only what I allow" changed the app and left what plays as it was. */
+function setSimpleYt(d,v){
+ const c=d.config;ytChoose(d,v==='oursall'?'ours':v);
+ if(v!=='off')c.youtubeMode={ours:'channels',oursall:'open',filtered:'restricted',free:'open'}[v];
+ if(v==='oursall'){c.blockAds=true;c.adsYoutubeOff=false;c.downloadsOff=false}}
 function simpleYtPage(box,d){
- const c=d.config,cur=ytWhich(c,'yt'),mus=ytWhich(c,'music');
- box.append(h('div',{class:'card'},choiceList(SIMPLE_YT,cur,function(v){pickYtWhich(d,'yt',v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'YouTube')));
+ const c=d.config,cur=simpleYtNow(c),mus=ytWhich(c,'music');
+ box.append(h('div',{class:'card'},choiceList(SIMPLE_YT,cur,function(v){setSimpleYt(d,v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'YouTube')));
  if(cur==='ours'){const n=Object.values(c.sites||{}).filter(function(x){return x.type==='youtube'}).length;simpleMore(box,'Channels and videos I allow ('+n+')',function(){goTo('youtube','yt')})}
  box.append(h('h2',{class:'planh'},'YouTube Music'),h('div',{class:'card'},choiceList([['off','Closed',''],['ours','Only songs I allow',''],['free','Open','']],mus==='filtered'?'free':mus,function(v){pickYtWhich(d,'music',v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'YouTube Music')));
- simpleMore(box,'Searching, downloads, comments',function(){goTo('youtube','yt')})}
+ simpleMore(box,'Ads, downloads, kinds of videos',function(){goTo('youtube','yt')})}
 
 /* ----- time ----- */
 function simpleTimePage(box,d){
@@ -145,7 +151,7 @@ const SIMPLE_ROWS=[
  ['apps','apps','Apps','apps',function(d){return wordOf(SIMPLE_APPS,simpleAppsNow(d.config),'')},simpleAppsPage,'Which apps open on this phone?'],
  ['web','globe','Internet','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
  ['pics','image','Pictures','browser',function(d){return wordOf(SIMPLE_PICS,simplePicsNow(d.config),picturesLine(d.config))},simplePicsPage,'What shows on web pages?'],
- ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,ytWhich(d.config,'yt'),'')},simpleYtPage,'What plays?'],
+ ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,simpleYtNow(d.config),'')},simpleYtPage,'What plays?'],
  ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+st.bedtime.from+' to '+st.bedtime.to:'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
 /** What they asked for, in a word each: the app or the site. */
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}

@@ -387,7 +387,7 @@ test("Abe knows every switch on the dashboard (on and off, any wording), and nev
       const weak = Object.keys(want).some((k) => k in WEAK && (want[k] ?? false) === WEAK[k]);
       const r = assistantReply(v + " " + e[0].toLowerCase(), c);
       if (weak) { assert.equal(r.actions.length, 0, v + " " + e[0] + " must be refused"); right++; continue; }
-      if (r.actions.some((a) => a.type === "config" && JSON.stringify(a.patch) === JSON.stringify(want))) right++;
+      if (r.actions.some((a) => a.type === "config" && Object.keys(want).every((k) => JSON.stringify(a.patch[k]) === JSON.stringify(want[k])))) right++;
     }
   }
   assert.ok(right / total >= 0.95, right + " of " + total); // each switch is on one page only now, so one odd name weighs more

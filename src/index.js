@@ -1696,7 +1696,7 @@ async function adminApiInner(request, env, url, session) {
     if (method === "DELETE" && dev[2] === "site-requests") {
       const requestUrl = url.searchParams.get("url");
       const answer = url.searchParams.get("answer");
-      if ((answer === "yes" || answer === "no") && (d.siteRequests || []).some((r) => r.url === requestUrl)) noteAnswer(d, requestUrl, answer === "yes", Date.now());
+      if ((answer === "yes" || answer === "no") && (d.siteRequests || []).some((r) => r.url === requestUrl)) noteAnswer(d, requestUrl, answer === "yes", Date.now(), siteSpan(d.config, requestUrl));
       d.siteRequests = (d.siteRequests || []).filter((r) => r.url !== requestUrl);
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -1705,7 +1705,7 @@ async function adminApiInner(request, env, url, session) {
       const reqKey = url.searchParams.get("key");
       const answer = url.searchParams.get("answer");
       const req = (d.appRequests || []).find((r) => r.key === reqKey);
-      if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" && !req.pkg ? "the Play Store" : req.kind === "store" && req.update ? "updating " + (req.label || req.pkg) : req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now());
+      if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" && !req.pkg ? "the Play Store" : req.kind === "store" && req.update ? "updating " + (req.label || req.pkg) : req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now(), appSpan(d.config, req, Number(url.searchParams.get("minutes"))));
       d.appRequests = (d.appRequests || []).filter((r) => r.key !== reqKey);
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -2776,7 +2776,7 @@ export function abeApproves(d, added, now) {
     const entry = whole ? { type: "domain", url: host, label: host, blockImages: false, installable: true } : { type: "exact", url: r.url, label: r.abe.t || host, blockImages: false, installable: true };
     if (r.minutes) entry.until = now + r.minutes * 60000;
     d.config.sites = { ...(d.config.sites || {}), [key]: entry };
-    noteAnswer(d, r.url, true, now);
+    noteAnswer(d, r.url, true, now, siteSpan(d.config, r.url));
     done.push({ url: r.url, host, key, entry, at: now, kind: r.abe.k || kind, why: r.abe.w, title: r.abe.t || "", whole });
   }
   if (done.length) d.abeApproved = [...(d.abeApproved || []), ...done.map(({ entry, ...a }) => a)].slice(-30);
@@ -2824,10 +2824,31 @@ function askedMinutes(r) {
  * The parent's answer to a request, kept for the phone so the child sees "Approved" or "Not approved" (the last 10, for 2 days).
  * what = the site or app in plain words.
  */
-function noteAnswer(d, what, ok, now) {
+function noteAnswer(d, what, ok, now, span) {
   const keep = (d.requestAnswers || []).filter((a) => a && now - a.at < 2 * 86400e3);
   const at = Math.max(now, ...keep.map((a) => a.at + 1));
-  d.requestAnswers = [...keep, { what: String(what || "").slice(0, 200), ok: !!ok, at }].slice(-10);
+  // span: for how long ({until}, {minutes}), or {always}; left out when it is not known.
+  d.requestAnswers = [...keep, { what: String(what || "").slice(0, 200), ok: !!ok, at, ...(ok && span ? span : {}) }].slice(-10);
+}
+
+/** For how long a page or site that was just allowed is open. */
+function siteSpan(config, address) {
+  let host = "";
+  try { host = new URL(address).hostname.toLowerCase().replace(/^(www|m)\./, ""); } catch { return null; }
+  const c = config || {}, under = (h) => { h = String(h || "").toLowerCase().replace(/^www\./, ""); return !!h && (host === h || host.endsWith("." + h)); };
+  const video = youtubeVideoId(address), handle = youtubeChannelHandle(address);
+  const hits = Object.values(c.sites || {}).filter((s) => s && (video ? youtubeVideoId(s.url || "") === video : s.type === "youtube" ? !!handle && String(s.id || "").toLowerCase() === String(handle).toLowerCase()
+    : s.type === "domain" ? under(s.host || s.url) : String(s.url || "").replace(/\/$/, "") === address.replace(/\/$/, "")))
+    .concat((c.dnsAllowTimed || []).filter((x) => x && under(x.host)), (c.dnsAllowlist || []).filter((x) => under((x && x.host) || x)).map(() => ({})));
+  if (!hits.length) return null;
+  return hits.some((s) => !s.until) ? { always: true } : { until: Math.max(...hits.map((s) => s.until)) };
+}
+
+/** The same for an app, the Play Store or more screen time (their minutes come with the answer). */
+function appSpan(config, req, minutes) {
+  if (minutes > 0 && minutes <= 60 * 24 * 366) return { minutes: Math.round(minutes) };
+  const a = req.kind === "app" && ((config || {}).apps || {})[req.pkg];
+  return a && a.mode === "allow" ? (a.until ? { until: a.until } : { always: true }) : null;
 }
 
 async function browserApi(request, env, url, ctx) {

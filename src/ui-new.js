@@ -64,7 +64,7 @@ function homeSummary(d){
  out.browser=lvl+' · '+nSites+(nSites===1?' site':' sites')+' approved'+(c.safeSearchOff?'':c.safeSearch?' · SafeSearch on':'');
  const ytWords={free:'Regular, no filter',filtered:'Regular, filtered',ours:'Our own',off:'Off'};
  const nSongs=Object.values(c.sites||{}).filter(function(x){return isMusicUrl(x.url||'')}).length;
- out.youtube=ytWords[ytWhich(c,'yt')]+(nCh?' · '+nCh+(nCh===1?' channel':' channels'):'');
+ out.youtube=ytSays(c)+(nCh&&ytModeOf({config:c})==='channels'?' · '+nCh+(nCh===1?' channel':' channels'):'');
  out.music=ytWords[ytWhich(c,'music')]+(nSongs?' · '+nSongs+(nSongs===1?' song':' songs'):'');
  const cin=c.callsIn||'all',cout=c.callsOut||'all';
  out.calls=cin==='all'&&cout==='all'?'Anyone can call and be called':(cin==='list'||cout==='list'?'Only the allowed numbers':'Contacts and allowed numbers');
@@ -122,7 +122,7 @@ function controlsList(d){
   {title:'Apps blocked',on:nBlocked>0,text:nBlocked?[nApps('block')?word(nApps('block'),'app','apps'):'',nGroups?word(nGroups,'kind of app','kinds of apps'):''].filter(Boolean).join(' and ')+' blocked':'Nothing blocked',group:'apps',go:g('apps')},
   {title:'New apps wait for my approval',on:!!c.approveNew,text:c.approveNew?'A new app stays hidden until you allow it':'New apps appear by themselves',group:'apps',go:g('apps','rules')},
   {title:'Home screen mode',on:!!c.homeScreen,text:c.homeScreen?'Only allowed apps open':'Off',group:'apps',go:g('apps','kiosk')},
-  {title:'YouTube',on:ytWhich(c,'yt')!=='free',text:ytWords[ytWhich(c,'yt')],group:'youtube',go:g('youtube')},
+  {title:'YouTube',on:ytWhich(c,'yt')!=='free',text:ytSays(c),group:'youtube',go:g('youtube')},
   {title:'YouTube Music',on:ytWhich(c,'music')!=='free',text:ytWords[ytWhich(c,'music')],group:'youtube',go:g('music')},
   {title:'Who can call and be called',on:(c.callsIn||'all')!=='all'||(c.callsOut||'all')!=='all',text:(c.callsIn||'all')==='all'&&(c.callsOut||'all')==='all'?'Anyone':'Only allowed numbers or contacts',group:'calls',go:g('calls')},
   {title:'Call and text logs',on:!!(c.callLog||c.textLog),text:[c.callLog?'calls':'',c.textLog?'texts':''].filter(Boolean).join(' and ')||'Not kept',group:'calls',go:g('calls','calllog')},
