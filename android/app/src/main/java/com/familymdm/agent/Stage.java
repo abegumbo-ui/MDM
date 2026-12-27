@@ -69,7 +69,7 @@ final class Stage {
     Stage app(Drawable d) {
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
-        return locked(icon);
+        return badged(icon, R.drawable.ic_lock_tile);
     }
 
     /** A site: its first letter on a tile, with the same small lock. */
@@ -77,20 +77,20 @@ final class Stage {
         TextView v = AskBox.letter(a, host, soft(0.15f), ink);
         v.setTextSize(38);
         v.setBackground(Ui.shape(soft(0.15f), Ui.dp(a, 24), 0, 0));
-        return locked(v);
+        return badged(v, R.drawable.ic_lock_tile);
     }
 
-    /** The app is open again: its icon without the lock. */
+    /** The app is open again: the same icon, with an open lock. */
     Stage openApp(Drawable d) {
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
-        return picture(icon, 84);
+        return badged(icon, R.drawable.ic_unlock);
     }
 
-    private Stage locked(View icon) {
+    private Stage badged(View icon, int badge) {
         FrameLayout box = new FrameLayout(a);
         box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(a, 84), Ui.dp(a, 84)));
-        ImageView lock = Ui.icon(a, R.drawable.ic_lock_tile, color);
+        ImageView lock = Ui.icon(a, badge, color);
         int p = Ui.dp(a, 8);
         lock.setPadding(p, p, p, p);
         lock.setBackground(Ui.shape(ink, Ui.dp(a, 18), color, Ui.dp(a, 3)));
