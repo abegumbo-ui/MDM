@@ -564,6 +564,10 @@ public class BlockAccessibilityService extends AccessibilityService {
                         android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                                 | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                         android.graphics.PixelFormat.OPAQUE);
+                if (android.os.Build.VERSION.SDK_INT >= 30) { // the whole screen, under the status bar and the camera too
+                    lp.setFitInsetsTypes(0);
+                    lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                }
                 android.view.View face = pkg == null ? null : AppBlockedActivity.sheet(this, pkg);
                 android.view.View v = face != null ? face : new android.view.View(this);
                 if (face == null) v.setBackgroundColor(color);
