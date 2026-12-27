@@ -1,0 +1,46 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { buildAgentPolicy, normalizeConfig, normalizeAppPauses, cleanStartConfig } from "../src/policy.js";
+import { appKinds, phoneApps } from "../src/plans.js";
+import { assistantReply } from "../src/assistant.js";
+
+const now = Date.now();
+
+test("an app paused for some minutes reaches the phone, and is forgotten when it is over", () => {
+  const cfg = normalizeConfig({ appPauses: { "com.tt": { until: now + 600e3, from: now }, "com.old": { until: now - 1, from: now - 600e3 }, "com.long": { until: now + 9 * 86400e3, from: now }, "bad name!": { until: now + 600e3 } } });
+  assert.deepEqual(cfg.appPauses, { "com.tt": { until: now + 600e3, from: now } });
+  const rules = buildAgentPolicy(cfg, ["com.tt"], {});
+  assert.deepEqual(rules.appPauses, { "com.tt": { until: now + 600e3, from: now } });
+  assert.ok(!rules.hide.includes("com.tt"), "paused, not blocked");
+  assert.equal(buildAgentPolicy(cfg, ["com.tt"], { now: now + 601e3 }).appPauses, undefined);
+  assert.deepEqual(normalizeAppPauses(null), {});
+});
+
+test("blocked apps keep their place when the parent wants that: frozen, not hidden", () => {
+  const apps = { "com.game": { mode: "block", label: "Game" }, "com.android.vending": { mode: "block", label: "Play" } }, here = ["com.game", "com.android.vending", "com.new"];
+  const off = buildAgentPolicy(normalizeConfig({ apps }), here, {});
+  assert.ok(off.hide.includes("com.game") && !off.crashApps.includes("com.game"), "as before without the switch");
+  const on = buildAgentPolicy(normalizeConfig({ apps, keepPlace: true, approveNew: true }), here, { known: ["com.game", "com.android.vending"] });
+  assert.ok(!on.hide.includes("com.game") && on.crashApps.includes("com.game") && on.show.includes("com.game"));
+  assert.ok(on.hide.includes("com.android.vending"), "the Play Store is closed its own way");
+  assert.ok(on.hide.includes("com.new"), "a new app that waits has no place yet");
+  assert.equal(cleanStartConfig().keepPlace, true, "new phones start with it");
+  assert.equal(normalizeConfig({}).keepPlace, false, "phones from before stay as they are");
+});
+
+test("only what can really get around LockGuard on this phone counts as such", () => {
+  const packages = [["ch.protonvpn.android", "Proton VPN"], ["com.oasisfeng.island", "Island"], ["moe.shizuku.privileged.api", "Shizuku"], ["me.weishu.kernelsu", "KernelSU"], ["org.torproject.torbrowser", "Tor Browser"], ["com.lbe.parallel.intl", "Parallel Space"]].map(([p, l]) => ({ p, l }));
+  const kinds = (info, config) => Object.values(appKinds(phoneApps({ packages, info, config })));
+  assert.deepEqual(kinds({}, {}), Array(6).fill("around"), "nothing known about the phone: all of them");
+  assert.deepEqual(kinds({ deviceOwner: true, bootloader: "locked" }, { restrictions: { debuggingDisabled: true } }), ["tools", "tools", "tools", "tools", "around", "around"]);
+  assert.deepEqual(kinds({ deviceOwner: true, bootloader: "unlocked" }, { restrictions: {}, networkFilterOff: true }), ["around", "tools", "around", "around", "around", "around"]);
+});
+
+test("Abe pauses an app and ends the pause", () => {
+  const go = (t, config) => assistantReply(t, { apps: [{ p: "com.tt", l: "TikTok" }], plans: [], config: config || {}, now });
+  for (const [t, m] of [["pause tiktok for 10 minutes", 10], ["pause tiktok", 10], ["give him a break from tiktok for 15 min", 15], ["stop tiktok for 1 hour", 60]]) {
+    const x = go(t).actions[0].patch["appPauses/com.tt"];
+    assert.equal(Math.round((x.until - x.from) / 60000), m, t);
+  }
+  assert.deepEqual(go("unpause tiktok", { appPauses: { "com.tt": { until: now + 600e3, from: now } } }).actions, [{ type: "config", patch: { "appPauses/com.tt": null } }]);
+});

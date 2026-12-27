@@ -79,28 +79,50 @@ function essStatus(box,d){
   card.append(det)}
  box.append(card)}
 /** What keeps someone from getting around LockGuard: [setting, what it stops]. The same list a new phone starts with (NEW_PHONE_LOCKS). */
-const CORE_LOCKS=[['factoryResetDisabled','Factory reset from Settings'],['safeBootDisabled','Safe mode'],['vpnConfigDisabled','Another VPN instead of the filter'],['privateDnsDisabled','Private DNS'],['dateTimeDisabled','Moving the clock to get more time'],['addUserDisabled','A second user on the phone'],['addManagedProfileDisabled','A work profile'],['addCloneProfileDisabled','Cloned apps'],['addPrivateProfileDisabled','A private space'],['installUnknownSourcesDisabled','Apps from unknown places'],['networkResetDisabled','Resetting the network settings'],['oemUnlockDisabled','Unlocking the bootloader'],['debuggingDisabled','Developer options and USB debugging']];
+const CORE_LOCKS=[['factoryResetDisabled','Factory reset from Settings'],['safeBootDisabled','Safe mode'],['debuggingDisabled','Developer options and USB debugging'],['vpnConfigDisabled','Another VPN instead of the filter'],['installUnknownSourcesDisabled','Apps from outside the Play Store'],['addUserDisabled','A second user on the phone'],['networkResetDisabled','Resetting the network settings'],['oemUnlockDisabled','Unlocking the bootloader'],['privateDnsDisabled','Private DNS'],['dateTimeDisabled','Moving the clock to get more time'],['addManagedProfileDisabled','A work profile'],['addCloneProfileDisabled','A second copy of an app'],['addPrivateProfileDisabled','A private space']];
+/**
+ * Is this way around LockGuard shut on this phone, whatever our own switch says? The phone itself says what Android keeps shut (info.shut). Besides that:
+ * a phone run by LockGuard can't have a work profile, app copies or a private space (Android sees to it); with Private DNS nothing opens at all, so it
+ * is no way around the filter; the clock is locked by itself as soon as there is a time limit; the bootloader is unlocked in Developer options; and a network
+ * reset leaves the filter alone when other VPNs are not allowed.
+ */
+function shutAnyway(d,k){
+ const i=d.info||{},r=(d.config||{}).restrictions||{};
+ if((i.shut||[]).indexOf(k)>=0)return true;
+ if(k==='privateDnsDisabled'||k==='dateTimeDisabled')return true;
+ if(k==='addManagedProfileDisabled'||k==='addCloneProfileDisabled'||k==='addPrivateProfileDisabled')return i.deviceOwner===true;
+ if(k==='oemUnlockDisabled')return !!r.debuggingDisabled;
+ if(k==='networkResetDisabled')return !!r.vpnConfigDisabled;
+ if(k==='installUnknownSourcesDisabled')return !!d.plan&&d.plan.id==='porn'; // that plan lets them install app files
+ return false}
+/** The ways that are open: [the ones to tell about, the ones the parent left open on purpose]. */
+function openWays(d){
+ const c=d.config||{},r=c.restrictions||{},left=c.waysLeft||[],all=CORE_LOCKS.filter(function(x){return !r[x[0]]&&!shutAnyway(d,x[0])});
+ return [all.filter(function(x){return left.indexOf(x[0])<0}),all.filter(function(x){return left.indexOf(x[0])>=0})]}
+/** Close the ones given, or leave them open and say no more about it. */
+async function closeWays(d,list){d.config.restrictions=Object.assign({},d.config.restrictions);for(const x of list)d.config.restrictions[x[0]]=true;d.config.waysLeft=(d.config.waysLeft||[]).filter(function(k){return !d.config.restrictions[k]});await saveConfigFor(d,'Closed. The phone applies it '+pickup()+'.');render()}
+async function leaveWays(d,list){d.config.waysLeft=[...new Set((d.config.waysLeft||[]).concat(list.map(function(x){return x[0]})))];await saveConfigFor(d,'OK. They stay open, and this is not brought up again.');render()}
 /** Protection score: every way around LockGuard, whether it is closed, and one button that closes them. */
 function renderProtection(m,d){
  if(d.isBrowser||d.isWindows)return;
  const i=d.info||{},r=(d.config||{}).restrictions||{};
  const parts=[['LockGuard is the phone\'s manager',i.deviceOwner===true],['Accessibility is on',i.accessibility===true],['It can switch accessibility back on by itself',i.secureSettings===true],['Usage access is on',i.usageAccess===true],['The website filter is running',i.filterRunning===true],['Battery saver leaves LockGuard alone',i.batteryUnrestricted===true],['The phone has a screen lock',i.screenLock===true],['An administrator code is set',!!d.masterSet]];
- const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.map(function(x){return !!r[x[0]]}));
+ const ways=openWays(d),openLocks=ways[0],isOpen=function(k){return ways[0].concat(ways[1]).some(function(x){return x[0]===k})};
+ const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.map(function(x){return !openLocks.some(function(y){return y[0]===x[0]})}));
  const good=all.filter(Boolean).length,pct=Math.round(100*good/all.length);
  const col=pct>=90?'var(--ok)':pct>=60?'var(--warn)':'var(--error)';
  const card=h('div',{class:'card'},h('h2',null,'Protection'),
-  h('div',{class:'row',style:'align-items:baseline;gap:10px'},h('span',{style:'font-size:30px;font-weight:600;color:'+col},pct+'%'),h('span',{class:'mute'},good+' of '+all.length+' ways around LockGuard are closed')),
+  h('div',{class:'row',style:'align-items:baseline;gap:10px'},h('span',{style:'font-size:30px;font-weight:600;color:'+col},pct+'%'),h('span',{class:'mute'},good+' of '+all.length+' checks are fine')),
   h('div',{style:'height:8px;border-radius:4px;background:var(--outline-variant);margin:8px 0 12px;overflow:hidden'},h('div',{style:'height:100%;width:'+pct+'%;background:'+col})));
- const openLocks=CORE_LOCKS.filter(function(x){return !r[x[0]]}),easy=openLocks.filter(function(x){return x[0]!=='debuggingDisabled'});
- const lock=async function(keys,msg){d.config.restrictions=Object.assign({},r);for(const k of keys)d.config.restrictions[k]=true;await saveConfigFor(d,msg);render()};
  if(can('security')&&openLocks.length)card.append(h('div',{class:'row',style:'margin-bottom:8px'},
-  easy.length?btn('Close all '+easy.length,'',function(){return lock(easy.map(function(x){return x[0]}),'Closed. The phone applies it '+pickup()+'.')}):null,
-  r.debuggingDisabled?null:btn('Block developer options','outline',function(){if(!confirm('Block Developer options? USB debugging stops too, so a computer can no longer install or fix anything on this phone. You can switch it back here.'))return;return lock(['debuggingDisabled'],'Developer options are blocked.')})));
+  btn(openLocks.length===1?'Close it':'Close all '+openLocks.length,'',function(){if(openLocks.some(function(x){return x[0]==='debuggingDisabled'})&&!confirm('This blocks Developer options too. USB debugging stops, so a computer can no longer install or fix anything on this phone. You can switch it back here.'))return;return closeWays(d,openLocks)}),
+  btn('Leave '+(openLocks.length===1?'it':'them')+' open','outline',function(){return leaveWays(d,openLocks)})));
  const line=function(ok,t){return h('div',{class:'mute small',style:'margin-top:5px'+(ok?'':';color:var(--on-surface)')},(ok?'✅ ':'⚠️ ')+t)};
  for(const x of openLocks)card.append(line(false,'Still possible: '+x[1]));
  for(const p of parts)if(!p[1])card.append(line(false,'Not yet: '+p[0]));
  const done=h('details',{class:'more',style:'margin-top:10px'},h('summary',null,'Closed ('+good+')'));
- for(const x of CORE_LOCKS)if(r[x[0]])done.append(line(true,x[1]));
+ for(const x of ways[1])done.append(line(true,x[1]+': left open by you'));
+ for(const x of CORE_LOCKS)if(!isOpen(x[0]))done.append(line(true,x[1]+(r[x[0]]?'':': nothing to do, the phone or LockGuard sees to it')));
  for(const p of parts)if(p[1])done.append(line(true,p[0]));
  card.append(done);
  if(i.setupHold)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Setup is still finishing: Developer options are blocked 10 minutes after LockGuard was installed.'));

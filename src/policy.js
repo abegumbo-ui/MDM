@@ -1119,12 +1119,24 @@ export function cleanStartConfig() {
     safeSearch: true,
     safeSearchOff: false,
     youtubeMode: "open",
+    keepPlace: true,
     protectScreens: false,
     autoUpdate: true,
   };
 }
 
 const inspectionOff = (c) => c.tlsInspectionOff === true && (Number(c.inspectionV) >= 2 || c.networkFilterOff === true);
+
+/** At most a day long (longer is a block or a schedule), and only the ones still going. */
+export function normalizeAppPauses(v, now = Date.now()) {
+  const out = {};
+  for (const [p, x] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {}).slice(0, 100)) {
+    const until = Math.floor(Number(x && x.until)), from = Math.floor(Number(x && x.from));
+    if (!PKG_NAME.test(p) || !(until > now) || until > now + 86400e3) continue;
+    out[p] = { until, from: from > 0 && from < until ? from : now };
+  }
+  return out;
+}
 
 /**
  * Apps from a file that the parent let online: {package: {f: this very file} or {s: whoever made it, updates too}}. The numbers are the phone's own
@@ -1255,6 +1267,11 @@ export function normalizeConfig(input) {
     adultListOff: c.adultListOff === true,
     // Sites no list knows yet are judged by the words on their own page (PageLook.java). Only while adult sites are closed.
     pageLookOff: c.pageLookOff === true,
+    // Apps the parent paused for a while: {package: {until, from}}. Blocked apps that stay where they are on the home screen, grey (and open our page).
+    appPauses: normalizeAppPauses(c.appPauses),
+    keepPlace: c.keepPlace === true,
+    // Ways around LockGuard the parent left open on purpose: not warned about any more (names of RESTRICTIONS).
+    waysLeft: [...new Set((Array.isArray(c.waysLeft) ? c.waysLeft : []).filter((k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(RESTRICTIONS, k)))].slice(0, 40),
     searchOff: c.searchOff === true,
     // How our Browser looks: "classic" (dark, tabs on top) or "chrome" (white bar like Chrome).
     browserLook: c.browserLook === "chrome" ? "chrome" : "classic",
@@ -1661,6 +1678,15 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
     } else if (cfg.blockUnlisted && !isProtected(pkg) && !leftAlone(pkg)) hide.add(pkg);
     else show.add(pkg);
   }
+  // Blocked, but in its place: frozen instead of hidden, because the home screen forgets where a hidden app was. Not the Play Store, and not a new app
+  // that still waits (it has no place yet).
+  if (cfg.keepPlace && !(cfg.phonePlan && cfg.phonePlan.look === "hide")) for (const pkg of [...hide]) {
+    if (pkg === "com.android.vending" || pending.includes(pkg) || !reportedPackages.includes(pkg)) continue;
+    hide.delete(pkg);
+    show.add(pkg);
+    allowed.add(pkg);
+    crash.add(pkg);
+  }
   const restrictions = Object.entries(RESTRICTIONS)
     .filter(([k]) => cfg.restrictions[k] || (k === "configCredentialsDisabled" && cfg.tlsInspection) // with inspection on, the certificate cannot be removed
       || (k === "dateTimeDisabled" && hasTimeRules(cfg))) // moving the clock would undo every limit
@@ -1696,6 +1722,9 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
   out.pageLook = !cfg.pageLookOff;
+  const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p));
+  if (pauses.length) out.appPauses = Object.fromEntries(pauses);
+  if (cfg.keepPlace && !(cfg.phonePlan && cfg.phonePlan.look === "hide")) out.keepPlace = true;
   out.assistKey = cfg.assistKey;
   out.clearSystemNotes = cfg.clearSystemNotes;
   out.fileNoAsk = cfg.fileNoAsk;
@@ -1968,6 +1997,8 @@ export function summarizeConfigChange(before, after) {
   if ((before.assistKey || "") !== (after.assistKey || "")) lines.push("Assistant button: " + ({ gemini: "only Gemini", off: "off" }[after.assistKey] || "the phone's own assistant"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
+  for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes");
+  if (!!before.keepPlace !== !!after.keepPlace) lines.push("Blocked apps keep their place on the home screen: " + (after.keepPlace ? "on" : "off"));
   if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
   if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));
   if (JSON.stringify(before.fileAppsLet || {}) !== JSON.stringify(after.fileAppsLet || {})) lines.push("Apps from a file that may go online: " + (Object.keys(after.fileAppsLet || {}).join(", ") || "none"));

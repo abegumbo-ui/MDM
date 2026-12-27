@@ -171,6 +171,24 @@ public class AgentService extends Service {
         super.onDestroy();
     }
 
+    /**
+     * Ways around LockGuard that can't be used on this phone right now, whoever sees to it: our own locks, or Android itself (a phone run by an app has no
+     * work profile, app copies or private space; many phones have only one user). Named as the dashboard names them.
+     */
+    private JSONArray shut() {
+        JSONArray out = new JSONArray();
+        try {
+            android.os.UserManager um = getSystemService(android.os.UserManager.class);
+            String[][] all = {{"factoryResetDisabled", "no_factory_reset"}, {"safeBootDisabled", "no_safe_boot"}, {"debuggingDisabled", "no_debugging_features"}, {"vpnConfigDisabled", "no_config_vpn"},
+                    {"installUnknownSourcesDisabled", "no_install_unknown_sources"}, {"addUserDisabled", "no_add_user"}, {"networkResetDisabled", "no_network_reset"}, {"oemUnlockDisabled", "no_oem_unlock"},
+                    {"privateDnsDisabled", "disallow_config_private_dns"}, {"dateTimeDisabled", "no_config_date_time"}, {"addManagedProfileDisabled", "no_add_managed_profile"},
+                    {"addCloneProfileDisabled", "no_add_clone_profile"}, {"addPrivateProfileDisabled", "no_add_private_profile"}};
+            for (String[] x : all) if (um.hasUserRestriction(x[1]) || "addUserDisabled".equals(x[0]) && !android.os.UserManager.supportsMultipleUsers()) out.put(x[0]);
+        } catch (Exception ignored) {
+        }
+        return out;
+    }
+
     @Override
     public IBinder onBind(Intent intent) {
         return null;
@@ -356,6 +374,7 @@ public class AgentService extends Service {
         if (upd != null) o.put("appUpdates", upd);
         o.put("heldNew", new JSONArray(Agent.getSet(this, "storeHeld")));
         o.put("heldWhy", AppCheck.reasons(this));
+        o.put("shut", shut());
         o.put("pageClosed", PageLook.report(this)); // sites closed because of their own words, for the dashboard's Open button
         o.put("installQueue", DashInstalls.report(this)); // the dashboard's install queue (apps sent from a Play link)
         o.put("storeApps", new JSONArray(Agent.getSet(this, "storeInstalled")));

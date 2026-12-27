@@ -460,6 +460,7 @@ button.ctl.wait .mute{color:inherit}
 .papp{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--outline-variant)}
 .papp:first-child{border-top:0}
 .papp .grow{min-width:0}
+button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .papp .ct{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .planfind{width:100%;margin-top:14px;border-radius:999px;padding:12px 18px}
 .also{padding:7px 0}

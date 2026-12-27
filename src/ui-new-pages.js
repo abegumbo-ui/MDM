@@ -179,7 +179,7 @@ function appDetailCard(dv,a,save){
    if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='close'?': closed when somebody opens it, and it keeps running for Android Auto and Gemini. This is a weaker lock than the other two.':': locked. Tapping it shows LockGuard’s own block page.'))}
    else setMode(o[0])};
   seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: it disappears from the phone. Our block page: it stays, but tapping it always shows LockGuard’s page. Default: whatever your general rules say.')),seg));
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: '+(c.keepPlace?'it turns grey, and tapping it shows our page':'it disappears from the phone')+'. Our block page: it stays, but tapping it always shows LockGuard’s page. Default: whatever your general rules say.')),seg));
  // Asking for this one app: its kind may already rule it out.
  if(mode==='broken'||mode==='block'){const kindOff=askNow(dv).apps.indexOf(a.kind)>=0,L=(c.blockLooks||{})[a.p]||{};
   if(c.blockAppeal===false||kindOff)card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'They can’t ask for it'),h('div',{class:'mute'},c.blockAppeal===false?'Asking is off on this phone.':'No app of this kind can be asked for ('+kindName(a.kind)+').')),btn('Change','tonal',function(){appSel=null;sheetTop=0;goTo('apps','blocking')})));
@@ -191,11 +191,12 @@ function appDetailCard(dv,a,save){
   for(const p of mine)sb.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin-top:6px'},h('div',{class:'grow small'},p.label||p.type),btn('Cancel','outline',function(){c.plans=c.plans.filter(function(x){return x.id!==p.id});save('Cancelled: '+(p.label||p.type)+'.')})));
   card.append(sb)}
  if(mode!=='block'&&mode!=='broken'){
+  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Pause'),h('div',{class:'mute'},'Closes it now, also when it is open, with a page that counts down. It opens again by itself.'),pauseRow(dv,a)));
   // 2. Time per day, with a custom amount.
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up the app closes until tomorrow. Pick a time or choose Custom.')),
    timeSelect(APP_LIMITS,st.appLimits[a.p]||0,function(m){if(m)st.appLimits[a.p]=m;else delete st.appLimits[a.p];save('Time limit for '+name+(m?': '+fmtMin(m)+' a day.':' removed.'))},1440)));
   // 3. Only at set times.
-  card.append(simpleSwitch('Only at set times','Allowed only on these days and hours (the phone\'s own time). Hidden the rest of the time.',!!sched,function(on){
+  card.append(simpleSwitch('Only at set times','Open only on these days and hours. The rest of the time it is closed, and its page says when it opens.',!!sched,function(on){
    if(on)c.apps[a.p]={mode:'allow',label:name,schedule:{days:[1,2,3,4,5],from:'08:00',to:'17:00'}};
    else c.apps[a.p]={mode:'allow',label:name};
    save(on?name+': allowed Monday to Friday 08:00 to 17:00. Change the days and hours below.':name+': no schedule.')}));
@@ -213,6 +214,7 @@ function appDetailCard(dv,a,save){
   const g=h('div',{style:'border:1px dashed var(--outline);border-radius:12px;padding:6px 10px;margin:8px 0'});
   g.append(greyed('Time per day','A daily time limit.'),greyed('Only at set times','Open only on chosen days and hours.'));
   g.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin:6px 0 4px'},h('div',{class:'grow small'},'These don’t apply: '+name+' is '+why+', so it can’t be opened at all. Allow it first to use them.'),
+   btn('Open it only at set times','tonal',function(){c.apps[a.p]={mode:'allow',label:name,schedule:{days:[0,1,2,3,4,5,6],from:'16:00',to:'18:00'}};save(name+': open every day from 4:00 to 6:00 PM. Change the days and hours below.')}),
    btn('Allow '+name,'tonal',function(){setMode('allow')})));
   g.onclick=function(e){if(!e.target.closest('button'))snack(name+' is '+why+'. Tap “Allow '+name+'” to use time limits and set times.')};
   card.append(g)}

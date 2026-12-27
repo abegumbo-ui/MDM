@@ -278,6 +278,18 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     };
 
+    /** These apps were closed just now (paused, or their time ended): if one of them is what is on the screen, our page takes its place. */
+    static void shutIfOpen(java.util.Set<String> pkgs) {
+        final BlockAccessibilityService s = instance;
+        if (s == null || pkgs.isEmpty()) return;
+        s.main.postDelayed(() -> {
+            String front = s.frontPkg();
+            if (front.isEmpty() || !pkgs.contains(front) || EmergencyUnlock.isActive(s) || !Protection.crashes(s, front)) return;
+            s.lastNoteAt = 0;
+            s.blockNow(front, front, System.currentTimeMillis());
+        }, 150);
+    }
+
     static BlockAccessibilityService running() {
         return instance;
     }
@@ -529,7 +541,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private int pageColor(String pkg) {
         try {
             String own = AppBlockedActivity.look(this, pkg).optString("color");
-            return own.isEmpty() ? Theme.get(this).hero : android.graphics.Color.parseColor(own);
+            return own.isEmpty() ? Protection.scheduleLocked(this, pkg) ? ClosedTime.BLACK : Theme.get(this).hero : android.graphics.Color.parseColor(own);
         } catch (Exception e) {
             return 0xFF000000;
         }

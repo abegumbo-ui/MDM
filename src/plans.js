@@ -115,6 +115,7 @@ function kindByName(p) {
  */
 export function kindOf(app) {
   const a = app || {}, p = String(a.p || ""), l = String(a.l || ""), play = String(a.k || "");
+  if (a.kd && KIND_WHY[a.kd]) return a.kd; // on this very phone (phoneApps)
   if (p === GOOGLE_APP || p === OUR_BROWSER) return "browsers";
   // "launcher" in a name is a home screen app, unless Play files it somewhere else (a TV remote is called that too).
   const notHome = !a.s && !a.u && /launcher/i.test(p) && !!play && !/^(?:PERSONALIZATION|TOOLS|PRODUCTIVITY)$/.test(play);
@@ -133,6 +134,35 @@ export function kindOf(app) {
   if (play === "COMMUNICATION" && /mail/i.test(p + " " + l)) return "email";
   // Samsung's own extras come from its own store, and small open-source tools from outside Google Play.
   return PLAY_KIND[play] || ANDROID_KIND[a.c] || (a.s || (!play && /^com\.(?:samsung|sec)\./.test(p)) ? "builtin" : /microg|\.android\.gms$|^com\.simplemobiletools\.|^org\.fossify\./i.test(p + " " + l) ? "tools" : "");
+}
+
+/* Which of the "around" apps can really do something on this phone. */
+const NEEDS_VPN = new Set(["com.cloudflare.onedotonedotonedotone", "com.wireguard.android", "com.tailscale.ipn"]); // and everything that calls itself a VPN
+const NEEDS_PROFILE = new Set(["com.oasisfeng.island", "net.typeblog.shelter"]);
+const NEEDS_ADB = new Set(["moe.shizuku.privileged.api", "com.draco.ladb", "eu.sisik.hackendebug", "com.termux"]);
+const NEEDS_ROOT = new Set(["com.topjohnwu.magisk", "me.weishu.kernelsu"]);
+const isVpn = (a) => NEEDS_VPN.has(a.p) || (kindByName(a.p) !== "around" && /vpn\b|\bvpn/i.test((a.l || "") + " " + a.p) && !/\bproxy\b|browser/i.test((a.l || "") + " " + a.p));
+
+/**
+ * The apps of a phone, with the ones that can do nothing there taken off the "around" list:
+ *  - a VPN app can't connect while LockGuard is the phone's VPN (Android gives that place to one app, for good);
+ *  - a work profile (Island) can't be made on a phone that is run by LockGuard;
+ *  - Shizuku, Termux and the like need Developer options;
+ *  - KernelSU and Magisk need an unlocked bootloader.
+ */
+export function phoneApps(d) {
+  const i = (d && d.info) || {}, c = (d && d.config) || {}, r = c.restrictions || {}, owner = i.deviceOwner === true;
+  return ((d && d.packages) || []).map((a) => {
+    if (!a || !a.p) return a;
+    const nothing = isVpn(a) ? owner && c.networkFilterOff !== true : NEEDS_PROFILE.has(a.p) ? owner : NEEDS_ADB.has(a.p) ? r.debuggingDisabled === true : NEEDS_ROOT.has(a.p) ? i.bootloader === "locked" : false;
+    return nothing ? { ...a, kd: "tools" } : a;
+  });
+}
+
+/** What an "around" app could do here. */
+function aroundWhy(a) {
+  return NEEDS_ADB.has(a.p) ? "Can change the phone while Developer options are open" : NEEDS_ROOT.has(a.p) ? "Controls a phone that was unlocked (rooted)" : NEEDS_PROFILE.has(a.p) ? "Makes a second space outside your rules"
+    : /space|clone|parallel/i.test((a.l || "") + " " + a.p) ? "Opens copies of apps, outside your rules" : KIND_WHY.around;
 }
 
 /** {package: kind} for the apps a phone reported. */
@@ -265,7 +295,7 @@ export function applyPlan(before, packages, req) {
   if (!plan) return null;
   const list = (packages || []).filter((a) => a && a.p), kinds = appKinds(list), known = kindsKnown(list), had = normalizeConfig(before), next = clone(had);
   const keep = req.keep === true && had.phonePlan && had.phonePlan.id === plan.id ? had : null;
-  next.phonePlan = normalizePhonePlan({ id: plan.id, at: keep ? keep.phonePlan.at : Date.now(), look: req.look || (keep && keep.phonePlan.look) });
+  next.phonePlan = normalizePhonePlan({ id: plan.id, at: keep ? keep.phonePlan.at : Date.now(), look: req.look || (keep ? keep.phonePlan.look : had.keepPlace ? "page" : "hide") });
   const shut = (next.blockAppGroups = shutOf(KIND_IDS, keep ? keep.blockAppGroups : plan.closed, wanted(req.kinds)));
   if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT, { restrictions: { ...next.restrictions, installUnknownSourcesDisabled: true } });
   if (!keep && plan.id === "porn") next.restrictions = { ...next.restrictions, installUnknownSourcesDisabled: false }; // a grown-up's phone: they install what they like (the phone looks into it: AppCheck)
@@ -312,7 +342,7 @@ export function planApps(cfg, packages, rules, opts = {}) {
       state = "closed";
       // In a plan of chosen apps the reason is always the same (it was not picked): what kind of app it is says more.
       if (own && !opened) why = "You closed it";
-      else if (!(plan && plan.only)) why = a.p === GOOGLE_APP ? "It searches the web" : KIND_WHY[kind] && cfg.blockAppGroups.includes(kind) ? KIND_WHY[kind] : cfg.blockUnlisted ? "You did not pick it" : "Closed on the phone";
+      else if (!(plan && plan.only)) why = a.p === GOOGLE_APP ? "It searches the web" : KIND_WHY[kind] && cfg.blockAppGroups.includes(kind) ? (kind === "around" ? aroundWhy(a) : KIND_WHY[kind]) : cfg.blockUnlisted ? "You did not pick it" : "Closed on the phone";
     } else if (opened) why = "You opened it";
     else if (kind === "basic") [state, why] = ["never", "Part of every phone"];
     return { p: a.p, l: a.l || a.p, kind, state, why, ...(own ? { own } : {}) };

@@ -119,14 +119,39 @@ function planBlock(d){
  if(n){const b=h('button',{type:'button'},n===1?'1 change by you':n+' changes by you');b.onclick=function(){open['plan-changes']=!open['plan-changes'];render()};r.append(b)}
  if(canPlan()){const b=h('button',{type:'button'},'Change plan');b.onclick=function(){planOpen(d,'pick')};r.append(b)}
  box.append(r);return box}
-/** What the parent changed since: each line goes back with one tap. always: also when there is nothing (the plan's own page). */
+/** The lines whose switch was tapped here: they stay in the list, in their new place, until this page is left. {phone: {key: {text, back}}} */
+let planFlips={};
+/** "24Six: closed" -> ['24Six', 'closed'], and whether that is something a switch can say. */
+function changeParts(t){const i=String(t).lastIndexOf(': '),w=i<0?'':t.slice(i+2);return {name:i<0?t:t.slice(0,i),word:w,on:w==='open'||w==='on',sw:/^(open|closed|on|off)$/.test(w)}}
+/** One change, with a switch: on = open (or on). The name of an app opens everything about it. */
+function changeRow(d,x,mine){
+ const p=changeParts(x.text),kind=x.k.slice(0,x.k.indexOf(':')),id=x.k.slice(x.k.indexOf(':')+1),app=kind==='app'?(d.packages||[]).find(function(a){return a.p===id}):null;
+ const flip=async function(on){
+  const flips=planFlips[d.id]=planFlips[d.id]||{},had=flips[x.k],before=JSON.parse(JSON.stringify(d.config)),words=p.word==='on'||p.word==='off'?['on','off']:['open','closed'];
+  flips[x.k]={text:p.name+': '+(on?words[0]:words[1]),at:had?had.at:Date.now()};
+  const msg=flips[x.k].text+'. The phone picks it up '+pickup()+'.',part={app:'apps',kind:'kinds',site:'sites'}[kind];
+  try{
+   if(part){const b={id:d.plan.id,keep:true,look:d.plan.look};b[part]={};b[part][id]=on?'open':'close';await planDo(d,b,msg)}
+   else if(had&&had.back){await call('PUT','/api/devices/'+d.id+'/config',{__mergePatch:had.back});snack(msg);await load()}
+   else await planDo(d,{undo:x.k},msg);
+   const now=devices.find(function(y){return y.id===d.id});if(now)flips[x.k].back=mergePatch(now.config,before)}
+  catch(e){if(had)flips[x.k]=had;else delete flips[x.k];snack(e.message,1);render()}};
+ const name=h(app?'button':'div',app?{type:'button',class:'grow plain'}:{class:'grow'},h('div',{class:'ct'},p.name),h('div',{class:'mute small'},p.sw?(app?(p.on?'Open':'Closed')+' · tap for times and limits':p.on?(p.word==='on'?'On':'Open'):p.word==='off'?'Off':'Closed'):p.word));
+ if(app)name.onclick=function(){appSel=id;sheetTop=0;render()};
+ return h('div',{class:'papp'},app?appIconEl(app,40):null,name,!mine?null:p.sw?sw(p.on,flip):btn('As in the plan','tonal',function(){return planDo(d,{undo:x.k},'Back to the plan. The phone picks it up '+pickup()+'.')}))}
+/** What the parent changed since. always: also when there is nothing (the plan's own page). */
 function planChanges(m,d,always){
  const p=d.plan,mine=canPlan();if(!always&&!open['plan-changes'])return;
  const c=h('div',{class:'papps'});
- for(const x of p.changes)c.append(h('div',{class:'papp'},h('div',{class:'grow'},x.text),!mine?null:btn('Undo','tonal',function(){return planDo(d,{undo:x.k},'Back to the plan. The phone picks it up '+pickup()+'.')})));
- if(p.changes.length)m.append(h('h2',{class:'planh'},'Changes by you'),c);
+ const flips=planFlips[d.id]||{},list=p.changes.slice();
+ for(const k of Object.keys(flips))if(!list.some(function(x){return x.k===k}))list.push({k:k,text:flips[k].text});
+ list.sort(function(a,b){return changeParts(a.text).name.localeCompare(changeParts(b.text).name)});
+ for(const x of list)c.append(changeRow(d,x,mine));
+ const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
+ if(sel)m.append(appSheet(appDetailCard(d,sel,async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()}),function(){appSel=null;sheetTop=0;render()}));
+ if(list.length)m.append(h('h2',{class:'planh'},'Changes by you'),c);
  const r=h('div',{class:'row',style:'margin:12px 0'});
- if(mine&&p.changes.length>1)r.append(btn('Undo all','tonal',function(){return planDo(d,{undo:'all'},'Back to the plan as it was. The phone picks it up '+pickup()+'.')}));
+ if(mine&&p.changes.length>1)r.append(btn('Back to the plan as it was','tonal',function(){if(!confirm('Take back all your changes to this plan?'))return;planFlips[d.id]={};return planDo(d,{undo:'all'},'Back to the plan as it was. The phone picks it up '+pickup()+'.')}));
  if(mine&&always)r.append(btn('Stop using a plan','tonal',function(){if(!confirm('Stop using a plan? Every setting stays as it is now. You change them one by one from then on.'))return;return planDo(d,{stop:true},'No plan any more. Everything stays as it was.')}));
  if(r.children.length)m.append(r)}
 /** The short page under the block: one line for each thing that is changed often. */

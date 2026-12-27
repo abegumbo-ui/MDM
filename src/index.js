@@ -7,7 +7,7 @@ import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totp
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
 import { freshRequests, askedUntil } from "./requests.js";
-import { KINDS, PLANS, appKinds, applyPlan, kindOf, kindsKnown, planInfo, planPreview, planUndo, SITE_KINDS, noAskOf, planNoAsk } from "./plans.js";
+import { KINDS, PLANS, appKinds, phoneApps, applyPlan, kindOf, kindsKnown, planInfo, planPreview, planUndo, SITE_KINDS, noAskOf, planNoAsk } from "./plans.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
 import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
@@ -1331,11 +1331,11 @@ async function adminApiInner(request, env, url, session) {
     if (devConfig[2] === "plan" && method === "POST") {
       const { cfg: before } = await configOf(env, d);
       if (body.dry === true) {
-        const seen = planPreview(before, d.packages || [], body, rulesOpts(d));
+        const seen = planPreview(before, phoneApps(d), body, rulesOpts(d));
         return seen ? json(seen) : json({ error: "Unknown plan" }, 400);
       }
       await markAdminActive(env);
-      const next = body.stop === true ? normalizeConfig({ ...before, phonePlan: null }) : body.undo ? planUndo(before, d.packages || [], body.undo) : applyPlan(before, d.packages || [], body);
+      const next = body.stop === true ? normalizeConfig({ ...before, phonePlan: null }) : body.undo ? planUndo(before, phoneApps(d), body.undo) : applyPlan(before, phoneApps(d), body);
       if (!next) return json({ error: "Unknown plan" }, 400);
       const lim = limitsOf(session);
       if (lim) {
@@ -1350,7 +1350,7 @@ async function adminApiInner(request, env, url, session) {
       stampConfig(env, d, true);
       d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: [title, ...changes] }].slice(-30);
       await putJSON(env, key, d);
-      return json({ ok: true, plan: planInfo(next, d.packages || []) });
+      return json({ ok: true, plan: planInfo(next, phoneApps({ ...d, config: next })) });
     }
     if (devConfig[2] === "config" && method === "PUT") {
       await markAdminActive(env); // phones check in every 30 s for a while
@@ -1551,8 +1551,8 @@ async function adminApiInner(request, env, url, session) {
           masterCode: showCodes && d.master ? d.masterCode || null : null,
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
-          packages: (d.packages || []).map((p) => ({ ...p, protected: isProtected(p.p), kind: kindOf(p) })),
-          applied, plan: planInfo(cfg, d.packages || [], applied), noAskByPlan: planNoAsk(cfg.phonePlan && PLANS.find((p) => p.id === cfg.phonePlan.id)),
+          packages: phoneApps({ ...d, config: cfg }).map(({ kd, ...p }) => ({ ...p, protected: isProtected(p.p), kind: kindOf({ ...p, kd }) })),
+          applied, plan: planInfo(cfg, phoneApps({ ...d, config: cfg }), applied), noAskByPlan: planNoAsk(cfg.phonePlan && PLANS.find((p) => p.id === cfg.phonePlan.id)),
         };
       })),
     );
@@ -1936,7 +1936,7 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 const filterFor = (env, config) => ({ youtubeKinds: closedVideoKinds(config), askOff: config.blockAppeal === false ? "-" : noAskOf(config).sites.join(), tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", pictureRemove: config.pictureRemove || "nudity", pictureChipOff: !!config.pictureChipOff, coverWhole: !!config.coverWhole, blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
 /** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
 const rulesOpts = (d) => ({
-  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(d.packages), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
+  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
   heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
 });
 

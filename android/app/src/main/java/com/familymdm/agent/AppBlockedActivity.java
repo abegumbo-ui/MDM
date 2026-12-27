@@ -244,7 +244,8 @@ public class AppBlockedActivity extends Screen {
         }
 
         JSONObject look = look(this, pkg);
-        Stage s = Stage.plain(this);
+        ClosedTime closed = ClosedTime.of(this, pkg, label); // it opens again by itself
+        Stage s = closed != null ? Stage.in(this, ClosedTime.BLACK) : Stage.plain(this);
         try {
             if (!look.optString("color").isEmpty()) s = Stage.in(this, android.graphics.Color.parseColor(look.optString("color"))); // the parent's own color fills the page
         } catch (Exception ignored) {
@@ -254,12 +255,11 @@ public class AppBlockedActivity extends Screen {
         Drawable d = pkg == null || !picture.isEmpty() ? null : MyAppsActivity.iconOf(getPackageManager(), pkg);
         if (!picture.isEmpty() && !"none".equals(picture)) s.emoji(picture);
         else if (d != null) s.app(d);
-        boolean timed = pkg != null && Protection.scheduleLocked(this, pkg);
-        s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : label + (timed ? " is locked" : " is blocked"));
+        s.title(!look.optString("title").isEmpty() ? look.optString("title").replace("{app}", label) : closed != null ? closed.title : label + " is blocked");
         // One line only when it says something: the parent's own words, or when it opens again.
-        String own = parentMessage(this, pkg), hours = pkg == null ? null : hoursText(this, pkg);
-        String line = own != null ? own : hours != null ? "It opens " + hours + "." : timed ? "Today's time is used up." : null;
+        String own = parentMessage(this, pkg), line = closed != null ? closed.text : own;
         if (line != null) s.text(line);
+        if (closed != null && closed.until > System.currentTimeMillis()) s.middle(closed.countdown(this, s), 34);
 
         boolean canAsk = AskRules.app(this, pkg);
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
