@@ -467,7 +467,7 @@ function renderDevicesNew(m){
  // Less used pages: quiet links, not buttons.
  const links=h('div',{class:'quietlinks'});
  const link=function(label,hash){const a=h('a',{href:'#'+hash},label);links.append(a)};
- if(state.session.role==='admin'){link('Server','server');link('Templates','templates');link('Activity','audit');link('Clients','clients');link('Settings','settings')}
+ if(state.session.role==='admin'){link('Server','server');link('Templates','templates');link('Activity','audit');link('Families','clients');link('Settings','settings')}
  m.append(links)}
 
 /* ---------- Server: the computer that runs this dashboard (the Raspberry Pi), and the Cloudflare backup ---------- */

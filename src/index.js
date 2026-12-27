@@ -3107,17 +3107,19 @@ export default {
       if (url.pathname === "/login" && request.method === "POST") {
         const form = await request.formData();
         const password = String(form.get("password") || "");
-        const loginName = String(form.get("loginName") || "").trim().toLowerCase();
+        let loginName = String(form.get("loginName") || "").trim().toLowerCase();
+        // "admin" typed as a name is the main account, unless somebody really has that login. Settled before the wrong tries are counted.
+        if (/^(admin|administrator)$/.test(loginName) && !(await getJSON(env, `client:${loginName}`, null)) && !(await getJSON(env, `helper:${loginName}`, null))) loginName = "";
         const code = String(form.get("code") || "");
         const who = loginName || "administrator";
         const plural = (n) => `${n} minute${n === 1 ? "" : "s"}`;
         // Five wrong tries from the same address locks that address out of this login for 15 minutes.
         const lock = await lockStatus(env, request, loginName);
         if (lock.locked) return html(loginPage(`Too many wrong tries. Try again in ${plural(lock.minutes)}.`), 429);
-        const failed = async (message) => {
+        const failed = async (message, needCode = false) => {
           const r = await recordFailure(env, request, loginName);
           if (r.justLocked) await auditAdd(env, { who: "Sign-in", text: `Locked sign-in for ${who} after repeated wrong tries (from ${clientIp(request)})` });
-          return r.locked ? html(loginPage(`Too many wrong tries. Try again in ${plural(r.minutes)}.`), 429) : html(loginPage(message), 401);
+          return r.locked ? html(loginPage(`Too many wrong tries. Try again in ${plural(r.minutes)}.`), 429) : html(loginPage(message, needCode), 401);
         };
         const stayKey = String(form.get("stay") || "");
         const stay = STAY_SECONDS[stayKey] || SESSION_SECONDS;
@@ -3127,13 +3129,13 @@ export default {
           return new Response(null, { status: 303, headers: { location: "/", "set-cookie": await sessionCookieFor(env, tag, stay) } });
         };
         if (!loginName) {
-          if (!safeEqual(password, env.ADMIN_PASSWORD)) return failed("Wrong password.");
+          if (!safeEqual(password, env.ADMIN_PASSWORD)) return failed("Wrong password. If you have a name to sign in with, type it too.");
           const totp = await getJSON(env, "admin:totp", null);
           if (totp) {
             // Password was right but two-step is on: a missing code is just a prompt, a wrong one counts as a try.
-            if (!code.trim()) return html(loginPage("Enter the 6-digit code from your authenticator app."), 401);
+            if (!code.trim()) return html(loginPage("Now the 6-digit code from your authenticator app.", true), 401);
             const step = await totpVerify(totp.secret, code, totp.step || 0);
-            if (!step) return failed("Wrong code.");
+            if (!step) return failed("Wrong code.", true);
             await putJSON(env, "admin:totp", { ...totp, step }); // that code can never be used again
           }
           return succeeded("admin", "Administrator");
@@ -3144,12 +3146,12 @@ export default {
         // exists. That's fine: it's no worse than any login form ever is about that.
         const c = await getJSON(env, `client:${loginName}`, null);
         if (c) {
-          if (!(await verifyClientPassword(password, c))) return failed("Wrong login name or password.");
+          if (!(await verifyClientPassword(password, c))) return failed("Wrong name or password. If you only have a password, leave the name empty.");
           return succeeded(`client:${loginName}`, `Client "${c.name}"`);
         }
         // Another parent's login (Settings → Other parents).
         const hp = await getJSON(env, `helper:${loginName}`, null);
-        if (!hp || !(await verifyClientPassword(password, hp))) return failed("Wrong login name or password.");
+        if (!hp || !(await verifyClientPassword(password, hp))) return failed("Wrong name or password. If you only have a password, leave the name empty.");
         return succeeded(`helper:${loginName}`, `Parent "${hp.name}"`);
       }
       if (url.pathname === "/logout") {

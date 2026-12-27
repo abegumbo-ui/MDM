@@ -44,5 +44,5 @@ test("no search entry points at a tab that does not exist", () => {
 
 test("the pages outside a phone are searchable: Clients, Add a device, Server, Templates, Activity, Settings", () => {
   for (const p of ["clients", "codes", "server", "templates", "audit", "settings"]) assert.ok(pageNames.includes(p) || searchIndex.some((e) => e[1] === "@page" && e[2] === p), "the " + p + " page has a search entry");
-  assert.match(pageSrc, /Clients: give someone \(a customer\) their own login and page/);
+  assert.match(pageSrc, /Families: give someone \(a client, a customer\) their own login and page/);
 });

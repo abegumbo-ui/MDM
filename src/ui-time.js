@@ -1172,9 +1172,9 @@ function renderBrowserDetail(m,b){
    btn('Disconnect','danger',async function(){if(!confirm('Disconnect '+b.name+'? It goes back to needing a code, and opens nothing until then.'))return;await call('DELETE','/api/browsers/'+b.id);location.hash='devices'})));
   content.append(controls);
   if(state.session.role==='admin'){
-   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),h('div',{class:'mute'},'Which client account (if any) this browser belongs to. They see only their own devices; the administrator sees all.'));
+   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),h('div',{class:'mute'},'Who else can manage this browser. They see only their own devices. You always see all of them.'));
    const sel=h('select',{style:'width:100%;margin-top:8px'});
-   sel.append(h('option',{value:''},'Admin only (no client)'));
+   sel.append(h('option',{value:''},'Only me'));
    for(const c of clients)sel.append(h('option',{value:c.id},c.name+' ('+c.id+')'));
    sel.value=b.ownerId||'';
    sel.onchange=async function(){try{await call('PUT','/api/browsers/'+b.id+'/owner',{ownerId:sel.value||null});b.ownerId=sel.value||null;snack('Saved.');load()}catch(e){snack(e.message,1);sel.value=b.ownerId||''}};

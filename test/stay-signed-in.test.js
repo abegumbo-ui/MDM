@@ -41,3 +41,28 @@ test("a long session still works for the dashboard", async () => {
   const r = await worker.fetch(new Request("https://x.test/api/devices", { headers: { cookie } }), env);
   assert.equal(r.status, 200);
 });
+
+test("one sign-in form: only a password is the main account, a name is anybody else", async () => {
+  const html = loginPage();
+  assert.ok(!/name="as"|Administrator|Family account/.test(html.slice(html.indexOf("<body>"))), "nobody picks what kind of account they have");
+  assert.match(html, /data-code="0"/);
+  assert.match(loginPage("x", true), /data-code="1"/, "the page asks for the code only when it is needed");
+  const post = (f) => worker.fetch(new Request("https://x.test/login", { method: "POST", body: new URLSearchParams(f) }), env);
+  const cookie = (await post({ password: env.ADMIN_PASSWORD })).headers.get("set-cookie").split(";")[0];
+  const who = async (r) => (await worker.fetch(new Request("https://x.test/api/state", { headers: { cookie: r.headers.get("set-cookie").split(";")[0] } }), env)).json();
+  assert.equal((await post({ loginName: "Admin", password: env.ADMIN_PASSWORD })).status, 303, "typing admin as the name works too");
+  const add = await worker.fetch(new Request("https://x.test/api/clients", { method: "POST", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ loginName: "cohen", name: "Cohen", password: "cohen-pass" }) }), env);
+  assert.equal(add.status, 200);
+  assert.equal((await post({ loginName: "cohen", password: env.ADMIN_PASSWORD })).status, 401, "the main password does not open somebody else's name");
+  assert.equal((await post({ password: "cohen-pass" })).status, 401, "a family's password needs its name");
+  const family = await post({ loginName: "cohen", password: "cohen-pass" });
+  assert.equal(family.status, 303);
+  assert.equal((await who(family)).session.role, "client");
+});
+
+test("wrong tries as admin and without a name count together", async () => {
+  const post = (f) => worker.fetch(new Request("https://x.test/login", { method: "POST", headers: { "cf-connecting-ip": "9.9.9.9" }, body: new URLSearchParams(f) }), env);
+  for (let i = 0; i < 5; i++) await post(i % 2 ? { loginName: "admin", password: "no" } : { password: "no" });
+  assert.equal((await post({ password: env.ADMIN_PASSWORD })).status, 429);
+  assert.equal((await post({ loginName: "administrator", password: env.ADMIN_PASSWORD })).status, 429);
+});
