@@ -151,7 +151,7 @@ final class ClosedTime {
         boolean today = android.text.format.DateUtils.isToday(until);
         String when = until - System.currentTimeMillis() > 86400_000L ? new java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(new java.util.Date(until)) + " at " : "";
         String end = !today && when.isEmpty() && midnight(until) ? "midnight" : when + Ui.time(a, until);
-        TextView word = Ui.text(a, "until it opens, at " + end, 15, false, s.soft(0.66f));
+        TextView word = Ui.text(a, "until it opens, " + (when.isEmpty() ? "at " : "") + end, 15, false, s.soft(0.66f));
         Ui.add(box, word, 6);
         final FrameLayout track = new FrameLayout(a);
         track.setBackground(Ui.shape(s.soft(0.16f), Ui.dp(a, 3), 0, 0));
