@@ -237,13 +237,13 @@ function renderUpdatesSection(m,dv){
  for(const md of modes)seg.append(btn(md[1],au.user===md[0]?'':'outline',function(){if(au.user===md[0])return;au.user=md[0];save(md[0]==='all'?'They can update every app now.':md[0]==='chosen'?'They can update only the apps you choose.':'Updates are hidden on the phone; you update from here.')}));
  rules.append(seg,h('div',{class:'mute small',style:'margin-top:6px'},(modes.find(function(x){return x[0]===au.user})||modes[0])[2]));
  if(au.user==='chosen')rules.append(appList('userApps','Apps they may update','Only these show on their Apps screen.','Let them update it',' can be updated on the phone now.',' is no longer updated on the phone.'));
- rules.append(appList('ask','Ask me first','They can\'t update these themselves: they show with an Ask button, and the request comes to you (or Abe, if he may approve). Overnight updates still include them.','Ask me first',' updates need your OK now.',' updates as the other apps do again.'));
+ rules.append(appList('ask','Ask me first','They can\'t update these themselves: they show with an Ask button, and the request comes to you (or Abe, if it may approve). Overnight updates still include them.','Ask me first',' updates need your OK now.',' updates as the other apps do again.'));
  rules.append(appList('never','Never update','These stay on the version they have now: hidden from their list and skipped by overnight updates. You can still update one by hand below.','Keep it as it is',' stays on its current version.',' updates normally again.'));
  rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update overnight by themselves'),
   h('div',{class:'mute'},'Between 1 and 5 AM, while the phone is charging and on Wi-Fi, every app with an update installs by itself (except the "Never update" ones). Nobody has to tap anything.')),
   sw(au.auto==='night',function(on){au.auto=on?'night':'off';save(on?'Apps update by themselves overnight.':'Overnight updates are off.')})));
  if(au.user!=='all')rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show the other apps with an Ask button'),
-  h('div',{class:'mute'},'On: apps they may not update still show on their Apps screen, grayed, with Ask. Tapping it says you restricted that update and sends you a request. Off: those apps are left out of their list.')),
+  h('div',{class:'mute'},'They stay on the Apps screen, grey, and can be asked for. Off: they are left out of the list.')),
   sw(au.others!=='hide',function(on){au.others=on?'ask':'hide';save(on?'The other apps show with an Ask button.':'The other apps are hidden from their list.')})));
  rules.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Abe approves safe update requests by himself'),
   h('div',{class:'mute'},'When they ask for an update, Abe does it if it’s safe: the same app, a newer version, and not on your “Never update” list. The rest comes to you.')),
@@ -280,10 +280,10 @@ function renderUpdatesSection(m,dv){
      snack('Updating '+(u.l||u.p)+'. It starts '+pickupNext()+'.');load()})))}}
  m.append(card);
  m.append(h('div',{class:'card'},h('h2',null,'Agent updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update the agent automatically'),
-  h('div',{class:'mute'},'The phone checks GitHub for a newer build every 6 hours and installs it itself. You can always update it yourself from Phone settings → Controls, or from the phone\'s admin panel.')),
+  h('div',{class:'mute'},'The phone looks every 6 hours and updates LockGuard by itself.')),
   sw(dv.config.autoUpdate===true,async function(on){dv.config.autoUpdate=on;try{await saveConfigFor(dv,on?'Automatic updates are on for this phone.':'Automatic updates are off for this phone.')}catch(e){snack(e.message,1)}}))));
  m.append(h('div',{class:'card'},h('h2',null,'System updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Freeze Android system updates'),
-  h('div',{class:'mute'},'Android will not let any app block OTA updates completely -- a freeze can only last up to 90 days at a time, with a mandatory 60-day gap before the next one. This sets the most freeze Android allows, back to back, which covers most of the year but leaves about two months of it open to an update landing. There is no setting that closes that gap; this is a limit of Android itself, not this app.')),
+  h('div',{class:'mute'},'Holds back Android’s own updates. Android allows 90 days at a time with 60 days between, so an update can still come in.')),
   sw(dv.config.freezeUpdates,async function(on){dv.config.freezeUpdates=on;try{await saveConfigFor(dv,on?'Freeze scheduled. The phone applies it '+pickup()+'.':'Freeze removed; the phone can update normally again.')}catch(e){snack(e.message,1)}}))));
 }
 /** part 'phone': restart, update, how it reports. part 'extra': what keeps LockGuard on the phone. */
@@ -328,7 +328,7 @@ function renderDeviceCard(m,dv,part){
    try{await saveConfigFor(dv,'Saved. The phone applies it within about a minute.')}catch(e){snack(e.message,1)}render()})));
  m.append(notif);
  if(!dv.isWindows&&!dv.isBrowser)m.append(h('div',{class:'card'},h('h2',null,'Messages from Android itself'),
-  simpleSwitch('Clear Android’s own messages','“Installed by your admin” after every app, and the certificate message after a restart. LockGuard needs notification access for this and switches it on by itself. The filter and the locks work without it.',!!dv.config.clearSystemNotes,async function(on){
+  simpleSwitch('Clear Android’s own messages','Hides “Installed by your admin” and the certificate message. LockGuard switches on the notification access it needs.',!!dv.config.clearSystemNotes,async function(on){
    dv.config.clearSystemNotes=on;try{await saveConfigFor(dv,on?'Cleared away from now on. The phone picks it up '+pickup()+'.':'Off. LockGuard gives notification access back.')}catch(e){snack(e.message,1)}render()})));
  // The administrator (master) code and the phone's own recovery code moved to the Lock tile's
  // "Administrator code" row -- every kind of lock lives together there now, not scattered.
@@ -352,7 +352,7 @@ function renderExtraLocks(m,dv){
   h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
  m.append(frp);
  m.append(h('div',{class:'card'},h('h2',null,'Accessibility'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block accessibility services'),
-  h('div',{class:'mute'},'Stops other apps from reading the screen and tapping for him, a known way around blocks. It also switches off accessibility apps someone really needs, unless you gave that app every permission.')),
+  h('div',{class:'mute'},'Stops apps that read the screen and tap by themselves, a known way around. It also stops accessibility apps someone needs, unless you gave that app every permission.')),
   sw(dv.config.blockAccessibility,async function(on){
    if(on&&!confirm('Lock Accessibility on this phone? LockGuard\'s switch is grayed out and other apps\' accessibility services are switched off.'))return;
    dv.config.blockAccessibility=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()})),
@@ -364,11 +364,11 @@ function renderExtraLocks(m,dv){
   sw(dv.config.disableBiometricUnlock,async function(on){
    dv.config.disableBiometricUnlock=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'The dashboard inside the phone'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show the Parent tab on this phone'),
-  h('div',{class:'mute'},'A fourth tab in LockGuard on the phone with this dashboard in it, behind your administrator code. Off: nobody can change anything on the phone itself, with any code, and there is no tab to try. A few things can only be picked on the phone (Tap to block, the Settings menu); switch it on for those and off again after. If the phone cannot reach the dashboard for a week, the tab comes back by itself, still behind your code.')),
+  h('div',{class:'mute'},'This dashboard inside LockGuard on the phone, behind your code. Off: nothing can be changed on the phone. It comes back by itself if the phone can’t reach the dashboard for a week.')),
   sw(dv.config.phoneDashboard,async function(on){
    dv.config.phoneDashboard=on;try{await saveConfigFor(dv,on?'The Parent tab appears on the phone '+pickup()+'.':'The Parent tab goes off the phone '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));
  m.append(h('div',{class:'card'},h('h2',null,'App icon'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Hide the app icon'),
-  h('div',{class:'mute'},'Takes LockGuard’s icon off the phone; everything keeps working. To open it, dial *#*#636#*#* on the phone (a few phone makers’ dialers don’t support that), or turn this off here.')),
+  h('div',{class:'mute'},'Everything keeps working. To open LockGuard, dial *#*#636#*#* on the phone. A few phones can’t do that.')),
   sw(dv.config.hideAppIcon,async function(on){
    if(on&&!confirm('Hide the app icon on this phone? Turn it back on here, or dial *#*#636#*#* on the phone itself.'))return;
    dv.config.hideAppIcon=on;try{await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}render()}))));

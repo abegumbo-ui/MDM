@@ -168,7 +168,7 @@ function renderNudityAlerts(m,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo alerts (nudity)'),
-  h('div',{class:'mute small'},'Every new photo saved on the phone (camera, WhatsApp and other chats, downloads, screenshots) is checked on the phone itself. If one may show nudity you get an alert saying when and in which folder. The photo is never sent to you or anyone: sending it would mean sending a nude picture of a child.')),
+  h('div',{class:'mute small'},'New photos are checked on the phone itself. If one may show nudity you are told when and which folder. The photo is never sent to anyone.')),
   sw(c.nudityAlerts,function(on){c.nudityAlerts=on;save(on?'Photo alerts on. The phone tells the child that this is on.':'Photo alerts off.')})));
  card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new photos only, not videos, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
  const list=(dv.nudityAlerts||[]).slice().reverse();
@@ -181,7 +181,7 @@ function renderMsgAlerts(m,dv){
  if(!Array.isArray(c.messageGroups))c.messageGroups=Object.keys(groups);
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Message alerts'),
-  h('div',{class:'mute small'},'You get an alert when worrying words show up in a chat on the phone, with the sentence they were in. It looks at chats in WhatsApp, Instagram, Snapchat, Messenger, Telegram, Signal, Discord, TikTok, Viber and text messages. Nothing else is sent: not the other messages, not other apps.')),
+  h('div',{class:'mute small'},'You get the sentence with the worrying words, from WhatsApp, Instagram, Snapchat, texts and other chats. No other messages are sent.')),
   sw(c.messageAlerts,function(on){c.messageAlerts=on;save(on?'Message alerts on. The phone tells the child that this is on.':'Message alerts off.')})));
  card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child sees a notice that this is on. It reads only chats that are opened on the screen, not pictures or voice notes.'));
  if(c.messageAlerts){
@@ -277,7 +277,7 @@ function renderDownloads(m){
 let remoteOn=false;
 function renderRemote(m,dv){
  const card=h('div',{class:'card'},h('h2',null,'Remote control'),
-  h('div',{class:'mute'},'See the phone\'s screen here and use it: tap, hold, swipe, type, Back, Home. Nothing has to be accepted on the phone and it cannot be switched off there. While you are in control the phone\'s own blocks step aside (closed apps, Settings kept closed), so you can open anything, for example Settings → Accessibility. While you are in control the phone keeps its "Remote control is on" notification, and shows no pop-up. It ends when you press Stop or leave this page.'));
+  h('div',{class:'mute'},'See and use the phone from here. It says so on the phone the whole time, and can’t be stopped there. Closed apps open while you are in control. It ends when you press Stop or leave.'));
  m.append(card);
  const s=state.server||{};
  if(s.runtime!=='pi'&&s.primary){card.append(h('div',{class:'mute small',style:'margin-top:8px;color:var(--warn)'},'Remote control works on the Raspberry Pi dashboard (Cloudflare cannot carry a live screen).'),h('div',{class:'row',style:'margin-top:8px'},h('a',{class:'btn tonal',href:s.primary,style:'text-decoration:none'},'Open the Raspberry Pi dashboard')));return}

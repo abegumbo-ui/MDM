@@ -56,7 +56,7 @@ function readyLook(id){const r=LOOK.ready.find(function(x){return x[0]===id})||L
 function renderAppLook(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
  const c=dv.config,on=!!c.appLook,card=h('div',{class:'card'},h('h2',null,'LockGuard\'s own look'),
-  h('div',{class:'mute'},'The colors, letters and corners of the LockGuard app on this phone, and what its first screen shows. They can also choose it themselves on the phone: LockGuard, the three dots, Customize.'));
+  h('div',{class:'mute'},'How the LockGuard app looks on this phone. They can also change it there: three dots, Customize.'));
  const save=async function(note){try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
  card.append(simpleSwitch('I choose how LockGuard looks on this phone','Off: it looks the way they chose on the phone.',on,function(v){delete lookDraft[dv.id];c.appLook=v?readyLook('forest'):null;save(v?'Pick a look below. The phone already has the first one.':'They choose it on the phone.')}));
  if(!on){m.append(card);return}

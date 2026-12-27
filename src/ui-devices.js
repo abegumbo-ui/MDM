@@ -163,7 +163,7 @@ function resetCard(d){
  const strong=rows.every(function(r){return r[0]===1});
  const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},'Reset protection'),h('span',{class:'chip '+(strong?'ok':'warn')},strong?'Strong':'Not yet strong')));
  for(const r of rows)card.append(h('div',{class:'kv'},h('span',null,(r[0]===1?'✅ ':r[0]===0?'❌ ':'⚠️ ')+r[1]),h('span',{class:'mute small',style:'text-align:right;max-width:55%'},r[2])));
- card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No phone protection is unbreakable. This checks the known ways around a reset: resetting from Settings, Safe Mode, USB debugging, an unlocked bootloader, an old system, and simply setting the phone up again.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'These are the known ways around a reset. No phone protection is unbreakable.'));
  return card}
 
 function phoneLocalNote(m,text){
@@ -190,7 +190,7 @@ function renderPlayInstall(m,dv){
    dv.queuedInstalls=(dv.queuedInstalls||[]).concat([{id:'new'+Date.now(),link:link,approve:ok,at:Date.now()}]);paintQueue()}catch(e){out.textContent=e.message}};
  input.addEventListener('keydown',function(e){if(e.key==='Enter')go()});
  m.append(h('div',{class:'card'},h('h2',null,'Install from Google Play'),
-  h('div',{class:'mute'},'Paste an app’s Google Play link and the phone installs it by itself, with no Play Store or Google account. It waits for your OK unless you tick Approve right away. Free apps only.'),
+  h('div',{class:'mute'},'Paste a Google Play link and the phone installs it by itself. Free apps only. It waits for your OK unless you tick Approve.'),
   h('div',{class:'row',style:'margin-top:8px;gap:8px;flex-wrap:wrap;align-items:center'},input,h('label',{class:'row small',style:'gap:6px;white-space:nowrap'},approve,'Approve right away'),btn('Install on this phone','',go)),out,queue));
  paintQueue();}
 /** The install queue under "Install from Google Play": what the phone reported for each app sent from a link, refreshed every few seconds while anything is on its way. */
@@ -393,6 +393,7 @@ function renderDeviceDetail(m,d){
 
  // ----- Messages -----
  const msgs=h('section');
+ if(!(d.messages||[]).length)msgs.append(h('div',{class:'card'},h('div',{class:'mute'},'No messages. When whoever has the phone writes to you from LockGuard, it shows here.')));
  if((d.messages||[]).length){
   const mc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Messages from the phone ('+d.messages.length+')'));
   for(const msg of d.messages.slice().reverse()){

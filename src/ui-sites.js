@@ -155,7 +155,7 @@ function renderBrowserSwitches(m,b){
 function renderWebAccess(m,dv){
  const cur=dv.isBrowser&&dv.config.openWeb?'open':(dv.config.browserFilter||'off');
  const card=h('div',{class:'card'},h('h2',null,'Web access'),
-  h('div',{class:'mute'},'Choose what this browser may open. Sites on the allowed list below are always allowed, whichever you pick. This applies to the separate Browser app and the Browser add-on built into the Agent app. On phones managed by the Agent, Moderate and Strict also apply to Chrome, Firefox, Samsung Internet and other browsers, through the Agent\'s site filter (no certificate needed): adult, gambling, drugs, scam and piracy sites are blocked for every app, and Strict\'s social media only in browsers, so WhatsApp and similar apps keep working.'));
+  h('div',{class:'mute'},'Sites you allowed always open. Moderate and Strict work in every browser; adult, gambling, drugs, scam and piracy sites close in every app. Strict also closes social media, in browsers only.'));
  const opts=[
   ['off','Approved sites only','Nothing opens unless it is on the allowed list below. The strictest setting, and what every browser starts with.'],
   ['moderate','Moderate filter','Opens the rest of the web, but blocks adult sites, gambling, drugs and vaping, scams and phishing, and piracy.'],
@@ -170,7 +170,7 @@ function renderWebAccess(m,dv){
    try{await saveConfigFor(dv,'Saved. '+(o[0]==='off'?'Approved sites only.':'The browser downloads the lists the next time it checks in, and stays on approved sites only until it has them.'))}catch(e){snack(e.message,1)}
    render()};
   card.append(h('label',{class:'setting',style:'cursor:pointer'},r,h('div',{class:'grow'},h('div',{style:'font-weight:500'},o[1]),h('div',{class:'mute'},o[2]))))}
- card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The lists are public, regularly updated, and about 13 MB the first time. They catch sites already known to them, so they will not cover everything: brand-new sites, and many chat, video and forum sites (for example Reddit, Snapchat, Discord, Telegram and YouTube) are not in them. Until a phone has downloaded the lists, our own browsers stay on approved sites only, but Chrome and other browsers are not filtered yet (the phone cannot cut off the whole internet to wait for them). In Chrome the filter works on site names, not pages, and while it is on QUIC (a faster web protocol) is switched off so browsers use the kind of connection the filter can see. A browser using its own encrypted DNS can sometimes get around the name lookup, though the connection itself is still checked.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No list has every site: brand-new sites and many chat and video sites are not in them. Until a phone has the lists (about 13 MB), Chrome and other browsers are not filtered yet. A browser that hides its site names can sometimes get around.'));
  m.append(card)}
 /* ---------- Overview: SOS, pause, protection level ---------- */
 function renderSos(box,d){
@@ -199,7 +199,7 @@ function renderPause(box,d){
  box.append(card);
  // Faster internet: the phone's filter only looks at site names, not at every connection (see DnsFilterVpnService).
  box.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Faster internet (lighter filter)'),
-  h('div',{class:'mute'},'Apps are not slowed down: only site names go through the phone\'s filter, the rest goes straight out. Blocked sites and kinds of sites stay blocked, but an app that hides its site names (its own secure DNS) can get past, and the traffic list shows less. Cut-off apps and "internet only for chosen apps" keep the full filter. While a pause or "all restrictions off" is on, the phone uses this lighter filter by itself.')),
+  h('div',{class:'mute'},'Faster: only site names go through the filter. Blocked sites stay blocked, but an app that hides its site names can get past, and the traffic list shows less.')),
   sw(!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}))))}
 /** The pause/play button on the top bar, next to the search: pauses EVERYTHING on this phone (web filter, blocked apps, screen time, bedtime, internet cut-offs) for a time you pick, or turns it all back on. */
 function pauseButton(d){
@@ -236,7 +236,7 @@ function renderInternetOff(box,d){
  const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,on?'The internet is off':'Turn the internet off'));
  if(on){card.append(h('div',{class:'mute'},'Until '+hl(c.internetOffUntil)+'. Calls and texts still work. It comes back by itself.'),h('div',{style:'margin-top:8px'},btn('Turn the internet back on','',function(){c.internetOffUntil=0;save('The internet comes back on at the next check-in.')})))}
- else{card.append(h('div',{class:'mute'},'No app can use the internet for a while (homework, dinner, a punishment). Calls and texts still work, and apps you put under "Internet only for chosen apps" keep theirs. The phone itself stays usable.'));
+ else{card.append(h('div',{class:'mute'},'For homework or dinner. Calls and texts still work, and so do the apps under Internet only for chosen apps.'));
   const row=h('div',{class:'row',style:'margin-top:8px'});
   if(d.isWindows)card.querySelector('.mute').textContent='No website opens for a while (homework, dinner, a punishment), except the dashboard. Programs that do not look up websites by name are not affected.';
   for(const [mins,label] of [[30,'30 minutes'],[60,'1 hour'],[120,'2 hours'],[1440,'Until tomorrow']])row.append(btn(label,'tonal',function(){c.internetOffUntil=Date.now()+mins*60000;save('Internet off until '+hl(c.internetOffUntil)+'.')}));
@@ -325,11 +325,11 @@ function renderCallRules(m,dv){
  }
  const sel=function(val,on){const s=h('select',{style:'max-width:100%'});for(const [v,l] of CALL_MODE_OPTS){const o=new Option(l,v);if((val||'all')===v)o.selected=true;s.append(o)}s.onchange=function(){on(s.value)};return s};
  m.append(h('div',{class:'card'},h('h2',null,'Who can call'),
-  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Incoming calls'),h('div',{class:'mute small'},'Calls from anyone else are rejected without ringing. Calls from hidden or private numbers cannot be blocked here; turn on "Block unknown callers" in the phone\'s own Phone app for those.')),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Incoming calls'),h('div',{class:'mute small'},'Anyone else is rejected without ringing. For hidden numbers, turn on “Block unknown callers” in the phone’s own Phone app.')),
    sel(c.callsIn,function(v){c.callsIn=v;save('Saved. Applies at the next check-in.')})),
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Outgoing calls'),h('div',{class:'mute small'},'Calls to other numbers are stopped with a message. Emergency calls (911, 112 and so on) and voicemail always work.')),
    sel(c.callsOut,function(v){c.callsOut=v;save('Saved. Applies at the next check-in.')})),
-  h('div',{class:'mute small',style:'margin-top:8px'},'“Contacts” lets through anyone saved on the phone, and he can add people himself. For full control choose “Only the numbers below”.'),
+  h('div',{class:'mute small',style:'margin-top:8px'},'“Contacts” lets through anyone saved on the phone, and they can add people. For full control choose “Only the numbers below”.'),
   !(c.restrictions||{}).defaultAppsDisabled&&(wantIn||wantOut)?h('div',{style:'margin-top:8px'},btn('Turn on "Block changing default apps"','tonal',function(){c.restrictions=Object.assign({},c.restrictions,{defaultAppsDisabled:true});save('Turned on.')})):null));
  const nc=h('div',{class:'card'},h('h2',null,'Allowed numbers ('+(c.callNumbers||[]).length+')'),h('div',{class:'mute'},'Used by both settings above. A number matches however it is written (with or without the country code, spaces or dashes).'));
  (c.callNumbers||[]).forEach(function(n,i){nc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},(n.name?n.name+' · ':'')+n.number),btn('Remove','danger',function(){c.callNumbers.splice(i,1);save('Removed.')})))});
@@ -342,13 +342,13 @@ function renderCallRules(m,dv){
  if(recent.length){nc.append(h('div',{style:'font-weight:500;margin-top:14px'},'Add from recent calls'));
   for(const x of recent)nc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},(x.name?x.name+' · ':'')+x.number),btn('Add','tonal',function(){c.callNumbers=(c.callNumbers||[]).concat([{name:x.name||'',number:x.number}]);save('Number added.')})))}
  m.append(nc);
- m.append(h('div',{class:'card'},h('div',{class:'mute small'},'Also in Locks and codes → Restrictions: "Block making calls" (all calls except emergency) and "Block sending and receiving SMS" (all texts). Android does not let an app block texts from just some numbers.')))}
+ m.append(h('div',{class:'card'},h('div',{class:'mute small'},'To block all calls or all texts: Locks and codes → Restrictions. Android can’t block texts from only some numbers.')))}
 function renderContacts(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const sw2=function(key,title,desc,on,off){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute small'},desc)),sw(c[key],function(v){c[key]=v;save(v?on:off)}))};
  m.append(h('div',{class:'card'},h('h2',null,'Contacts'),
   sw2('reportContacts','Show the phone\'s contacts here','The list is sent whenever it changes on the phone.','The list arrives with the next check-in.','Switched off.'),
-  sw2('syncContacts','Put the allowed numbers into the phone\'s contacts','Puts your allowed numbers into the phone’s contacts, by name. He can still add his own; for full control choose “Only the numbers below”.','Allowed numbers go into the phone\'s contacts at the next check-in.','The contacts added this way are removed at the next check-in.')));
+  sw2('syncContacts','Put the allowed numbers into the phone\'s contacts','Puts your allowed numbers into the phone’s contacts, by name. They can still add their own; for full control choose “Only the numbers below”.','Allowed numbers go into the phone\'s contacts at the next check-in.','The contacts added this way are removed at the next check-in.')));
  const list=dv.contacts||[],allowed=(c.callNumbers||[]).map(function(n){return n.number.replace(/\D/g,'').slice(-9)});
  const card=h('div',{class:'card'},h('h2',null,'On the phone ('+list.length+')'));
  if(dv.contactsAt)card.append(h('div',{class:'mute small'},'Updated '+ago(dv.contactsAt)));
@@ -360,7 +360,7 @@ function renderContacts(m,dv){
 function strictCommsCard(m,dv){
  const c=dv.config,viaCf=dv.via==='cloudflare';
  m.append(h('div',{class:'card',style:c.strictComms?'border-color:var(--primary)':''},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Read every text and call (the strictest option)'),
-  h('div',{class:'mute small'},'Reads every text and every call on the phone, sent and received, with the words of each text. It switches on the call log and the texts log below. On the Raspberry Pi the phone sends what it reads at every check-in, and within seconds of a new text or call. If the phone is using Cloudflare it sends them only every 5 minutes, to stay inside Cloudflare\'s free plan. The person using the phone is shown on the phone that their texts and calls are read.'),
+  h('div',{class:'mute small'},'Every text and call, with the words of each text. The person using the phone is told on the phone. They come within seconds of a new text or call; on Cloudflare only every 5 minutes.'),
   c.strictComms&&viaCf?h('div',{class:'mute small',style:'margin-top:4px;color:var(--warn)'},'This phone is using Cloudflare right now, so its texts and calls arrive every 5 minutes.'):null),
   sw(c.strictComms,async function(on){
    if(on&&!confirm('Read every text and call on '+dv.name+'? The call log and the texts log (with the words) switch on, and the person using the phone is told on the phone.')){render();return}

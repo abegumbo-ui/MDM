@@ -156,7 +156,7 @@ function renderAlerts(m){
 function renderScreenByName(m,dv){
  const c=dv.config;
  const card=h('div',{class:'card'},h('h2',null,'Block a screen by its name'),
-  h('div',{class:'mute'},'Type the name of a screen as it is written on the phone, for example Software update or Developer options. The phone looks the name up in its apps and in the screens it has shown. A name that does not exist cannot be blocked.'));
+  h('div',{class:'mute'},'Type the screen’s name as the phone writes it, for example Software update. The phone finds it by that name.'));
  const inp=h('input',{type:'text',placeholder:'Name of the screen',maxlength:60,style:'width:100%;margin-top:8px'});
  const out=h('div',{style:'margin-top:8px'});
  card.append(inp,h('div',{style:'margin-top:8px'},btn('Look it up','tonal',async function(){
