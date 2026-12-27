@@ -32,7 +32,7 @@ test("only what can really get around LockGuard on this phone counts as such", (
   const packages = [["ch.protonvpn.android", "Proton VPN"], ["com.oasisfeng.island", "Island"], ["moe.shizuku.privileged.api", "Shizuku"], ["me.weishu.kernelsu", "KernelSU"], ["org.torproject.torbrowser", "Tor Browser"], ["com.lbe.parallel.intl", "Parallel Space"]].map(([p, l]) => ({ p, l }));
   const kinds = (info, config) => Object.values(appKinds(phoneApps({ packages, info, config })));
   assert.deepEqual(kinds({}, {}), Array(6).fill("around"), "nothing known about the phone: all of them");
-  assert.deepEqual(kinds({ deviceOwner: true, bootloader: "locked" }, { restrictions: { debuggingDisabled: true } }), ["tools", "tools", "tools", "tools", "around", "around"]);
+  assert.deepEqual(kinds({ deviceOwner: true, bootloader: "locked" }, { restrictions: { debuggingDisabled: true } }), ["around", "tools", "tools", "tools", "around", "around"]);
   assert.deepEqual(kinds({ deviceOwner: true, bootloader: "unlocked" }, { restrictions: {}, networkFilterOff: true }), ["around", "tools", "around", "around", "around", "around"]);
 });
 

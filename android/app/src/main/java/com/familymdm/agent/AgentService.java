@@ -204,6 +204,7 @@ public class AgentService extends Service {
                 if (Intent.ACTION_PACKAGE_ADDED.equals(intent.getAction())) { // new, updated, or shown again: judged afresh
                     BrowserCategoryFilter.appsChanged();
                     BrowserCheck.changed(context, pkg);
+                    AppTells.changed(pkg);
                     AppOrigin.changed(context, pkg);
                 } else if (!intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) AppOrigin.changed(context, pkg);
                 if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return;
@@ -215,6 +216,7 @@ public class AgentService extends Service {
                 Agent.addEvent(context, "app", (added ? "App installed: " : "App removed: ") + pkg);
                 if (added) context.getSystemService(NotificationManager.class).cancel(5998); // "...needs your parent's OK"
                 if (added && !PolicyApplier.holdIfNew(context, pkg)) AppCheck.later(context, pkg);
+                if (added) AppKinds.justCame(context, pkg);
                 wake();
             }
         };
