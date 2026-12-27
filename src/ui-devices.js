@@ -49,6 +49,51 @@ function chipsFor(d,full){
  return c}
 let devSearch='',devFilter='all';
 const bulkSel=new Set();
+/* ----- whose phone it is: a picture or a colored letter ----- */
+const FACE_COLORS=['#2563eb','#7c3aed','#db2777','#dc2626','#c2410c','#15803d','#0f766e','#475569'];
+/** Still called by its model ("samsung SM-X518U"): nobody gave it a name yet. */
+function modelNamed(d){const n=String(d.name||'').toLowerCase(),md=String((d.info||{}).model||'').toLowerCase();return !n||(!!md&&n.indexOf(md)>=0)||/^new (lockguard|phone|device)/.test(n)}
+function faceColor(d){const c=(d.look||{}).color;if(c)return c;let n=0;for(const ch of String(d.id))n=(n*31+ch.charCodeAt(0))%997;return FACE_COLORS[n%FACE_COLORS.length]}
+function face(d,size){
+ const L=d.look||{},st='width:'+size+'px;height:'+size+'px;border-radius:'+Math.round(size/3.3)+'px;';
+ const plain=function(){return h('span',{class:'face',style:st+'background:'+faceColor(d)+';font-size:'+Math.round(size*.46)+'px'},modelNamed(d)?svgIcon('device','#fff'):[...String(d.name).trim()][0].toUpperCase())};
+ if(!L.photo)return plain();
+ const im=h('img',{class:'face',src:'/api/devices/'+d.id+'/photo?v='+L.photo,alt:'',style:st});im.onerror=function(){im.replaceWith(plain())};return im}
+/** May the person signed in here change the name and picture? (Inside the phone app: the name only, on its own page.) */
+function canName(){const s=(state&&state.session)||{};return !s.viewOnly&&!s.phone}
+/** A picked photo, cut to a small square. */
+function pickFace(){return new Promise(function(done){
+ const inp=h('input',{type:'file',accept:'image/*',style:'display:none'});document.body.append(inp);
+ inp.onchange=async function(){const f=inp.files[0];inp.remove();if(!f){done(null);return}
+  try{const b=await createImageBitmap(f),s=Math.min(b.width,b.height),c=document.createElement('canvas');c.width=c.height=192;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,192,192);
+   g.drawImage(b,(b.width-s)/2,(b.height-s)/2,s,s,0,0,192,192);c.toBlob(done,'image/jpeg',.82)}catch(e){snack('Could not read that picture.',1);done(null)}};
+ inp.click()})}
+/** Name, picture and color of one phone, in one box. */
+function editFace(d){
+ const L=d.look||{},dlg=h('dialog',{class:'m3dlg'}),t={id:d.id,name:d.name,info:d.info,look:{color:L.color,photo:L.photo}};let blob=null,drop=false,url='';
+ const show=h('div',{class:'facepick'}),name=h('input',{type:'text',maxlength:'60',placeholder:'For example Dovid',value:modelNamed(d)?'':d.name}),dots=h('div',{class:'facedots'});
+ const paint=function(){t.name=name.value.trim()||d.name;show.textContent='';
+  show.append(blob?h('img',{class:'face',src:url,alt:'',style:'width:96px;height:96px;border-radius:29px'}):face(t,96));
+  del.style.display=blob||t.look.photo?'':'none';dots.style.display=blob||t.look.photo?'none':'';
+  dots.textContent='';for(const c of FACE_COLORS){const b=h('button',{type:'button','aria-label':'Color',class:faceColor(t)===c?'on':'',style:'background:'+c});b.onclick=function(){t.look.color=c;paint()};dots.append(b)}};
+ const pick=btn('Choose a picture','tonal',async function(){const b=await pickFace();if(b){blob=b;drop=false;if(url)URL.revokeObjectURL(url);url=URL.createObjectURL(b);paint()}});
+ const del=btn('Take it off','outline',function(){blob=null;drop=!!L.photo;t.look.photo=0;paint()});
+ const close=function(){if(url)URL.revokeObjectURL(url);dlg.close();dlg.remove()};
+ const ok=btn('Save','',async function(){
+  const nm=name.value.trim(),p='/api/devices/'+d.id;
+  if(nm&&nm!==d.name)await call('PUT',p+'/name',{name:nm});
+  if((t.look.color||'')!==(L.color||''))await call('PUT',p+'/look',{color:t.look.color});
+  if(blob){const r=await fetch(p+'/photo',{method:'PUT',headers:{'content-type':'image/jpeg'},body:blob}),j=await r.json().catch(function(){return {}});if(!r.ok)throw new Error(j.error||'The picture was not saved.')}
+  else if(drop)await call('DELETE',p+'/photo');
+  close();snack('Saved.');await load()});
+ name.oninput=paint;dlg.addEventListener('cancel',function(e){e.preventDefault();close()});
+ dlg.append(h('h2',null,'Whose phone is this?'),show,h('div',{class:'row',style:'justify-content:center;margin:0 0 12px'},pick,del),dots,h('label',null,'Name'),name,h('div',{class:'row'},btn('Cancel','outline',close),ok));
+ paint();document.body.append(dlg);dlg.showModal()}
+/* ----- old phones: not heard from for a week, or put away ----- */
+function isQuiet(d){return !d.syncPaused&&!withPi(d)&&!!d.lastSeen&&Date.now()-d.lastSeen>7*86400000}
+/** Listed apart, under the ones in use. (When none is in use, all are shown as usual.) */
+function oldPhone(d){return !!d.away||isQuiet(d)&&devices.some(function(x){return !x.away&&!isQuiet(x)})}
+async function putAway(d,on){await call('PUT','/api/devices/'+d.id+'/away',{on:on});snack(on?d.name+' is put away. It comes back by itself when it checks in.':d.name+' is back.');await load()}
 function trow(icon,name,subtitle,statusEl,batt,seen,hash,checkId){
  const r=h('div',{class:'trow'});
  r.onclick=function(){location.hash=hash};
@@ -58,7 +103,7 @@ function trow(icon,name,subtitle,statusEl,batt,seen,hash,checkId){
   cb.onclick=function(e){e.stopPropagation()};
   cb.onchange=function(){cb.checked?bulkSel.add(checkId):bulkSel.delete(checkId);r.dispatchEvent(new CustomEvent('selchange',{bubbles:true}))};
   box=cb}
- r.append(box,h('div',{class:'who'},h('div',{class:'avatar'},svgIcon(icon,'currentColor')),h('div',null,h('div',{class:'name'},name),h('div',{class:'mute small'},subtitle))),
+ r.append(box,h('div',{class:'who'},typeof icon==='string'?h('div',{class:'avatar'},svgIcon(icon,'currentColor')):icon,h('div',null,h('div',{class:'name'},name),h('div',{class:'mute small'},subtitle))),
   statusEl,h('div',{class:'c-batt mute'},batt),h('div',{class:'c-seen mute'},seen),h('div',{class:'mute'},'›'));
  return r}
 function renderDevices(m){
@@ -93,8 +138,8 @@ function renderDevices(m){
  const rows=[];
  const t=h('div',{class:'table'});
  t.append(h('div',{class:'trow thead'},h('div'),h('div',null,'Device'),h('div',null,'Status'),h('div',null,'Battery'),h('div',null,'Last seen'),h('div')));
- for(const d of devices){
-  const st=h('div',null);
+ for(const d of devices.slice().sort(function(a,b){return oldPhone(a)-oldPhone(b)})){
+  const st=h('div',null);if(d.away)st.append(h('span',{class:'chip'},'Put away'));
   if(d.syncPaused)st.append(h('span',{class:'chip warn'},'Paused'));
   else st.append(onlineChip(d));
   if(lockedNow(d))st.append(h('span',{class:'chip warn'},'Locked'));
@@ -102,7 +147,7 @@ function renderDevices(m){
   {const vc=viaChip(d);if(vc)st.append(vc)}
   const bat=d.info.battery;
   const sub=(state.session.role==='admin'&&d.ownerId)?d.ownerId:'Android phone';
-  const row=trow('device',d.name,sub,st,bat?bat.pct+'%'+(bat.charging?' · charging':''):'—',ago(d.lastSeen),'device/'+d.id,d.id);
+  const row=trow(face(d,34),d.name,sub,st,bat?bat.pct+'%'+(bat.charging?' · charging':''):'—',ago(d.lastSeen),'device/'+d.id,d.id);
   rows.push({el:row,text:(d.name+' '+sub).toLowerCase(),phone:d});t.append(row)}
  for(const b of browsers){
   const row=trow('globe','Browser',b.name+' · no LockGuard app on this phone',h('div',null,h('span',{class:'chip'},'Browser')),'—',b.lastSeen?ago(b.lastSeen):'—','browser/'+b.id);
@@ -234,11 +279,12 @@ function renderSystemApps(m,dv){
   m.append(sal);
 }
 
+function faceBtn(d){const f=face(d,44);if(!canName())return f;const b=h('button',{type:'button',class:'facebtn',title:'Name and picture','aria-label':'Name and picture'},f);b.onclick=function(){editFace(d)};return b}
 function renderDeviceDetail(m,d){
  if(deviceSection==='music'||deviceSection==='pictures'){const w=whereIs(deviceSection);deviceSection=w[0];subs[w[0]]=w[1]} // kept from before these were tabs
  if(d.id!==lastOpenId){lastOpenId=d.id;try{sessionStorage.setItem('lastOpenId',d.id)}catch(e){}setDeviceSection(null);simplePage='';subs={};saveSubs()}
- const headBox=h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,d.name),chipsFor(d,true)),
-   btn('Rename','tonal',async function(){const nm=prompt('Name for this phone, so you can tell whose it is (for example "Dovid\'s phone")',d.name);if(!nm||!nm.trim())return;try{await call('PUT','/api/devices/'+d.id+'/name',{name:nm.trim()});snack('Renamed.');load()}catch(e){snack(e.message,1)}}),btn('Refresh','tonal',load));
+ const headBox=h('div',{class:'pagehead'},faceBtn(d),h('div',{class:'grow'},h('h1',null,d.name),chipsFor(d,true)),
+   canName()?btn('Name and picture','tonal',function(){editFace(d)}):btn('Rename','tonal',async function(){const nm=prompt('Name for this phone, so you can tell whose it is (for example "Dovid\'s phone")',d.name);if(!nm||!nm.trim())return;try{await call('PUT','/api/devices/'+d.id+'/name',{name:nm.trim()});snack('Renamed.');load()}catch(e){snack(e.message,1)}}),btn('Refresh','tonal',load));
  // The simple look says it once: its own pages start with their own name, and Rename and Refresh are under All settings.
  const simp=inSimple(d),lean=uiMode==='simple'&&!deviceSection&&(simp||simplePage!=='all');if(lean)headBox.classList.add('lean');
  if(simp&&deviceSection?deviceSection==='overview'&&getSub('overview')==='phone':!lean||!simplePage)m.append(headBox);

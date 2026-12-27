@@ -103,7 +103,7 @@ export async function flushHeldAlerts(env, now = Date.now()) {
 }
 
 /** Sends one message. Never throws: a broken webhook must not break whatever triggered it. In quiet hours it waits, unless urgent. */
-export async function sendAlert(env, title, message, alerts, { urgent = false, now = Date.now() } = {}) {
+export async function sendAlert(env, title, message, alerts, { urgent = false, now = Date.now(), ask = null } = {}) {
   try {
     const a = alerts || (await getAlerts(env));
     if (!urgent && inQuietHours(a, now)) {
@@ -111,7 +111,7 @@ export async function sendAlert(env, title, message, alerts, { urgent = false, n
       await env.STATE.put(HELD_KEY, JSON.stringify([...held, { title: String(title).slice(0, 100), message: String(message).slice(0, 500), at: now }].slice(-50)));
       return { ok: true, held: true };
     }
-    const pushed = await sendPush(env, a, title, message);
+    const pushed = await sendPush(env, a, title, message, ask);
     if (!a.url || !validWebhook(a.url)) return pushed ? { ok: true } : { ok: false, error: "no webhook set and no phone signed up for notifications" };
     const host = new URL(a.url).hostname;
     const isNtfy = host === "ntfy.sh" || host.endsWith(".ntfy.sh");
@@ -378,11 +378,14 @@ async function vapidHeader(env, endpoint, subject) {
   return `vapid t=${head}.${body}.${b64u(sig)}, k=${k.publicKey}`;
 }
 
-/** Keeps the newest alerts for the service worker to pick up, then pokes every signed-up phone. True if any took it. */
-export async function sendPush(env, a, title, message) {
+/**
+ * Keeps the newest alerts for the service worker to pick up, then pokes every signed-up phone. True if any took it.
+ * ask: the one request this is about ({dev, kind, key, yes}), for the two answer buttons (see push-answer.js); it gets a secret of its own.
+ */
+export async function sendPush(env, a, title, message, ask = null) {
   const subs = Array.isArray(a.push) ? a.push : [];
   if (!subs.length) return false;
-  const log = ((await env.STATE.get("pushlog", "json")) || []).concat([{ id: Math.random().toString(36).slice(2, 10), title: String(title).slice(0, 120), message: String(message).slice(0, 1000), at: Date.now() }]).slice(-20);
+  const log = ((await env.STATE.get("pushlog", "json")) || []).concat([{ id: Math.random().toString(36).slice(2, 10), title: String(title).slice(0, 120), message: String(message).slice(0, 1000), at: Date.now(), ...(ask ? { ask: { ...ask, token: b64u(crypto.getRandomValues(new Uint8Array(24))) } } : {}) }]).slice(-20);
   await env.STATE.put("pushlog", JSON.stringify(log));
   let any = false;
   const gone = [];
@@ -416,19 +419,36 @@ export const SERVICE_WORKER = `self.addEventListener('install', () => self.skipW
 self.addEventListener('activate', (e) => e.waitUntil(self.clients.claim()));
 self.addEventListener('push', (e) => {
   e.waitUntil((async () => {
-    let t = 'LockGuard', body = 'Something needs your attention. Tap to open the dashboard.', tag = 'mdm';
+    let t = 'LockGuard', body = 'Something needs your attention. Tap to open the dashboard.', tag = 'mdm', ask = null;
     try {
       const sub = await self.registration.pushManager.getSubscription();
       const r = await fetch('/push/latest', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: sub && sub.endpoint }) });
       const j = await r.json();
-      if (j && j.title) { t = j.title; body = j.message; tag = j.id; }
+      if (j && j.title) { t = j.title; body = j.message; tag = j.id; ask = j.ask || null; }
     } catch (err) {}
-    await self.registration.showNotification(t, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png' });
+    await self.registration.showNotification(t, { body, tag, icon: '/icon-192.png', badge: '/icon-192.png', data: { id: tag, title: t, ask },
+      actions: ask ? [{ action: 'yes', title: ask.yes }, { action: 'no', title: 'Say no' }] : [] });
   })());
 });
 self.addEventListener('notificationclick', (e) => {
   e.notification.close();
-  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => cs.length ? cs[0].focus() : self.clients.openWindow('/')));
+  const d = e.notification.data || {};
+  if (d.ask && (e.action === 'yes' || e.action === 'no')) {
+    // Answered right here; what came of it is shown in the same place.
+    e.waitUntil((async () => {
+      let said = 'That did not work. Open the dashboard to answer.';
+      try {
+        const sub = await self.registration.pushManager.getSubscription();
+        const r = await fetch('/push/answer', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ endpoint: sub && sub.endpoint, id: d.id, token: d.ask.token, answer: e.action }) });
+        const j = await r.json();
+        said = j.said || j.error || said;
+      } catch (err) { said = 'No connection. Open the dashboard to answer.'; }
+      await self.registration.showNotification(d.title || 'LockGuard', { body: said, tag: d.id, silent: true, icon: '/icon-192.png', badge: '/icon-192.png' });
+    })());
+    return;
+  }
+  const to = d.ask ? '/#requests' : '/';
+  e.waitUntil(self.clients.matchAll({ type: 'window' }).then((cs) => cs.length ? cs[0].focus().then((c) => (d.ask && c.navigate ? c.navigate(to).catch(() => c) : c)) : self.clients.openWindow(to)));
 });
 self.addEventListener('fetch', () => {});
 `;

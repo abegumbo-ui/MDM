@@ -56,6 +56,7 @@ function renderCodes(m){
     if(ssid.value.trim()){
      payload['android.app.extra.PROVISIONING_WIFI_SSID']=ssid.value.trim();
      if(pass.value){payload['android.app.extra.PROVISIONING_WIFI_PASSWORD']=pass.value;payload['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE']='WPA'}}
+    if(typeof qrcode!=='function'){snack('The code picture is still loading. Try again in a moment.',1);return}
     const qr=qrcode(0,'M');qr.addData(JSON.stringify(payload));qr.make();
     qrOut.append(h('img',{src:qr.createDataURL(6,8),alt:'Enrollment QR code',style:'background:#fff;padding:4px;border-radius:12px;display:block'}),
      h('div',{class:'mute small',style:'margin-top:8px'},'Works for 1 hour, on one phone.'))})));
@@ -99,6 +100,7 @@ function renderTwoStep(m){
    body.append(h('div',null,h('span',{class:'chip'},'Off')),h('div',{style:'margin-top:10px'},btn('Set up…','',async function(){
     const r=await call('POST','/api/2fa/start',{});
     body.textContent='';
+    if(typeof qrcode!=='function'){snack('The code picture is still loading. Try again in a moment.',1);draw();return}
     const qr=qrcode(0,'M');qr.addData(r.uri);qr.make();
     body.append(h('div',{class:'mute'},'1. In your authenticator app, add an account by scanning this code (or typing the key).'),
      h('img',{src:qr.createDataURL(5,8),alt:'Two-step login QR code',style:'background:#fff;padding:4px;border-radius:10px;display:block;margin:10px 0'}),
