@@ -126,6 +126,7 @@ public class YoutubeAddonActivity extends Activity {
         YtUi.bars(this);
         root = new FrameLayout(this);
         root.setBackgroundColor(0xFF0F0F0F);
+        RealYoutube.webViews(this); // before the first page is asked for
         web = makeWebView();
         root.addView(web, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         loading = loadingView();

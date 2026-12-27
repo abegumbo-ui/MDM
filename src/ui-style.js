@@ -471,9 +471,9 @@ details.trule .ct{font-weight:600;font-size:16px}
 .chev{color:var(--on-surface-variant);font-size:20px;transition:transform .15s}
 details.trule[open]>summary .chev{transform:rotate(90deg)}
 .tbody{padding:0 16px 16px}.tbody>.card{border:0;box-shadow:none;margin:0;padding:0;background:none}.tbody>.card>h2{display:none}
-button.approw{width:100%;padding:12px 0;border-top:1px solid var(--outline-variant)}button.approw:first-child{border-top:0}
+button.plain.approw{width:100%;padding:12px 0;border-top:1px solid var(--outline-variant)}button.approw:first-child{border-top:0}
 button.approw .grow{display:flex;flex-direction:column;gap:2px;flex:1}
-.taddapp{max-width:620px}
+.taddapp,.taddapp .papps{max-width:720px}
 .ltiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:14px 8px;margin-top:14px}
 .ltile{background:none;border:0;padding:6px 2px;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
 .lico{position:relative;width:60px;height:60px;display:grid;place-items:center;opacity:.45}

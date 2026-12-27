@@ -22,6 +22,16 @@ public class LockActivity extends Screen {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView countdown;
 
+    private int ticks;
+    private String shown = "";
+
+    /** What can be opened now, and what is shut by its own hours. */
+    private String openNow() {
+        StringBuilder b = new StringBuilder();
+        for (String p : LockedPhone.apps(this)) b.append(p).append(LockedPhone.shut(this, p) ? "-" : "+");
+        return b.toString();
+    }
+
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -29,6 +39,12 @@ public class LockActivity extends Screen {
             long left = until - System.currentTimeMillis();
             if (until == 0 || left <= 0) {
                 finishLock();
+                return;
+            }
+            // The parent may change what opens now, or its hours begin: this page follows at once.
+            if (++ticks % 3 == 0 && !openNow().equals(shown)) {
+                Agent.dpm(LockActivity.this).setLockTaskPackages(Agent.admin(LockActivity.this), LockedPhone.packages(LockActivity.this));
+                recreate();
                 return;
             }
             long s = left / 1000;
@@ -82,6 +98,7 @@ public class LockActivity extends Screen {
             ask = s.main("Ask for more time", v -> page.pull());
         }
         // The apps that still open now, with an open lock on their icon; help; and the parent's code.
+        shown = openNow();
         java.util.List<View> apps = new java.util.ArrayList<>();
         for (final String pkg : LockedPhone.apps(this)) {
             if (apps.size() >= 8) break;

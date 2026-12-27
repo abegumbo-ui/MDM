@@ -552,9 +552,11 @@ final class TlsInspection {
         final Context app = c.getApplicationContext();
         appContext = app;
         // Forced SafeSearch / YouTube Restricted Mode for browsers that go through this proxy (same rule as the DNS filter).
-        InspectProxy.setHostMap(host -> com.familymdm.agent.sitepolicy.SafeSearchDns.target(host,
-                !Protection.paused(app) && Agent.prefs(app).getBoolean("safeSearch", false),
-                Protection.paused(app) ? "off" : Agent.prefs(app).getString("youtubeDns", "off")));
+        InspectProxy.setHostMap(host -> {
+            String safe = com.familymdm.agent.sitepolicy.SafeSearchDns.target(host, !Protection.paused(app) && Agent.prefs(app).getBoolean("safeSearch", false),
+                    Protection.paused(app) ? "off" : Agent.prefs(app).getString("youtubeDns", "off"));
+            return safe != null ? safe : RealYoutube.address(app, host); // the network's own Restricted Mode, when the parent does not want it
+        });
         if (fresh) {
             InspectProxy p = new InspectProxy(ca, LIVE, InspectProxy.verifyingUpstream());
             int port;

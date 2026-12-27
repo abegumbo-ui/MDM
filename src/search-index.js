@@ -194,6 +194,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","A
 ["YouTube videos: Good causes","youtube","yt","One tap closes or opens them."],
 ["Downloaded on the phone","youtube","yt","These videos are saved on the phone and play with no internet. Delete takes one off the phone the next time it checks in. Last reported just now."],
 ["YouTube Restricted Mode","youtube","yt","YouTube's own filter, for the whole phone: the real app, every browser, ours too. Good, not perfect."],
+["Ignore the Wi-Fi’s YouTube filter","youtube","yt","Not used while your own Restricted Mode is on."],
 ["YouTube only works in the apps I allow","youtube","yt","No other app can reach YouTube, modded ones like Morphe and ReVanced too. Our YouTube and Music always work. Needs the website filter."],
 ["Allowed channels and videos","youtube","yt","Paste a channel link, type @name, or paste a video link. Or search below."],
 ["Find on YouTube","youtube","yt","How long to allow it"],

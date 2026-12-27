@@ -421,6 +421,10 @@ public class DnsFilterVpnService extends VpnService {
                 }
                 answer = v.answer;
             } else answer = FamilyDns.ask(FamilyDns.PLAIN, query, this);
+            if (RealYoutube.on(this) && RealYoutube.is(qname)) { // the network would answer with its own Restricted Mode
+                byte[] real = RealYoutube.answer(query, this);
+                if (real != null) answer = real;
+            }
             if (answer == null) return; // like a lookup that got lost on any network: the app asks again
             // Keep answers short-lived, so a rule that changes (a pause that ends, another filter level) applies within a minute
             // instead of whenever the phone's own DNS memory lets go of the old answer.

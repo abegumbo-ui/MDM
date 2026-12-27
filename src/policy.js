@@ -1224,6 +1224,8 @@ export function normalizeConfig(input) {
     safeSearch: c.safeSearch === true,
     // Forces YouTube's own Restricted Mode everywhere, the YouTube app included: "off", "moderate" or "strict".
     youtubeDns: ["moderate", "strict"].includes(c.youtubeDns) ? c.youtubeDns : "off",
+    // Some networks force YouTube's Restricted Mode on everybody (no comments, videos missing): this phone asks for YouTube's real address itself.
+    youtubeReal: c.youtubeReal === true,
     // Hides pictures on web pages: always in our own browsers; in Chrome and others only with inspection on.
     blockImages: c.blockImages === true,
     // Videos on web pages do not play, except on the sites marked "Allow videos" (our own browsers; Chrome and others with inspection on).
@@ -1704,6 +1706,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.chromePolicy = cfg.chromePolicy;
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
+  out.youtubeReal = cfg.youtubeReal && cfg.youtubeDns === "off"; // the parent's own Restricted Mode comes first
   out.pageLook = !cfg.pageLookOff;
   const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p));
   if (pauses.length) out.appPauses = Object.fromEntries(pauses);
@@ -1983,6 +1986,7 @@ export function summarizeConfigChange(before, after) {
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
   for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes");
+  if (!!before.youtubeReal !== !!after.youtubeReal) lines.push("YouTube filter of the Wi-Fi: " + (after.youtubeReal ? "ignored" : "followed"));
   if (!!before.keepPlace !== !!after.keepPlace) lines.push("Blocked apps keep their place on the home screen: " + (after.keepPlace ? "on" : "off"));
   if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
   if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));

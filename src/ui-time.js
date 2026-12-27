@@ -722,7 +722,9 @@ function renderYoutube(m,dv){
  // 7. rarely needed. Google's filter is said up here when it is on, because it closes videos the parent allowed.
  const google=!app&&(c.youtubeDns||'off')!=='off';
  if(google)renderRestrictedMode(m,dv);
- fold(m,'ytmore','More',function(x){if(!app&&!google)renderRestrictedMode(x,dv);renderYtOtherApps(x,dv)});
+ fold(m,'ytmore','More',function(x){if(!app&&!google)renderRestrictedMode(x,dv);
+  x.append(h('div',{class:'card'},(c.youtubeDns||'off')==='off'?simpleSwitch('Ignore the Wi-Fi’s YouTube filter','Some networks force Restricted Mode on everybody: no comments, and videos missing. On: this phone gets the full YouTube there. What you closed here stays closed.',c.youtubeReal===true,function(on){c.youtubeReal=on;save(on?'The full YouTube, also on a Wi-Fi that filters it. Close and open YouTube again after a minute.':'YouTube is as the Wi-Fi gives it.')})
+   :h('div',{class:'setting',style:'opacity:.5'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ignore the Wi-Fi’s YouTube filter'),h('div',{class:'mute'},'Not used while your own Restricted Mode is on.')))));renderYtOtherApps(x,dv)});
  ytUnused(m,unused)}
 /** YouTube's own kinds of videos (Music, Sports, Education...), closed or open with one tap. YouTube writes the kind into every video, so the phone reads it itself. */
 function renderVideoKinds(m,dv){

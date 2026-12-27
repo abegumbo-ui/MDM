@@ -36,6 +36,13 @@ test("only what can really get around LockGuard on this phone counts as such", (
   assert.deepEqual(kinds({ deviceOwner: true, bootloader: "unlocked" }, { restrictions: {}, networkFilterOff: true }), ["around", "tools", "around", "around", "around", "around"]);
 });
 
+test("the network's YouTube filter is ignored only when the parent says so, and never with a Restricted Mode of the parent's own", () => {
+  const real = (c) => buildAgentPolicy(normalizeConfig(c), [], {}).youtubeReal;
+  assert.equal(real({}), false);
+  assert.equal(real({ youtubeReal: true }), true);
+  assert.equal(real({ youtubeReal: true, youtubeDns: "strict" }), false);
+});
+
 test("Abe pauses an app and ends the pause", () => {
   const go = (t, config) => assistantReply(t, { apps: [{ p: "com.tt", l: "TikTok" }], plans: [], config: config || {}, now });
   for (const [t, m] of [["pause tiktok for 10 minutes", 10], ["pause tiktok", 10], ["give him a break from tiktok for 15 min", 15], ["stop tiktok for 1 hour", 60]]) {

@@ -35,6 +35,7 @@ export const KEY_GROUPS = {
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
   youtubeDns: ["youtube", "browser"],
+  youtubeReal: ["youtube", "browser"],
 };
 
 /** What each phone command needs. Anything not listed needs the administrator. */
