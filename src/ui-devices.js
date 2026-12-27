@@ -240,8 +240,8 @@ function renderDeviceDetail(m,d){
  const headBox=h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,d.name),chipsFor(d,true)),
    btn('Rename','tonal',async function(){const nm=prompt('Name for this phone, so you can tell whose it is (for example "Dovid\'s phone")',d.name);if(!nm||!nm.trim())return;try{await call('PUT','/api/devices/'+d.id+'/name',{name:nm.trim()});snack('Renamed.');load()}catch(e){snack(e.message,1)}}),btn('Refresh','tonal',load));
  // The simple look says it once: its own pages start with their own name, and Rename and Refresh are under All settings.
- const lean=uiMode==='simple'&&!deviceSection&&simplePage!=='all';if(lean)headBox.classList.add('lean');
- if(!lean||!simplePage)m.append(headBox);
+ const simp=inSimple(d),lean=uiMode==='simple'&&!deviceSection&&(simp||simplePage!=='all');if(lean)headBox.classList.add('lean');
+ if(simp&&deviceSection?deviceSection==='overview'&&getSub('overview')==='phone':!lean||!simplePage)m.append(headBox);
  if(state.session&&state.session.viewOnly)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('div',{class:'mute'},'This login can only look. Changes have to be made from a full login.')));
 
  const queue=async function(label,type,args){await call('POST','/api/devices/'+d.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone runs it '+pickupNext()+'.');load()};
@@ -457,7 +457,7 @@ function renderDeviceDetail(m,d){
   sResults.style.display='block';
   if(!hits.length){sResults.append(h('div',{class:'mute'},'Nothing like that. Try another word.'));return}
   for(const e of hits){const row=h('div',null,h('div',null,e.t),h('div',{class:'mute small'},searchWhere(e)));
-   row.onclick=function(){deviceSearch='';if(e.g==='@page'){location.hash=e.s;return}goTo(e.g,e.s);setTimeout(function(){flashSetting(e.t)},80)};
+   row.onclick=function(){deviceSearch='';if(e.g==='@page'){location.hash=e.s;return}goTo(e.g,e.s,inSimple(d)?topicWith(d,e.g,e.s,e.t):'');setTimeout(function(){flashSetting(e.t)},80)};
    sResults.append(row)}};
  sInput.oninput=function(){deviceSearch=sInput.value;renderSResults()};
  renderSResults();

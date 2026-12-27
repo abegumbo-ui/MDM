@@ -4,7 +4,7 @@
 export const UI_SIMPLE = String.raw`
 /* ---------- simple look ---------- */
 let simplePage=''; // '' (the five lines), or 'apps', 'web', 'pics', 'yt', 'time', 'ask' (requests), 'all'
-function openSimple(p){rememberScroll();planUi=null;simplePage=p;setDeviceSection(null);render();window.scrollTo(0,0)}
+function openSimple(p){rememberScroll();planUi=null;simplePage=p;simpleTopic='';setDeviceSection(null);render();window.scrollTo(0,0)}
 /** Where All settings, Apps, Time and Web go from the bar at the bottom: in the simple look to the simple pages. */
 function goOrSimple(sec,p){if(uiMode==='simple')openSimple(p);else goTo(sec)}
 
@@ -65,6 +65,7 @@ function simpleAppsPage(box,d){
  box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Tap an app to set its time or pause it.'));
  const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app',value:simpleFind}),lists=h('div');
  const seg=h('div',{class:'seg'});for(const o of [['all','All apps'],['kind','By kind']]){const b=h('button',{type:'button',class:simpleBy===o[0]?'on':''},o[1]);b.onclick=function(){simpleBy=o[0];render()};seg.append(b)}
+ if(inSimple(d)){const b=h('button',{type:'button'},'App settings');b.onclick=function(){openSimple('c:apps')};seg.append(b)}
  const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
  q.oninput=function(){simpleFind=q.value;hunt()};
  box.append(q,seg,lists);
@@ -86,9 +87,6 @@ function simpleAppsPage(box,d){
   simpleSwitch('Only the apps I switch on','Everything else is closed, also what is installed later.',cur==='pick',function(on){
    if(on&&!confirm('Close every app that you did not switch on yourself? Phone, messages, camera and clock keep working.')){render();return}
    setSimpleApps(c,on?'pick':(c.blockAppGroups||[]).length?'some':'all');simpleSave(d,on?'Only the apps you switch on stay open.':'Apps are open unless you close them.')})));
- renderFileInstalls(box,d);
- simpleMore(box,'What they can ask for',function(){goTo('apps','blocking')});
- simpleMore(box,'Install an app, updates',function(){goTo('apps','get')});
  const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
  if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
@@ -127,8 +125,7 @@ function simpleWebPage(box,d){
     c.browserFilter='custom';c.filterKinds=SIMPLE_KINDS.map(function(x){return x[0]}).filter(function(x){return now.indexOf(x)>=0});
     simpleSave(d,k.name+(k.closed?': open.':': closed.'))})))}
  const n=Object.values(c.sites||{}).filter(function(x){return x.type!=='youtube'&&!isMusicUrl(x.url||'')}).length;
- simpleMore(box,'Sites I allow ('+n+')',function(){goTo('browser','sites')});
- simpleMore(box,'Blocked words, history, ads',function(){goTo('browser','main')})}
+ if(inSimple(d))topicRows(box,d,'web');else{simpleMore(box,'Sites I allow ('+n+')',function(){goTo('browser','sites')});simpleMore(box,'Blocked words, history, ads',function(){goTo('browser','main')})}}
 
 /* ----- pictures ----- */
 const SIMPLE_PICS=[['all','All pictures',''],['nudity','Nudity removed',''],['skin','Skin covered','A smooth grey shape over it. Nudity is removed.'],['swim','Skin covered, swimwear removed',''],['whole','People covered completely','Hair and clothes too: only the outline is left.'],['people','No pictures of people','Food, places and things stay.'],['none','No pictures','Text only.']];
@@ -147,7 +144,7 @@ function simplePicsPage(box,d){
   const wh=h('div',{class:'seg'});for(const o of COVER_WHO){const b=h('button',{type:'button',class:(c.skinWho||'all')===o[0]?'on':''},o[1]);b.onclick=function(){if((c.skinWho||'all')!==o[0]){c.skinWho=o[0];simpleSave(d,'Saved.')}};wh.append(b)}
   box.append(h('div',{class:'card'},h('h2',null,'Cover whom'),wh,h('div',{class:'mute small',style:'margin-top:10px'},'It goes by the face. When the phone cannot tell, it covers.')))}
  if(cur!=='all'&&cur!=='none'&&!c.tlsInspection)box.append(h('div',{class:'card warnline'},h('div',null,'This works in our own browser. For Chrome and the others, Inspection has to be on too.'),h('div',{class:'row',style:'margin-top:10px'},btn('Open Inspection','tonal',function(){goTo('browser','advanced')}))));
- simpleMore(box,'Whose skin, videos, single sites',function(){goTo('pictures')})}
+ if(inSimple(d))topicRows(box,d,'pics');else simpleMore(box,'Whose skin, videos, single sites',function(){goTo('pictures')})}
 
 /* ----- YouTube ----- */
 const SIMPLE_YT=[['off','Closed',''],['ours','Only what I allow','Our own YouTube, with the channels and videos you pick.'],['oursall','Our YouTube, everything','Every video plays. No ads, and they can download.'],['filtered','Regular app, filtered','The real app, with Google’s own filter. Good, not perfect.'],['free','Regular app, open','The real app, nothing filtered.']];
@@ -162,12 +159,12 @@ function simpleYtPage(box,d){
  box.append(h('div',{class:'card'},choiceList(SIMPLE_YT,cur,function(v){setSimpleYt(d,v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'YouTube')));
  if(cur==='ours'){const n=Object.values(c.sites||{}).filter(function(x){return x.type==='youtube'}).length;simpleMore(box,'Channels and videos I allow ('+n+')',function(){goTo('youtube','yt')})}
  box.append(h('h2',{class:'planh'},'YouTube Music'),h('div',{class:'card'},choiceList([['off','Closed',''],['ours','Only songs I allow',''],['free','Open','']],mus==='filtered'?'free':mus,function(v){pickYtWhich(d,'music',v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'YouTube Music')));
- simpleMore(box,'Ads, downloads, kinds of videos',function(){goTo('youtube','yt')})}
+ if(inSimple(d))topicRows(box,d,'yt');else simpleMore(box,'Ads, downloads, kinds of videos',function(){goTo('youtube','yt')})}
 
 /* ----- time ----- */
 function simpleTimePage(box,d){
  timeRows(box,d,function(msg){return simpleSave(d,msg)});
- simpleMore(box,'Websites, shared time, focus times and chores',function(){goTo('time','limits')});
+ if(inSimple(d))topicRows(box,d,'time');else simpleMore(box,'Websites, shared time, focus times and chores',function(){goTo('time','limits')});
  const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
  if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
@@ -186,20 +183,24 @@ function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label
 /** How long the phone was used today and on what, and the buttons for right now. */
 function simpleToday(col,d){
  const u=todayUse(d),limit=(d.config.screenTime||{}).dailyLimit||0,box=h('div');renderRightNow(box,d,true);
- const card=box.children[0];
+ const hero=h('div',{class:'card herocard'}),rest=[...box.children[0].children].slice(1);
+ if(!u&&can('time'))hero.append(h('div',{class:'mute'},'No screen time reported yet today'));
  if(u&&can('time')){
   const top=(u.apps||[]).slice(0,3),b=h('button',{type:'button',class:'todayuse'},h('span',{class:'mute'},'Used today'),h('span',{class:'hero'},fmtMin(u.total)),
-   limit?h('span',{class:'mute'},'of '+fmtMin(limit)):null,top.length?h('span',{class:'mute small'},top.map(function(a){return (a.l||a.p)+' '+fmtMin(a.m)}).join(' · ')):null);
-  b.onclick=function(){goTo('time','main');window.scrollTo(0,0)};col.append(h('div',{class:'card'},b))}
- col.append(card)}
+   limit?h('span',{class:'mute'},'of '+fmtMin(limit)):null,limit?h('span',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*u.total/limit))+'%'})):null,
+   top.length?h.apply(null,['span',{class:'topapps'}].concat(top.map(function(a){return h('span',{title:a.l||a.p},appIconEl(a,26),fmtMin(a.m))}))):null);
+  b.onclick=function(){goTo('time','main');window.scrollTo(0,0)};hero.append(b)}
+ for(const x of rest)hero.append(x);col.append(hero)}
 function renderSimple(m,d){
  const col=h('div',{class:'simple'});
  const back=function(){const b=h('button',{type:'button',class:'btn tonal'},'‹ '+d.name);b.onclick=function(){openSimple('')};return h('div',{class:'row',style:'margin-bottom:14px'},b)};
- if(simplePage==='all'){m.append(back());renderHomeNew(m,d);return}
+ if(simplePage==='all'&&!inSimple(d)){m.append(back());renderHomeNew(m,d);return}
  m.append(col);
+ if(simplePage==='all'){allSettings(col,d);return}
+ if(simplePage.indexOf('c:')===0&&catOf(simplePage.slice(2))){catPage(col,d,simplePage.slice(2));return}
  if(simplePage==='ask'){col.append(back(),h('h1',{class:'ptitle',style:'margin-bottom:14px'},'Requests'));renderAppRequests(col,d);siteRequestsCard(col,d);if(!simpleAsks(d).length)col.append(h('div',{class:'mute'},'Nothing is waiting for you.'));return}
  const page=SIMPLE_ROWS.find(function(r){return r[0]===simplePage});
- if(page&&can(page[3])){col.append(back(),h('h1',{class:'ptitle'},page[2]),h('div',{class:'mute',style:'margin:2px 0 14px'},page[6]));page[5](col,d);return}
+ if(page&&can(page[3])){{const C=catOf(page[0]);col.append(back(),h('div',{class:'topichead'},colorIcon(C[1],C[3]),h('h1',{class:'ptitle'},page[2])))}col.append(h('div',{class:'mute',style:'margin:2px 0 14px'},page[6]));page[5](col,d);return}
  let seen=true;try{seen=!!localStorage.getItem('simpleSeen')||['new','legacy'].indexOf(localStorage.getItem('uiMode2'))<0}catch(e){}
  if(!seen){const done=function(){try{localStorage.setItem('simpleSeen','1')}catch(e){}};
   col.append(h('div',{class:'card'},h('h2',null,'This page is simpler now'),h('div',{class:'mute'},'Everything from before is still here, under All settings.'),
@@ -220,13 +221,14 @@ function renderSimple(m,d){
   const p=d.plan,n=p?p.changes.length+p.more:0;
   const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon('shield','currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},'Plan'),h('span',{class:'mute'},p?p.name+(n?' · '+(n===1?'1 change':n+' changes')+' by you':''):'Choose one: it sets the whole phone')),h('span',{class:'mute'},'›'));
   b.onclick=function(){if(p){planUi=null;goTo('overview','setup');window.scrollTo(0,0)}else planOpen(d,'pick')};list.append(b)}
+ const tiles=h('div',{class:'stiles'});
  for(const r of SIMPLE_ROWS){
   if(!can(r[3]))continue;
-  const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon(r[1],'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},r[2]),h('span',{class:'mute'},r[4](d))),h('span',{class:'mute'},'›'));
-  b.onclick=function(){openSimple(r[0])};list.append(b)}
- col.append(list);
- lastChangeLine(col,d);
- simpleMore(col,'All settings',function(){openSimple('all')})}
+  const b=h('button',{type:'button'},colorIcon(r[1],catOf(r[0])[3]),h('span',{class:'ct'},r[2]),h('span',{class:'mute'},r[4](d)));
+  b.onclick=function(){openSimple(r[0])};tiles.append(b)}
+ {const b=h('button',{type:'button'},colorIcon('more','#334155'),h('span',{class:'ct'},'All settings'),h('span',{class:'mute'},'Calls, locks, alerts and the rest'));b.onclick=function(){openSimple('all')};tiles.append(b)}
+ col.append(tiles);if(list.children.length)col.append(list);
+ lastChangeLine(col,d)}
 
 /* ---------- taking back ---------- */
 /** The last thing changed here, with Undo, and the way to the older ones. In every look. */

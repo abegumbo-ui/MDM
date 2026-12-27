@@ -15,6 +15,7 @@ import { UI_ASSISTANT } from "./ui-assistant.js";
 import { UI_NEW_PAGES } from "./ui-new-pages.js";
 import { UI_PLANS } from "./ui-plans.js";
 import { UI_SIMPLE } from "./ui-simple.js";
+import { UI_TOPICS } from "./ui-topics.js";
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
@@ -136,7 +137,7 @@ const DAYS=['S','M','T','W','T','F','S'];
 let deviceSection=sessionStorage.getItem('deviceSection')||null,lastOpenId=sessionStorage.getItem('lastOpenId')||null;
 /** Where the page was scrolled in each view, so going back lands where you were instead of at the top. */
 const scrollMem={};let curViewKey='';
-function viewKey(){return (location.hash||'')+'|'+(deviceSection||'')+'|'+(deviceSection&&subs?subs[deviceSection]||'':'')+'|'+(typeof appSel!=='undefined'&&appSel?appSel:'')}
+function viewKey(){return (location.hash||'')+'|'+(deviceSection||'')+'|'+(deviceSection&&subs?subs[deviceSection]||'':'')+'|'+(typeof appSel!=='undefined'&&appSel?appSel:'')+(uiMode==='simple'?'|'+(deviceSection?simpleTopic:simplePage):'')}
 function rememberScroll(){try{scrollMem[viewKey()]=window.pageYOffset||0}catch(e){}}
 function restoreScroll(y){const go=function(){try{window.scrollTo(0,y||0)}catch(e){}};go();setTimeout(go,60);setTimeout(go,250)}
 function setDeviceSection(v){deviceSection=v;try{v?sessionStorage.setItem('deviceSection',v):sessionStorage.removeItem('deviceSection')}catch(e){}}
@@ -379,13 +380,13 @@ function renderTabbar(){
  try{document.body.classList.toggle('insec',!!d&&!!deviceSection&&deviceSection!=='overview')}catch(e){}
  const add=function(icon,label,on,n,go){const b=h('button',{type:'button',class:on?'on':''},svgIcon(icon,'currentColor'),h('span',null,label));if(n)b.append(h('span',{class:'badge'},String(n)));b.onclick=go;el.append(b)};
  if(d){
-  const simple=uiMode==='simple',on=function(sec,p){return simple&&!deviceSection?simplePage===p:deviceSection===sec},home=newish()?!deviceSection&&!(simple&&['apps','time','web'].indexOf(simplePage)>=0):(!deviceSection||deviceSection==='overview');
+  const simple=uiMode==='simple',on=function(sec,p){return simple&&!deviceSection?simplePage===p:deviceSection===sec},listed=simple&&!deviceSection&&(simplePage==='all'||simplePage.indexOf('c:')===0),home=newish()?!deviceSection&&!listed&&!(simple&&['apps','time','web'].indexOf(simplePage)>=0):(!deviceSection||deviceSection==='overview');
   const nHome=(d.messages||[]).length+(d.appRequests||[]).length+(d.siteRequests||[]).length;
   add('home','Home',home,nHome,function(){if(simple)openSimple('');else if(newish())backHome();else goTo('overview')});
-  if(can('apps'))add('apps','Apps',on('apps','apps'),0,function(){goOrSimple('apps','apps')});
+  if(can('apps'))add('apps','Apps',on('apps','apps')||listed&&simplePage==='c:apps',0,function(){goOrSimple('apps','apps')});
   if(can('time'))add('clock','Time',on('time','time'),0,function(){goOrSimple('time','time')});
   if(can('browser'))add('globe','Websites',on('browser','web'),0,function(){goOrSimple('browser','web')});
-  add('more','More',!home&&!(simple&&!deviceSection)&&!on('apps')&&!on('time')&&!on('browser'),0,function(){moreSheet(d)});
+  add('more','More',!home&&(listed?simplePage!=='c:apps':!(simple&&!deviceSection))&&!on('apps')&&!on('time')&&!on('browser'),0,function(){moreSheet(d)});
  }else{
   const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
   add('device','Phones',tab==='devices',0,function(){location.hash='devices'});
@@ -398,7 +399,8 @@ function moreSheet(d){
  const card=h('div',{class:'card'},h('h2',null,'More'));let list=null;const part=function(t){list=h('div',{class:'morelist'});card.append(h('h3',{class:'morepart'},t),list)};
  const sheet=appSheet(card,function(){sheet.remove()});sheetTop=0;
  const row=function(icon,label,go){const b=h('button',{type:'button'},svgIcon(icon,'currentColor'),h('span',null,label));b.onclick=function(){sheet.remove();go()};list.append(b)};
- if(d){part(d.name||'This phone');for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});}
+ if(d){part(d.name||'This phone');if(inSimple(d)){for(const C of CATS)if(['apps','time','web'].indexOf(C[0])<0&&TOPICS.some(function(t){return t[0]===C[0]&&topicOpen(t)}))row(C[1],C[2],function(){openSimple(C[4])});row('more','All settings',function(){openSimple('all')})}
+  else for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});}
  const admin=state.session&&state.session.role==='admin',inApp=state.session&&state.session.phone;
  if(!inApp){
   part('Every phone');
@@ -518,5 +520,5 @@ function renderPage(){
  setCrumbs([['Devices']]);
  renderDevices(m)}
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
-${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}
+${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}${UI_TOPICS}
 </script></body></html>`;

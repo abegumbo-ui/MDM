@@ -238,8 +238,9 @@ function renderBlockMessages(m,dv,only){
   msgs[who]||looks[who]?btn('Back to the usual','outline',function(){delete msgs[who];delete looks[who];return save('The usual block page again.')}):null));
  paint();m.append(card)}
 /** Whole screens blocked with ✓ Block this screen: listed here, and removed here or on the phone. */
-function renderBlockedScreens(m,dv){
- renderBlockMessages(m,dv);
+/** bare: without the design of the block page, which then has a page of its own. */
+function renderBlockedScreens(m,dv,bare){
+ if(!bare)renderBlockMessages(m,dv);
  renderScreenByName(m,dv);
  const c=dv.config,list=c.blockedScreens||[];
  const card=h('div',{class:'card'},h('h2',null,'Blocked screens ('+list.length+')'),

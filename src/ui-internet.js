@@ -392,7 +392,8 @@ function renderAppFilterModes(m,dv){
   wrap.append(name,s,editor);
   if(cur==='hours'){const edit=btn('Change hours','outline',openHours);edit.style.marginLeft='auto';name.append(edit)}
   return wrap};
- const changed=apps.filter(function(a){return modeOf(a.p)!=='normal'});
+ const usual=function(p){return c.appsFilterDefault==='filter'||isBrowserPkg(p)?'normal':'skip'};
+ const changed=apps.filter(function(a){return modeOf(a.p)!==usual(a.p)});
  if(changed.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Set differently ('+changed.length+')'));for(const a of changed)card.append(row(a))}
  const rest=apps.filter(function(a){return !changed.includes(a)});
  if(rest.length){const more=h('details',{style:'margin-top:10px'},h('summary',{style:'cursor:pointer;font-weight:500'},(changed.length?'Every other app':'All apps')+' ('+rest.length+')'));

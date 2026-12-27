@@ -509,6 +509,19 @@ button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:i
 /* the simple look, and Undo */
 #snack button{background:none;border:0;color:#9cc2ff;font:600 15px Inter,system-ui,sans-serif;padding:4px 6px;margin-left:14px;cursor:pointer;float:right}
 .simple{max-width:620px}
+.cic{width:40px;height:40px;border-radius:12px;display:flex;align-items:center;justify-content:center;flex:none}.cic svg{width:22px;height:22px}
+.topichead{display:flex;align-items:center;gap:12px;margin:0 0 14px}.topichead .ptitle{font-size:24px}
+.simple .topics .cic{width:38px;height:38px}.simple .topics button.ctl{min-height:66px;padding:12px 16px}
+.herocard{background:linear-gradient(135deg,#1b62c4,#4338ca);color:#fff;border:0;border-radius:20px;padding:20px}
+.herocard .mute,.herocard .todayuse,.herocard details.more>summary{color:#fff}.herocard .mute{opacity:.88}
+.herocard .hero{font-size:42px;font-weight:700}
+.herocard .meter{display:block;width:100%;max-width:none;background:rgba(255,255,255,.28);margin:8px 0}.herocard .meter i{background:#fff}
+.herocard .topapps{display:flex;flex-wrap:wrap;gap:14px;margin-top:8px;font-weight:500}.herocard .topapps>span{display:inline-flex;align-items:center;gap:6px}
+.herocard .row{gap:8px;margin-top:14px!important}.herocard .row .btn{background:rgba(255,255,255,.18);color:#fff;border:0;flex:1 1 auto;padding:10px 12px}.herocard .row .btn:hover{background:rgba(255,255,255,.28)}
+.stiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;margin:12px 0}
+.stiles button{display:flex;flex-direction:column;align-items:flex-start;gap:4px;min-height:124px;padding:16px;border:0;border-radius:18px;background:var(--surface-1);color:var(--on-surface);font:inherit;text-align:left;cursor:pointer;box-shadow:var(--shadow)}
+@media (min-width:900px){.simple,.simple .ctls{max-width:1040px}.stiles{grid-template-columns:repeat(3,minmax(0,1fr))}.simple .topics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))}.simple .topics button.ctl:nth-child(2){border-top:0}.simple .topics button.ctl:nth-child(even){border-left:1px solid var(--outline-variant)}}
+.stiles button:hover{background:var(--surface-2)}.stiles .cic{margin-bottom:8px}.stiles .ct{font-weight:600;font-size:16px}.stiles .mute{font-size:13px;line-height:1.35}
 .morepart{font-size:14px;font-weight:600;color:var(--on-surface-variant);margin:22px 0 2px}
 .openseg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
 .openseg button{min-height:48px;border:1px solid var(--outline-variant);border-radius:12px;background:none;color:var(--on-surface);font:600 16px Inter,system-ui,sans-serif;cursor:pointer}
