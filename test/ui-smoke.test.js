@@ -257,7 +257,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
     for (const w of ["Show as they are", "Filter nudity only", "Filter nudity and skin", "Hide", "Allow as they are", "Block", "each picture or video is checked on the phone and only what may show nudity is covered"])
       assert.ok(list.includes(w), "the site list offers: " + w);
     const card = tryRender("approval card with dropdowns", "devices[0].config.sites={};setDeviceSection(null);render()");
-    assert.ok(card.includes("Filter nudity only") && card.includes("Filter nudity and skin") && card.includes("you can filter the pictures and block the videos on the same site"), "the approval card offers both filters too, and says they are separate");
+    assert.ok(card.includes("Filter nudity only") && card.includes("Filter nudity and skin") && card.includes("Pictures and videos are separate"), "the approval card offers both filters too, and says they are separate");
     await vm.runInContext("addSite(devices[0],{type:'domain',url:'filterpics.example',label:'filterpics.example'},{pictures:'filter',videos:'block'})", ctx);
     const mixed = JSON.parse(vm.runInContext("JSON.stringify(Object.values(devices[0].config.sites).filter(function(x){return x.url==='filterpics.example'})[0])", ctx));
     assert.equal(mixed.pictures, "filter", "pictures filtered...");
@@ -282,9 +282,12 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
       const busy = tryRender("devices page, something waiting, " + look, "devices[0].siteRequests=[{url:'https://asked.example/page',at:Date.now(),note:'for school'}];devices[0].messages=[{id:'m1',msg:'Hello from the phone',at:Date.now()}];render()");
       assert.ok(busy.includes("Requests (2)") && !busy.includes("asked.example"), look + ": the Devices page only links to the Requests tab, it does not list them");
       const tabPage = tryRender("requests tab, " + look, "tab='requests';reqOnly=null;render()");
-      assert.ok(tabPage.includes("All phones (2)") && tabPage.includes("asked.example") && tabPage.includes("Hello from the phone"), look + ": the Requests tab lists them, by phone");
+      assert.ok(tabPage.includes("asked.example") && tabPage.includes("Hello from the phone"), look + ": the Requests tab lists them, by phone");
       const onePhone = tryRender("requests tab, one phone, " + look, "reqOnly=devices[0].id;render()");
       assert.ok(onePhone.includes("asked.example"), look + ": picking the phone still shows its requests");
+      const fromPc = tryRender("requests tab, a computer asks, " + look, "reqOnly=null;windevices[0].__r=windevices[0].siteRequests;windevices[0].siteRequests=[{url:'https://pc-asked.example/x',at:Date.now(),note:'please'}];render()");
+      assert.ok(fromPc.includes("pc-asked.example"), look + ": what a computer asked for is on the Requests tab too");
+      vm.runInContext("windevices[0].siteRequests=windevices[0].__r;delete windevices[0].__r", ctx);
       vm.runInContext("reqOnly=null;tab='devices'", ctx);
     }
     vm.runInContext("(function(){var k=JSON.parse(globalThis.__keep);devices[0].siteRequests=k[0];devices[0].appRequests=k[1];devices[0].messages=k[2];uiMode='new'})()", ctx);
@@ -638,10 +641,10 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["youtube/yt"], /Downloaded on the phone \(1\)/);
   assert.match(seen["youtube/yt"], /Test video/);
   assert.match(seen["youtube/yt"], /Delete from the phone/);
-  assert.match(seen["L:overview/status"], /Their message: “can I have his songs please”/, "with the message the child wrote");
+  assert.match(seen["L:overview/status"], /“can I have his songs please”/, "with the message the child wrote");
   assert.doesNotMatch(seen["youtube/music"], /for my science homework/, "YouTube requests stay on the YouTube tab");
   assert.match(seen["L:overview/status"], /YouTube Music album or playlist: Greatest Album/, "an album the child asked for from a search result, by its title");
-  assert.match(seen["L:overview/status"], /Their message: “for my science homework”/);
+  assert.match(seen["L:overview/status"], /“for my science homework”/);
   assert.match(legacy, /Right now/);
   assert.match(seen["overview/setup"], /What kind of phone is it\?/);
   for (const name of ["Calls only", "Chosen apps", "Apps, no browser", "Filtered internet"]) assert.ok(seen["overview/setup"].includes(name) && seen["L:overview/setup"].includes(name), name + ", in both looks");

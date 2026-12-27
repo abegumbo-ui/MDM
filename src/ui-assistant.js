@@ -128,7 +128,7 @@ function abeDescribe(a){
   if('grayscale' in p)return p.grayscale&&p.grayscale.mode!=='off'?'Black-and-white screen on':'Colours back on';
   if('restrictionsOffUntil' in p)return 'Restrictions back on';
   if('pauseUntil' in p)return 'Filter back on';
-  if('appUpdates' in p){const u=p.appUpdates||{};const n=(l)=>(l||[]).length;return 'Updates: '+(u.user==='off'?'he can’t update apps himself':u.user==='chosen'?'only '+n(u.userApps)+' chosen app'+(n(u.userApps)===1?'':'s')+' update by himself':'he updates his apps himself')+(n(u.ask)?', '+n(u.ask)+' need your OK':'')+(n(u.never)?', '+n(u.never)+' never update':'')+(u.auto==='night'?', overnight updates on':'')+(u.abeApproves?', Abe approves safe requests':'')}
+  if('appUpdates' in p){const u=p.appUpdates||{};const n=(l)=>(l||[]).length;return 'Updates: '+(u.user==='off'?'they can’t update apps themselves':u.user==='chosen'?'only '+n(u.userApps)+' chosen app'+(n(u.userApps)===1?'':'s')+' can be updated on the phone':'they update their apps themselves')+(n(u.ask)?', '+n(u.ask)+' need your OK':'')+(n(u.never)?', '+n(u.never)+' never update':'')+(u.auto==='night'?', overnight updates on':'')+(u.abeApproves?', Abe approves safe requests':'')}
   if('store' in p){const s=p.store||{};return 'App store '+(s.on===false?'off':'on')+(s.mode==='chosen'?' (only '+(s.cats||[]).length+' kind'+((s.cats||[]).length===1?'':'s')+' of apps)':'')+(s.anyHeld?', new apps wait for your OK':'')}
   if('hideAppIcon' in p)return p.hideAppIcon?'LockGuard’s icon hidden (dial *#*#636#*#* to open it)':'LockGuard’s icon shown again';
   // Any other setting: its name on the dashboard, from the settings list Abe learned.

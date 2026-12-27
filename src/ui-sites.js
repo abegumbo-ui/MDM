@@ -33,45 +33,47 @@ function renderAbeApproved(m,dv){
  m.append(card)}
 function renderRequestsCard(m,reqs,dv,title,help){
  if(!reqs.length)return;
- const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),
-  h('div',{class:'mute'},help||'Pages tried on this device that weren\'t on its allowlist. One without an answer goes away after a day.'),allowForPicker());
+ const rc=askBare?h('div',{class:'asklist'}):h('div',{class:'card asks',style:'border-color:var(--primary)'},h('h2',null,(title||'Site requests')+' ('+reqs.length+')'),help?h('div',{class:'mute'},help):null);
+ const always=function(go){return async function(){allowFor='always';await go()}};
   for(const r of reqs){
    const dismiss=async function(ans){await call('DELETE',r.path+'?url='+encodeURIComponent(r.url)+(ans==='yes'||ans==='no'?'&answer='+ans:''));load()};
    const asked=r.minutes>0?h('div',{style:'margin-top:4px;font-weight:500'},'They ask for it for '+fmtMin(r.minutes)+'.'):null;
    const isVideo=!!ytVideoIdOf(r.url),ytCh=ytChannelOf(r.url),ytFind=(/^https:\/\/(www\.|m\.)?youtube\.com\/results\?search_query=([^&]*)/.exec(r.url)||[])[2];
-   const detail=h('div',{class:'mute small'},isVideo?'Looking up the video…':'');
-   const titleEl=h('div',{style:'font-weight:500;word-break:break-all'},ytFind!==undefined?'YouTube: "'+decodeURIComponent(ytFind.replace(/\+/g,' '))+'"':ytCh?'YouTube channel '+ytCh:r.url);
+   const ic=/^https?:\/\/([a-z]+\.)?(youtube\.com|youtu\.be)\//.test(r.url)?colorIcon('play','#dc2626'):colorIcon('globe','#0f766e');
+   const detail=h('div',{class:'mute small',style:'overflow-wrap:anywhere'},isVideo?'Looking up the video…':'');
+   const titleEl=h('div',{class:'askt'},ytFind!==undefined?'YouTube: "'+decodeURIComponent(ytFind.replace(/\+/g,' '))+'"':ytCh?'YouTube channel '+ytCh:isVideo?r.url:hostOfUrl(r.url)||r.url);
    let info=null;
    const buttons=h('div',{class:'row',style:'margin-top:8px'});
    if(ytFind!==undefined){
     buttons.append(btn('Find it','',function(){findOnYoutube(dv,decodeURIComponent(ytFind.replace(/\+/g,' ')))}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},titleEl,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),askNote(r.note),asked,buttons)));
     continue}
    const musicFind=(/^https:\/\/music\.youtube\.com\/search\?q=([^&]*)/.exec(r.url)||[])[1];
    if(musicFind!==undefined){const qtext=decodeURIComponent(musicFind.replace(/\+/g,' '));
     buttons.append(btn('Find it','',function(){findOnMusic(dv,qtext)}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music: "'+qtext+'"'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},h('div',{class:'askt'},'YouTube Music: "'+qtext+'"'),h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),askNote(r.note),asked,buttons)));
     continue}
    const mNote=(String(r.note||'').match(/^Asked from YouTube Music: (.+)$/)||[])[1];
    if(mNote&&/^https:\/\/music\.youtube\.com\/(browse|playlist)/.test(r.url)){
     buttons.append(btn('Find it','',function(){findOnMusic(dv,mNote)}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music album or playlist: '+mNote),h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},h('div',{class:'askt'},'YouTube Music album or playlist: '+mNote),h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
     continue}
    const musicCh=(/^https:\/\/music\.youtube\.com\/channel\/(UC[A-Za-z0-9_-]{22})/.exec(r.url)||[])[1];
    if(musicCh){
     buttons.append(btn('Show their songs and albums','',function(){goTo('youtube','music');openMusicList('channel='+encodeURIComponent(musicCh),'this artist','artist')}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'YouTube Music artist'),r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},h('div',{class:'askt'},'YouTube Music artist'),h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),askNote(r.note),asked,buttons)));
     continue}
    if(ytCh){
-    buttons.append(btn('Allow this channel','',async function(){await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+ytCh,id:ytCh,label:ytCh});await dismiss('yes')}),btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)));
+    const go=async function(){await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+ytCh,id:ytCh,label:ytCh});await dismiss('yes')};
+    buttons.append(btn('Allow this channel','',always(go)),btn('Say no','outline',function(){return dismiss('no')}),allowAwhile(go));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},titleEl,h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),askNote(r.note),asked,buttons)));
     continue}
    if(isVideo){
-    buttons.append(btn('Allow this video','',async function(){
+    const go=async function(){
      const label=info&&info.title?info.title+(info.author?' — '+info.author:''):hostOfUrl(r.url);
-     await addSite(dv,{type:'exact',url:r.url,label:label});await dismiss('yes')}));
-    buttons.append(btn('Dismiss','outline',dismiss));
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,detail,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
+     await addSite(dv,{type:'exact',url:r.url,label:label});await dismiss('yes')};
+    buttons.append(btn('Allow this video','',always(go)),btn('Say no','outline',function(){return dismiss('no')}),allowAwhile(go));
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},titleEl,detail,askNote(r.note),asked,
      h('div',{class:'mute small'},r.deviceName+' · '+ago(r.at)),buttons)))}
    else{
     // A page or a site: three plain choices, each with one line saying what it lets them open, and the pictures / videos choice right here.
@@ -86,16 +88,17 @@ function renderRequestsCard(m,reqs,dv,title,help){
      await addSite(dv,type==='exact'?{type:'exact',url:r.url,label:host}:{type:'domain',url:host,label:host},pick);await dismiss('yes')}};
     // What the child asked for: allow all of the site for exactly that long, whatever the picker above says.
     const asAsked=function(){return async function(){const m=r.minutes;allowFor='custom';customD=Math.floor(m/1440);customH=Math.floor((m%1440)/60);customM=m%60;await settle('domain')()}};
-    rc.append(h('div',{class:'app'},h('div',{class:'grow'},titleEl,r.note?h('div',{style:'margin-top:4px'},'Their message: “'+r.note+'”'):null,asked,
+    rc.append(h('div',{class:'app'},ic,h('div',{class:'grow'},titleEl,askNote(r.note),asked,
      abeLine(r.abe),
-     h('div',{class:'mute small'},r.deviceName+' tried to open this · '+ago(r.at)),
-     h('div',{class:'row',style:'margin-top:10px'},r.minutes>0?btn('Allow for '+fmtMin(r.minutes),'',asAsked()):btn('Allow '+host,'',settle('domain')),btn('Say no','outline',function(){return dismiss('no')})),
+     h('div',{class:'mute small',style:'overflow-wrap:anywhere'},(r.url.replace(/^https?:\/\/(www\.)?/,'').replace(/\/$/,'')===host.replace(/^www\./,'')?'':r.url+' · ')+r.deviceName+' · '+ago(r.at)),
+     h('div',{class:'row',style:'margin-top:10px'},r.minutes>0?btn('Allow for '+fmtMin(r.minutes),'',asAsked()):btn('Allow '+host,'',always(settle('domain'))),btn('Say no','outline',function(){return dismiss('no')})),
      h('details',{class:'more',style:'margin-top:4px'},h('summary',null,'More choices'),
+     allowForPicker(),
+     one('Pictures','pictures',SITE_PICTURE_CHOICES),
+     one('Videos','videos',SITE_VIDEO_CHOICES),
       choice('Allow just this page','Only this one link opens; the rest of '+host+' stays blocked. (In our Browser. For Chrome and other browsers allow the whole site.)',settle('exact'),'tonal'),
       choice('Allow all of '+host,'Every page on '+host+' opens, and its sub-sites too.',settle('domain'),'tonal'),
-      one('Pictures','pictures',SITE_PICTURE_CHOICES),
-      one('Videos','videos',SITE_VIDEO_CHOICES),
-      h('div',{class:'mute small',style:'margin-top:6px'},'Pictures and videos are separate: you can filter the pictures and block the videos on the same site. '+SITE_FILTER_HELP)))))}
+      h('div',{class:'mute small',style:'margin-top:6px'},'Pictures and videos are separate: you can choose one without the other. '+SITE_FILTER_HELP)))))}
    if(isVideo){
     call('GET','/api/youtube-info?url='+encodeURIComponent(r.url)).then(function(i){
      info=i;
@@ -104,7 +107,7 @@ function renderRequestsCard(m,reqs,dv,title,help){
      if(i.handle){
       const all=btn('Allow all videos from '+(i.author||i.handle),'tonal',async function(){
        await addSite(dv,{type:'youtube',url:'https://www.youtube.com/'+i.handle,id:i.handle,label:'YouTube channel '+i.handle+(i.author?' — '+i.author:'')});await dismiss()});
-      buttons.insertBefore(all,buttons.children[1]||null)}
+      buttons.append(all)}
     }).catch(function(){detail.textContent=''})}
   }
  m.append(rc)}
@@ -317,7 +320,7 @@ function renderCallRules(m,dv){
  const wantIn=(c.callsIn||'all')!=='all',wantOut=(c.callsOut||'all')!=='all';
  if(wantIn||wantOut){
   let msg=null;
-  if(!cc)msg='The phone has not reported yet whether call controls are ready (it needs the latest Agent build).';
+  if(!cc)msg='The phone has not reported yet whether call controls are ready (it needs the newest LockGuard).';
   else if(cc.supported===false)msg='This phone\'s Android version is too old for call controls (Android 10 or newer is needed).';
   else if((wantIn&&!cc.screening)||(wantOut&&!cc.redirection))msg='One step left on the phone: tap the notification "Finish setting up call controls" and choose Allow (Android asks once; nobody can do this from here). Until then calls are not checked.';
   if(msg)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('h2',null,'Not active yet'),h('div',{class:'mute'},msg)));

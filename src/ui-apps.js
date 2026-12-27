@@ -79,7 +79,7 @@ function renderDnsBlocklist(m,dv){
    // whole pasted list rejected line-by-line looked exactly like saving nothing at all. This is
    // the only place that actually says so.
    if(acceptedCount!==null&&acceptedCount<typed.length){
-    snack('Only '+acceptedCount+' of '+typed.length+' line(s) looked like plain hostnames and were kept -- the rest were dropped (no "*", "https://", or AdBlock-style syntax; just the bare hostname, one per line).',1)
+    snack('Kept '+acceptedCount+' of '+typed.length+'. Type just the address, like example.com, one per line.',1)
    }
   }catch(e){snack(e.message,1)}
   render()})));
@@ -99,7 +99,7 @@ function renderDnsAllowlist(m,dv){
    const r=await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.');
    const acceptedCount=r&&Array.isArray(r.dnsAllowlist)?r.dnsAllowlist.length:null;
    if(acceptedCount!==null&&acceptedCount<typed.length){
-    snack('Only '+acceptedCount+' of '+typed.length+' line(s) looked like plain hostnames and were kept -- the rest were dropped (no "*", "https://", or AdBlock-style syntax; just the bare hostname, one per line).',1)
+    snack('Kept '+acceptedCount+' of '+typed.length+'. Type just the address, like example.com, one per line.',1)
    }
   }catch(e){snack(e.message,1)}
   render()})));

@@ -75,7 +75,7 @@ function essStatus(box,d){
   det.ontoggle=function(){open['st-'+a[0]]=det.open};
   det.append(h('summary',null,h('span',{class:'grow'},h('span',{style:'font-weight:600'},a[1]),h('span',{class:'mute small'},line[a[0]]||''))));
   if(!mine.length)det.append(h('div',{class:'mute small',style:'padding:4px 4px 10px'},'Nothing special is set here.'));
-  for(const r of mine){const ln=h('div',{class:'act',style:'cursor:pointer'},r[0]+'  '+r[1]);ln.onclick=function(){goTo(r[2],r[3]);window.scrollTo(0,0)};det.append(ln)}
+  for(const r of mine){const ln=signLine(r[0],r[1]);ln.style.cursor='pointer';ln.onclick=function(){goTo(r[2],r[3]);window.scrollTo(0,0)};det.append(ln)}
   card.append(det)}
  box.append(card)}
 /** What keeps someone from getting around LockGuard: [setting, what it stops]. The same list a new phone starts with (NEW_PHONE_LOCKS). */
@@ -117,7 +117,7 @@ function renderProtection(m,d){
  if(can('security')&&openLocks.length)card.append(h('div',{class:'row',style:'margin-bottom:8px'},
   btn(openLocks.length===1?'Close it':'Close all '+openLocks.length,'',function(){if(openLocks.some(function(x){return x[0]==='debuggingDisabled'})&&!confirm('This blocks Developer options too. USB debugging stops, so a computer can no longer install or fix anything on this phone. You can switch it back here.'))return;return closeWays(d,openLocks)}),
   btn('Leave '+(openLocks.length===1?'it':'them')+' open','outline',function(){return leaveWays(d,openLocks)})));
- const line=function(ok,t){return h('div',{class:'mute small',style:'margin-top:5px'+(ok?'':';color:var(--on-surface)')},(ok?'✅ ':'⚠️ ')+t)};
+ const line=function(ok,t){return signLine(ok?'✅':'⚠️',t)};
  for(const x of openLocks)card.append(line(false,'Still possible: '+x[1]));
  for(const p of parts)if(!p[1])card.append(line(false,'Not yet: '+p[0]));
  const done=h('details',{class:'more',style:'margin-top:10px'},h('summary',null,'Closed ('+good+')'));
@@ -151,12 +151,12 @@ function renderHealthSummary(box,d){
 function renderHealth(m,d){
  const p=healthProblems(d);
  const card=h('div',{class:'card'},h('h2',null,'Health check'),h('div',{class:'mute'},'Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how.'));
- if(!p.length)card.append(h('div',{style:'margin-top:10px;font-weight:500;color:var(--ok)'},'✅ Everything is working.'));
- for(const x of p)card.append(h('div',{class:'setting',style:'align-items:flex-start'},h('div',{style:'font-size:20px;margin-right:8px'},x.level==='bad'?'🔴':'🟡'),
-  h('div',{class:'grow'},h('div',{style:'font-weight:500'},x.what),h('div',{class:'mute small'},'How to fix: '+x.fix)),
+ if(!p.length)card.append(signLine('✅','Everything is working.'));
+ for(const x of p)card.append(h('div',{class:'setting',style:'align-items:flex-start'},stIcon(x.level==='bad'?'🔴':'🟡'),
+  h('div',{class:'grow'},h('div',{style:'font-weight:500'},x.what),h('div',{class:'mute small'},x.fix)),
   x.act==='update'&&can('device')&&!d.isBrowser?btn('Update now','',function(){updateNow(d)}):null,
   x.act==='fix'&&can('apps')&&!d.isBrowser&&!d.isWindows?btn('Fix now','',function(){fixSelf(d)}):null));
- const i=d.info||{},okRow=function(on,label){if(on)card.append(h('div',{class:'mute small',style:'margin-top:4px'},'✅ '+label))};
+ const i=d.info||{},okRow=function(on,label){if(on)card.append(signLine('✅',label))};
  card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Working'));
  okRow(isOnline(d),'Connected (checked in '+ago(d.lastSeen)+')');okRow(i.deviceOwner,'LockGuard is in full control');okRow(i.filterRunning,'Website filter running');
  okRow((d.config||{}).autoUpdate===true,'Updates itself (automatic updates on)');okRow(i.accessibility,'Accessibility switch on');okRow(i.batteryUnrestricted,'Battery saver leaves it alone');okRow(i.screenLock,'Screen lock set');okRow(i.usageAccess,'Usage access on (screen time can count)');

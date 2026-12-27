@@ -46,6 +46,7 @@ export const loginPage = (error = "", needCode = false) => `<!doctype html><html
 .lg .go{width:100%;height:50px;font-size:16px;font-weight:600;border-radius:14px;margin-top:6px}
 .lg .more{background:none;border:0;color:var(--primary);font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
 .lg .err{display:flex;gap:8px;align-items:flex-start;background:rgba(239,68,68,.12);color:var(--error);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
+.lg .err.ask{background:rgba(99,102,241,.14);color:var(--x-text)}
 .lg .foot{text-align:center;font-size:12px;color:var(--on-surface-variant);margin-top:16px}
 .lg{--x-bg:#0E1016;--x-card:#161922;--x-line:#272B37;--x-text:#ECEEF3;--x-mute:#9AA1B2;--x-field:#0F1118;--x-tab:#0F1118;--x-on:#232736;color:var(--x-text);background-color:var(--x-bg)}
 @media (prefers-color-scheme:light){.lg{--x-bg:#F3F4F8;--x-card:#FFFFFF;--x-line:#E3E5EC;--x-text:#141824;--x-mute:#5D6475;--x-field:#F7F8FB;--x-tab:#EEF0F5;--x-on:#FFFFFF}}
@@ -60,7 +61,7 @@ export const loginPage = (error = "", needCode = false) => `<!doctype html><html
 <div class="brand"><div class="shield"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M12 2.5 4.5 5.3v6.1c0 4.7 3.2 8.9 7.5 10.1 4.3-1.2 7.5-5.4 7.5-10.1V5.3L12 2.5Z" fill="#fff" opacity=".95"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <h1>LockGuard</h1><p>Sign in to manage your phones</p></div>
 <div class="card"><form method="post" action="/login" id="f">
-<div class="err" id="err" role="alert"${error ? "" : ' style="display:none"'}><span>⚠</span><span id="errText">${error}</span></div>
+<div class="err" id="err" role="alert"${error ? "" : ' style="display:none"'}><span id="errText">${error}</span></div>
 <label class="field"><span>Name <em>(leave empty if you only have a password)</em></span><input type="text" name="loginName" id="ln" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></label>
 <label class="field"><span>Password</span><input type="password" name="password" id="pw" autocomplete="current-password" required></label>
 <label class="field" id="codeWrap"${needCode ? "" : ' style="display:none"'}><span>Code from your authenticator app</span><input type="text" name="code" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>
@@ -72,7 +73,7 @@ export const loginPage = (error = "", needCode = false) => `<!doctype html><html
 <script>(function(){var g=function(i){return document.getElementById(i)},f=g('f'),ln=g('ln'),pw=g('pw'),go=g('go'),st=g('stay');
 var keep=function(k,v){try{localStorage.setItem(k,v)}catch(e){}},kept=function(k){try{return localStorage.getItem(k)||''}catch(e){return ''}};
 st.value=kept('lgStay');if(!ln.value)ln.value=kept('lgName');(g('lg').getAttribute('data-code')==='1'&&pw.value?g('cd'):pw).focus();
-var say=function(t,code){g('errText').textContent=t;g('err').style.display=t?'':'none';if(code)g('codeWrap').style.display='';go.disabled=false;go.textContent='Sign in';(code?g('cd'):pw).focus();(code?g('cd'):pw).select()};
+var say=function(t,code){g('errText').textContent=t;g('err').style.display=t?'':'none';g('err').className='err'+(/^Now /.test(t)?' ask':'');if(code)g('codeWrap').style.display='';go.disabled=false;go.textContent='Sign in';(code?g('cd'):pw).focus();(code?g('cd'):pw).select()};
 // Signs in without leaving the page, so the password stays typed when the authenticator code is asked for.
 f.onsubmit=function(e){keep('lgStay',st.value);e.preventDefault();go.disabled=true;go.textContent='Signing in…';
  fetch('/login',{method:'POST',body:new URLSearchParams(new FormData(f)),redirect:'manual',credentials:'same-origin'}).then(function(r){
@@ -166,6 +167,7 @@ function flashSetting(title){
   if(own){own.scrollIntoView({behavior:'smooth',block:'center'});own.classList.add('flash');setTimeout(function(){own.classList.remove('flash')},2200);return}
   const nodes=document.querySelectorAll('#main h2, #main .setting .grow > div:first-child, #main .setting > div:first-child');
   for(const n of nodes){if(String(n.textContent||'').replace(/\s+/g,' ').trim().replace(/\s*\(\d+\)$/,'')!==want)continue;
+   for(let p=n.closest('details');p;p=p.parentElement&&p.parentElement.closest('details'))p.open=true; // folded: open it first
    const box=n.closest('.setting')||n.closest('.card')||n;
    box.scrollIntoView({behavior:'smooth',block:'center'});box.classList.add('flash');setTimeout(function(){box.classList.remove('flash')},2200);return}
  }catch(e){}}
@@ -379,7 +381,7 @@ function renderTabbar(){
   if(can('browser'))add('globe','Websites',on('browser','web'),0,function(){goOrSimple('browser','web')});
   add('more','More',!home&&(listed?simplePage!=='c:apps':!(simple&&!deviceSection))&&!on('apps')&&!on('time')&&!on('browser'),0,function(){moreSheet(d)});
  }else{
-  const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
+  const nReq=devices.concat(browsers,windevices).reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
   add('device','Phones',tab==='devices',0,function(){location.hash='devices'});
   add('message','Requests',tab==='requests',nReq,function(){location.hash='requests'});
   if(state.session&&state.session.role==='admin')add('shield','Settings',tab==='settings',0,function(){location.hash='settings'});
@@ -496,7 +498,7 @@ function renderPage(){
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}
- if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','Everything the phones asked for, by phone. One without an answer goes away after a day, or as soon as it has no point any more.');renderRequestsPage(m);return}
+ if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','What they asked for. Anything you don’t answer goes away after a day.');renderRequestsPage(m);return}
  if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'||tab==='deleted'){
   const T={codes:'Add a device',clients:'Families',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
   setCrumbs([['Devices','devices'],[T]]);

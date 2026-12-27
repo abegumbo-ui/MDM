@@ -369,17 +369,16 @@ function deviceCardNew(icon,name,sub,hash,chips,lines){
  * (the last two days of tamper alerts and the phone problems that are still open). Nothing waiting shows one calm line.
  */
 function renderInbox(m,only){
- const when=Date.now(),many=devices.length+browsers.length>1,groups=[];
- let nReq=0;
+ const when=Date.now(),many=devices.length+browsers.length+windevices.length>1,groups=[];let nReq=0;askBare=true;try{
  for(const d of devices){
   if(only&&d.id!==only)continue;
   const col=h('div'),nMsg=(d.messages||[]).length;
   nReq+=(d.appRequests||[]).length+(d.siteRequests||[]).length+nMsg;
   renderSos(col,d);renderAppRequests(col,d);siteRequestsCard(col,d);
   if(nMsg){
-   const mc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Messages from the phone ('+nMsg+')'));
-   for(const msg of d.messages.slice().reverse())mc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',null,msg.msg),h('div',{class:'mute small'},ago(msg.at))),
-    btn('Dismiss','outline',async function(){await call('DELETE','/api/devices/'+d.id+'/messages?id='+encodeURIComponent(msg.id));load()})));
+   const mc=h('div',{class:'asklist'});
+   for(const msg of d.messages.slice().reverse())mc.append(h('div',{class:'app'},colorIcon('message','#15803d'),h('div',{class:'grow'},h('div',{class:'askt'},'Message'),h('div',{class:'mute small'},ago(msg.at)),askNote(msg.msg)),
+    btn('Done','outline',async function(){await call('DELETE','/api/devices/'+d.id+'/messages?id='+encodeURIComponent(msg.id));load()})));
    col.append(mc)}
   if(col.children.length)groups.push([d.name,col])}
  for(const b of browsers){
@@ -387,21 +386,21 @@ function renderInbox(m,only){
   const col=h('div');nReq+=(b.siteRequests||[]).length;
   renderRequestsCard(col,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),b);
   if(col.children.length)groups.push([b.name,col])}
+ for(const w of windevices){if(only&&w.id!==only)continue;const col=h('div');nReq+=(w.siteRequests||[]).length;winAsks(col,w);if(col.children.length)groups.push([w.name,col])}
+ }finally{askBare=false}
  const notes=[];
  for(const d of devices){
   if(only&&d.id!==only)continue;
   for(const e of (d.events||[]))if((e.k==='security'||e.k==='watchdog')&&when-e.at<48*3600000)notes.push({d:d,at:e.at,text:String(e.m||'')});
   for(const p of healthProblems(d))if(p.level==='bad')notes.push({d:d,at:when,text:p.what})}
  notes.sort(function(a,b){return b.at-a.at});
- const n=nReq+notes.length;
- const head=h('div',{class:'card',style:n?'border-color:var(--primary)':''},h('h2',null,'Requests and notifications'+(n?' ('+n+')':'')));
- if(!n)head.append(h('div',{class:'mute'},'Nothing is waiting for you. When a phone asks for a website, an app, YouTube or more time, or something needs your attention, it shows up here.'));
- const wrap=h('div',{class:'inbox',style:'margin-bottom:14px'},head);
- for(const g of groups){if(many)wrap.append(h('div',{style:'font-weight:600;margin:12px 0 4px'},g[0]));wrap.append(g[1])}
+ const wrap=h('div',{class:'inbox'});
+ if(!(nReq+notes.length))wrap.append(h('div',{class:'card empty'},h('div',{class:'bigic'},colorIcon('check','#15803d')),h('h2',null,'Nothing is waiting for you'),h('p',{class:'mute'},'When someone asks for a website, an app, YouTube or more time, it shows up here.')));
+ for(const g of groups){if(many)wrap.append(h('h2',{class:'planh'},g[0]));wrap.append(g[1])}
  if(notes.length){
   const nc=h('div',{class:'card'},h('h2',null,'Needs your attention ('+notes.length+')'));
   for(const x of notes.slice(0,8)){
-   const row=h('div',{class:'setting'},h('div',{class:'grow'},h('div',null,x.text),h('div',{class:'mute small'},(many?x.d.name+' · ':'')+(x.at===when?'right now':ago(x.at)))),btn('Open','tonal',function(){location.hash='device/'+x.d.id}));
+   const row=h('div',{class:'app',style:'align-items:center'},stIcon('⚠️'),h('div',{class:'grow'},h('div',null,x.text),h('div',{class:'mute small'},(many?x.d.name+' · ':'')+(x.at===when?'right now':ago(x.at)))),btn('Open','tonal',function(){location.hash='device/'+x.d.id}));
    nc.append(row)}
   if(notes.length>8)nc.append(h('div',{class:'mute small',style:'margin-top:6px'},'and '+(notes.length-8)+' more, on each phone\'s page.'));
   wrap.append(nc)}
@@ -414,7 +413,7 @@ function waitingFor(x){
  return n}
 /** Top of the Devices page: one short line to the Requests tab, instead of every request piled up above the phones. */
 function renderInboxLink(m){
- let n=0;for(const d of devices)n+=waitingFor(d);for(const b of browsers)n+=(b.siteRequests||[]).length;
+ let n=0;for(const d of devices)n+=waitingFor(d);for(const b of browsers.concat(windevices))n+=(b.siteRequests||[]).length;
  const open=btn(n?'Open requests':'Open','tonal',function(){location.hash='requests'});
  m.append(h('div',{class:'card',style:(n?'border-color:var(--primary);':'')+'display:flex;align-items:center;gap:12px;margin-bottom:14px'},
   h('div',{class:'grow'},h('h2',{style:'margin:0'},'Requests'+(n?' ('+n+')':'')),h('div',{class:'mute small'},n?'Websites, apps, more time and messages waiting for you, by phone.':'Nothing is waiting for you.')),open))}
@@ -423,12 +422,10 @@ let reqOnly=null;
 function renderRequestsPage(m){
  const seg=h('div',{class:'seg',style:'margin:0 0 14px'});let all=0;const rows=[];
  for(const d of devices){const k=waitingFor(d);all+=k;if(k)rows.push([d.id,d.name,k])}
- for(const b of browsers){const k=(b.siteRequests||[]).length;all+=k;if(k)rows.push([b.id,b.name,k])}
+ for(const b of browsers.concat(windevices)){const k=(b.siteRequests||[]).length;all+=k;if(k)rows.push([b.id,b.name,k])}
  if(reqOnly&&!rows.some(function(r){return r[0]===reqOnly}))reqOnly=null;
  const pick=function(id,label){const b=h('button',{class:reqOnly===id?'on':''},label);b.onclick=function(){reqOnly=id;render()};seg.append(b)};
- pick(null,'All phones ('+all+')');
- for(const r of rows)pick(r[0],r[1]+' ('+r[2]+')');
- m.append(seg);
+ if(rows.length>1){pick(null,'All ('+all+')');for(const r of rows)pick(r[0],r[1]+' ('+r[2]+')');m.append(seg)}
  renderInbox(m,reqOnly)}
 function renderDevicesNew(m){
  const total=devices.length+browsers.length+windevices.length;
@@ -481,7 +478,27 @@ async function loadServerPage(){
   try{piOutages=await call('GET','/api/pi/outages')}catch(e){piOutages={error:e.message}}}
  piLoading=false;
  if(tab==='server')render()}
+/** The Server page: how it is doing on top, everything else folded. */
 function renderServer(m){
+ const box=h('div'),p=piInfo&&!piInfo.error?piInfo:null,s=state.server||{};
+ if(s.runtime==='pi'&&p){
+  const hl=p.health||{},r=p.replication||{},bad=[];
+  if(hl.power&&hl.power.raw&&!hl.power.ok)bad.push('The power is too low. Use the wall charger.');
+  if(hl.cpuTempC>=80)bad.push('It is very hot ('+hl.cpuTempC+' °C). Give it more air.');
+  if(hl.diskFreeGB!=null&&hl.diskFreeGB<2)bad.push('Almost no storage left ('+hl.diskFreeGB+' GB).');
+  if(r.configured&&r.backupReachable===false)bad.push('The backup at Cloudflare can’t be reached.');
+  const hero=h('div',{class:'card herocard'},h('div',{class:'mute'},'Your server'),h('div',{class:'hero',style:'font-size:28px'},bad.length?(bad.length===1?'One thing to look at':bad.length+' things to look at'):'Everything is working'));
+  for(const b of bad)hero.append(h('div',{style:'margin-top:8px;font-weight:500'},b));
+  hero.append(h('div',{class:'topapps'},h('span',null,'On for '+fmtUp(hl.uptimeSeconds)),hl.cpuTempC!=null?h('span',null,hl.cpuTempC+' °C'):null,hl.diskFreeGB!=null?h('span',null,hl.diskFreeGB+' GB free'):null),
+   h('div',{class:'row'},btn('Refresh','',loadServerPage)));
+  m.append(hero)}
+ serverCards(box);
+ const c1='#2563eb',c2='#0369a1',c3='#7c3aed',c4='#475569',r=(p||{}).replication||{},w=(p||{}).wifi||{},u=r.usage;
+ foldIn(box,'srv',[['Where the phones are connected','device','#15803d'],['Raspberry Pi','server',c1,'Temperature, memory, storage, power, version'],['How often phones check in','clock',c3,'Faster while this page is open'],
+  ['Wi-Fi','wifi',c2,w.state==='connected'?'On '+(w.ssid||w.connection||'Wi-Fi'):'Not on Wi-Fi'],['Cloudflare backup','shield','#0f766e',!r.configured?'Not set up':r.lastCopyAt?'Last copy '+ago(r.lastCopyAt):'No copy yet'],
+  ['Cloudflare free plan: today','battery','#c2410c',u&&u.limits?Math.min(100,Math.round(u.writes*100/u.limits.writes))+'% of today’s saves used':''],['Outage history','doc','#b45309','When it was off, and why'],['Address','globe',c2,'Where this page lives'],['Restart','update',c4,'The server, or the whole Pi'],['Log','doc',c4,'For finding a problem']]);
+ m.append(box)}
+function serverCards(m){
  const s=state.server||{};
  const nPi=devices.filter(function(d){return d.via==='pi'}).length,nCf=devices.filter(function(d){return d.via==='cloudflare'}).length;
  // Which server is this page from.
@@ -499,8 +516,7 @@ function renderServer(m){
  if(piInfo.error){m.append(h('div',{class:'card',style:'border-color:var(--error)'},h('div',null,'Could not read the Pi: '+piInfo.error),h('div',{class:'row',style:'margin-top:8px'},btn('Try again','tonal',loadServerPage))));return}
  const p=piInfo,hl=p.health||{};
  const pi=(p.polling||{});
- const hc=h('div',{class:'card'},h('h2',null,'Raspberry Pi'),
-  h('div',{class:'row',style:'margin:6px 0'},btn('Refresh','tonal',loadServerPage)));
+ const hc=h('div',{class:'card'},h('h2',null,'Raspberry Pi'));
  hc.append(h('div',{class:'kv'},h('span',{class:'mute'},'Model'),h('b',null,hl.model||'unknown')),
   h('div',{class:'kv'},h('span',{class:'mute'},'Running for'),h('b',null,fmtUp(hl.uptimeSeconds)+' (server '+fmtUp(p.serverUptimeSeconds)+')')),
   h('div',{class:'kv'},h('span',{class:'mute'},'Temperature'),h('b',null,hl.cpuTempC!=null?hl.cpuTempC+' °C':'unknown')),

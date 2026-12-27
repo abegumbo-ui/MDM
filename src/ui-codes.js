@@ -3,14 +3,14 @@ export const UI_CODES = String.raw`
 /* ---------- codes ---------- */
 const CODE_INFO={
  enroll:['With a computer instead (advanced)','Only if you set phones up with a computer and adb, or type a code into the LockGuard app by hand. The QR code above is easier. Valid 1 hour, one use.'],
- browser:['Browser connect code','Connects a standalone Browser app directly to this dashboard — no agent, no device owner, nothing else installed. Until it\'s connected (or set up on its own with a master code), that Browser allows nothing at all. Valid 1 hour, one use.']};
+ browser:['Browser connect code','Connects our Browser app on its own, on a phone without LockGuard. Until it is connected it opens nothing. Works for 1 hour, once.']};
 /** Phones deleted from the list in the last 30 days, with Restore (the phone keeps its login, so it simply carries on). */
 function renderDeleted(m){
- const card=h('div',{class:'card'},h('div',{class:'mute'},'A phone deleted from the Devices list stays here for 30 days. Restore puts it back exactly as it was, with all its settings, and the phone connects again by itself.'));
+ const card=h('div',{class:'card'},h('div',{class:'mute'},'Deleted phones stay here for 30 days. Restore brings one back with all its settings.'));
  const list=h('div',{style:'margin-top:10px'},h('div',{class:'mute'},'Loading…'));card.append(list);m.append(card);
  call('GET','/api/deleted-devices').then(function(rows){list.textContent='';
   if(!rows.length){list.append(h('div',{class:'mute'},'Nothing deleted in the last 30 days.'));return}
-  for(const r of rows)list.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.name),h('div',{class:'mute small'},'Deleted '+ago(r.deletedAt)+' · last seen '+ago(r.lastSeen))),
+  for(const r of rows)list.append(h('div',{class:'app',style:'align-items:center'},colorIcon('device','#475569'),h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.name),h('div',{class:'mute small'},'Deleted '+ago(r.deletedAt)+' · last seen '+ago(r.lastSeen))),
    btn('Restore','',async function(){try{await call('POST','/api/deleted-devices/'+r.id+'/restore',{});snack(r.name+' is back on the Devices list.');await load();location.hash='device/'+r.id}catch(e){snack(e.message,1)}})))
  }).catch(function(e){list.textContent=e.message})}
 function renderCodes(m){
