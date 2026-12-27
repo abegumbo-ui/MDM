@@ -101,9 +101,11 @@ function appTimeWords(dv,p){
  if((st.appDayLimits||{})[p])out.push('another limit on some days');
  return out}
 /** One line of the Rules page: a picture, a name, what is set now, and everything about it when it is opened. */
-function timeRule(box,key,icon,title,text,on,fill){
- const det=h('details',{class:'trule',open:open[key]?'':null});det.ontoggle=function(){open[key]=det.open};
- det.append(h('summary',null,h('span',{class:'tico'+(on?' on':'')},svgIcon(icon,'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),h('span',{class:'chev'},'›')));
+const RULE_ABOUT={'tr-bed':'Locks the phone at night. Every night can have its own hours; choose the apps that still open.','tr-school':'Only the basics and the apps you choose open during school hours.','tr-daily':'A daily limit for the whole phone and for each app.','tr-sites':'A daily limit for a website.'};
+function timeRule(box,key,icon,title,text,on,fill,flip){
+ const s=flip?sw(on,flip):null;if(s)s.onclick=function(e){e.stopPropagation()}; // the switch itself does not open the line
+ const det=h('details',{class:'trule','data-rule':title,'data-about':RULE_ABOUT[key]||'',open:open[key]?'':null});det.ontoggle=function(){open[key]=det.open};
+ det.append(h('summary',null,h('span',{class:'tico'+(on?' on':'')},svgIcon(icon,'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),s,h('span',{class:'chev'},'›')));
  const body=h('div',{class:'tbody'});fill(body);det.append(body);box.append(det)}
 /** "22:00" as "10:00 PM". */
 function clock12(s){const p=String(s||'0:0').split(':'),n=Number(p[0]);return (n%12||12)+':'+(p[1]||'00')+(n<12?' AM':' PM')}
@@ -112,55 +114,123 @@ function bedGroups(b){return b?[{days:b.days||[],from:b.from,to:b.to}].concat(b.
 /** "10:00 PM to 7:00 AM", or with the nights: "Sun Mon Tue 9:00 PM to 7:00 AM, Fri 11:00 PM to 8:00 AM". */
 function bedText(b){return bedGroups(b).map(function(g){return (g.days.length===7?'':g.days.map(function(i){return DAY_NAMES[i]}).join(' ')+' ')+clock12(g.from)+' to '+clock12(g.to)}).join(', ')}
 const NIGHTS=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
-/** The nights and hours of bedtime. Each night is in one row; a tap on it in another row moves it there. Saved with each tap. */
-function bedEditor(x,dv,save){
- const st=dv.config.screenTime,groups=bedGroups(st.bedtime).map(function(g){return {days:g.days.slice(),from:g.from,to:g.to}});
- const put=function(msg){const l=groups.filter(function(g){return g.days.length});st.bedtime=l.length>1?Object.assign({},l[0],{more:l.slice(1)}):l[0];return save(msg)};
+/** Is it that time now? bed: hours that begin after midnight belong to the night before. */
+function inHours(g,bed){
+ const n=new Date(),m=n.getHours()*60+n.getMinutes(),t=function(s){const p=String(s).split(':');return Number(p[0])*60+Number(p[1])},f=t(g.from),e=t(g.to),sh=bed&&f<300&&f<e?1:0;
+ const has=function(x){return (g.days||[]).some(function(y){return (y+sh)%7===(x+7)%7})};
+ return f<e?m>=f&&m<e&&has(n.getDay()):m>=f?has(n.getDay()):m<e&&has(n.getDay()-1)}
+/** When these hours begin next: "tomorrow at 8:00 AM", "Monday at 8:00 AM". */
+function nextOpen(g){
+ const n=new Date(),now=String(n.getHours()).padStart(2,'0')+':'+String(n.getMinutes()).padStart(2,'0');
+ for(let i=0;i<8;i++){const d=(n.getDay()+i)%7;if((g.days||[]).indexOf(d)<0||(!i&&g.from<=now))continue;return (i===0?'today':i===1?'tomorrow':NIGHTS[d])+' at '+clock12(g.from)}
+ return ''}
+/** The nights and hours of bedtime (key 'bedtime') or the days and hours of school time ('schoolTime'). Each night is in one row; a tap on it in another row moves it there. Saved with each tap. */
+function bedEditor(x,dv,save,key){
+ key=key||'bedtime';const bed=key==='bedtime',what=bed?'bedtime':'school time';
+ const st=dv.config.screenTime,groups=bedGroups(st[key]).map(function(g){return {days:g.days.slice(),from:g.from,to:g.to}});
+ const put=function(msg){const l=groups.filter(function(g){return g.days.length}),is=function(g){return inHours(g,bed)};
+  if(l.some(is)&&!bedGroups(st[key]).some(is)&&!startsNow(bed)){render();return}
+  st[key]=l.length>1?Object.assign({},l[0],{more:l.slice(1)}):l[0];return save(msg)};
  const box=h('div',{class:'beds'});
  for(const g of groups){
   const days=h('div',{class:'days'});
   ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(function(t,i){
-   const on=g.days.indexOf(i)>=0,b=h('button',{type:'button',class:on?'on':'','aria-pressed':on?'true':'false','aria-label':NIGHTS[i]+' night'},t);
+   const on=g.days.indexOf(i)>=0,b=h('button',{type:'button',class:on?'on':'','aria-pressed':on?'true':'false','aria-label':NIGHTS[i]+(bed?' night':'')},t);
    b.onclick=function(){
-    if(on&&groups.length===1&&g.days.length===1){snack('That is the last night. Switch Bedtime off instead.',1);return}
+    if(on&&groups.length===1&&g.days.length===1){snack('That is the last '+(bed?'night':'day')+'. Switch '+(bed?'Bedtime':'School time')+' off instead.',1);return}
     if(on)g.days=g.days.filter(function(d){return d!==i});
     else{for(const o of groups)o.days=o.days.filter(function(d){return d!==i});g.days=g.days.concat(i).sort()}
-    put(NIGHTS[i]+(on?': no bedtime.':': '+clock12(g.from)+' to '+clock12(g.to)+'.'))};
+    put(NIGHTS[i]+(on?': no '+what+'.':': '+clock12(g.from)+' to '+clock12(g.to)+'.'))};
    days.append(b)});
-  const from=h('input',{type:'time',value:g.from,'aria-label':'Bedtime starts'}),to=h('input',{type:'time',value:g.to,'aria-label':'Bedtime ends'});
-  from.onchange=to.onchange=function(){if(!from.value||!to.value||from.value===to.value||(from.value===g.from&&to.value===g.to))return;g.from=from.value;g.to=to.value;put('Bedtime: '+clock12(g.from)+' to '+clock12(g.to)+'.')};
+  const from=h('input',{type:'time',value:g.from,'aria-label':(bed?'Bedtime':'School time')+' starts'}),to=h('input',{type:'time',value:g.to,'aria-label':(bed?'Bedtime':'School time')+' ends'});
+  from.onchange=to.onchange=function(){if(!from.value||!to.value||from.value===to.value||(from.value===g.from&&to.value===g.to))return;g.from=from.value;g.to=to.value;put((bed?'Bedtime: ':'School time: ')+clock12(g.from)+' to '+clock12(g.to)+'.')};
   box.append(h('div',{class:'bedrow'},days,h('div',{class:'row',style:'justify-content:flex-start'},from,h('span',{class:'mute'},'to'),to)))}
  const used=[].concat.apply([],groups.map(function(g){return g.days})),free=[0,1,2,3,4,5,6].filter(function(i){return used.indexOf(i)<0});
- if(free.length)box.append(h('div',{class:'mute small'},'No bedtime on '+free.map(function(i){return NIGHTS[i]}).join(', ')+'.'));
+ if(free.length&&(bed||free.join()!=='0,6'))box.append(h('div',{class:'mute small'},'No '+what+' on '+free.map(function(i){return NIGHTS[i]}).join(', ')+'.'));
  if(groups.length<7&&(free.length||used.length>groups.length)){
-  const add=h('button',{type:'button',class:'ctl slim bedadd'},'+ Other hours on some nights');
+  const add=h('button',{type:'button',class:'ctl slim bedadd'},bed?'+ Other hours on some nights':'+ Other hours on some days');
   add.onclick=function(){
    const big=groups.slice().sort(function(a,b){return b.days.length-a.days.length})[0],week=big.days.filter(function(i){return i===5||i===6});
-   const mine=free.length?free:week.length&&week.length<big.days.length?week:big.days.slice(-1);
+   const mine=free.length&&bed?free:week.length&&week.length<big.days.length?week:big.days.slice(-1);
    for(const o of groups)o.days=o.days.filter(function(d){return mine.indexOf(d)<0});
-   const g={days:mine,from:big.from==='23:00'?'22:00':'23:00',to:big.to};groups.push(g);
+   const g=bed?{days:mine,from:big.from==='23:00'?'22:00':'23:00',to:big.to}:{days:mine,from:big.from,to:big.to==='14:00'?'13:00':'14:00'};groups.push(g);
    put(mine.map(function(i){return NIGHTS[i]}).join(', ')+': '+clock12(g.from)+' to '+clock12(g.to)+'. Change it below.')};
   box.append(add)}
  x.append(box)}
 /** "phone" and "messages" stand for whichever app does that on the phone. */
 function lockName(dv,p){return p==='phone'?'Phone':p==='messages'?'Messages':((dv.packages||[]).find(function(a){return a.p===p})||{}).l||p}
-function lockedWords(dv){const l=dv.config.lockApps||['phone'];return l.length?l.map(function(p){return lockName(dv,p)}).join(', '):'None, only emergency calls'}
-/** The apps that still open while the whole phone is locked (bedtime, the day's time used up, "Lock"), as they are on its screen. Tap = locked or unlocked. */
-function lockPicker(x,dv,save){
- const c=dv.config,chosen=c.lockApps||['phone'];
- x.append(h('div',{class:'mute'},'The same ones at bedtime and when the time for today is used up. Tap one to lock or unlock it.'));
- const set=function(p,on){const l=chosen.filter(function(y){return y!==p});if(on)l.push(p);c.lockApps=l;save(lockName(dv,p)+(on?' is on the locked screen now.':' is off the locked screen.'))};
- const tile=function(p,icon){const on=chosen.indexOf(p)>=0,b=h('button',{type:'button',class:'ltile'+(on?' on':''),'data-find':(lockName(dv,p)+' '+p).toLowerCase(),'aria-pressed':on?'true':'false'},h('span',{class:'lico'},icon,h('span',{class:'lbadge'},on?'🔓':'🔒')),h('span',{class:'lname'},lockName(dv,p)));b.onclick=function(){set(p,!on)};return b};
+/** Which apps still open: at night (and when the parent locks the phone), when the time of the day is used up, in school time. */
+const STAY={
+ bed:{now:function(d){return d.config.lockApps||['phone']},put:function(d,l){d.config.lockApps=l},says:'Tap one to lock or unlock it. The unlocked ones are on the locked screen, and only they open.'},
+ day:{now:function(d){return d.config.limitApps||d.config.lockApps||['phone']},put:function(d,l){d.config.limitApps=l},says:'Tap one to lock or unlock it. The unlocked ones are on the locked screen, and only they open.'},
+ school:{now:function(d){const st=d.config.screenTime||{};return st.schoolApps||st.exempt||[]},put:function(d,l){d.config.screenTime.schoolApps=l},says:'Phone, Messages, Contacts, Clock and Calculator always open then. Add what they need for school.'}};
+function stayWords(dv,kind){const l=STAY[kind].now(dv);return l.length?l.map(function(p){return lockName(dv,p)}).join(', '):kind==='school'?'Only the basics':'None, only emergency calls'}
+/** Those apps as they are on the locked screen. Tap = locked or unlocked. */
+function lockPicker(x,dv,save,kind){
+ const c=dv.config,chosen=STAY[kind].now(dv),key='tr-lockmore-'+kind;
+ x.append(h('div',{class:'mute'},STAY[kind].says));
+ const set=function(p,on){const l=chosen.filter(function(y){return y!==p});if(on)l.push(p);STAY[kind].put(dv,l);save(lockName(dv,p)+(on?' stays open then.':' is closed then.'))};
+ const tile=function(p,icon){const on=chosen.indexOf(p)>=0,b=h('button',{type:'button',class:'ltile'+(on?' on':''),'data-find':(lockName(dv,p)+' '+p).toLowerCase(),'aria-pressed':on?'true':'false'},h('span',{class:'lico'},icon,h('span',{class:'lbadge'},svgIcon(on?'unlock':'lock','currentColor'))),h('span',{class:'lname'},lockName(dv,p)));b.onclick=function(){set(p,!on)};return b};
  const pic=function(n){return h('span',{class:'tico on big'},svgIcon(n,'currentColor'))};
  const others=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&((c.apps||{})[a.p]||{}).mode!=='block'&&((c.apps||{})[a.p]||{}).mode!=='broken'}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
- const grid=h('div',{class:'ltiles'},tile('phone',pic('phone')),tile('messages',pic('message')));
+ const grid=h('div',{class:'ltiles'});
+ if(kind!=='school')grid.append(tile('phone',pic('phone')),tile('messages',pic('message')));
  for(const a of others.filter(function(a){return chosen.indexOf(a.p)>=0}))grid.append(tile(a.p,appIconEl(a,56)));
- const more=open['tr-lockmore'],plus=h('button',{type:'button',class:'ltile lplus'},h('span',{class:'lico'},h('span',{class:'tico big'},more?'✓':'+')),h('span',{class:'lname'},more?'Done':'Add apps'));plus.onclick=function(){open['tr-lockmore']=!more;render()};
+ const more=open[key],plus=h('button',{type:'button',class:'ltile lplus'},h('span',{class:'lico'},h('span',{class:'tico big'},more?'✓':'+')),h('span',{class:'lname'},more?'Done':'Add apps'));plus.onclick=function(){open[key]=!more;render()};
  grid.append(plus);x.append(grid);
  if(!more)return;
  const box=h('div',{class:'ltiles'}),q=h('input',{type:'text',class:'planfind',style:'margin-top:14px',placeholder:'Find an app'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of box.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};
  for(const a of others.filter(function(a){return chosen.indexOf(a.p)<0}))box.append(tile(a.p,appIconEl(a,56)));
  x.append(q,box)}
+/** Before hours that have begun already: they work at once, and this may be the phone in the parent's own hand. */
+function startsNow(bed){return confirm(bed?'By these hours it is bedtime right now: the phone locks at once. Go on?':'By these hours it is school time right now: the other apps close at once. Go on?')}
+/** The three rules of the whole phone: Bedtime, School time, Time each day. A tap opens one with everything about it, also which apps still open then. */
+function timeRows(m,dv,save){
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};
+ const box=h('div',{class:'trules'});
+ const hours=function(key,id,icon,name,first,fill){
+  const on=!!st[key],last=st[key+'Last'],bed=key==='bedtime';
+  timeRule(box,id,icon,name,on?(bed?'Locked ':'Only some apps ')+bedText(st[key]):last?'Off. Was '+bedText(last):'Off',on,function(x){
+   if(!on){x.append(h('div',{class:'mute'},bed?'Switch it on, then choose the nights, the hours and the apps that still open.':'Switch it on, then choose the days, the hours and the apps that still open.'));return}
+   bedEditor(x,dv,save,key);fill(x)},
+  function(yes){
+   if(yes){const want=last||first;if(bedGroups(want).some(function(g){return inHours(g,bed)})&&!startsNow(bed)){render();return}st[key]=want;open[id]=true}
+   else{st[key+'Last']=st[key];st[key]=null}
+   save(name+(yes?': '+bedText(st[key])+'.':' is off. Its hours are kept.'))})};
+ hours('bedtime','tr-bed','moon','Bedtime',{days:[0,1,2,3,4,5,6],from:'22:00',to:'07:00'},function(x){
+  x.append(h('h3',null,'Apps on the locked screen'));lockPicker(x,dv,save,'bed');
+  x.append(simpleSwitch('Black and white at bedtime','The screen loses its colors while the phone is locked for the night.',c.bedGray!==false,function(v){c.bedGray=v;save(v?'Black and white at bedtime: on.':'The screen keeps its colors at bedtime.')}))});
+ hours('schoolTime','tr-school','school','School time',{days:[1,2,3,4,5],from:'08:00',to:'15:00'},function(x){
+  x.append(h('h3',null,'Apps that open in school time'));lockPicker(x,dv,save,'school');
+  const br=st.schoolBreak;
+  x.append(simpleSwitch('Break (lunch)',br?'The phone works normally then.':'None.',!!br,function(v){st.schoolBreak=v?{from:'12:00',to:'12:45'}:null;save(v?'Break: 12:00 PM to 12:45 PM.':'No break.')}));
+  if(br){const f=h('input',{type:'time',value:br.from,'aria-label':'Break starts'}),t=h('input',{type:'time',value:br.to,'aria-label':'Break ends'});
+   f.onchange=t.onchange=function(){if(!f.value||!t.value||(f.value===br.from&&t.value===br.to))return;if(f.value>=t.value){snack('The break has to end after it starts.',1);return}st.schoolBreak={from:f.value,to:t.value};save('Break: '+clock12(f.value)+' to '+clock12(t.value)+'.')};
+   x.append(h('div',{class:'row',style:'justify-content:flex-start'},f,h('span',{class:'mute'},'to'),t))}});
+ // ---- time each day: the whole phone, then every app
+ const DAILY=[[0,'No limit'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
+ const used={},day=Object.keys(dv.usage||{}).sort().pop();if(usedToday(dv))for(const a of ((dv.usage[day]||{}).apps||[]))used[a.p]=a.m;
+ const open_=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&!a.prot&&!appShut(dv,a.p)||st.appLimits[a.p]});
+ const limited=open_.filter(function(a){return st.appLimits[a.p]}),nameOf=function(a){return a.l||a.p};
+ timeRule(box,'tr-daily','clock','Time each day',[st.dailyLimit?'Whole phone '+fmtMin(st.dailyLimit):'',limited.slice(0,3).map(function(a){return nameOf(a)+' '+fmtMin(st.appLimits[a.p])}).join(', ')+(limited.length>3?' and '+(limited.length-3)+' more':'')].filter(Boolean).join(' · ')||'No limit',!!(st.dailyLimit||limited.length),function(x){
+  x.append(h('h3',null,'The whole phone'));
+  x.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Screen time allowed per day'),h('div',{class:'mute'},(usedToday(dv)?'Used today: '+fmtMin(usedToday(dv))+'. ':'')+'Used up: the phone locks until midnight.')),
+   timeSelect(DAILY,st.dailyLimit||0,function(v){if(!limitOk(dv,v)){render();return}st.dailyLimit=v;save(v?fmtMin(v)+' a day.':'No daily limit.')},1440)));
+  if(st.dailyLimit||st.weekendLimit){
+   x.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'A different limit on some days'),h('div',{class:'mute'},'More time on weekends, for example.')),
+    timeSelect([[0,'Same as every day']].concat(DAILY.slice(1)),st.weekendLimit||0,function(v){st.weekendLimit=v;save(v?'On those days: '+fmtMin(v)+'.':'The same every day.')},1440)));
+   if(st.weekendLimit){const wd=st.weekendDays||[0,6],row=h('div',{class:'days'});['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(function(n,i){const on=wd.indexOf(i)>=0,b=h('button',{type:'button',class:on?'on':'','aria-label':NIGHTS[i]},n);b.onclick=function(){st.weekendDays=(on?wd.filter(function(y){return y!==i}):wd.concat(i)).sort();save('Days saved.')};row.append(b)});x.append(row)}
+   x.append(h('h3',null,'Apps that open when it is used up'));lockPicker(x,dv,save,'day')}
+  x.append(h('h3',null,'Each app'),h('div',{class:'mute'},'When its time is used up, our page comes over the app, with a countdown until it opens again.'));
+  const list=h('div',{class:'tlimits noindex'}),q=h('input',{type:'text',class:'planfind',style:'margin-top:10px',placeholder:'Find an app'});
+  q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of list.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};
+  for(const a of open_.sort(function(p,r){return (st.appLimits[r.p]?1:0)-(st.appLimits[p.p]?1:0)||(used[r.p]||0)-(used[p.p]||0)||nameOf(p).localeCompare(nameOf(r))})){
+   const b=h('button',{type:'button',class:'grow plain'},h('div',{class:'ct'},nameOf(a)),used[a.p]?h('div',{class:'mute small'},fmtMin(used[a.p])+' today'):null);b.onclick=function(){appSel=a.p;sheetTop=0;render()};
+   list.append(h('div',{class:'papp','data-find':(nameOf(a)+' '+a.p).toLowerCase()},appIconEl(a,40),b,timeSelect(APP_LIMITS,st.appLimits[a.p]||0,function(v){
+    if(v&&(used[a.p]||0)>=v&&!confirm(nameOf(a)+' was already used '+fmtMin(used[a.p])+' today, so it closes right away until midnight. Go on?')){render();return}
+    if(v)st.appLimits[a.p]=v;else delete st.appLimits[a.p];save(nameOf(a)+(v?': '+fmtMin(v)+' a day.':': no limit.'))},1440)))}
+  if(open_.length>8)x.append(q);x.append(list)});
+ m.append(box)}
 /** Minutes the phone was used today, as it last said. */
 function usedToday(dv){const u=dv.usage||{},day=Object.keys(u).filter(function(k){return /^\d{4}-/.test(k)}).sort().pop(),t=u[day];if(!t)return 0;
  const now=new Date(),iso=now.getFullYear()+'-'+String(now.getMonth()+1).padStart(2,'0')+'-'+String(now.getDate()).padStart(2,'0');return day===iso?t.total||0:0}
@@ -170,12 +240,7 @@ function limitOk(dv,minutes){const u=usedToday(dv);return !minutes||u<minutes||c
 function renderTimeRules(m,dv){
  const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const phone=h('div',{class:'trules'});
- timeRule(phone,'tr-daily','clock','Time each day',st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.weekendLimit?', '+fmtMin(st.weekendLimit)+' on some days':''):'No limit',!!st.dailyLimit,function(x){renderTimeLimits(x,dv,'daily')});
- timeRule(phone,'tr-bed','lock','Bedtime',st.bedtime?'Locked '+bedText(st.bedtime):'Off',!!st.bedtime,function(x){renderTimeLimits(x,dv,'bed')});
- timeRule(phone,'tr-school','doc','School time',st.schoolTime?'Only the basics '+hoursText(st.schoolTime):'Off',!!st.schoolTime,function(x){renderTimeLimits(x,dv,'school')});
- timeRule(phone,'tr-lock','lock','Apps on the locked screen',lockedWords(dv),(c.lockApps||['phone']).length>0,function(x){lockPicker(x,dv,save)});
- m.append(h('h2',{class:'planh'},'The phone'),phone);
+ m.append(h('h2',{class:'planh'},'The phone'));timeRows(m,dv,save);
  // ---- the apps ----
  const all=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&!a.prot}),has=all.filter(function(a){return appTimeWords(dv,a.p).length}),byName=function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)};
  const openApp=function(p){appSel=p;sheetTop=0;render()};
@@ -192,50 +257,15 @@ function renderTimeRules(m,dv){
  const sites=st.siteLimits||{},hosts=Object.keys(sites).sort(),web=h('div',{class:'trules'});
  timeRule(web,'tr-sites','globe','Websites',hosts.length?hosts.map(function(x){return (x==='youtube.com'?'YouTube':x)+' '+fmtMin(sites[x])}).join(', ')+' a day':'No limit',hosts.length>0,function(x){renderSiteLimits(x,dv,st,function(msg){return save(msg)})});
  m.append(h('h2',{class:'planh'},'Websites'),web);
- fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderTimeLimits(x,dv,'exempt');renderSharedTime(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
+ fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderExempt(x,dv);renderSharedTime(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
  const sel=appSel&&(dv.packages||[]).find(function(x){return x.p===appSel});
  if(sel)m.append(appSheet(appDetailCard(dv,sel,save),function(){appSel=null;sheetTop=0;render()}))}
-/** One part of the time rules: 'daily', 'school', 'bed', or 'exempt' (the apps that do not count). */
-function renderTimeLimits(m,dv,part){
- const st=dv.config.screenTime=dv.config.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
- st.appLimits=st.appLimits||{};st.exempt=st.exempt||[];
+/** The apps whose time does not count. */
+function renderExempt(m,dv){
+ const st=dv.config.screenTime=dv.config.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.exempt=st.exempt||[];
  const save=async function(msg){try{await saveConfigFor(dv,msg||'Saved. The phone applies it '+pickup()+'.')}catch(e){snack(e.message,1)}};
- const pick=function(value,options,onchange){const el=h('select');for(const o of options)el.append(new Option(o[1],String(o[0])));el.value=String(value);el.onchange=function(){onchange(parseInt(el.value,10))};return el};
- // daily limit
- const dl=h('div',{class:'card'},h('h2',null,'Daily limit'));
- dl.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Screen time allowed per day'),
-  h('div',{class:'mute'},'When it is used up the phone shows a lock screen until midnight. Emergency calls still work, and he can ask you for more time from that screen.')),
-  pick(st.dailyLimit||0,[[0,'No limit'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']],function(v){if(!limitOk(dv,v)){render();return}st.dailyLimit=v;save().then(render)})));
- dl.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'A different limit on some days'),
-  h('div',{class:'mute'},'For example more time on weekends. Choose the days below.')),
-  pick(st.weekendLimit||0,[[0,'Same as every day'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']],function(v){st.weekendLimit=v;save().then(render)})));
- if(st.weekendLimit){const wd=new Set(st.weekendDays||[0,6]);const row=h('div',{class:'days'});['S','M','T','W','T','F','S'].forEach(function(n,i){const b=h('button',{class:wd.has(i)?'on':''},n);b.onclick=function(){wd.has(i)?wd.delete(i):wd.add(i);st.weekendDays=[...wd].sort();save().then(render)};row.append(b)});dl.append(row)}
- if(part==='daily'){m.append(dl);return}
- // school time
- const sch=st.schoolTime,son=!!sch;
- const sc=h('div',{class:'card'},h('h2',null,'School time'));
- sc.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only the basics during school hours'),
-  h('div',{class:'mute'},son?'From '+sch.from+' to '+sch.to+' on the days chosen below, only the phone, texts and the apps you mark as not counting (under Limits) open.':'Off.')),
-  sw(son,function(v){st.schoolTime=v?{days:[1,2,3,4,5],from:'08:00',to:'15:00'}:null;save().then(render)})));
- if(son){const sf=h('input',{type:'time',value:sch.from}),stt=h('input',{type:'time',value:sch.to});const chosenS=new Set(sch.days);const sdays=h('div',{class:'days'});
-  ['S','M','T','W','T','F','S'].forEach(function(n,i){const b=h('button',{class:chosenS.has(i)?'on':''},n);b.onclick=function(){chosenS.has(i)?chosenS.delete(i):chosenS.add(i);b.className=chosenS.has(i)?'on':''};sdays.append(b)});
-  sc.append(h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'mute'},'From'),sf,h('span',{class:'mute'},'until'),stt),sdays,
-   btn('Save school time','',function(){if(!sf.value||!stt.value||sf.value===stt.value||!chosenS.size){snack('Choose a start, an end and at least one day.',1);return}st.schoolTime={days:[...chosenS].sort(),from:sf.value,to:stt.value};save().then(render)}));
-  const br=st.schoolBreak,bf=h('input',{type:'time',value:br?br.from:'12:00'}),bt=h('input',{type:'time',value:br?br.to:'12:45'});
-  sc.append(h('div',{class:'setting',style:'margin-top:8px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Break (lunch)'),h('div',{class:'mute small'},br?'The phone works normally from '+br.from+' to '+br.to+'.':'None.')),
-   sw(!!br,function(v){st.schoolBreak=v?{from:'12:00',to:'12:45'}:null;save().then(render)})));
-  if(br)sc.append(h('div',{class:'row'},h('span',{class:'mute'},'From'),bf,h('span',{class:'mute'},'until'),bt,btn('Save break','tonal',function(){if(!bf.value||!bt.value||bf.value>=bt.value){snack('The break has to end after it starts.',1);return}st.schoolBreak={from:bf.value,to:bt.value};save().then(render)})))}
- // bedtime
- const bt=st.bedtime,on=!!bt;
- const bc=h('div',{class:'card'},h('h2',null,'Bedtime'));
- bc.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Lock the phone at night'),
-  h('div',{class:'mute'},on?'Tap the nights below. Each one can have its own hours.':'Off. The phone can be used at any hour.')),
-  sw(on,function(v){st.bedtime=v?{days:[0,1,2,3,4,5,6],from:'22:00',to:'07:00'}:null;save().then(render)})));
- if(on)bedEditor(bc,dv,function(msg){return save(msg).then(render)});
- if(part==='bed'){bc.append(simpleSwitch('Black and white at bedtime','The screen loses its colors while the phone is locked for the night.',dv.config.bedGray!==false,function(v){dv.config.bedGray=v;save(v?'Black and white at bedtime: on.':'The screen keeps its colors at bedtime.').then(render)}));m.append(bc);return}
- if(part==='school'){m.append(sc);return}
  // the apps that do not count
- const ac=h('div',{class:'card'},h('h2',null,'Apps that do not count'),h('div',{class:'mute'},'Their time is not taken off the daily limit, and they stay open in school time: maps, for example.'));
+ const ac=h('div',{class:'card'},h('h2',null,'Apps that do not count'),h('div',{class:'mute'},'Their time is not taken off the daily limit: maps, for example.'));
  const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&(!p.s||st.exempt.includes(p.p))}).sort(function(a,b){return (st.exempt.includes(b.p)?1:0)-(st.exempt.includes(a.p)?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
  if(!apps.length)ac.append(h('div',{class:'mute small',style:'margin-top:8px'},'No apps reported by the phone yet.'));
  for(const a of apps)ac.append(h('div',{class:'papp'},appIconEl(a,36),h('div',{class:'grow'},h('div',{class:'ct'},a.l||a.p)),sw(st.exempt.includes(a.p),function(on){const set=new Set(st.exempt);on?set.add(a.p):set.delete(a.p);st.exempt=[...set];save((a.l||a.p)+(on?' does not count any more.':' counts again.'))})));

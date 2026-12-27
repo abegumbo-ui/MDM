@@ -113,17 +113,15 @@ function appFacts(dv,a){
  if(mode.schedule)out.push(['At set times','']);
  if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
  return out}
-/** The quick buttons on an app's tile or row. kind: 'allow' | 'block' | 'schedule'. Schedule = allowed only at set hours (08:00 to 17:00 on weekdays to start with), and its settings open so the days and hours can be changed. */
+/** The quick buttons on an app's tile or row. kind: 'allow' | 'block' | 'schedule'. Schedule = its settings open, to choose the days and hours. */
 function appQuick(dv,a,kind,save){
  const c=dv.config;c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p);
  if(kind==='allow'){c.apps[a.p]={mode:'allow',label:name};return save(name+': allowed.')}
  if(kind==='block'){if(a.p==='com.google.android.googlequicksearchbox'&&!confirm("Block the Google app completely? It disappears from the phone, and Gemini, “Hey Google” and Android Auto need it, so they stop too. (To stop only Google, choose “Our block page” instead: Gemini and Android Auto keep working.)"))return;c.apps[a.p]={mode:'block',label:name};appSel=a.p;sheetTop=0;return save(name+': blocked. Want it to stay on the phone but not open? Choose “Our block page” below.')}
  if(kind==='lock'){c.apps[a.p]={mode:'broken',label:name};appSel=a.p;sheetTop=0;return save(name+': locked (the icon stays, it can’t be opened). Choose below what they see when they tap it.')}
- const sched=now.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};
- c.apps[a.p]={mode:'allow',label:name,schedule:sched};
- appSel=a.p;
- return save(name+': allowed only at set times ('+sched.from+' to '+sched.to+'). Change the days and hours below.')}
+ if(!now.schedule)draftHours(a.p,null);
+ appSel=a.p;sheetTop=0;render()}
 /** The little round buttons for one app: a blocked app gets "allow" and "schedule", every other app gets "block" and "schedule". */
 function appQuickButtons(dv,a,save){
  const box=h('div',{class:'qa'});
@@ -148,6 +146,20 @@ const APP_GROUPS_SHOWN=[['waiting','Waiting for you','Hidden on the phone until 
 let appsShow='all';try{appsShow=localStorage.getItem('appsShow')||'all'}catch(e){}
 function setAppsShow(v){appsShow=v;try{localStorage.setItem('appsShow',v)}catch(e){}render()}
 const APP_LIMITS=[[0,'No limit'],[15,'15 minutes'],[30,'30 minutes'],[45,'45 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours']];
+/** Set hours of an app that are still being chosen, by app. Nothing goes to the phone before its button: half-chosen hours closed the app at once ("until Monday"). */
+const schedDraft={};
+function draftHours(p,had){schedDraft[p]=had?{days:(had.days||[]).slice(),from:had.from,to:had.to}:{days:[0,1,2,3,4,5,6],from:'08:00',to:'21:00'}}
+function schedEditor(dv,a,save){
+ const c=dv.config,name=a.l||a.p,had=cur(dv,a.p).schedule;if(!schedDraft[a.p])draftHours(a.p,had);const s=schedDraft[a.p];
+ const box=h('div',{class:'schedbox'}),says=h('div',{class:'mute small',style:'margin:8px 0'}),days=h('div',{class:'days'});
+ const ok=btn(had?'Save these hours':'Turn it on','',function(){delete schedDraft[a.p];c.apps[a.p]={mode:'allow',label:name,schedule:{days:s.days.slice(),from:s.from,to:s.to}};save(name+': open '+bedText(s)+'.')});
+ const no=btn('Cancel','outline',function(){delete schedDraft[a.p];render()});
+ const paint=function(){
+  const fine=s.days.length&&s.from&&s.to&&s.from!==s.to,same=had&&bedText(had)===bedText(s);ok.disabled=!fine||same;no.style.display=same?'none':'';
+  says.textContent=!s.days.length?'Choose at least one day.':!fine?'Choose two different times.':same?'':inHours(s)?'With these hours it is open now.':'With these hours it closes now and opens '+nextOpen(s)+'.'};
+ ['Su','Mo','Tu','We','Th','Fr','Sa'].forEach(function(t,i){const b=h('button',{type:'button',class:s.days.indexOf(i)>=0?'on':'','aria-label':NIGHTS[i]},t);b.onclick=function(){const on=s.days.indexOf(i)>=0;s.days=(on?s.days.filter(function(d){return d!==i}):s.days.concat(i)).sort();b.className=on?'':'on';paint()};days.append(b)});
+ const from=h('input',{type:'time',value:s.from,'aria-label':'Opens'}),to=h('input',{type:'time',value:s.to,'aria-label':'Closes'});from.onchange=function(){s.from=from.value;paint()};to.onchange=function(){s.to=to.value;paint()};
+ box.append(days,h('div',{class:'row',style:'justify-content:flex-start'},from,h('span',{class:'mute'},'to'),to),says,h('div',{class:'row',style:'justify-content:flex-start'},ok,no));paint();return box}
 /** Every setting of one app, in one card. Each change is saved at once. */
 function appDetailCard(dv,a,save){
  const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};c.apps=c.apps||{};
@@ -196,17 +208,11 @@ function appDetailCard(dv,a,save){
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up the app closes until tomorrow. Pick a time or choose Custom.')),
    timeSelect(APP_LIMITS,st.appLimits[a.p]||0,function(m){if(m)st.appLimits[a.p]=m;else delete st.appLimits[a.p];save('Time limit for '+name+(m?': '+fmtMin(m)+' a day.':' removed.'))},1440)));
   // 3. Only at set times.
-  card.append(simpleSwitch('Only at set times','Open only on these days and hours. The rest of the time it is closed, and its page says when it opens.',!!sched,function(on){
-   if(on)c.apps[a.p]={mode:'allow',label:name,schedule:{days:[1,2,3,4,5],from:'08:00',to:'17:00'}};
-   else c.apps[a.p]={mode:'allow',label:name};
-   save(on?name+': allowed Monday to Friday 08:00 to 17:00. Change the days and hours below.':name+': no schedule.')}));
-  if(sched){
-   const days=h('div',{class:'days'});
-   DAYS.forEach(function(L,i){const b=h('button',{type:'button',class:(sched.days||[]).includes(i)?'on':''},L);
-    b.onclick=function(){const set=new Set(sched.days||[]);set.has(i)?set.delete(i):set.add(i);sched.days=[...set].sort();save('Days saved.')};days.append(b)});
-   const from=h('input',{type:'time',value:sched.from||'08:00'}),to=h('input',{type:'time',value:sched.to||'17:00'});
-   from.onchange=function(){sched.from=from.value||'08:00';save('Hours saved.')};to.onchange=function(){sched.to=to.value||'17:00';save('Hours saved.')};
-   card.append(days,h('div',{class:'row',style:'margin:6px 0 10px'},h('span',{class:'mute'},'From'),from,h('span',{class:'mute'},'to'),to))}}
+  card.append(simpleSwitch('Only at set times',sched?'Open '+bedText(sched)+'. The rest of the time its page says when it opens.':'Open only on the days and hours you choose.',!!sched||!!schedDraft[a.p],function(on){
+   if(on){draftHours(a.p,null);render();return}
+   delete schedDraft[a.p];if(!sched){render();return}
+   c.apps[a.p]={mode:'allow',label:name};save(name+': no set times.')}));
+  if(sched||schedDraft[a.p])card.append(schedEditor(dv,a,save))}
  else{
   // Blocked or looks broken: the settings that can't do anything now are shown grayed, with why and a one-tap fix.
   const why=mode==='block'?'blocked':'locked';
@@ -214,10 +220,10 @@ function appDetailCard(dv,a,save){
   const g=h('div',{style:'border:1px dashed var(--outline);border-radius:12px;padding:6px 10px;margin:8px 0'});
   g.append(greyed('Time per day','A daily time limit.'),greyed('Only at set times','Open only on chosen days and hours.'));
   g.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin:6px 0 4px'},h('div',{class:'grow small'},'These don’t apply: '+name+' is '+why+', so it can’t be opened at all. Allow it first to use them.'),
-   btn('Open it only at set times','tonal',function(){c.apps[a.p]={mode:'allow',label:name,schedule:{days:[0,1,2,3,4,5,6],from:'16:00',to:'18:00'}};save(name+': open every day from 4:00 to 6:00 PM. Change the days and hours below.')}),
+   btn('Open it only at set times','tonal',function(){draftHours(a.p,null);render()}),
    btn('Allow '+name,'tonal',function(){setMode('allow')})));
   g.onclick=function(e){if(!e.target.closest('button'))snack(name+' is '+why+'. Tap “Allow '+name+'” to use time limits and set times.')};
-  card.append(g)}
+  card.append(g);if(schedDraft[a.p])card.append(schedEditor(dv,a,save))}
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
   const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p);

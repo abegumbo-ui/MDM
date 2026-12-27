@@ -324,6 +324,45 @@ public class BlockAccessibilityService extends AccessibilityService {
         return home != null && home.activityInfo != null && home.activityInfo.packageName.equals(pkg);
     }
 
+    private final java.util.Map<String, java.util.Set<String>> names = new java.util.HashMap<>();
+    private long namesAt;
+
+    /**
+     * What this app is called on the phone: its own name, and what is written under its icon. They can differ: the YouTube from Morphe calls itself
+     * "YouTube Morphe", but its icon says "YouTube". (By its own name only, a tap on it was "some locked app": no countdown, no words of its own.)
+     */
+    private java.util.Set<String> names(String pkg) {
+        long now = System.currentTimeMillis();
+        if (now - namesAt > 600_000L) {
+            names.clear();
+            namesAt = now;
+        }
+        java.util.Set<String> out = names.get(pkg);
+        if (out != null) return out;
+        out = new java.util.LinkedHashSet<>();
+        android.content.pm.PackageManager pm = getPackageManager();
+        try {
+            out.add(pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString());
+            for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER).setPackage(pkg), 0))
+                out.add(String.valueOf(r.loadLabel(pm)));
+        } catch (Exception ignored) {
+        }
+        out.remove("");
+        names.put(pkg, out);
+        return out;
+    }
+
+    /** Does an app that is not locked have an icon with this same name? Then a tap on it says nothing about the locked one. */
+    private boolean otherIcon(String label, java.util.Set<String> locked) {
+        android.content.pm.PackageManager pm = getPackageManager();
+        for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0))
+            if (r.activityInfo != null && !locked.contains(r.activityInfo.packageName) && label.contentEquals(r.loadLabel(pm))) return true;
+        return false;
+    }
+
+    /** The locked app whose icon was tapped last (null: the last tap was something else). */
+    private String lastLockedTap;
+
     /** Which of these apps' icons was tapped on the home screen? Null for none of them. */
     private String iconIn(AccessibilityEvent event, String pkg, java.util.Set<String> all) {
         try {
@@ -333,15 +372,11 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (event.getContentDescription() != null) said.add(event.getContentDescription());
             if (said.isEmpty()) return null;
             for (String p : all) {
-                String label;
-                try {
-                    label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
-                } catch (Exception gone) {
-                    continue;
+                for (String label : names(p)) {
+                    boolean only = true;
+                    for (CharSequence cs : said) only &= label.contentEquals(cs);
+                    if (only && (label.equals(MyAppsActivity.labelOf(pm, p)) || !otherIcon(label, all))) return p;
                 }
-                boolean only = true;
-                for (CharSequence cs : said) only &= label.contentEquals(cs);
-                if (only) return p;
             }
         } catch (Exception ignored) {
         }
@@ -784,16 +819,15 @@ public class BlockAccessibilityService extends AccessibilityService {
         } catch (Exception ignored) {
         }
         String text = sb.toString();
+        if (now0() - lastClickAt < 3000 && lastLockedTap != null) return lastLockedTap;
         // A press on a widget (Google's search bar) says which app it belongs to, not its name.
         if (now0() - lastClickAt < 3000 && lastClickPkg != null && Agent.getSet(this, "heldSuspend").contains(lastClickPkg)) return lastClickPkg;
         if (now0() - lastClickAt < 3000) text = text + " " + lastClickText;
-        android.content.pm.PackageManager pm = getPackageManager();
         String best = null;
         int bestLen = 0;
         for (String p : Agent.getSet(this, "heldSuspend")) {
             try {
-                String label = pm.getApplicationLabel(pm.getApplicationInfo(p, 0)).toString();
-                if (label.length() > bestLen && text.contains(label)) { best = p; bestLen = label.length(); }
+                for (String label : names(p)) if (label.length() > bestLen && text.contains(label)) { best = p; bestLen = label.length(); }
             } catch (Exception ignored) {
             }
         }
@@ -885,6 +919,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastClickPkg = pkg;
             lastClickAt = System.currentTimeMillis();
             String locked = lockedIcon(event, pkg);
+            lastLockedTap = locked;
             if (locked == null && saysGemini() && isHome(pkg) && GeminiPass.needed(this)) openGemini(true);
             if (locked != null) {
                 coveredAt = lastClickAt;

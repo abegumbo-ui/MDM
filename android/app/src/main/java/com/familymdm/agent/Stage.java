@@ -82,8 +82,11 @@ final class Stage {
         return badged(v, R.drawable.ic_lock_tile);
     }
 
-    /** The app is open again: the same icon, with an open lock. */
+    private boolean unlocked;
+
+    /** The app is open again: the same icon, with an open lock, and the shield's padlock is open too. */
     Stage openApp(Drawable d) {
+        unlocked = true;
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
         return badged(icon, R.drawable.ic_unlock);
@@ -294,6 +297,13 @@ final class Stage {
         private final java.util.function.IntConsumer shown;
         private int at;
 
+        /** The next page starts exactly at the edge (the pages around this one let things draw past theirs). */
+        @Override
+        protected void onSizeChanged(int w, int h, int oldW, int oldH) {
+            super.onSizeChanged(w, h, oldW, oldH);
+            setClipBounds(new android.graphics.Rect(0, -h, w, 2 * h));
+        }
+
         Pages(Context c, int pages, java.util.function.IntConsumer shown) {
             super(c);
             this.pages = pages;
@@ -388,7 +398,7 @@ final class Stage {
         final Activity a = (Activity) this.a;
         behind = true;
         a.setContentView(view(true));
-        a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink)); // the window's own: under the bars too
+        a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink, unlocked)); // the window's own: under the bars too
         Theme.bars(a, color, color);
         Theme.through(a);
         if (pull != null) pull.shut = () -> Theme.through(a);
@@ -417,7 +427,7 @@ final class Stage {
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setDefaultFocusHighlightEnabled(false);
         if (!whole) scroll.setBackgroundColor(color);
-        else if (!behind) scroll.setBackground(new Watermark(a, color, ink));
+        else if (!behind) scroll.setBackground(new Watermark(a, color, ink, unlocked));
         scroll.addView(root);
         if (panel == null) return scroll;
         FrameLayout page = new FrameLayout(a);

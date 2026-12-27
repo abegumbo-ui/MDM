@@ -112,8 +112,13 @@ final class ScreenTime {
 
     /** Every set of bedtime hours: the usual ones, and those of the nights that have their own. */
     static java.util.List<JSONObject> beds(JSONObject cfg) {
+        return sets(cfg, "bedtime");
+    }
+
+    /** The same for "schoolTime". */
+    static java.util.List<JSONObject> sets(JSONObject cfg, String key) {
         java.util.List<JSONObject> out = new java.util.ArrayList<>();
-        JSONObject bed = cfg == null ? null : cfg.optJSONObject("bedtime");
+        JSONObject bed = cfg == null ? null : cfg.optJSONObject(key);
         if (bed == null) return out;
         out.add(bed);
         JSONArray more = bed.optJSONArray("more");
@@ -131,15 +136,18 @@ final class ScreenTime {
 
     /** The bedtime this minute is in, or null. */
     static JSONObject bedAt(JSONObject cfg, int dow, int mins) {
-        for (JSONObject w : beds(cfg)) if (ScreenTimeRules.inWindow(bedDays(w), SchedulesActivity.minutesOf(w.optString("from")), SchedulesActivity.minutesOf(w.optString("to")), dow, mins)) return w;
+        return at(cfg, "bedtime", dow, mins);
+    }
+
+    static JSONObject at(JSONObject cfg, String key, int dow, int mins) {
+        for (JSONObject w : sets(cfg, key)) if (ScreenTimeRules.inWindow(bedDays(w), SchedulesActivity.minutesOf(w.optString("from")), SchedulesActivity.minutesOf(w.optString("to")), dow, mins)) return w;
         return null;
     }
 
     /** School time and every bedtime: {"schoolTime" or "bedtime", its name, its hours, the days they begin on}. */
     static java.util.List<Object[]> windows(JSONObject cfg) {
         java.util.List<Object[]> out = new java.util.ArrayList<>();
-        JSONObject s = cfg == null ? null : cfg.optJSONObject("schoolTime");
-        if (s != null) out.add(new Object[] {"schoolTime", "School time", s, SchedulesActivity.intDays(s.optJSONArray("days"))});
+        for (JSONObject s : sets(cfg, "schoolTime")) out.add(new Object[] {"schoolTime", "School time", s, SchedulesActivity.intDays(s.optJSONArray("days"))});
         for (JSONObject b : beds(cfg)) out.add(new Object[] {"bedtime", "Bedtime", b, bedDays(b)});
         return out;
     }
@@ -258,15 +266,8 @@ final class ScreenTime {
         int soonDow = mins + 10 >= 24 * 60 ? (dow + 1) % 7 : dow, soonMins = (mins + 10) % (24 * 60);
         JSONObject soon = bedNow ? null : bedAt(cfg, soonDow, soonMins);
         if (soon != null) warnOnce(c, "bed:" + day, "Bedtime in 10 minutes", "The phone locks at " + Ui.clock(c, soon.optString("from")) + ".");
-        JSONObject schoolSoon = cfg == null ? null : cfg.optJSONObject("schoolTime");
-        if (schoolSoon != null) {
-            JSONArray d = schoolSoon.optJSONArray("days");
-            int[] days = new int[d == null ? 0 : d.length()];
-            for (int i = 0; i < days.length; i++) days[i] = d.optInt(i, -1);
-            int sFrom = minutesOf(schoolSoon.optString("from")), sTo = minutesOf(schoolSoon.optString("to"));
-            if (!ScreenTimeRules.inWindow(days, sFrom, sTo, dow, mins) && ScreenTimeRules.inWindow(days, sFrom, sTo, soonDow, soonMins))
-                warnOnce(c, "school:" + day, "School time in 10 minutes", "Only the basics open from " + schoolSoon.optString("from") + ".");
-        }
+        JSONObject schoolSoon = at(cfg, "schoolTime", dow, mins) != null ? null : at(cfg, "schoolTime", soonDow, soonMins);
+        if (schoolSoon != null) warnOnce(c, "school:" + day, "School time in 10 minutes", "Only the basics open from " + Ui.clock(c, schoolSoon.optString("from")) + ".");
         if (dailyLimit > 0 && !free && canCount && total < dailyLimit * 60_000L && total >= (dailyLimit - 10) * 60_000L)
             warnOnce(c, "limit:" + day, "10 minutes of screen time left today", "When it is used up, the phone locks until tomorrow. You can ask for more time.");
 
@@ -346,17 +347,21 @@ final class ScreenTime {
         Set<String> over = new java.util.HashSet<>(timeUp);
         over.addAll(groupUp);
         // School time: during its hours every app is away except the basics and the "never counted" ones.
-        JSONObject school = cfg == null ? null : cfg.optJSONObject("schoolTime");
         boolean schoolNow = false;
-        if (school != null && !free) {
-            JSONArray sd = school.optJSONArray("days");
-            int[] sdays = new int[sd == null ? 0 : sd.length()];
-            for (int i = 0; i < sdays.length; i++) sdays[i] = sd.optInt(i, -1);
-            schoolNow = ScreenTimeRules.inWindow(sdays, minutesOf(school.optString("from")), minutesOf(school.optString("to")), dow, mins);
+        if (cfg != null && !free) {
+            schoolNow = at(cfg, "schoolTime", dow, mins) != null;
             JSONObject brk = cfg.optJSONObject("schoolBreak");
             if (schoolNow && brk != null && mins >= minutesOf(brk.optString("from")) && mins < minutesOf(brk.optString("to"))) schoolNow = false; // lunch break
         }
-        if (schoolNow) over.addAll(schoolBlocked(c, excluded));
+        if (schoolNow) {
+            Set<String> stay = excluded;
+            JSONArray chosen = cfg.optJSONArray("schoolApps"); // the apps the parent chose for school time; none chosen yet: the ones that never count
+            if (chosen != null) {
+                stay = new HashSet<>(PolicyApplier.neverHide(c));
+                for (int i = 0; i < chosen.length(); i++) stay.add(chosen.optString(i));
+            }
+            over.addAll(schoolBlocked(c, stay));
+        }
         boolean wasSchool = Agent.prefs(c).getBoolean("schoolNow", false);
         if (schoolNow != wasSchool) {
             Agent.prefs(c).edit().putBoolean("schoolNow", schoolNow).apply();
@@ -420,7 +425,8 @@ final class ScreenTime {
         android.content.pm.ResolveInfo home = pm.resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
         if (home != null && home.activityInfo != null) keep.add(home.activityInfo.packageName);
         for (String basic : new String[]{"com.android.settings", "com.google.android.contacts", "com.android.contacts", "com.google.android.deskclock",
-                "com.android.deskclock", "com.google.android.calculator", "com.android.calculator2", "com.android.emergency", "com.android.phone"}) keep.add(basic);
+                "com.android.deskclock", "com.google.android.calculator", "com.android.calculator2", "com.android.emergency", "com.android.phone",
+                "com.sec.android.app.clockpackage", "com.sec.android.app.popupcalculator", "com.samsung.android.app.contacts", "com.samsung.android.emergency"}) keep.add(basic);
         android.content.Intent launcher = new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_LAUNCHER);
         for (android.content.pm.ResolveInfo r : pm.queryIntentActivities(launcher, 0)) {
             String p = r.activityInfo.packageName;

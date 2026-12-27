@@ -25,7 +25,10 @@ final class LockedPhone {
 
     /** The chosen apps, by package. "phone" and "messages" stand for whichever app does that on this phone. Phone, when nothing was chosen. */
     static List<String> apps(Context c) {
-        JSONArray a = DayView.policy(c).optJSONArray("lockApps");
+        JSONObject p0 = DayView.policy(c);
+        // The day's time is used up: the parent may have chosen other apps for that than for the night.
+        JSONArray a = ScreenTime.lockIsOurs(c) && !Agent.prefs(c).getString("lockMsg", "").startsWith("Bedtime") ? p0.optJSONArray("limitApps") : null;
+        if (a == null) a = p0.optJSONArray("lockApps");
         List<String> out = new ArrayList<>();
         if (a == null) a = new JSONArray().put("phone");
         for (int i = 0; i < a.length(); i++) {

@@ -868,7 +868,11 @@ export function normalizeScreenTime(raw) {
   // A break inside school time (lunch): the phone works normally then.
   const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
   const schoolBreak = c.schoolBreak && hm.test(c.schoolBreak.from) && hm.test(c.schoolBreak.to) && c.schoolBreak.from < c.schoolBreak.to ? { from: c.schoolBreak.from, to: c.schoolBreak.to } : null;
-  return { dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeSchedule(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
+  // The hours as they were when bedtime or school time was switched off: switching it on again brings them back.
+  const bedtimeLast = normalizeBedtime(c.bedtimeLast), schoolTimeLast = normalizeBedtime(c.schoolTimeLast);
+  // The apps that open in school time next to the basics; not set: the ones that never count (exempt), as before.
+  const schoolApps = Array.isArray(c.schoolApps) ? [...new Set(c.schoolApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 40) : null;
+  return { ...(bedtimeLast ? { bedtimeLast } : {}), ...(schoolTimeLast ? { schoolTimeLast } : {}), ...(schoolApps ? { schoolApps } : {}), dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeBedtime(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
 /** Is anything on this phone decided by the time of day or by minutes used? Then its clock must not be changeable (see buildAgentPolicy). */
@@ -1177,6 +1181,8 @@ export function rememberBack(before, next) {
     const had = ((before && before.apps) || {})[p], back = had && had.until ? had.back : backTo(had, p);
     if (back) a.back = back;
   }
+  const was = (before && before.screenTime) || {}, is = next.screenTime;
+  if (is) for (const k of ["bedtime", "schoolTime"]) if (was[k] && !is[k]) is[k + "Last"] = was[k];
   return next;
 }
 
@@ -1357,6 +1363,8 @@ export function normalizeConfig(input) {
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
     // What still opens while the whole phone is locked for a time: packages, "phone" and "messages" (whichever apps do that there). Nothing chosen yet: the phone.
     lockApps: Array.isArray(c.lockApps) ? [...new Set(c.lockApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 20) : ["phone"],
+    // The same for when the time of the day is used up; not set: the apps above.
+    limitApps: Array.isArray(c.limitApps) ? [...new Set(c.limitApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 20) : null,
     bedGray: c.bedGray !== false, // black and white at bedtime
     focusTimes: normalizeFocusTimes(c.focusTimes),
     modes: normalizeModes(c.modes),
@@ -1798,6 +1806,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.neverSilent = cfg.neverSilent;
   out.lockScreenMessage = cfg.lockScreenMessage;
   out.lockApps = cfg.lockApps;
+  if (cfg.limitApps) out.limitApps = cfg.limitApps;
   out.bedGray = cfg.bedGray;
   out.focusTimes = cfg.focusTimes || [];
   out.modeNow = cfg.modeNow || null;
@@ -1933,6 +1942,7 @@ export function summarizeConfigChange(before, after) {
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
   if (JSON.stringify(before.lockApps || ["phone"]) !== JSON.stringify(after.lockApps || ["phone"])) lines.push("Opens while the phone is locked: " + ((after.lockApps || []).map((p) => (p === "phone" ? "Phone" : p === "messages" ? "Messages" : ((after.apps || {})[p] || {}).label || p)).join(", ") || "only emergency calls"));
+  if (JSON.stringify(before.limitApps || null) !== JSON.stringify(after.limitApps || null)) lines.push("Apps that open when the time of the day is used up: changed");
   if ((before.bedGray !== false) !== (after.bedGray !== false)) lines.push("Black and white at bedtime: " + (after.bedGray !== false ? "on" : "off"));
   if (JSON.stringify(before.plans || []) !== JSON.stringify(after.plans || [])) lines.push("Planned: " + ((after.plans || []).filter((p) => p.on).map((p) => p.label || p.type).join("; ") || "nothing"));
   if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);

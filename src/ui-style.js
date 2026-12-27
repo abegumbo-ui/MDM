@@ -49,6 +49,7 @@ header.bar{position:sticky;top:0;z-index:5;background:var(--surface-1);border-bo
 #tools .search{position:relative;flex:0 1 260px;min-width:120px;margin:0}
 #tools .search-results{position:absolute;left:0;right:0;top:100%;z-index:20;max-height:60vh;overflow:auto}
 .pp{border:1px solid var(--outline-variant);background:var(--surface-3);color:var(--on-surface);border-radius:999px;padding:6px 12px;font:500 13px/1 inherit;cursor:pointer;white-space:nowrap}
+.pp{display:inline-flex;align-items:center;gap:6px}.pp svg{width:18px;height:18px}
 .pp.on{background:var(--warn);border-color:var(--warn);color:#1b1b1b}
 @media(max-width:720px){.pp .t{display:none}#tools .search{flex-basis:140px}}
 .bar a.out{color:var(--on-surface-variant);text-decoration:none;font-size:13px;padding:6px 10px;border-radius:8px}
@@ -484,7 +485,8 @@ details.kindbox>summary{padding:12px 14px}
 .beds{margin:2px 0 12px}.bedrow{padding:2px 0 12px}.bedrow+.bedrow{border-top:1px solid var(--outline);padding-top:10px}.bedrow .days{margin:4px 0 10px}.bedadd{margin-top:8px}
 .shuttag{border:0;background:var(--surface-2,rgba(120,130,150,.14));color:var(--on-surface);font:500 12.5px Inter,system-ui,sans-serif;border-radius:10px;padding:7px 10px;max-width:112px;text-align:center;line-height:1.25;cursor:pointer;flex:none}
 .tico.big{width:56px;height:56px;border-radius:16px;font-size:28px}.tico.big svg{width:28px;height:28px}
-.lbadge{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;font-size:14px;box-shadow:0 1px 3px rgba(0,0,0,.3)}
+.lbadge{position:absolute;right:-4px;bottom:-4px;width:26px;height:26px;border-radius:50%;background:var(--surface-1);display:grid;place-items:center;color:var(--on-surface-variant);box-shadow:0 1px 3px rgba(0,0,0,.25)}.lbadge svg{width:15px;height:15px}.ltile.on .lbadge{background:var(--primary);color:var(--on-primary);box-shadow:0 0 0 2px var(--surface-1)}
+.trule .tbody h3{font:600 15px Inter,system-ui,sans-serif;margin:18px 0 4px}.trule .tbody h3:first-child{margin-top:2px}.tlimits .papp select{max-width:128px}.schedbox{padding:4px 0 10px}
 .lname{font-size:13px;max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .papp .ct{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

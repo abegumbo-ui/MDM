@@ -75,3 +75,12 @@ test("bedtime: every night can have its own hours, and is in one set of them onl
   assert.deepEqual(bed({ days: [], from: "21:00", to: "07:00", more: [{ days: [4], from: "22:00", to: "07:00" }] }), { days: [4], from: "22:00", to: "07:00" });
   assert.equal(bed({ days: [], more: [] }), null);
 });
+
+test("bedtime switched off keeps its hours, and the apps that stay open can differ", () => {
+  const bed = { days: [0, 1, 2], from: "21:15", to: "06:45" };
+  const before = normalizeConfig({ screenTime: { bedtime: bed } }), off = rememberBack(before, normalizeConfig({ screenTime: { bedtime: null } }));
+  assert.deepEqual([off.screenTime.bedtime, off.screenTime.bedtimeLast], [null, bed]);
+  const c = normalizeConfig({ lockApps: ["phone"], limitApps: ["phone", "com.maps", "no good!"], screenTime: { schoolApps: ["com.calc"] } });
+  assert.deepEqual([c.limitApps, c.screenTime.schoolApps, normalizeConfig({}).limitApps], [["phone", "com.maps"], ["com.calc"], null]);
+  assert.deepEqual(buildAgentPolicy(c, []).limitApps, ["phone", "com.maps"]);
+});
