@@ -509,6 +509,11 @@ button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:i
 /* the simple look, and Undo */
 #snack button{background:none;border:0;color:#9cc2ff;font:600 15px Inter,system-ui,sans-serif;padding:4px 6px;margin-left:14px;cursor:pointer;float:right}
 .simple{max-width:620px}
+.morepart{font-size:14px;font-weight:600;color:var(--on-surface-variant);margin:22px 0 2px}
+.openseg{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.openseg button{min-height:48px;border:1px solid var(--outline-variant);border-radius:12px;background:none;color:var(--on-surface);font:600 16px Inter,system-ui,sans-serif;cursor:pointer}
+.openseg button.on{background:#1a7f43;border-color:#1a7f43;color:#fff}.openseg button.shut.on{background:#b3261e;border-color:#b3261e}
+.todayuse{display:grid;gap:2px;width:100%;padding:0;border:0;background:none;color:var(--on-surface);font:inherit;text-align:left;cursor:pointer}.todayuse .hero{margin:2px 0}
 .pagehead.lean .btn{display:none}
 .simple .ctl.wait{margin-bottom:10px}.simple .ctl.wait.bad{background:#fbe4e4;color:#8a1c1c}
 @media (prefers-color-scheme:dark){.simple .ctl.wait.bad{background:#3a1d20;color:#ffb3b6}}

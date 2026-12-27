@@ -165,9 +165,9 @@ function schedEditor(dv,a,save){
 function appDetailCard(dv,a,save){
  const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p),mode=now.mode,sched=now.schedule;
- const card=h('div',{class:'card',style:'border-color:var(--primary)'});
+ const card=h('div',{class:'card',style:'border-color:var(--primary)'}),says=h('div',{class:'mute small'});
  card.append(h('div',{class:'row',style:'flex-wrap:nowrap;align-items:center'},appIconEl(a,48),
-  h('div',{class:'grow'},h('h2',{style:'margin:0'},name),h('div',{class:'mute small mono',style:'word-break:break-all'},a.p)),
+  h('div',{class:'grow'},h('h2',{style:'margin:0'},name),says),
   btn('Close','outline',function(){appSel=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])})));
  const chips=h('div',{style:'margin-top:8px'});let anyChip=false;
  if(a.h){chips.append(h('span',{class:'chip warn'},'hidden on the phone now'));anyChip=true}
@@ -192,12 +192,16 @@ function appDetailCard(dv,a,save){
    if(lock){c.apps[a.p]={mode:'broken',label:name,onTap:way};save(name+(way==='close'?': closed when somebody opens it, and it keeps running for Android Auto and Gemini. This is a weaker lock than the other two.':': locked. Tapping it shows LockGuard’s own block page.'))}
    else setMode(o[0])};
   seg.append(b)}
- card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Can they open it?'),h('div',{class:'mute'},'Blocked: '+(c.keepPlace?'it turns grey, and tapping it shows our page':'it disappears from the phone')+'. Our block page: it stays, but tapping it always shows LockGuard’s page. Default: whatever your general rules say.')),seg));
+ const shut=mode==='block'||mode==='broken'||mode==='soft'||(mode!=='allow'&&appShut(dv,a.p));
+ says.textContent=shut===appShut(dv,a.p)?appSays(dv,a):shut?'Closed by you':'Open';
+ const two=h('div',{class:'openseg',role:'group','aria-label':'Can they open it?'});
+ for(const o of [[false,'Open'],[true,'Closed']]){const b=h('button',{type:'button',class:(o[0]?'shut':'')+(o[0]===shut?' on':''),'aria-pressed':String(o[0]===shut)},o[1]);
+  b.onclick=function(){if(o[0]===shut)return;if(o[0]){c.apps[a.p]={mode:'broken',label:name,onTap:'screen'};save(name+' is closed. Tapping it shows LockGuard’s page.')}else{ytLetThrough(dv,a.p);setMode('allow')}};two.append(b)}
+ card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500;margin-bottom:8px'},'Can they open it?'),two));
  // Asking for this one app: its kind may already rule it out.
  if(mode==='broken'||mode==='block'){const kindOff=askNow(dv).apps.indexOf(a.kind)>=0,L=(c.blockLooks||{})[a.p]||{};
   if(c.blockAppeal===false||kindOff)card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'They can’t ask for it'),h('div',{class:'mute'},c.blockAppeal===false?'Asking is off on this phone.':'No app of this kind can be asked for ('+kindName(a.kind)+').')),btn('Change','tonal',function(){appSel=null;sheetTop=0;goTo('apps','blocking')})));
   else card.append(simpleSwitch('They can ask for it','Off: its block page has no “Ask” button.',!L.noAsk,function(on){const all=JSON.parse(JSON.stringify(c.blockLooks||{})),x=all[a.p]||{};if(on)delete x.noAsk;else x.noAsk=true;if(Object.keys(x).length)all[a.p]=x;else delete all[a.p];c.blockLooks=all;save(name+(on?': they can ask for it.':': they can’t ask for it.'))}))}
- if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goTo('apps','blocking')})));
  // Its schedule: everything planned for this app (with Abe or here), each with a way to cancel it.
  const mine=(c.plans||[]).filter(function(p){return p.on!==false&&planApps(p).indexOf(a.p)>=0});
  if(mine.length){const sb=h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Its schedule ('+mine.length+')'));
@@ -206,7 +210,7 @@ function appDetailCard(dv,a,save){
  if(mode!=='block'&&mode!=='broken'){
   if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Pause'),h('div',{class:'mute'},'Closes it now, also when it is open, with a page that counts down. It opens again by itself.'),pauseRow(dv,a)));
   // 2. Time per day, with a custom amount.
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up the app closes until tomorrow. Pick a time or choose Custom.')),
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Time per day'),h('div',{class:'mute'},'When it is used up, the app closes until tomorrow.')),
    timeSelect(APP_LIMITS,st.appLimits[a.p]||0,function(m){if(m)st.appLimits[a.p]=m;else delete st.appLimits[a.p];save('Time limit for '+name+(m?': '+fmtMin(m)+' a day.':' removed.'))},1440)));
   // 3. Only at set times.
   card.append(simpleSwitch('Only at set times',sched?'Open '+bedText(sched)+'. The rest of the time its page says when it opens.':'Open only on the days and hours you choose.',!!sched||!!schedDraft[a.p],function(on){
@@ -215,16 +219,12 @@ function appDetailCard(dv,a,save){
    c.apps[a.p]={mode:'allow',label:name};save(name+': no set times.')}));
   if(sched||schedDraft[a.p])card.append(schedEditor(dv,a,save))}
  else{
-  // Blocked or looks broken: the settings that can't do anything now are shown grayed, with why and a one-tap fix.
-  const why=mode==='block'?'blocked':'locked';
-  const greyed=function(title,text){return h('div',{class:'setting',style:'opacity:.45;pointer-events:none'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},text)),h('span',{class:'chip'},'Off'))};
-  const g=h('div',{style:'border:1px dashed var(--outline);border-radius:12px;padding:6px 10px;margin:8px 0'});
-  g.append(greyed('Time per day','A daily time limit.'),greyed('Only at set times','Open only on chosen days and hours.'));
-  g.append(h('div',{class:'row',style:'align-items:center;gap:8px;margin:6px 0 4px'},h('div',{class:'grow small'},'These don’t apply: '+name+' is '+why+', so it can’t be opened at all. Allow it first to use them.'),
-   btn('Open it only at set times','tonal',function(){draftHours(a.p,null);render()}),
-   btn('Allow '+name,'tonal',function(){setMode('allow')})));
-  g.onclick=function(e){if(!e.target.closest('button'))snack(name+' is '+why+'. Tap “Allow '+name+'” to use time limits and set times.')};
-  card.append(g);if(schedDraft[a.p])card.append(schedEditor(dv,a,save))}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only at set times'),h('div',{class:'mute'},'Open on the days and hours you choose, closed the rest of the time.')),btn('Set times','tonal',function(){draftHours(a.p,null);render()})));
+  if(schedDraft[a.p])card.append(schedEditor(dv,a,save))}
+ // The rarely needed ones, folded.
+ fold(card,'app-more','More for this app',function(card){
+ card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'How it is closed'),h('div',{class:'mute',style:'margin-bottom:8px'},'Our block page: the icon stays and shows our page. Blocked: '+(c.keepPlace?'it turns grey':'it disappears from the phone')+'. Default: your general rules decide.'),seg));
+ if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goTo('apps','blocking')})));
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
   const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p);
@@ -244,21 +244,22 @@ function appDetailCard(dv,a,save){
     c.filterSkipApps=[...s2];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na;
     save(o[0]==='nonet'?'Internet off for '+name+' (it still works offline).':o[0]==='wifi'?name+': internet on Wi-Fi only.':'Internet on for '+name+'.')};
    ns.append(b)}
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Filtered: the web filter applies to it. Not filtered: it skips the filter. Wi-Fi only: no mobile data. Off: it cannot go online but still works offline. Set hours: Internet → Internet for apps.'+(lockedOff?' Locked, so it is offline now: turn on “Keep internet on while locked” below to change this.':''))),ns))}
+  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Off: it still opens, but cannot go online.'+(lockedOff?' Locked, so it is offline now: turn on “Keep internet on while locked” below to change this.':''))),ns))}
  // 4a. A locked app is offline by default (so nothing can load in it); this keeps one online (Google, for Android Auto and the Assistant).
- if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser&&((c.apps||{})[a.p]||{}).mode==='broken')card.append(simpleSwitch('Keep internet on while locked','A locked app is offline by default, so nothing can load in it, even something already on its way. Turn this on for an app that must stay online while locked, for example Google, so Android Auto and the Assistant keep working.',
+ if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser&&((c.apps||{})[a.p]||{}).mode==='broken')card.append(simpleSwitch('Keep internet on while locked','For example Google, so Android Auto keeps working.',
   (c.lockedInternet||[]).indexOf(a.p)>=0,function(on){const s=new Set(c.lockedInternet||[]);if(on)s.add(a.p);else s.delete(a.p);c.lockedInternet=[...s];save(name+(on?' keeps its internet while locked.':' goes offline while locked.'))}));
  // 4b. Its own Update button: the new version it hands to LockGuard goes in at once (otherwise it waits for you).
- if(!a.s&&!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(simpleSwitch('May update itself','When '+name+'\'s own Update button downloads a new version, it installs at once. Off: the new version waits for you (you get a request here, or they enter a one-time code). Only a real update of this same app is let through.',
+ if(!a.s&&!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(simpleSwitch('May update itself','Off: a new version waits for your OK.',
   (c.selfUpdateApps||[]).indexOf(a.p)>=0,function(on){const s=new Set(c.selfUpdateApps||[]);if(on)s.add(a.p);else s.delete(a.p);c.selfUpdateApps=[...s];save(name+(on?' may update itself.':': updates wait for you.'))}));
  // 5. Websites blocked inside this app (the same list as Websites → Sites blocked in single apps).
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'Websites blocked in this app'),
-  h('div',{class:'mute'},'Sites '+name+' may not open, also inside its own built-in browser (for example youtube.com). Every other app keeps them. The same list is on the Websites page.'),appSitesEditor(dv,a.p,name,save)));
+  h('div',{class:'mute'},'Only '+name+' cannot open them. Other apps still can.'),appSitesEditor(dv,a.p,name,save)));
  // 6. Uninstall.
  if(!a.s&&!a.prot&&dv.packages.some(function(x){return x.p===a.p}))card.append(h('div',{class:'row',style:'margin-top:10px'},btn('Uninstall','danger',async function(){
   if(!confirm('Uninstall '+name+' from '+dv.name+'? This removes the app and its data from the phone.'))return;
   await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:a.p}});
   snack('Uninstall queued. The phone does it at its next check-in.');load()})));
+ card.append(h('div',{class:'mute small mono',style:'word-break:break-all;margin-top:10px'},a.p))});
  return card}
 function essApps(box,dv){
  const c=dv.config;

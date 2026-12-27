@@ -380,9 +380,9 @@ function renderHomeNew(m,d){
   if(fix)q.append(h('div',{class:'mute small',style:'margin-top:8px'},'Last found '+ago(lastFix.at)+': ',h('a',{href:'https://maps.google.com/?q='+fix.lat+','+fix.lon,target:'_blank',rel:'noopener'},'open the map ↗')))}
  parts.quick=q;
  // 3. Today.
- const usage=d.usage||{},days=Object.keys(usage).sort().reverse(),st=(d.config||{}).screenTime||{};
- if(days.length){
-  const today=usage[days[0]],limit=st.dailyLimit||0;
+ const today=todayUse(d),st=(d.config||{}).screenTime||{};
+ if(today){
+  const limit=st.dailyLimit||0;
   const t=h('div',{class:'card'},h('h2',null,'Screen time today'),h('div',{class:'hero'},fmtMin(today.total)),h('div',{class:'mute'},limit?'of '+fmtMin(limit)+' allowed':'No daily limit set'));
   if(limit)t.append(h('div',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*today.total/limit))+'%'})));
   const top=(today.apps||[]).slice(0,3);

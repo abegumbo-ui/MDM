@@ -62,7 +62,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     [["safeBootDisabled", "debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], [["debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], ["safeBootDisabled"]]]);
   assert.deepEqual(run("SIMPLE_KINDS"), SITE_KINDS, "the kinds of sites are named as in the plans");
   const home = tryRender("simple look, home", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()");
-  for (const w of ["Apps", "Internet", "Pictures", "YouTube", "Time", "All settings", "around the filter"]) assert.ok(home.includes(w), "the simple page has " + w);
+  for (const w of ["Apps", "Websites", "Pictures", "YouTube", "Time", "All settings", "around the filter", "Right now", "Give more time"]) assert.ok(home.includes(w), "the simple page has " + w);
   for (const p of ["ask", "all"]) tryRender("simple look, " + p, "openSimple('" + p + "')");
   // Its first line leads to the plans; with a plan it says which one, and what the parent changed since.
   assert.ok(home.includes("Choose one: it sets the whole phone"), "a phone without a plan: the simple page offers one");
@@ -88,6 +88,8 @@ test("every dashboard page, group and tab opens without an error", async () => {
       tryRender("simple look, " + p + " " + v, "render()");
     }
   }
+  // An app the parent closes counts as closed at once, not only after the phone checked in; and open again the same way.
+  assert.deepEqual(run("(function(){const d={applied:{hide:['b']},config:{apps:{a:{mode:'broken'},b:{mode:'allow'}}}};return [appShut(d,'a'),appShut(d,'b'),appShut(d,'c')]})()"), [true, false, false]);
   // Undo: only what this change changed goes back; what was changed later on something else stays.
   const back = run("(function(){var a={x:1,list:[1,2],o:{p:1,q:2}},b={x:1,list:[2],o:{q:3},y:true};return mergePatch(b,a)})()");
   assert.deepEqual(back, { list: [1, 2], o: { p: 1, q: 2 }, y: null }, "the way back of a change");
@@ -97,6 +99,9 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   seen.list = tryRender("device list", "tab='devices';openId=null;openBrowserId=null;openWinId=null;render()");
   for (const page of ["codes", "settings", "clients", "audit", "templates"]) seen[page] = tryRender(page, `tab='${page}';openId=null;render()`);
   // The first time a phone is opened its page goes back to its start (the home): open it once, then visit every group.
+  // Only what was used today is called today: an older report is not.
+  assert.doesNotMatch(tryRender("phone home, last report is old", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()"), /Screen time today/);
+  vm.runInContext("var __tz=(devices[0].info||{}).tz;devices[0].usage[new Date(Date.now()+(__tz==null?-new Date().getTimezoneOffset():__tz)*60000).toISOString().slice(0,10)]=Object.values(devices[0].usage)[0]", ctx);
   seen.home = tryRender("phone home (new look)", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()");
   seen.server = tryRender("server page", "tab='server';openId=null;render()");
   seen.badgeCloudflare = reg.get("srv").textContent;

@@ -35,8 +35,8 @@ function setSimpleApps(c,v){
  if(v==='all')c.blockAppGroups=[];
  if(v==='some'&&!(c.blockAppGroups||[]).length)c.blockAppGroups=['around','social','dating']}
 let simpleFind='',simpleBy='all'; // the search on the Apps page; 'all' (A to Z) or 'kind'
-/** Is it closed on this phone right now, whatever closes it? */
-function appShut(d,p){const r=d.applied||{};return (r.hide||[]).indexOf(p)>=0||(r.crashApps||[]).indexOf(p)>=0}
+/** Is it closed, whatever closes it? What the parent chose for this app counts at once, before the phone has picked it up. */
+function appShut(d,p){const r=d.applied||{},own=((d.config||{}).apps||{})[p]||{};if(own.mode==='block'||own.mode==='broken')return true;if(own.mode==='allow'&&!own.schedule&&!own.until)return false;return (r.hide||[]).indexOf(p)>=0||(r.crashApps||[]).indexOf(p)>=0}
 /** Why, in a few words: "Closed by you", "New: waits for you", "Closed: Browsers". */
 function appSays(d,a){
  const c=d.config,own=(c.apps||{})[a.p]||{},r=d.applied||{};
@@ -44,6 +44,9 @@ function appSays(d,a){
  if((r.pending||[]).indexOf(a.p)>=0)return 'New: waits for your OK';
  if(appShut(d,a.p))return own.mode==='block'||own.mode==='broken'?'Closed by you':(c.blockAppGroups||[]).indexOf(a.kind)>=0?'Closed: '+kindName(a.kind):'Closed';
  const t=appTimeWords(d,a.p);if(own.until)t.unshift('Open until '+hhmm(own.until));return t.length?t.join(' · '):'Open'}
+/** The apps a parent can open and close, and how many are closed. */
+function simpleApps(d){return (d.packages||[]).filter(function(a){return a.p!=='com.familymdm.agent'&&!a.prot&&!a.protected})}
+function appsLine(d){const all=simpleApps(d),n=all.filter(function(a){return appShut(d,a.p)}).length;return simpleAppsNow(d.config)==='pick'?'Only the ones I pick':!all.length?'No apps reported yet':n?n+' closed, '+(all.length-n)+' open':'All open'}
 /** Opens or closes one app. Closed = it stays where it is and shows our page. */
 function setAppOpen(d,a,on){
  const c=d.config;c.apps=Object.assign({},c.apps);
@@ -55,11 +58,11 @@ function simpleAppLine(d,a){
 /** At the end of its line: a switch while it opens. A blocked app has no switch, it says what somebody sees who taps it. */
 function appEnd(d,a,go){
  if(!appShut(d,a.p))return sw(true,function(on){return setAppOpen(d,a,on)});
- const b=h('button',{type:'button',class:'shuttag'},((d.applied||{}).crashApps||[]).indexOf(a.p)>=0?'Blocked by our screen':'Hidden from the phone');b.onclick=go;return b}
+ const b=h('button',{type:'button',class:'shuttag'},((d.applied||{}).crashApps||[]).indexOf(a.p)>=0||((d.config.apps||{})[a.p]||{}).mode==='broken'?'Blocked by our screen':'Hidden from the phone');b.onclick=go;return b}
 function simpleAppsPage(box,d){
- const c=d.config,cur=simpleAppsNow(c),apps=(d.packages||[]).filter(function(a){return a.p!=='com.familymdm.agent'&&!a.prot&&!a.protected}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
+ const c=d.config,cur=simpleAppsNow(c),apps=simpleApps(d).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
  const closed=apps.filter(function(a){return appShut(d,a.p)}).length;
- box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Switch one off to block it. Tap any app to open it again, or for limits, hours and a pause.'));
+ box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Tap an app to set its time or pause it.'));
  const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app',value:simpleFind}),lists=h('div');
  const seg=h('div',{class:'seg'});for(const o of [['all','All apps'],['kind','By kind']]){const b=h('button',{type:'button',class:simpleBy===o[0]?'on':''},o[1]);b.onclick=function(){simpleBy=o[0];render()};seg.append(b)}
  const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
@@ -90,7 +93,7 @@ function simpleAppsPage(box,d){
  if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
 /* ----- internet ----- */
-const SIMPLE_WEB=[['none','No websites','No browser and no web pages inside apps. The apps themselves keep working.'],['allow','Only sites I allow','Anything else can be asked for.'],['filter','Filtered','You choose which kinds of sites are closed.'],['open','Open','Only adult sites are closed.']];
+const SIMPLE_WEB=[['none','No websites','No browser and no web pages inside apps. The apps themselves keep working.'],['allow','Only sites I allow','Anything else can be asked for.'],['filter','Filtered','You choose which kinds of sites are closed.'],['open','Open, except adult sites','']];
 /** The kinds of sites, as the plans name them (SITE_KINDS in plans.js). */
 const SIMPLE_KINDS=[['adult','Adult'],['gambling','Gambling'],['drugs','Drugs'],['scams','Scams'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video'],['dating','Dating']];
 const SIMPLE_BAD=['adult','gambling','drugs','scams','piracy'];
@@ -173,13 +176,22 @@ function simpleMore(box,text,go){const b=h('button',{type:'button',class:'ctl sl
 /* ----- the page itself ----- */
 const wordOf=function(list,v,other){const o=list.find(function(x){return x[0]===v});return o?o[1]:other};
 const SIMPLE_ROWS=[
- ['apps','apps','Apps','apps',function(d){return wordOf(SIMPLE_APPS,simpleAppsNow(d.config),'')},simpleAppsPage,'Which apps open on this phone?'],
- ['web','globe','Internet','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
+ ['apps','apps','Apps','apps',appsLine,simpleAppsPage,'Which apps open on this phone?'],
+ ['web','globe','Websites','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
  ['pics','image','Pictures','browser',function(d){return wordOf(SIMPLE_PICS,simplePicsNow(d.config),picturesLine(d.config))},simplePicsPage,'What shows on web pages?'],
  ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,simpleYtNow(d.config),'')},simpleYtPage,'What plays?'],
  ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
 /** What they asked for, in a word each: the app or the site. */
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}
+/** How long the phone was used today and on what, and the buttons for right now. */
+function simpleToday(col,d){
+ const u=todayUse(d),limit=(d.config.screenTime||{}).dailyLimit||0,box=h('div');renderRightNow(box,d,true);
+ const card=box.children[0];
+ if(u&&can('time')){
+  const top=(u.apps||[]).slice(0,3),b=h('button',{type:'button',class:'todayuse'},h('span',{class:'mute'},'Used today'),h('span',{class:'hero'},fmtMin(u.total)),
+   limit?h('span',{class:'mute'},'of '+fmtMin(limit)):null,top.length?h('span',{class:'mute small'},top.map(function(a){return (a.l||a.p)+' '+fmtMin(a.m)}).join(' · ')):null);
+  b.onclick=function(){goTo('time','main');window.scrollTo(0,0)};col.append(h('div',{class:'card'},b))}
+ col.append(card)}
 function renderSimple(m,d){
  const col=h('div',{class:'simple'});
  const back=function(){const b=h('button',{type:'button',class:'btn tonal'},'‹ '+d.name);b.onclick=function(){openSimple('')};return h('div',{class:'row',style:'margin-bottom:14px'},b)};
@@ -188,7 +200,7 @@ function renderSimple(m,d){
  if(simplePage==='ask'){col.append(back(),h('h1',{class:'ptitle',style:'margin-bottom:14px'},'Requests'));renderAppRequests(col,d);siteRequestsCard(col,d);if(!simpleAsks(d).length)col.append(h('div',{class:'mute'},'Nothing is waiting for you.'));return}
  const page=SIMPLE_ROWS.find(function(r){return r[0]===simplePage});
  if(page&&can(page[3])){col.append(back(),h('h1',{class:'ptitle'},page[2]),h('div',{class:'mute',style:'margin:2px 0 14px'},page[6]));page[5](col,d);return}
- let seen=true;try{seen=!!localStorage.getItem('simpleSeen')}catch(e){}
+ let seen=true;try{seen=!!localStorage.getItem('simpleSeen')||['new','legacy'].indexOf(localStorage.getItem('uiMode2'))<0}catch(e){}
  if(!seen){const done=function(){try{localStorage.setItem('simpleSeen','1')}catch(e){}};
   col.append(h('div',{class:'card'},h('h2',null,'This page is simpler now'),h('div',{class:'mute'},'Everything from before is still here, under All settings.'),
    h('div',{class:'row',style:'margin-top:12px;justify-content:flex-start'},btn('OK','',function(){done();render()}),btn('Go back to the old page','tonal',function(){done();let old='legacy';try{old=localStorage.getItem('uiMode2')==='new'?'new':'legacy'}catch(e){}setUiMode(old)}))))}
@@ -201,6 +213,7 @@ function renderSimple(m,d){
  const pb=healthProblems(d),bad=pb.filter(function(x){return x.level==='bad'}).length;
  if(pb.length)line(bad?'bad':'',bad?bad+(bad===1?' thing needs fixing':' things need fixing'):'Something to look at',pb[0].what,function(){goTo('safety','health')});
  col.append(wait);
+ simpleToday(col,d);
  simpleLocks(col,d);
  const list=h('div',{class:'ctls'});
  if(!d.isBrowser&&!d.isWindows&&(d.plan||canPlan())){
@@ -212,7 +225,6 @@ function renderSimple(m,d){
   const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon(r[1],'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},r[2]),h('span',{class:'mute'},r[4](d))),h('span',{class:'mute'},'›'));
   b.onclick=function(){openSimple(r[0])};list.append(b)}
  col.append(list);
- fold(col,'simple-now','Right now: pause, give time, lock',function(x){renderRightNow(x,d)});
  lastChangeLine(col,d);
  simpleMore(col,'All settings',function(){openSimple('all')})}
 
