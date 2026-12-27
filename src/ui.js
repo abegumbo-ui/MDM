@@ -310,7 +310,7 @@ async function load(){
  const got=await Promise.all([call('GET','/api/state'),askList('/api/devices',DEVICES),askList('/api/browsers',BROWSERS),askList('/api/windevices',WINDEVICES)]);
  state=got[0];devices=got[1];browsers=got[2];windevices=got[3];
  for(const b of browsers)b.isBrowser=true;
- if(state.session.role==='admin')clients=await call('GET','/api/clients');
+ if(state.session.role==='admin'&&!state.session.answerOnly)clients=await call('GET','/api/clients');
  render();
  call('GET','/api/latest-agent').then(function(r){if(JSON.stringify(r.latest)!==JSON.stringify(latest)){latest=r.latest;render()}}).catch(function(){})}
 async function saveConfigFor(d,msg){
@@ -373,7 +373,7 @@ function applyWide(){try{const v=document.querySelector('meta[name=viewport]');i
 applyWide();
 /** The bottom tabs on a phone: the places used most; the rest is one tap away under More. (Hidden on a computer.) */
 function renderTabbar(){
- const el=document.getElementById('tabbar');if(!el||!state)return;el.textContent='';
+ const el=document.getElementById('tabbar');if(!el||!state)return;el.textContent='';if(state.session&&state.session.answerOnly){el.style.display='none';return}
  const d=tab==='devices'&&openId?devices.find(function(x){return x.id===openId}):null;
  try{document.body.classList.toggle('insec',!!d&&!!deviceSection&&deviceSection!=='overview')}catch(e){}
  const add=function(icon,label,on,n,go){const b=h('button',{type:'button',class:on?'on':''},svgIcon(icon,'currentColor'),h('span',null,label));if(n)b.append(h('span',{class:'badge'},String(n)));b.onclick=go;el.append(b)};
@@ -496,6 +496,7 @@ function renderPage(){
  // Inside the phone app (its Administrator screen): just this phone, nothing else, and Close instead of Sign out.
  const inApp=state.session&&state.session.phone;
  if(inApp){tab='devices';openId=inApp;openBrowserId=null;openWinId=null;document.body.classList.add('in-app')}
+ if(state.session&&state.session.answerOnly){renderAnswerPage(document.getElementById('main'));return}
  curViewKey=viewKey();
  renderBar();
  const toolsBox=document.getElementById('tools');if(toolsBox)toolsBox.textContent=''; // the phone's page puts pause/play and the search here

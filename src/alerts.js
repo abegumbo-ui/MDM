@@ -306,7 +306,7 @@ export async function auditList(env) {
 
 /** A plain-English line for an admin or client action, or null for ones not worth recording. */
 export function describeChange(method, path, body) {
-  if (path === "/api/helpers" && method === "POST") return { text: `Added another parent's login "${(body && body.loginName) || ""}"${body && body.viewOnly ? " (view only)" : ""}` };
+  if (path === "/api/helpers" && method === "POST") return { text: `Added another parent's login "${(body && body.loginName) || ""}"${body && body.viewOnly ? " (view only)" : body && body.answerOnly ? " (only answers requests)" : ""}` };
   if (/^\/api\/helpers\/[^/]+$/.test(path) && method === "DELETE") return { text: "Removed another parent's login " + path.split("/").pop() };
   const m = /^\/api\/(devices|browsers|windevices)\/([0-9a-f]+)(\/[a-z-]+)?$/.exec(path);
   const target = m ? { kind: m[1], id: m[2] } : null;
@@ -320,6 +320,7 @@ export function describeChange(method, path, body) {
   if (path === "/api/codes" && method === "POST") return { text: `Made a "${String((body && body.type) || "?").slice(0, 20)}" code`, target: null };
   if (path === "/api/clients" && method === "POST") return { text: "Created a client account", target: null };
   if (/^\/api\/clients\//.test(path) && method === "DELETE") return { text: "Deleted a client account", target: null };
+  if (path === "/api/time-shares") return { text: "Changed the time several phones share", target: null };
   if (path === "/api/logo") return { text: method === "DELETE" ? "Removed the logo" : "Changed the logo", target: null };
   if (path.startsWith("/api/2fa/")) return { text: "Changed two-step login", target: null };
   if (path === "/api/alerts") return { text: "Changed alert settings", target: null };

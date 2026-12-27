@@ -117,6 +117,38 @@ function renderDayLimits(m,dv){
  card.append(h('div',{class:'row',style:'margin-top:8px'},sel),holder);
  m.append(card)}
 
+/** Time → one daily limit for several phones of the same child. */
+function shareOf(d){return ((state&&state.shares)||[]).find(function(s){return s.phones.indexOf(d.id)>=0})}
+/** {used, limit, text}: what the phones used together today. */
+function shareToday(s){
+ const w=new Date().getDay(),limit=s.days&&s.days[w]!=null?s.days[w]:s.minutes,list=devices.filter(function(x){return s.phones.indexOf(x.id)>=0}).map(function(x){return {n:x.name,m:(todayUse(x)||{}).total||0}});
+ const used=list.reduce(function(n,x){return n+x.m},0);
+ return {used:used,limit:limit,text:fmtMin(used)+(limit?' of '+fmtMin(limit):', no limit today'),each:list.map(function(x){return x.n+' '+fmtMin(x.m)}).join(' · ')}}
+function renderPhoneShare(m,dv){
+ if(dv.isWindows||dv.isBrowser||state.session&&state.session.phone)return;
+ const now=shareOf(dv),card=h('div',{class:'card'},h('h2',null,'One limit for several phones'),h('div',{class:'mute'},'The minutes count together. When they are used up, all of them lock.'));
+ const rest=devices.filter(function(x){return x.id!==dv.id&&(!oldPhone(x)||now&&now.phones.indexOf(x.id)>=0)});
+ if(!rest.length){card.append(h('div',{class:'mute small',style:'margin-top:10px'},'This needs a second phone or tablet here.'));m.append(card);return}
+ if(now){const t=shareToday(now);card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Today: '+t.text),t.limit?h('div',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*t.used/t.limit))+'%'})):h('span'),h('div',{class:'mute small',style:'margin-top:6px'},t.each))}
+ const save=async function(list,msg){const r=await call('PUT','/api/time-shares',{list:list});state.shares=r.shares;snack(msg);render()};
+ const picked=new Set(now?now.phones:[]);let minutes=now?now.minutes:120;
+ card.append(h('h3',null,dv.name+' shares its time with'));
+ const grid=h('div',{class:'ckgrid'});
+ for(const x of rest){const other=shareOf(x),busy=other&&other!==now,cb=h('input',{type:'checkbox'});cb.checked=picked.has(x.id);cb.disabled=!!busy;cb.onchange=function(){if(cb.checked)picked.add(x.id);else picked.delete(x.id)};
+  grid.append(h('label',null,cb,h('span',null,x.name,busy?h('span',{class:'mute small'},' (shares with another)'):null)))}
+ card.append(grid);
+ const dm=dayMinutes(now&&now.days);
+ card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Together, each day'),h('div',{class:'mute small'},'A phone’s own limit still counts too.')),
+   timeSelect([[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours']],minutes,function(v){minutes=v},1440)),
+  h('details',{class:'more',style:'margin-top:8px'},h('summary',null,'Different on some days'+(now&&now.days?': '+dayMinutesText(now.days):'')),dm));
+ card.append(h('div',{class:'row',style:'margin-top:14px'},btn(now?'Save':'Share the time','',async function(){
+   const phones=[dv.id].concat([...picked].filter(function(x){return x!==dv.id}));if(phones.length<2){snack('Tick at least one other phone.',1);return}
+   const days=dm.get(),w=new Date().getDay(),limit=days&&days[w]!=null?days[w]:minutes,used=devices.filter(function(x){return phones.indexOf(x.id)>=0}).reduce(function(n,x){return n+((todayUse(x)||{}).total||0)},0);
+   if(limit&&used>=limit&&!confirm('Together they were already used '+fmtMin(used)+' today, so they lock right away until midnight. Go on?'))return;
+   await save((state.shares||[]).filter(function(s){return s!==now}).concat([{id:now?now.id:'',phones:phones,minutes:minutes,days:days}]),fmtMin(minutes)+' a day together. The phones pick it up '+pickup()+'.')}),
+  now?btn('Stop sharing','outline',function(){return save((state.shares||[]).filter(function(s){return s!==now}),'Each phone counts for itself again.')}):null));
+ card.append(h('div',{class:'mute small',style:'margin-top:10px'},'The phones hear about each other when they check in, so used at the same time they can run a few minutes over.'));
+ m.append(card)}
 /** Time → apps that share one allowance: "all games together 1 hour a day". */
 function renderSharedTime(m,dv){
  if(dv.isWindows||dv.isBrowser)return;
@@ -567,16 +599,16 @@ function renderTemplateCard(m,dv){
  m.append(card)}
 /* ---------- Settings: other parents ---------- */
 function renderHelpers(m){
- const card=h('div',{class:'card'},h('h2',null,'Other parents'),h('div',{class:'mute'},'Give another parent their own login to the same phones. “View only” can look but not change. Every change shows who made it.'));
+ const card=h('div',{class:'card'},h('h2',null,'Other parents'),h('div',{class:'mute'},'Give another parent their own login to the same phones. Every change shows who made it.'));
  const box=h('div',{style:'margin-top:10px'},h('div',{class:'mute'},'Loading…'));card.append(box);
  const draw=function(){call('GET','/api/helpers').then(function(list){box.textContent='';
   if(!list.length)box.append(h('div',{class:'mute small'},'No other logins yet.'));
-  for(const x of list)box.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x.name+' · login name '+x.id),h('span',{class:'chip'},x.viewOnly?'View only':'Full'),btn('Remove','danger',async function(){if(!confirm('Remove the login "'+x.id+'"? They are signed out at once.'))return;await call('DELETE','/api/helpers/'+x.id);draw()})));
+  for(const x of list)box.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x.name+' · login name '+x.id),h('span',{class:'chip'},x.viewOnly?'Only looks':x.answerOnly?'Only answers requests':'Everything'),btn('Remove','danger',async function(){if(!confirm('Remove the login "'+x.id+'"? They are signed out at once.'))return;await call('DELETE','/api/helpers/'+x.id);draw()})));
  }).catch(function(e){box.textContent='';box.append(h('div',{class:'mute'},e.message))})};
  const name=h('input',{type:'text',placeholder:'Name, e.g. Sarah',style:'flex:1;min-width:120px'}),login=h('input',{type:'text',placeholder:'Login name',style:'flex:1;min-width:120px'}),pw=h('input',{type:'password',placeholder:'Password (8 or more)',style:'flex:1;min-width:140px'});
- const vo=h('input',{type:'checkbox'});
- card.append(h('div',{class:'row',style:'margin-top:12px;flex-wrap:wrap'},name,login,pw,h('label',{class:'row',style:'cursor:pointer'},vo,'View only'),btn('Add login','',async function(){
-  try{await call('POST','/api/helpers',{name:name.value.trim(),loginName:login.value.trim().toLowerCase(),password:pw.value,viewOnly:vo.checked});snack('Added. They sign in at this same address with their login name and password.');name.value='';login.value='';pw.value='';draw()}catch(e){snack(e.message,1)}})));
+ let may='full';const kinds=h('div',{style:'margin-top:12px'}),paintKinds=function(){kinds.textContent='';kinds.append(choiceList([['full','Everything','Sees and changes everything you do, except these logins and two-step sign-in.'],['answer','Only answers requests','Sees only what the children ask for, and says yes or no. No settings, no history. For phones, not computers.'],['look','Only looks','Sees everything, changes nothing.']],may,function(v){may=v;paintKinds()},'What may they do?'))};paintKinds();
+ card.append(h('h3',null,'Add a login'),h('div',{class:'row',style:'margin-top:12px;flex-wrap:wrap'},name,login,pw),kinds,h('div',{class:'row',style:'margin-top:12px'},btn('Add login','',async function(){
+  try{await call('POST','/api/helpers',{name:name.value.trim(),loginName:login.value.trim().toLowerCase(),password:pw.value,viewOnly:may==='look',answerOnly:may==='answer'});snack('Added. They sign in at this same address with their login name and password.');name.value='';login.value='';pw.value='';draw()}catch(e){snack(e.message,1)}})));
  draw();m.append(card)}
 
 function renderTemplates(m){

@@ -112,6 +112,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Set days and hours","time","limits","Everything that only works at set times, in one list. Tap one to change it."],
 ["Apps that do not count","time","limits","Their time is not taken off the daily limit: maps, for example."],
 ["Shared time for app groups","time","limits","For example all games together, 1 hour a day. When it is used up they all close until midnight."],
+["One limit for several phones","time","limits","The minutes count together. When they are used up, all of them lock."],
 ["Limits for each day of the week","time","limits","Give some days a different amount: more on Sunday, less on school nights. \"Usual\" keeps the normal limit that day; \"No limit\" means no limit at all that day."],
 ["Focus times","time","limits","On the days and hours you pick, only calls and the apps you choose open. It starts and ends by itself, with or without internet."],
 ["Earn extra time","time","limits","Chores worth some minutes. They tap “I did a chore” on the phone, it comes here as a request, and one tap gives the time."],

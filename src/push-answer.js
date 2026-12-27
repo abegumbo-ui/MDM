@@ -8,17 +8,28 @@ const DAY = 24 * 3600 * 1000;
 const words = (m) => (m >= 1440 && m % 1440 === 0 ? m / 1440 + (m === 1440 ? " day" : " days") : m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
 const hostOf = (u) => { try { return new URL(u).hostname.toLowerCase().replace(/^www\./, ""); } catch { return ""; } };
 
-/** What the first button of a request does, or null when it takes a choice (then the notification only opens the Requests page). */
-export function quickAnswer(kind, r) {
-  const m = r.minutes || 0;
+/**
+ * What the first button of a request does, or null when it takes a choice (then the notification only opens the Requests page).
+ * full: on a page, where the video or channel can be looked at first. forMin: allowed for that long instead of what was asked.
+ */
+export function quickAnswer(kind, r, full = false, forMin = 0) {
+  const m = forMin || r.minutes || 0;
   if (kind === "site") {
     const host = hostOf(r.url);
-    if (!host || /(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host)) return null; // a video or a channel: looked at first
-    return { yes: m ? "Allow " + words(m) : "Allow", host, minutes: m, done: host + " is allowed" + (m ? " for " + words(m) : "") + "." };
+    if (!host) return null;
+    if (/(^|\.)(youtube\.com|youtu\.be|youtube-nocookie\.com)$/.test(host)) {
+      if (!full) return null; // a video or a channel: looked at first
+      const ch = /^https?:\/\/(?:www\.|m\.)?youtube\.com\/(@[A-Za-z0-9._-]{3,30})(?:\/|$)/.exec(r.url), vid = /^https?:\/\/(?:www\.|m\.)?(?:youtube\.com\/(?:watch\?(?:.*&)?v=|shorts\/|embed\/|live\/)|youtu\.be\/)[A-Za-z0-9_-]{11}/.test(r.url);
+      const say = { yes: m ? "Allow " + words(m) : "Allow", timed: true, minutes: m, done: (ch ? "The channel" : "The video") + " is allowed" + (m ? " for " + words(m) : "") + "." };
+      if (ch) { const id = ch[1].toLowerCase(); return { ...say, site: ["youtube:" + id, { type: "youtube", kind: "channel", id, url: "https://www.youtube.com/" + id, label: id, blockImages: false, installable: false }] }; }
+      return vid ? { ...say, site: ["exact:youtube.com:" + Date.now(), { type: "exact", url: r.url, label: "YouTube video", blockImages: false, installable: true }] } : null;
+    }
+    return { yes: m ? "Allow " + words(m) : "Allow", timed: true, site: ["domain:" + host, { type: "domain", url: host, label: host, blockImages: false, installable: true }], minutes: m, done: host + " is allowed" + (m ? " for " + words(m) : "") + "." };
   }
-  if (r.kind === "time") return { yes: "Give " + words(m || 15), command: "addTime", minutes: m || 15, done: "They get " + words(m || 15) + " more." };
-  if (r.kind === "store" && !r.pkg) return { yes: "Open " + words(m || 60), command: "openStore", minutes: m || 60, done: "The Play Store opens for " + words(m || 60) + "." };
-  if (r.kind === "app" && r.pkg && !/youtube/i.test(r.pkg)) return { yes: m ? "Allow " + words(m) : "Allow", app: true, minutes: m, done: (r.label || r.pkg) + " is allowed" + (m ? " for " + words(m) : "") + "." };
+  if (r.kind === "time") return { yes: "Give " + words(m || 15), timed: true, command: "addTime", minutes: m || 15, done: "They get " + words(m || 15) + " more." };
+  if (r.kind === "store" && !r.pkg) return { yes: "Open " + words(m || 60), timed: true, command: "openStore", minutes: m || 60, done: "The Play Store opens for " + words(m || 60) + "." };
+  if (r.kind === "chore" && r.minutes) return { yes: "Give " + words(r.minutes), command: "addTime", minutes: r.minutes, done: "They get " + words(r.minutes) + " more." };
+  if (r.kind === "app" && r.pkg && !/youtube/i.test(r.pkg)) return { yes: m ? "Allow " + words(m) : "Allow", timed: true, app: true, minutes: m, done: (r.label || r.pkg) + " is allowed" + (m ? " for " + words(m) : "") + "." };
   return null;
 }
 
@@ -44,11 +55,17 @@ export async function answerPush(env, b, subs, api, now = Date.now()) {
   const person = await pushPerson(env, (subs || []).find((x) => b && x.endpoint === b.endpoint));
   const item = person && ((await env.STATE.get("pushlog", "json")) || []).find((x) => x.id === b.id);
   if (!item || !item.ask || !same(item.ask.token, b.token) || now - item.at > DAY || !["yes", "no"].includes(b.answer)) return no(403, "This can only be answered on the dashboard.");
-  const { dev, kind, key } = item.ask, d = await env.STATE.get("device:" + dev, "json");
+  return answerRequest(env, { ...item.ask, answer: b.answer }, api, person, now);
+}
+
+/** The answer itself: {dev, kind, key, answer, minutes, full}. The person was checked before. */
+export async function answerRequest(env, { dev, kind, key, answer, minutes = 0, full = false }, api, person, now = Date.now()) {
+  const no = (status, said) => ({ status, said });
+  const d = await env.STATE.get("device:" + dev, "json");
   const list = d && freshRequests(kind === "site" ? d.siteRequests : d.appRequests, now, d.info && d.info.tz);
   const r = list && list.find((x) => (kind === "site" ? x.url : x.key) === key);
   if (!r) return no(410, "This was already answered, or it is too old.");
-  const base = "/api/devices/" + dev, yes = b.answer === "yes", q = quickAnswer(kind, r);
+  const base = "/api/devices/" + dev, yes = answer === "yes", q = quickAnswer(kind, r, full, Number.isInteger(minutes) && minutes > 0 ? Math.min(minutes, 43200) : 0);
   if (yes) {
     if (!q) return no(409, "Open the dashboard to answer this one.");
     let res;
@@ -58,11 +75,11 @@ export async function answerPush(env, b, subs, api, now = Date.now()) {
       const over = (old, entry) => ({ ...Object.fromEntries(Object.keys(old || {}).map((k) => [k, null])), ...entry }); // in place of what was there
       const patch = q.app
         ? { apps: { [r.pkg]: over((c.apps || {})[r.pkg], { mode: "allow", label: r.label || r.pkg, ...until }) } }
-        : { sites: { ["domain:" + q.host]: over((c.sites || {})["domain:" + q.host], { type: "domain", url: q.host, label: q.host, blockImages: false, installable: true, ...until }) } };
+        : { sites: { [q.site[0]]: over((c.sites || {})[q.site[0]], { ...q.site[1], ...until }) } };
       res = await api("PUT", base + "/config", { __mergePatch: patch }, person);
     }
     if (!res.ok) return no(res.status, (await res.json().catch(() => ({}))).error || "That did not work. Open the dashboard to answer.");
   }
-  const gone = await api("DELETE", base + (kind === "site" ? "/site-requests?url=" : "/app-requests?key=") + encodeURIComponent(key) + "&answer=" + b.answer + (yes && q.command ? "&minutes=" + q.minutes : ""), null, person);
+  const gone = await api("DELETE", base + (kind === "site" ? "/site-requests?url=" : "/app-requests?key=") + encodeURIComponent(key) + "&answer=" + answer + (yes && q.command ? "&minutes=" + q.minutes : ""), null, person);
   return gone.ok ? no(200, yes ? q.done : "You said no.") : no(gone.status, "That did not work. Open the dashboard to answer.");
 }

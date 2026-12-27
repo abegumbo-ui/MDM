@@ -190,6 +190,7 @@ function simpleToday(col,d){
    limit?h('span',{class:'mute'},'of '+fmtMin(limit)):null,limit?h('span',{class:'meter'},h('i',{style:'width:'+Math.min(100,Math.round(100*u.total/limit))+'%'})):null,
    top.length?h.apply(null,['span',{class:'topapps'}].concat(top.map(function(a){return h('span',{title:a.l||a.p},appIconEl(a,26),fmtMin(a.m))}))):null);
   b.onclick=function(){goTo('time','main');window.scrollTo(0,0)};hero.append(b)}
+ const sh=shareOf(d);if(sh&&can('time')){const t=shareToday(sh);hero.append(h('div',{class:'mute',style:'margin:8px 0 12px'},'Together with '+devices.filter(function(x){return x.id!==d.id&&sh.phones.indexOf(x.id)>=0}).map(function(x){return x.name}).join(', ')+': '+t.text))}
  for(const x of rest)hero.append(x);col.append(hero)}
 function renderSimple(m,d){
  const col=h('div',{class:'simple'});

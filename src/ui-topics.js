@@ -88,6 +88,7 @@ const TOPICS=[
  ['time','focus','school','Focus times','time','limits','Only calls and a few apps, every week',function(m,d){renderFocusTimes(m,d)}],
  ['time','days','clock','A limit for each day','time','limits','More on Sunday, less on school nights',function(m,d){renderDayLimits(m,d)}],
  ['time','shared','apps','One limit for several apps','time','limits','They share the same minutes',function(m,d){renderSharedTime(m,d)}],
+ ['time','phones','device','One limit for several phones','time','limits','A phone and a tablet share the same minutes',function(m,d){renderPhoneShare(m,d)}],
  ['time','exempt','resume','Apps that don’t count','time','limits',function(c){return manyOf(((c.screenTime||{}).exempt||[]).length,'app','apps','None')},function(m,d){renderExempt(m,d)}],
  ['time','chores','shield','Earn extra time','time','limits','Chores worth some minutes',function(m,d){renderChores(m,d)}],
  ['time','plans','doc','Every schedule in one list','time','limits','Everything planned on this phone',function(m,d){renderSchedules(m,d)}],

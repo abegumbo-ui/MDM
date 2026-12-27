@@ -257,7 +257,7 @@ function renderTimeRules(m,dv){
  const sites=st.siteLimits||{},hosts=Object.keys(sites).sort(),web=h('div',{class:'trules'});
  timeRule(web,'tr-sites','globe','Websites',hosts.length?hosts.map(function(x){return (x==='youtube.com'?'YouTube':x)+' '+fmtMin(sites[x])}).join(', ')+' a day':'No limit',hosts.length>0,function(x){renderSiteLimits(x,dv,st,function(msg){return save(msg)})});
  m.append(h('h2',{class:'planh'},'Websites'),web);
- fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderExempt(x,dv);renderSharedTime(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
+ fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderExempt(x,dv);renderSharedTime(x,dv);renderPhoneShare(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
  const sel=appSel&&(dv.packages||[]).find(function(x){return x.p===appSel});
  if(sel)m.append(appSheet(appDetailCard(dv,sel,save),function(){appSel=null;sheetTop=0;render()}))}
 /** The apps whose time does not count. */
