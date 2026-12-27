@@ -138,6 +138,18 @@ function googleNote(p){if(p!=='com.google.android.googlequicksearchbox')return n
  return h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Gemini, “Hey Google” and the voice in Android Auto run inside the Google app. “Our block page” freezes it. Gemini still opens (Google wakes up only while Gemini is on the screen), and Android Auto works, but without voice. “Closed, stays on for the car” only closes Google when somebody opens it, so the voice keeps working too; it is a weaker lock. “Block” hides Google, and Android Auto and Gemini stop.')}
 function scrollToAppDetail(){} // the app's settings now open as a sheet over the page, where you are: nothing to scroll to
 let sheetTop=0,sheetBack=0; // sheetBack: where the page was scrolled to when the sheet opened (the page's saved spot is keyed by the open app, so it is kept here)
+/** "Pause": the app closes for some minutes, also when it is open right now, with a page that counts down. It opens again by itself. */
+function pausedUntil(d,p){const x=(d.config.appPauses||{})[p];return x&&x.until>Date.now()?x.until:0}
+async function pauseApps(d,list,minutes){
+ const now=Date.now(),all={};for(const p of Object.keys(d.config.appPauses||{}))if(pausedUntil(d,p))all[p]=d.config.appPauses[p];
+ for(const a of list)if(minutes)all[a.p]={until:now+minutes*60000,from:now};else delete all[a.p];
+ d.config.appPauses=all;const names=list.map(function(a){return a.l||a.p}).join(', ');
+ try{await saveConfigFor(d,minutes?names+(list.length===1?' is':' are')+' paused for '+fmtMin(minutes)+'. It closes on the phone '+pickup()+'.':names+(list.length===1?' is':' are')+' open again '+pickup()+'.')}catch(e){snack(e.message,1)}render()}
+function pauseRow(d,a){
+ const until=pausedUntil(d,a.p),row=h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('span',{class:'mute small'},until?'Paused until '+hl(until):'Pause it for'));
+ if(until)row.append(btn('Open it now','tonal',function(){return pauseApps(d,[a],0)}),btn('10 minutes more','outline',function(){return pauseApps(d,[a],Math.ceil((until-Date.now())/60000)+10)}));
+ else{for(const m of [10,30,60])row.append(btn(fmtMin(m),'tonal',function(){return pauseApps(d,[a],m)}));row.append(timeBtn('Other…',function(m){return pauseApps(d,[a],m)},1440))}
+ return row}
 /** An app's settings as a sheet over the page, right where you are: the page behind does not move. Tap outside the sheet (or Close) to put it away. */
 function appSheet(card,onClose){
  const wrap=h('div',{class:'appsheet'}),inner=h('div',{class:'appsheet-in'});
@@ -206,6 +218,7 @@ function appRow(a,dv,opts){
  if(d.mode!=='block')ctl.append(schedBtn);
  ctl.append(saveBtn);
  body.append(ctl);
+ if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser&&saved.mode!=='block'&&saved.mode!=='broken')body.append(pauseRow(dv,a));
  // Internet for this app, right here: on (filtered), on (not filtered) or off.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
   const nb0=(dv.config.networkBlocklist||{})[a.p],skip0=(dv.config.filterSkipApps||[]).indexOf(a.p)>=0;

@@ -123,6 +123,7 @@ function renderAppsRule(m,dv){
   c.blockUnlisted=v==='yes';save(c.blockUnlisted?'Everything is blocked except the apps you allow.':'Everything is allowed except the apps you block.')}));
  card.append(simpleSwitch('New apps wait for my approval','A new app stays hidden until you allow it.',!!c.approveNew,function(on){c.approveNew=on;save(on?'New apps will wait for you.':'New apps appear by themselves.')}));
  card.append(simpleSwitch('Keep Settings closed','Opening Settings goes back to the home screen. To use it yourself, pause everything first.',!!c.lockSettings,function(on){c.lockSettings=on;save(on?'Settings is closed on the phone from the next check-in.':'Settings opens normally.')}));
+ if(!dv.isWindows&&!dv.isBrowser)card.append(simpleSwitch('Blocked apps keep their place','They stay on the home screen, grey, and open our page. Off: they disappear, and come back somewhere else when you open them again.',!!c.keepPlace&&!(c.phonePlan&&c.phonePlan.look==='hide'),function(on){c.keepPlace=on;if(c.phonePlan)c.phonePlan=Object.assign({},c.phonePlan,{look:on?'page':'hide'});save(on?'Blocked apps stay in their place from now on. Ones that are hidden now come back once, grey.':'Blocked apps disappear from the phone.')}));
  m.append(card)}
 /** An app file from this computer, or from a link; removing an app by its package name. */
 function renderApkInstall(m,dv){

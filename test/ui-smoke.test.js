@@ -56,7 +56,10 @@ test("every dashboard page, group and tab opens without an error", async () => {
   const { NEW_PHONE_LOCKS } = await import("../src/policy.js");
   const { SITE_KINDS } = await import("../src/plans.js");
   const run = (code) => JSON.parse(vm.runInContext("JSON.stringify(" + code + ")", ctx));
-  assert.deepEqual(run("SIMPLE_LOCKS.map(function(x){return x[0]})").sort(), [...NEW_PHONE_LOCKS].sort(), "the locks shown are the ones a new phone starts with");
+  assert.deepEqual(run("CORE_LOCKS.map(function(x){return x[0]})").sort(), [...NEW_PHONE_LOCKS].sort(), "the locks shown are the ones a new phone starts with");
+  // Only what can really be used on this phone counts as open; what the parent left open on purpose is not brought up again.
+  assert.deepEqual(run("(function(){const d={info:{deviceOwner:true,shut:['addUserDisabled']},config:{restrictions:{factoryResetDisabled:true,vpnConfigDisabled:true}}};const a=openWays(d)[0].map(function(x){return x[0]});d.config.waysLeft=['safeBootDisabled'];const b=openWays(d).map(function(l){return l.map(function(x){return x[0]})});return [a,b]})()"),
+    [["safeBootDisabled", "debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], [["debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], ["safeBootDisabled"]]]);
   assert.deepEqual(run("SIMPLE_KINDS"), SITE_KINDS, "the kinds of sites are named as in the plans");
   const home = tryRender("simple look, home", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()");
   for (const w of ["Apps", "Internet", "Pictures", "YouTube", "Time", "All settings", "around the filter"]) assert.ok(home.includes(w), "the simple page has " + w);

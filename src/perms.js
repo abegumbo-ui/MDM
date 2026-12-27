@@ -23,14 +23,14 @@ export const DEFAULT_SIGNUP_PERMS = ["apps", "time", "browser", "youtube", "call
 const G = (group, keys) => Object.fromEntries(keys.split(/\s+/).filter(Boolean).map((k) => [k, group]));
 // A setting that two groups both own (allowed channels and songs live in "sites"; Restricted Mode is YouTube's and the web's) may be changed by either.
 export const KEY_GROUPS = {
-  ...G("apps", "fileNoAsk blockNotes assistKey selfUpdateApps appUpdates store blockAppeal askOff phonePlan fileAppsOpen fileAppsLet storeBackground blockLooks blockMessages apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
+  ...G("apps", "appPauses keepPlace fileNoAsk blockNotes assistKey selfUpdateApps appUpdates store blockAppeal askOff phonePlan fileAppsOpen fileAppsLet storeBackground blockLooks blockMessages apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
   ...G("time", "plans chores quietMode focusTimes modes modeNow screenTime restrictionsOffUntil restrictionsOffSince"),
   ...G("browser", "abeAutoApprove blockPageColor blockPageMessage adsAllowedApps adsAutoCoverOff adsCoveredSites adsOffUntil adsYoutubeOff adultListOff pageLookOff blockAds blockImageSearch blockImages blockVideos blockedWords browserAddonEnabled browserFilter browserLook networkFilterOff chromePolicy filterExtras filterKinds filterSchedule imagesAllow inAppBrowsers inAppExceptions inspectBypass inspectSkipGoogle noPictureSites openWeb pictureGuard coverWhole pictureChipOff pictureRemove pictureLevel pictureLevelApps siteSchedules restrictBrowsing safeSearch safeSearchOff searchOff skinWho tlsInspection tlsInspectionOff inspectionV mapsNoPictures wazeNoPictures"),
   ...G("youtube", "youtubeKindsOff youtubeOnlyApps musicArtists youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
   ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
   ...G("internet", "appsFilterDefault filterOnlyApps appInternet lockedInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps filterLockdown freezeOnVpnDrop internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
-  ...G("security", "unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneDashboard protectScreens restrictions"),
+  ...G("security", "waysLeft unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneDashboard protectScreens restrictions"),
   ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu appLook dnsFilterNotifText dnsFilterNotifTitle clearSystemNotes"),
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],

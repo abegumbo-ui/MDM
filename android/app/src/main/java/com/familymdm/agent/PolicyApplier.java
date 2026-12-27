@@ -526,7 +526,13 @@ final class PolicyApplier {
             showSet.remove(pkg);
             allowedSet.remove(pkg);
         }
+        // Paused by the parent for some minutes: the same, whatever else is set for it.
+        for (Iterator<String> it = ClosedTime.pauses(c).keys(); it.hasNext(); ) schedLocked.append(schedLocked.length() == 0 ? "" : ",").append(it.next());
+        ClosedTime.wakeAtEnd(c);
+        Set<String> justLocked = new java.util.HashSet<>(java.util.Arrays.asList(schedLocked.toString().split(",")));
+        justLocked.removeAll(java.util.Arrays.asList(Agent.prefs(c).getString("scheduleLocked", "").split(",")));
         Agent.prefs(c).edit().putString("scheduleLocked", schedLocked.toString()).apply();
+        BlockAccessibilityService.shutIfOpen(justLocked); // the one they are in right now closes too
         Protection.holdSuspended(c); // schedule- and limit-locked apps are frozen too (and unfrozen when their time comes)
 
         // A Play Store window (see StoreAccess): while it is open the store is not hidden, whatever the lists say.

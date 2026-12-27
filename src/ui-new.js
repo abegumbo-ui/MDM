@@ -207,6 +207,16 @@ function renderRightNow(col,d){
  if(can('time'))row.append(btn('Give more time','tonal',async function(){
   const v=await ask('Give more screen time',[{key:'minutes',label:'How much',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours']],value:'15'}],'Give time','Added to today, on top of the daily limit and the limits on single apps and sites. It starts at the phone\'s next check-in.');
   if(!v)return;await queue('Extra screen time','addTime',{minutes:Number(v.minutes)})}));
+ // An app paused for a while.
+ const resting=(d.packages||[]).filter(function(a){return pausedUntil(d,a.p)});
+ for(const a of resting)say.push((a.l||a.p)+' is paused until '+hl(pausedUntil(d,a.p))+'.');
+ if(can('apps')&&!d.isWindows&&!d.isBrowser)row.append(btn('Pause an app','tonal',async function(){
+  const used={};for(const u of ((d.usage||{}).apps||[]))used[u.p]=u.m||0;
+  const list=(d.packages||[]).filter(function(a){const m=((c.apps||{})[a.p]||{}).mode;return !a.prot&&a.p!=='com.familymdm.agent'&&m!=='block'&&m!=='broken'&&!pausedUntil(d,a.p)}).sort(function(x,y){return (used[y.p]||0)-(used[x.p]||0)||String(x.l||x.p).localeCompare(String(y.l||y.p))});
+  if(!list.length){snack('There is no app to pause.');return}
+  const v=await ask('Pause an app',[{key:'app',label:'Which app',options:list.map(function(a){return [a.p,(a.l||a.p)+(used[a.p]?' · '+fmtMin(used[a.p])+' today':'')]})},{key:'minutes',label:'For how long',options:[['5','5 minutes'],['10','10 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour']],value:'10',maxMinutes:1440}],'Pause','It closes right away, also when it is open. The phone shows a page that counts down, and the app opens again by itself.');
+  if(!v)return;await pauseApps(d,[list.find(function(a){return a.p===v.app})],Math.min(1440,Number(v.minutes)))}));
+ if(resting.length&&can('apps'))row.append(btn(resting.length===1?'Open '+(resting[0].l||resting[0].p)+' again':'End all pauses','',function(){return pauseApps(d,resting,0)}));
  // 4. Internet off.
  const off=(c.internetOffUntil||0)>now;
  if(off)say.push('Internet off until '+hl(c.internetOffUntil)+'.');

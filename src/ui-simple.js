@@ -8,22 +8,21 @@ function openSimple(p){rememberScroll();planUi=null;simplePage=p;setDeviceSectio
 /** Where All settings, Apps, Time and Web go from the bar at the bottom: in the simple look to the simple pages. */
 function goOrSimple(sec,p){if(uiMode==='simple')openSimple(p);else goTo(sec)}
 
-/** What keeps someone from getting around LockGuard: the same list a new phone starts with (NEW_PHONE_LOCKS in policy.js). */
-const SIMPLE_LOCKS=[['factoryResetDisabled','Factory reset'],['safeBootDisabled','Safe mode'],['debuggingDisabled','Developer options and debugging'],['vpnConfigDisabled','Another VPN'],['privateDnsDisabled','Private DNS'],
- ['dateTimeDisabled','Changing the date and time'],['addUserDisabled','Another user on the phone'],['addManagedProfileDisabled','A work profile'],['addCloneProfileDisabled','A second copy of an app'],['addPrivateProfileDisabled','A private space'],
- ['installUnknownSourcesDisabled','Apps from outside the Play Store'],['networkResetDisabled','Resetting the network'],['oemUnlockDisabled','Unlocking the phone’s software']];
 function simpleLocks(col,d){
- const c=d.config,r=c.restrictions||{},files=!!d.plan&&d.plan.id==='porn',open_=SIMPLE_LOCKS.filter(function(x){return !r[x[0]]&&!(files&&x[0]==='installUnknownSourcesDisabled')}),n=open_.length; // that plan lets them install app files
+ const c=d.config,ways=openWays(d),open_=ways[0],left=ways[1],n=open_.length;
  const paused=(c.restrictionsOffUntil||0)>Date.now(),bad=n||paused;
  const det=h('details',{class:'locks'+(bad?' part':''),open:open['simple-locks']?'':null});det.ontoggle=function(){open['simple-locks']=det.open};
  det.append(h('summary',null,svgIcon('lock','currentColor'),h('span',{class:'grow'},h('span',{class:'ct'},paused?'All rules are off right now':n?(n===1?'1 way around the filter is open':n+' ways around the filter are open'):'Locked'),
-  h('span',null,paused?'Until '+hl(c.restrictionsOffUntil):n?'Tap to see and close '+(n===1?'it':'them'):'The known ways around the filter are closed'))));
+  h('span',null,paused?'Until '+hl(c.restrictionsOffUntil):n?open_.map(function(x){return x[1]}).join(', '):left.length?'You left '+left.length+' open on purpose':'The known ways around the filter are closed'))));
  const list=h('ul');
- for(const x of SIMPLE_LOCKS)if(!(files&&x[0]==='installUnknownSourcesDisabled'))list.append(h('li',{class:r[x[0]]?'':'no'},x[1]));
+ for(const x of open_)list.append(h('li',{class:'no'},x[1]));
+ for(const x of left)list.append(h('li',{class:'no'},x[1]+' (left open by you)'));
+ for(const x of CORE_LOCKS)if(!open_.concat(left).some(function(y){return y[0]===x[0]}))list.append(h('li',null,x[1]));
  det.append(list);
- if(n&&can('security')){
-  if(!r.debuggingDisabled)det.append(h('div',{class:'small'},'Locking debugging also stops a computer from working with this phone.'));
-  det.append(btn(n===1?'Close it':'Close all '+n,'',async function(){c.restrictions=Object.assign({},c.restrictions);for(const x of open_)c.restrictions[x[0]]=true;await simpleSave(d,'Closed. The phone picks it up '+pickup()+'.')}))}
+ if((n||left.length)&&can('security')){
+  if(n&&open_.some(function(x){return x[0]==='debuggingDisabled'}))det.append(h('div',{class:'small'},'Locking Developer options also stops a computer from working with this phone.'));
+  det.append(h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},n?btn(n===1?'Close it':'Close all '+n,'',function(){return closeWays(d,open_)}):btn(left.length===1?'Close it after all':'Close them after all','tonal',function(){return closeWays(d,left)}),
+   n?btn('Leave '+(n===1?'it':'them')+' open','outline',function(){return leaveWays(d,open_)}):null))}
  col.append(det)}
 
 async function simpleSave(d,msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1);await load();return false}render();return true}

@@ -370,11 +370,12 @@ test("the dashboard: a dry run changes nothing, using it does, one change goes b
   const d = await get();
   assert.equal(d.plan.name, "Apps, no browser");
   assert.deepEqual(d.plan.changes, [{ k: "kind:games", text: "Games: closed" }]);
-  assert.ok(d.applied.hide.includes("com.android.chrome") && d.applied.hide.includes("com.example.tiles"));
+  assert.equal(d.plan.look, "page", "a new phone: closed apps stay in their place");
+  assert.ok(d.applied.crashApps.includes("com.android.chrome") && d.applied.crashApps.includes("com.example.tiles"));
   assert.equal(d.packages.find((p) => p.p === "com.whatsapp").kind, "messaging");
   assert.equal(d.pushLog.at(-1).changes[0], "Plan: Apps, no browser");
   const policy = (await sync()).policy;
-  assert.ok(policy.hide.includes("com.android.chrome") && policy.crashApps.includes(GOOGLE_APP) && !policy.hide.includes("com.waze"), "the phone gets the same");
+  assert.ok(policy.crashApps.includes("com.android.chrome") && policy.crashApps.includes(GOOGLE_APP) && !policy.hide.includes("com.waze"), "the phone gets the same");
   assert.ok(policy.pending.includes("com.side.loaded"));
   assert.equal((await post({ undo: "kind:games" })).status, 200);
   assert.deepEqual((await get()).plan.changes, []);

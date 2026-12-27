@@ -255,10 +255,12 @@ final class Requests {
                 u.remove(pkg);
                 // Hidden again now, and the phone's own "allow" is taken away, so the dashboard's rule for the app counts again.
                 try {
-                    Agent.dpm(c).setApplicationHidden(Agent.admin(c), pkg, true);
-                    java.util.Set<String> hidden = Agent.getSet(c, "hidden");
-                    hidden.add(pkg);
-                    Agent.putSet(c, "hidden", hidden);
+                    if (!keptInPlace(c, pkg)) {
+                        Agent.dpm(c).setApplicationHidden(Agent.admin(c), pkg, true);
+                        java.util.Set<String> hidden = Agent.getSet(c, "hidden");
+                        hidden.add(pkg);
+                        Agent.putSet(c, "hidden", hidden);
+                    }
                 } catch (Exception ignored) {
                 }
                 Agent.setOverride(c, pkg, null);
@@ -268,6 +270,18 @@ final class Requests {
             AgentService.requestSync();
         } catch (Exception ignored) {
         }
+    }
+
+    /** "Blocked apps keep their place": closed again by freezing it, so that its icon stays where it is. False when it has to be hidden. */
+    private static boolean keptInPlace(Context c, String pkg) {
+        if (!DayView.policy(c).optBoolean("keepPlace", false) || StoreAccess.PKG.equals(pkg)) return false;
+        String all = Agent.prefs(c).getString("crashApps", "");
+        if (!java.util.Arrays.asList(all.split(",")).contains(pkg)) Agent.prefs(c).edit().putString("crashApps", all.isEmpty() ? pkg : all + "," + pkg).apply();
+        Protection.holdSuspended(c);
+        java.util.Set<String> one = new java.util.HashSet<>();
+        one.add(pkg);
+        BlockAccessibilityService.shutIfOpen(one);
+        return Agent.getSet(c, "heldSuspend").contains(pkg);
     }
 
     /** From the policy: which apps are allowed only until a set time. */
@@ -295,7 +309,7 @@ final class Requests {
                 changed = true;
                 if (owner) {
                     try {
-                        dpm.setApplicationHidden(Agent.admin(c), pkg, true);
+                        if (!keptInPlace(c, pkg)) dpm.setApplicationHidden(Agent.admin(c), pkg, true);
                     } catch (Exception ignored) {
                     }
                 }
