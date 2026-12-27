@@ -474,6 +474,9 @@ details.trule[open]>summary .chev{transform:rotate(90deg)}
 button.plain.approw{width:100%;padding:12px 0;border-top:1px solid var(--outline-variant)}button.approw:first-child{border-top:0}
 button.approw .grow{display:flex;flex-direction:column;gap:2px;flex:1}
 .taddapp,.taddapp .papps{max-width:720px}
+details.kindbox{background:var(--surface-1);border:1px solid var(--outline-variant)!important;border-radius:14px;margin:8px 0;max-width:720px;overflow:hidden}
+details.kindbox>summary{padding:12px 14px}
+.kicons{display:flex;flex:none}.kicons>*{margin-left:-8px;border-radius:8px}.kicons>*:first-child{margin-left:0}
 .ltiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(84px,1fr));gap:14px 8px;margin-top:14px}
 .ltile{background:none;border:0;padding:6px 2px;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
 .lico{position:relative;width:60px;height:60px;display:grid;place-items:center;opacity:.45}

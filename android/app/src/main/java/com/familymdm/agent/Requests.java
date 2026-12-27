@@ -285,7 +285,11 @@ final class Requests {
 
     /** "Blocked apps keep their place": closed again by freezing it, so that its icon stays where it is. False when it has to be hidden. */
     private static boolean keptInPlace(Context c, String pkg) {
-        if (!DayView.policy(c).optBoolean("keepPlace", false) || StoreAccess.PKG.equals(pkg)) return false;
+        JSONObject policy = DayView.policy(c);
+        JSONArray back = policy.optJSONArray("appsBack"); // it was locked with our page before it was allowed for a while
+        boolean page = false;
+        for (int i = 0; back != null && i < back.length(); i++) page |= pkg.equals(back.optString(i));
+        if (!page && !policy.optBoolean("keepPlace", false) || StoreAccess.PKG.equals(pkg)) return false;
         String all = Agent.prefs(c).getString("crashApps", "");
         if (!java.util.Arrays.asList(all.split(",")).contains(pkg)) Agent.prefs(c).edit().putString("crashApps", all.isEmpty() ? pkg : all + "," + pkg).apply();
         Protection.holdSuspended(c);

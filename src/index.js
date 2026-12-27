@@ -1,6 +1,6 @@
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { FILE_ID, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { FILE_ID, rememberBack, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage } from "./ui.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
@@ -1356,7 +1356,7 @@ async function adminApiInner(request, env, url, session) {
       await markAdminActive(env); // phones check in every 30 s for a while
       const { cfg: before } = await configOf(env, d);
       // Only what was changed on the dashboard's page, applied on top of the newest settings (see applyMergePatch).
-      const next = normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body);
+      const next = rememberBack(before, normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body));
       const lim = limitsOf(session);
       if (lim) {
         const denied = deniedConfigKeys(before, next, lim);

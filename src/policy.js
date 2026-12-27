@@ -1150,6 +1150,23 @@ export function normalizeUnlockRules(v) {
   };
 }
 
+/** What an app that is allowed for a while goes back to: {mode, onTap, schedule}, or null (then it is blocked). */
+function backTo(b, pkg) {
+  if (!b || !["allow", "block", "broken"].includes(b.mode)) return null;
+  const schedule = b.mode === "allow" ? normalizeSchedule(b.schedule) : null;
+  return { mode: b.mode, ...(b.mode === "broken" ? { onTap: b.onTap === "close" && pkg === GOOGLE_APP ? "close" : "screen" } : {}), ...(schedule ? { schedule } : {}) };
+}
+
+/** Every app that was just allowed for a while remembers how it was closed before (whoever sent the change: the dashboard, Abe, an answer to a request). */
+export function rememberBack(before, next) {
+  for (const [p, a] of Object.entries(next.apps || {})) {
+    if (a.mode !== "allow" || !a.until || a.back) continue;
+    const had = ((before && before.apps) || {})[p], back = had && had.until ? had.back : backTo(had, p);
+    if (back) a.back = back;
+  }
+  return next;
+}
+
 export function normalizeConfig(input) {
   const c = input || {};
   const frpAccounts = normalizeFrpAccounts(c.frpAccounts);
@@ -1175,8 +1192,12 @@ export function normalizeConfig(input) {
       // "Allow for a while" (1 hour, the time the child asked for...): after this time the app is blocked again.
       const until = Number(a.until);
       if (a.mode === "allow" && Number.isFinite(until) && until > 0) {
-        if (until > Date.now()) entry.until = Math.floor(until);
-        else entry.mode = "block"; // its time is up: the dashboard shows it blocked again
+        const back = backTo(a.back, pkg);
+        if (until > Date.now()) Object.assign(entry, { until: Math.floor(until) }, back ? { back } : {});
+        else { // its time is up: it is again what it was before
+          delete entry.schedule;
+          Object.assign(entry, back || { mode: "block" });
+        }
       }
       apps[pkg] = entry;
     }
@@ -1601,11 +1622,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // dashboard that anything changed (the admin still sees "Allow" selected).
   // An app allowed for a while is blocked once its time is up (the phone also blocks it on time by itself: appsUntil below).
   const now = opts.now || Date.now();
-  const appsUntil = {};
+  const appsUntil = {}, appsBack = []; // appsBack: locked with our page again after that, not hidden
   for (const [pkg, a] of Object.entries(apps)) {
     if (a.mode === "allow" && a.until) {
-      if (a.until <= now) apps[pkg] = { ...a, mode: "block" };
-      else appsUntil[pkg] = a.until;
+      if (a.until <= now) apps[pkg] = { label: a.label, ...(a.back || { mode: "block" }) };
+      else {
+        appsUntil[pkg] = a.until;
+        if (a.back && a.back.mode === "broken") appsBack.push(pkg);
+      }
     }
   }
   for (const [pkg, a] of Object.entries(apps)) {
@@ -1707,6 +1731,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
   out.youtubeReal = cfg.youtubeReal && cfg.youtubeDns === "off"; // the parent's own Restricted Mode comes first
+  if (appsBack.length) out.appsBack = appsBack;
   out.pageLook = !cfg.pageLookOff;
   const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p));
   if (pauses.length) out.appPauses = Object.fromEntries(pauses);

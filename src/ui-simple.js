@@ -34,23 +34,56 @@ function setSimpleApps(c,v){
  c.blockUnlisted=v==='pick';
  if(v==='all')c.blockAppGroups=[];
  if(v==='some'&&!(c.blockAppGroups||[]).length)c.blockAppGroups=['around','social','dating']}
+let simpleFind='',simpleBy='all'; // the search on the Apps page; 'all' (A to Z) or 'kind'
+/** Is it closed on this phone right now, whatever closes it? */
+function appShut(d,p){const r=d.applied||{};return (r.hide||[]).indexOf(p)>=0||(r.crashApps||[]).indexOf(p)>=0}
+/** Why, in a few words: "Closed by you", "New: waits for you", "Closed: Browsers". */
+function appSays(d,a){
+ const c=d.config,own=(c.apps||{})[a.p]||{},r=d.applied||{};
+ if(pausedUntil(d,a.p))return 'Paused until '+hhmm(pausedUntil(d,a.p));
+ if((r.pending||[]).indexOf(a.p)>=0)return 'New: waits for your OK';
+ if(appShut(d,a.p))return own.mode==='block'||own.mode==='broken'?'Closed by you':(c.blockAppGroups||[]).indexOf(a.kind)>=0?'Closed: '+kindName(a.kind):'Closed';
+ const t=appTimeWords(d,a.p);if(own.until)t.unshift('Open until '+hhmm(own.until));return t.length?t.join(' · '):'Open'}
+/** Opens or closes one app. Closed = it stays where it is and shows our page. */
+function setAppOpen(d,a,on){
+ const c=d.config;c.apps=Object.assign({},c.apps);
+ c.apps[a.p]=on?{mode:'allow',label:a.l||a.p}:{mode:'broken',onTap:'screen',label:a.l||a.p};if(on)ytLetThrough(d,a.p);
+ return simpleSave(d,(a.l||a.p)+(on?' is open. The phone picks it up ':' is closed. The phone picks it up ')+pickup()+'.')}
+function simpleAppLine(d,a){
+ const b=h('button',{type:'button',class:'grow plain'},h('div',{class:'ct'},a.l||a.p),h('div',{class:'mute small'},appSays(d,a)));b.onclick=function(){appSel=a.p;sheetTop=0;render()};
+ return h('div',{class:'papp','data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},appIconEl(a,44),b,sw(!appShut(d,a.p),function(on){return setAppOpen(d,a,on)}))}
 function simpleAppsPage(box,d){
- const c=d.config,cur=simpleAppsNow(c);
- box.append(h('div',{class:'card'},choiceList(SIMPLE_APPS,cur,function(v){setSimpleApps(c,v);simpleSave(d,v==='pick'?'Only the apps you pick stay open. Pick them below.':v==='some'?'Choose the kinds below.':'All apps are open.')},'Apps'),
-  simpleSwitch('New apps wait for my OK','',!!c.approveNew,function(on){c.approveNew=on;simpleSave(d,on?'New apps will wait for you.':'New apps open by themselves.')})));
- if(cur==='some')renderAppGroups(box,d);
- if(cur==='pick'){
-  const list=(d.packages||[]).filter(function(a){return a.kind!=='basic'&&a.p!=='com.familymdm.agent'}),on=function(a){return ((c.apps||{})[a.p]||{}).mode==='allow'};
-  list.sort(function(a,b){return (on(b)?1:0)-(on(a)?1:0)||String(a.l||a.p).localeCompare(String(b.l||b.p))});
-  box.append(h('h2',{class:'planh'},'Apps they may use ('+list.filter(on).length+')'));
-  const rows=h('div',{class:'papps'});
-  if(list.length>12){const q=h('input',{type:'text',placeholder:'Find an app',class:'planfind'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of rows.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};box.append(q)}
-  for(const a of list)rows.append(h('div',{class:'papp','data-find':((a.l||'')+' '+a.p).toLowerCase()},appIconEl(a,40),h('div',{class:'grow'},h('div',{class:'ct'},a.l||a.p)),
-   sw(on(a),function(v){c.apps=Object.assign({},c.apps);if(v)c.apps[a.p]={mode:'allow',label:a.l||a.p};else delete c.apps[a.p];saveConfigFor(d,(a.l||a.p)+(v?' is open.':' is closed.')).catch(function(e){snack(e.message,1);load()})})));
-  box.append(rows,h('div',{class:'mute small planhint'},'Phone, messages, camera and clock always work.'))}
+ const c=d.config,cur=simpleAppsNow(c),apps=(d.packages||[]).filter(function(a){return a.p!=='com.familymdm.agent'&&!a.prot&&!a.protected}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)});
+ const closed=apps.filter(function(a){return appShut(d,a.p)}).length;
+ box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Switch one off to close it. Tap its name for time limits, set hours and a pause.'));
+ const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app',value:simpleFind}),lists=h('div');
+ const seg=h('div',{class:'seg'});for(const o of [['all','All apps'],['kind','By kind']]){const b=h('button',{type:'button',class:simpleBy===o[0]?'on':''},o[1]);b.onclick=function(){simpleBy=o[0];render()};seg.append(b)}
+ const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
+ q.oninput=function(){simpleFind=q.value;hunt()};
+ box.append(q,seg,lists);
+ if(simpleBy==='all'){const l=h('div',{class:'papps'});for(const a of apps)l.append(simpleAppLine(d,a));lists.append(l)}
+ else{
+  const names=((state&&state.appKinds)||[]).concat([['basic','Parts of the phone'],['builtin','Came with the phone'],['','Not on any list']]);
+  for(const k of names){
+   const mine=apps.filter(function(a){return (a.kind||'')===k[0]});if(!mine.length)continue;
+   const shut=(c.blockAppGroups||[]).indexOf(k[0])>=0,n=mine.filter(function(a){return appShut(d,a.p)}).length,real=['basic','builtin',''].indexOf(k[0])<0;
+   const det=h('details',{class:'trule kindbox',open:open['sk-'+k[0]]?'':null});det.ontoggle=function(){open['sk-'+k[0]]=det.open};
+   const icons=h('span',{class:'kicons'});for(const a of mine.slice(0,4))icons.append(appIconEl(a,26));
+   const s=real?sw(!shut,function(on){const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+' The phone picks it up '+pickup()+'.')}):null;
+   if(s)s.onclick=function(e){e.stopPropagation()};
+   det.append(h('summary',null,icons,h('span',{class:'grow'},h('span',{class:'ct'},k[1]),h('span',{class:'mute'},mine.length+(mine.length===1?' app':' apps')+(n?', '+n+' closed':'')+(real?shut?' · all closed, new ones too':'':''))),s,h('span',{class:'chev'},'›')));
+   const l=h('div',{class:'tbody'});for(const a of mine)l.append(simpleAppLine(d,a));det.append(l);lists.append(det)}}
+ setTimeout(hunt,0);
+ box.append(h('h2',{class:'planh'},'New apps and the rest'),h('div',{class:'card'},
+  simpleSwitch('New apps wait for my OK','',!!c.approveNew,function(on){c.approveNew=on;simpleSave(d,on?'New apps will wait for you.':'New apps open by themselves.')}),
+  simpleSwitch('Only the apps I switch on','Everything else is closed, also what is installed later.',cur==='pick',function(on){
+   if(on&&!confirm('Close every app that you did not switch on yourself? Phone, messages, camera and clock keep working.')){render();return}
+   setSimpleApps(c,on?'pick':(c.blockAppGroups||[]).length?'some':'all');simpleSave(d,on?'Only the apps you switch on stay open.':'Apps are open unless you close them.')})));
  renderFileInstalls(box,d);
  simpleMore(box,'What they can ask for',function(){goTo('apps','blocking')});
- simpleMore(box,'One app at a time, time limits, installing',function(){goTo('apps','main')})}
+ simpleMore(box,'Install an app, updates',function(){goTo('apps','get')});
+ const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
+ if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
 /* ----- internet ----- */
 const SIMPLE_WEB=[['none','No websites','No browser and no web pages inside apps. The apps themselves keep working.'],['allow','Only sites I allow','Anything else can be asked for.'],['filter','Filtered','You choose which kinds of sites are closed.'],['open','Open','Only adult sites are closed.']];
