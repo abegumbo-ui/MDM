@@ -434,6 +434,26 @@ function renderRequestsPage(m){
  const pick=function(id,label){const b=h('button',{class:reqOnly===id?'on':''},label);b.onclick=function(){reqOnly=id;render()};seg.append(b)};
  if(rows.length>1){pick(null,'All ('+all+')');for(const r of rows)pick(r[0],r[1]+' ('+r[2]+')');m.append(seg)}
  renderInbox(m,reqOnly)}
+/** The whole page of a login that only answers requests. */
+function renderAnswerPage(m){
+ tab='devices';openId=openBrowserId=openWinId=null;m.textContent='';for(const id of ['crumbs','srv','mode','tools']){const e=document.getElementById(id);if(e)e.textContent=''}
+ const who=document.getElementById('who');if(who)who.textContent=state.session.helper||'';
+ pageHead(m,'Requests','What the children ask for.');
+ const box=h('div',{class:'inbox'});let n=0;
+ for(const d of devices){
+  const list=(d.appRequests||[]).map(function(r){return ['app',r.key,r]}).concat((d.siteRequests||[]).map(function(r){return ['site',r.url,r]}));if(!list.length)continue;n+=list.length;
+  const cards=h('div',{class:'asklist'});box.append(h('h2',{class:'planh whoh'},face(d,30),d.name),cards);
+  for(const x of list){
+   const r=x[2],yt=x[0]==='site'&&isYoutubeUrl(r.url),send=async function(answer,minutes){const a=await call('POST','/api/devices/'+d.id+'/answer',{kind:x[0],key:x[1],answer:answer,minutes:minutes||0});snack(a.said);await load()};
+   const title=h('div',{class:'askt'},x[0]==='site'?(yt?(ytChannelOf(r.url)?'YouTube channel '+ytChannelOf(r.url):ytVideoIdOf(r.url)?'YouTube video':'Something on YouTube'):hostOfUrl(r.url)):r.kind==='time'?'More screen time':r.kind==='chore'?'Extra time for a chore'+(r.label?': '+r.label:''):r.kind==='store'?'Open the Google Play Store':'Open '+(r.label||r.pkg||'an app'));
+   if(yt&&ytVideoIdOf(r.url))call('GET','/api/youtube-info?url='+encodeURIComponent(r.url)).then(function(i){if(i.title)title.textContent=i.title+(i.author?' ('+i.author+')':'')}).catch(function(){});
+   cards.append(h('div',{class:'app'},x[0]==='site'?colorIcon(yt?'play':'globe',yt?'#dc2626':'#0f766e'):askIcon(d,r),h('div',{class:'grow'},title,
+    h('div',{class:'mute small',style:'overflow-wrap:anywhere'},(x[0]==='site'?r.url+' · ':'')+ago(r.at)),askNote(r.note),
+    r.quick?null:h('div',{class:'mute small',style:'margin-top:6px'},'Saying yes to this one takes the full login.'),
+    h('div',{class:'row',style:'margin-top:10px'},r.quick?btn(r.quick.yes,'',function(){return send('yes')}):null,btn('Say no','outline',function(){return send('no')}),r.quick&&r.quick.timed?timeBtn('For a while…',function(min){return send('yes',min)}):null))))}}
+ if(!n)box.append(h('div',{class:'card empty'},h('div',{class:'bigic'},colorIcon('check','#15803d')),h('h2',null,'Nothing is waiting for you'),h('p',{class:'mute'},'When someone asks for a website, an app or more time, it shows up here.')));
+ m.append(box);
+ m.append(h('div',{class:'row',style:'margin-top:18px'},state.session.role==='admin'?btn('Notify me on this device','tonal',enablePush):null,btn('Sign out','outline',function(){location.href='/logout'})))}
 function renderDevicesNew(m){
  const total=devices.length+browsers.length+windevices.length;
  const head=h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,'Devices'),h('div',{class:'sub'},total+(total===1?' device':' devices'))));

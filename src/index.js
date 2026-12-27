@@ -3,7 +3,8 @@ import { ABE_LEXICON } from "./abe-lexicon.js";
 import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
-import { answerPush, askOf, pushPerson } from "./push-answer.js";
+import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
+import { normalizeShares, shareLimit, withShare } from "./time-shares.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
@@ -29,6 +30,8 @@ const LAST_SEEN_WRITE_MS = 10 * 60 * 1000;
 // The newest check-in time of each phone, kept in memory only. The saved record is written at most every 10 minutes (to spare Workers KV's
 // free write limit), so on its own it can look up to 10 minutes old; this makes the dashboard show the real time without any extra writes.
 const liveSeen = new Map();
+// Minutes used today by each phone, {day, total}: newer than the saved record, for a limit that several phones share.
+const liveUse = new Map();
 // Same idea for reads: the free tier's ~100,000/day cap is mostly spent on this one value, read
 // on every single agent sync (every POLL_SECONDS, per device) even though the logo itself changes rarely.
 // Cached per Worker isolate instead of re-read from KV every time; an isolate can live for many
@@ -81,11 +84,15 @@ const BURST_WINDOW_MS = 3 * 60 * 1000;
 const wakers = new Set();
 /** How many phones are waiting to be woken right now (shown on the Pi's health line). */
 export const waitingPhones = () => wakers.size;
+/** Only these phones: the time they share has just run out. */
+function wakeOnly(ids) {
+  for (const f of [...wakers]) if (ids.includes(f.phone)) f();
+}
 function wakePhones() {
   if (wakers.size && typeof console !== "undefined") console.log(`waking ${wakers.size} waiting phone(s)`);
   for (const f of [...wakers]) f();
 }
-function waitForWake(ms) {
+function waitForWake(ms, phone) {
   return new Promise((resolve) => {
     const done = (v) => {
       clearTimeout(timer);
@@ -93,11 +100,38 @@ function waitForWake(ms) {
       resolve(v);
     };
     const wake = () => done(true);
+    wake.phone = phone;
     const timer = setTimeout(() => done(false), ms);
     wakers.add(wake);
   });
 }
 const WAIT_MS = 40 * 1000;
+
+/** Limits shared by several phones. Kept in memory for a minute: asked for at every check-in. */
+let sharesKept = { at: 0, env: null, list: [] };
+async function timeShares(env, now = Date.now()) {
+  if (sharesKept.env !== env.STATE || now - sharesKept.at > 60 * 1000) sharesKept = { at: now, env: env.STATE, list: await getJSON(env, "timeShares", []) };
+  return sharesKept.list;
+}
+const sharesRunOut = new Map();
+/** The settings for this check-in with the shared limit in them, when this phone has one. */
+async function shareInto(env, d, cfg, now) {
+  const share = (await timeShares(env, now)).find((s) => s.phones.includes(d.id));
+  if (!share) return cfg;
+  const tz = d.info && Number.isFinite(Number(d.info.tz)) ? Number(d.info.tz) : 0, day = new Date(now + tz * 60000).toISOString().slice(0, 10), dow = new Date(day + "T00:00:00Z").getUTCDay();
+  let others = 0;
+  for (const id of share.phones) {
+    if (id === d.id) continue;
+    const live = liveUse.get(id);
+    if (live && live.day === day) { others += live.total; continue; }
+    const o = await getJSON(env, `device:${id}`, null);
+    others += ((o && o.usage && o.usage[day]) || {}).total || 0;
+  }
+  // Used up on this phone: the others hear it now, not at their next check-in.
+  const mine = ((d.usage || {})[day] || {}).total || 0, all = shareLimit(share, dow);
+  if (all && mine + others >= all && sharesRunOut.get(share.id) !== day) { sharesRunOut.set(share.id, day); wakeOnly(share.phones.filter((id) => id !== d.id)); }
+  return { ...cfg, screenTime: withShare(cfg.screenTime, share, others, dow) };
+}
 
 let adminActionMarked = 0;
 async function markAdminAction(env, now = Date.now()) {
@@ -348,7 +382,7 @@ async function getSession(request, env) {
     // Another parent's login: sees exactly what its owner (the administrator, or one client) sees.
     const hp = await getJSON(env, `helper:${hm[1]}`, null);
     if (!hp) return null; // removed since this cookie was issued
-    const extra = { helper: hp.id, helperName: hp.name, viewOnly: !!hp.viewOnly };
+    const extra = { helper: hp.id, helperName: hp.name, viewOnly: !!hp.viewOnly, ...(hp.answerOnly ? { answerOnly: true } : {}) };
     if (hp.owner === "admin") return { role: "admin", ...extra };
     const oc = await getJSON(env, `client:${hp.owner}`, null);
     if (!oc) return null;
@@ -846,6 +880,12 @@ async function authDevice(request, env) {
 // ---- admin API (cookie auth) ----
 // Wraps every dashboard action so that anything that CHANGES something is written to the change
 // history (who, what, which device) -- never the contents, so no PIN or code ever lands there.
+/** The dashboard's own door, used from inside: the same checks and the same history as a press on the page. */
+const innerApi = (env, url) => (method, path, body, person) => {
+  const u = new URL(path, url);
+  return adminApi(new Request(u, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) }), env, u, person);
+};
+
 async function adminApi(request, env, url, session) {
   const method = request.method;
   let body = null;
@@ -902,6 +942,28 @@ async function adminApiInner(request, env, url, session) {
   if (path === "/api/abe/fetch" && method === "GET") return json(await abeFetch(env, url.searchParams.get("url")));
 
   // ---- other parents' logins ----
+  // A login that only answers requests: what waits for an answer, and the answers. Nothing else can be seen or changed with it.
+  if (session.answerOnly) {
+    const ok = method === "GET" ? /^\/api\/(state|devices|browsers|windevices|latest-agent|youtube-info|push\/key|icon\/[^/]+|devices\/[0-9a-f]+\/photo)$/.test(path)
+      : method === "POST" && /^\/api\/(push\/(un)?subscribe|devices\/[0-9a-f]+\/answer)$/.test(path);
+    if (!ok) return json({ error: "This login can only answer requests." }, 403);
+    if (path === "/api/browsers" || path === "/api/windevices") return json([]);
+    if (path === "/api/devices") {
+      const now = Date.now(), mine = (await listDevices(env)).filter((d) => canSee(session, d.ownerId, d.id));
+      const withYes = (kind, list) => list.map((r) => { const q = quickAnswer(kind, r, true); return { ...r, ...(q ? { quick: { yes: q.yes, timed: !!q.timed } } : {}) }; });
+      return json(mine.map((d) => ({ id: d.id, name: d.name, look: d.look || null, lastSeen: Math.max(d.lastSeen || 0, liveSeen.get(d.id) || 0), info: { model: (d.info || {}).model, manufacturer: (d.info || {}).manufacturer }, packages: [], config: {}, events: [], messages: [],
+        siteRequests: withYes("site", freshRequests(d.siteRequests, now)), appRequests: withYes("app", freshRequests(d.appRequests, now, d.info && d.info.tz)) })));
+    }
+  }
+  const answerM = /^\/api\/devices\/([0-9a-f]+)\/answer$/.exec(path);
+  if (answerM && method === "POST" && !session.viewOnly) {
+    const d = await getJSON(env, `device:${answerM[1]}`, null), b = await request.json().catch(() => null);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
+    if (!b || !["yes", "no"].includes(b.answer) || !["site", "app"].includes(b.kind)) return json({ error: "Bad answer" }, 400);
+    const { answerOnly, ...person } = session; // the one request was checked; the answer to it goes the usual way
+    const r = await answerRequest(env, { dev: d.id, kind: b.kind, key: String(b.key || ""), answer: b.answer, minutes: b.minutes, full: true }, innerApi(env, url), person);
+    return json(r.status === 200 ? { said: r.said } : { error: r.said }, r.status);
+  }
   if (session.viewOnly && method !== "GET" && method !== "HEAD") return json({ error: "This login can only look, not change anything." }, 403);
   if (session.helper && (path.startsWith("/api/2fa") || path.startsWith("/api/helpers") || (path.startsWith("/api/clients") && method !== "GET"))) {
     return json({ error: "Only the main login can do this." }, 403);
@@ -913,7 +975,7 @@ async function adminApiInner(request, env, url, session) {
       const out = [];
       for (const k of (await env.STATE.list({ prefix: "helper:" })).keys) {
         const hp = await getJSON(env, k.name, null);
-        if (hp && hp.owner === owner) out.push({ id: hp.id, name: hp.name, viewOnly: !!hp.viewOnly, createdAt: hp.createdAt });
+        if (hp && hp.owner === owner) out.push({ id: hp.id, name: hp.name, viewOnly: !!hp.viewOnly, answerOnly: !!hp.answerOnly, createdAt: hp.createdAt });
       }
       return json(out.sort((a, b) => a.createdAt - b.createdAt));
     }
@@ -924,9 +986,9 @@ async function adminApiInner(request, env, url, session) {
       if (!LOGIN_NAME_RE.test(loginName)) return json({ error: "Login name must be 3-32 lowercase letters, numbers, - or _, starting with a letter or number" }, 400);
       if (password.length < 8) return json({ error: "Password must be at least 8 characters" }, 400);
       if ((await getJSON(env, `helper:${loginName}`, null)) || (await getJSON(env, `client:${loginName}`, null))) return json({ error: "That login name is already taken" }, 400);
-      const rec = { id: loginName, name: String(hb.name || loginName).trim().slice(0, 60) || loginName, owner, viewOnly: hb.viewOnly === true, createdAt: Date.now(), ...(await hashClientPassword(password)) };
+      const rec = { id: loginName, name: String(hb.name || loginName).trim().slice(0, 60) || loginName, owner, viewOnly: hb.viewOnly === true, ...(hb.answerOnly === true && hb.viewOnly !== true ? { answerOnly: true } : {}), createdAt: Date.now(), ...(await hashClientPassword(password)) };
       await putJSON(env, `helper:${loginName}`, rec);
-      return json({ id: rec.id, name: rec.name, viewOnly: rec.viewOnly, createdAt: rec.createdAt });
+      return json({ id: rec.id, name: rec.name, viewOnly: rec.viewOnly, answerOnly: !!rec.answerOnly, createdAt: rec.createdAt });
     }
     if (hpm[1] && method === "DELETE") {
       const hp = await getJSON(env, `helper:${hpm[1]}`, null);
@@ -1153,6 +1215,20 @@ async function adminApiInner(request, env, url, session) {
   if (path === "/api/latest-agent" && method === "GET") return json({ latest: await latestAgent(env) });
 
   // Custom app icons (shown on the dashboard) and the logo (shown on the phones).
+  // One daily limit for several phones (see time-shares.js): the whole list of this account at once.
+  if (path === "/api/time-shares" && method === "PUT") {
+    const lim = limitsOf(session), b = await request.json().catch(() => null);
+    if (lim && !lim.has("time")) return json({ error: "This account may not change screen time." }, 403);
+    if (!b || !Array.isArray(b.list)) return json({ error: "Bad list" }, 400);
+    const owner = session.role === "admin" ? "admin" : session.id, seen = new Set((await listDevices(env)).filter((d) => canSee(session, d.ownerId, d.id)).map((d) => d.id));
+    const others = (await getJSON(env, "timeShares", [])).filter((s) => s.owner !== owner), taken = new Set(others.flatMap((s) => s.phones));
+    if (b.list.some((s) => ((s && s.phones) || []).some((p) => taken.has(p)))) return json({ error: "One of these phones already shares its time in another account." }, 409);
+    const list = normalizeShares(b.list, owner, (p) => seen.has(p));
+    await putJSON(env, "timeShares", [...others, ...list]);
+    sharesKept.at = 0;
+    for (const s of list) sharesRunOut.delete(s.id);
+    return json({ ok: true, shares: list });
+  }
   // The picture that goes with a phone's name: kept apart from the phone, so the list of phones stays small.
   const facePic = /^\/api\/devices\/([0-9a-f]+)\/photo$/.exec(path);
   if (facePic) {
@@ -1273,6 +1349,7 @@ async function adminApiInner(request, env, url, session) {
       permGroups: PERM_GROUPS,
       // Which server is showing this page (the Raspberry Pi, or Cloudflare), for the badge at the top of the dashboard.
       server: await serverInfo(env),
+      shares: session.phoneDevice || session.answerOnly ? [] : (await getJSON(env, "timeShares", [])).filter((s) => s.owner === (session.role === "admin" ? "admin" : session.id)),
       // The assistant is on the Raspberry Pi and in the phone app's own copy only, never on Cloudflare (the parent's choice).
       assistant: env.RUNTIME === "pi" || env.RUNTIME === "phone",
       // How fast a phone picks up a change, so the dashboard can say so truthfully: on the Raspberry Pi a waiting phone is woken at once.
@@ -1284,7 +1361,7 @@ async function adminApiInner(request, env, url, session) {
       },
       session: {
         ...(session.role === "admin" ? { role: "admin" } : { role: "client", id: session.id, name: session.name, perms: session.perms || [] }),
-        ...(session.helper ? { helper: session.helperName, viewOnly: !!session.viewOnly } : {}),
+        ...(session.helper ? { helper: session.helperName, viewOnly: !!session.viewOnly, ...(session.answerOnly ? { answerOnly: true } : {}) } : {}),
         ...(session.phoneDevice ? { phone: session.phoneDevice } : {}), // the page is the phone app's own screen: just this phone
       },
     });
@@ -2090,7 +2167,7 @@ async function agentApi(request, env, url, ctx) {
     if (env.RUNTIME !== "pi") return json({ wake: false, unsupported: true });
     const waiter = await authDevice(request, env);
     if (!waiter) return json({ error: "Unauthorized" }, 401);
-    return json({ wake: await waitForWake(WAIT_MS) });
+    return json({ wake: await waitForWake(WAIT_MS, waiter.d.id) });
   }
 
   if (
@@ -2604,6 +2681,7 @@ async function agentApi(request, env, url, ctx) {
           }),
         ...(Number(u.extraUntil) > now && { extraUntil: Number(u.extraUntil) }),
       };
+      liveUse.set(d.id, { day: u.day, total: entry.total });
       const all = { ...(d.usage || {}) };
       if (!all[u.day]) dirty = true;
       all[u.day] = entry;
@@ -2764,7 +2842,7 @@ async function agentApi(request, env, url, ctx) {
     const planned = applySettingPlans(config, now, d.info && d.info.tz);
     const level = effectiveFilter(planned.config, now, d.info && d.info.tz);
     const effective = level === planned.config.browserFilter ? planned.config : { ...planned.config, browserFilter: level };
-    const policy = buildAgentPolicy(effective, reported, rulesOpts(d));
+    const policy = buildAgentPolicy(await shareInto(env, d, effective, now), reported, rulesOpts(d));
     policy.browserFilterBase = filterFor(env, effective).base;
     if (planned.next) policy.resyncAt = planned.next;
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
@@ -3131,11 +3209,7 @@ export default {
       }
       if (url.pathname === "/push/answer" && request.method === "POST") {
         const b = await request.json().catch(() => null);
-        const api = (method, path, body, person) => {
-          const u = new URL(path, url);
-          return adminApi(new Request(u, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) }), env, u, person);
-        };
-        const r = await answerPush(env, b, (await getAlerts(env)).push, api);
+        const r = await answerPush(env, b, (await getAlerts(env)).push, innerApi(env, url));
         return json({ said: r.said }, r.status);
       }
       if (url.pathname === "/push/latest" && request.method === "POST") {
