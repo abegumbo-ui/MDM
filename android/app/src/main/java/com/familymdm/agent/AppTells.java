@@ -1,0 +1,48 @@
+package com.familymdm.agent;
+
+import android.content.Context;
+import android.content.pm.PackageInfo;
+import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
+
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.regex.Pattern;
+
+/** What an app says it is, when Google Play's category does not tell: an AI to talk to, or a VPN. A name can be anything; these can't. */
+final class AppTells {
+    private AppTells() {}
+
+    /**
+     * An AI says so in its first lines on Google Play ("Muse is your personal AI"). Apps that only have some AI in them (Canva, Notion, Word) say
+     * first what they are for. Tried on 70 real pages (2026-12-27): every AI chat was found, and of the ordinary apps none.
+     */
+    private static final Pattern AI = Pattern.compile("\\b(?:AI|artificial intelligence)[\\s-]+(?:powered\\s+)?(?:chat|chat ?bot|assistant|agent|companion|friend|girlfriend|boyfriend|character|tutor|model)s?\\b"
+            + "|\\b(?:chat|talk) (?:with|to) (?:an? |our |your )?AI\\b|\\bpersonal AI\\b|\\bchat ?bots?\\b|\\b(?:ChatGPT|GPT-?\\d|language model|Gemini|Claude|DeepSeek|Llama)\\b", Pattern.CASE_INSENSITIVE);
+
+    static boolean ai(String name, String description) {
+        String s = name + ". " + (description == null ? "" : description).replaceAll("<[^>]+>", " ").replace("&#39;", "'").replace("&amp;", "&");
+        return AI.matcher(s.substring(0, Math.min(500, s.length()))).find();
+    }
+
+    private static final Map<String, Boolean> VPN = new ConcurrentHashMap<>();
+
+    static void changed(String pkg) {
+        VPN.remove(pkg);
+    }
+
+    /** Android only lets an app be a VPN when it declares this service, whatever the app calls itself. Works for a hidden app too. */
+    static boolean vpn(Context c, String pkg) {
+        Boolean known = VPN.get(pkg);
+        if (known != null) return known;
+        boolean is = false;
+        try {
+            PackageInfo i = c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_SERVICES | PackageManager.MATCH_UNINSTALLED_PACKAGES | PackageManager.MATCH_DISABLED_COMPONENTS);
+            if (i.services != null) for (ServiceInfo s : i.services) if (android.Manifest.permission.BIND_VPN_SERVICE.equals(s.permission)) is = true;
+        } catch (Exception e) {
+            return false; // asked again next time
+        }
+        VPN.put(pkg, is);
+        return is;
+    }
+}

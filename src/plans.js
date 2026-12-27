@@ -51,6 +51,8 @@ const PLAY_KIND = {
   PRODUCTIVITY: "work", BUSINESS: "work", TOOLS: "tools", PERSONALIZATION: "tools", LIBRARIES_AND_DEMO: "tools", WEATHER: "tools",
   LIFESTYLE: "life", HOUSE_AND_HOME: "life", SPORTS: "life", BEAUTY: "life", EVENTS: "life", PARENTING: "life",
 };
+/** Where Google Play files AI apps: there is no category for them. */
+const AI_PLAY = new Set(["PRODUCTIVITY", "ENTERTAINMENT", "TOOLS", "LIFESTYLE", "SOCIAL", "EDUCATION", "COMMUNICATION", "HEALTH_AND_FITNESS", "BOOKS_AND_REFERENCE", "BUSINESS"]);
 /** What an app tells Android it is. 4 ("social") is left out: messaging and email apps say that too. */
 const ANDROID_KIND = { 0: "games", 1: "music", 2: "video", 3: "photos", 5: "news", 6: "maps", 7: "work" };
 
@@ -63,7 +65,8 @@ const NAMED = {
   stores: [PLAY_STORE, "com.sec.android.app.samsungapps", "com.samsung.android.themestore", "com.amazon.venezia", "com.aurora.store", "org.fdroid.fdroid", "com.apkpure.aegon", "com.uptodown", "cm.aptoide.pt",
     "com.apkmirror.helper.prod", "app.revanced.manager.flutter", "app.morphe.manager", "dev.imranr.obtainium"],
   ai: ["com.openai.chatgpt", "com.anthropic.claude", "ai.perplexity.app.android", "com.google.android.apps.bard", "com.microsoft.copilot", "com.deepseek.chat", "ai.x.grok",
-    "ai.character.app", "com.poe.android", "ai.replika.app"],
+    "ai.character.app", "com.poe.android", "ai.replika.app", "com.facebook.aura", "com.facebook.stella", "com.microsoft.office.officehubrow", "com.google.android.apps.labs.language.tailwind",
+    "com.scaleup.chatai", "ai.chat.gpt.bot", "com.Beauchamp.Messenger.external", "com.weaver.app.prod", "com.flow.mobile", "com.scatterlab.messenger"],
   messaging: ["com.whatsapp", "com.whatsapp.w4b", "org.thoughtcrime.securesms", "com.viber.voip", "jp.naver.line.android", "com.kakao.talk", "com.tencent.mm", "com.imo.android.imoim",
     "com.skype.raider", "com.google.android.apps.dynamite", "com.google.android.apps.tachyon", "com.google.android.apps.googlevoice"],
   email: ["com.google.android.gm", "com.microsoft.office.outlook", "com.yahoo.mobile.client.android.mail", "com.samsung.android.email.provider", "ch.protonmail.android", "com.android.email"],
@@ -111,7 +114,8 @@ function kindByName(p) {
  * What kind of app this is: one of KINDS; "basic" (part of every phone: no plan touches it) or "builtin" (came with this one, and nobody knows what
  * it is: open unless the parent closes it); or "" when it was put on the phone and nobody knows what it is.
  * a = what the phone reports: {p: package, l: name, s: came with the phone, c: Android's category, k: Google Play's category, u: 1 when the phone
- * works with it now: its keyboard, phone, texting or home screen app}.
+ * works with it now: its keyboard, phone, texting or home screen app, v: 1 when Android has it down as a VPN, a: 1 when its own page on Google Play
+ * says first of all that it is an AI}.
  */
 export function kindOf(app) {
   const a = app || {}, p = String(a.p || ""), l = String(a.l || ""), play = String(a.k || "");
@@ -127,34 +131,34 @@ export function kindOf(app) {
   if (/youtube/i.test(p)) return "video";
   if (p.startsWith("org.chromium.webapk.")) return "browsers"; // a website put on the home screen: the browser runs it
   if (/browser/i.test(p + " " + l) && !/file/i.test(p + " " + l)) return "browsers";
+  if (a.v && !a.s) return "around";
   if (/vpn\b|\bvpn|\bproxy\b|parallel ?space|dual ?space|app ?clone/i.test(l + " " + p)) return "around";
   if (/appstore|\bapp\w* store\b/i.test(l + " " + p)) return "stores";
   if (/\b(chat ?gpt|ai chat|chat ?bot|ai (?:girl|boy)?friend|ai companion)\b/i.test(l)) return "ai";
   if (play.startsWith("GAME")) return "games";
+  if (a.a && AI_PLAY.has(play)) return "ai";
   if (play === "COMMUNICATION" && /mail/i.test(p + " " + l)) return "email";
   // Samsung's own extras come from its own store, and small open-source tools from outside Google Play.
   return PLAY_KIND[play] || ANDROID_KIND[a.c] || (a.s || (!play && /^com\.(?:samsung|sec)\./.test(p)) ? "builtin" : /microg|\.android\.gms$|^com\.simplemobiletools\.|^org\.fossify\./i.test(p + " " + l) ? "tools" : "");
 }
 
 /* Which of the "around" apps can really do something on this phone. */
-const NEEDS_VPN = new Set(["com.cloudflare.onedotonedotonedotone", "com.wireguard.android", "com.tailscale.ipn"]); // and everything that calls itself a VPN
 const NEEDS_PROFILE = new Set(["com.oasisfeng.island", "net.typeblog.shelter"]);
 const NEEDS_ADB = new Set(["moe.shizuku.privileged.api", "com.draco.ladb", "eu.sisik.hackendebug", "com.termux"]);
 const NEEDS_ROOT = new Set(["com.topjohnwu.magisk", "me.weishu.kernelsu"]);
-const isVpn = (a) => NEEDS_VPN.has(a.p) || (kindByName(a.p) !== "around" && /vpn\b|\bvpn/i.test((a.l || "") + " " + a.p) && !/\bproxy\b|browser/i.test((a.l || "") + " " + a.p));
 
 /**
  * The apps of a phone, with the ones that can do nothing there taken off the "around" list:
- *  - a VPN app can't connect while LockGuard is the phone's VPN (Android gives that place to one app, for good);
  *  - a work profile (Island) can't be made on a phone that is run by LockGuard;
  *  - Shizuku, Termux and the like need Developer options;
  *  - KernelSU and Magisk need an unlocked bootloader.
+ * A VPN always counts, also while LockGuard's own filter keeps it from connecting: a parent who closes the VPNs means every one of them.
  */
 export function phoneApps(d) {
   const i = (d && d.info) || {}, c = (d && d.config) || {}, r = c.restrictions || {}, owner = i.deviceOwner === true;
   return ((d && d.packages) || []).map((a) => {
     if (!a || !a.p) return a;
-    const nothing = isVpn(a) ? owner && c.networkFilterOff !== true : NEEDS_PROFILE.has(a.p) ? owner : NEEDS_ADB.has(a.p) ? r.debuggingDisabled === true : NEEDS_ROOT.has(a.p) ? i.bootloader === "locked" : false;
+    const nothing = NEEDS_PROFILE.has(a.p) ? owner : NEEDS_ADB.has(a.p) ? r.debuggingDisabled === true : NEEDS_ROOT.has(a.p) ? i.bootloader === "locked" : false;
     return nothing ? { ...a, kd: "tools" } : a;
   });
 }

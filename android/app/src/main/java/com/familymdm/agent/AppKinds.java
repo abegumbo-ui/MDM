@@ -30,12 +30,44 @@ final class AppKinds {
         return prefs(c).getString("k:" + pkg, null);
     }
 
+    /** Looked up before the phone also noted whether it is an AI: once more. */
+    private static boolean unknown(Context c, String pkg) {
+        return !prefs(c).contains("a:" + pkg);
+    }
+
+    /** A new app: looked up right away, so that a closed kind closes it within seconds. */
+    static void justCame(Context c, String pkg) {
+        final Context app = c.getApplicationContext();
+        new Thread(() -> {
+            for (int t = 0; t < 3; t++) {
+                try {
+                    look(app, java.util.Collections.singletonList(pkg));
+                    AgentService.requestSync();
+                    return;
+                } catch (Throwable e) {
+                    android.os.SystemClock.sleep(5000);
+                }
+            }
+        }, "app-kind").start();
+    }
+
+    private static void look(Context app, List<String> part) throws java.io.IOException {
+        Map<String, PlayAnon.StoreApp> got = PlayUpdates.storeDetails(app, new ArrayList<>(part));
+        SharedPreferences.Editor e = prefs(app).edit();
+        for (String p : part) {
+            PlayAnon.StoreApp a = got.get(p);
+            e.putString("k:" + p, a == null || a.categoryId == null ? "" : a.categoryId);
+            e.putBoolean("a:" + p, a != null && AppTells.ai(a.name, a.description));
+        }
+        e.apply();
+    }
+
     /** Looks up the apps not known yet, in the background (never on the caller's thread). */
     static void refreshSoon(Context c, List<String> pkgs) {
         if (running) return;
         long last = prefs(c).getLong("at", 0);
         List<String> need = new ArrayList<>();
-        for (String p : pkgs) if (get(c, p) == null && !p.equals(c.getPackageName())) need.add(p);
+        for (String p : pkgs) if (unknown(c, p) && !p.equals(c.getPackageName())) need.add(p);
         if (need.isEmpty()) return;
         if (last != 0 && System.currentTimeMillis() - last < 10 * 60_000L) return; // new apps: looked up within about 10 minutes
         running = true;
@@ -44,13 +76,8 @@ final class AppKinds {
             try {
                 for (int i = 0; i < need.size() && i < 300; i += 40) {
                     List<String> part = need.subList(i, Math.min(need.size(), i + 40));
-                    Map<String, PlayAnon.StoreApp> got = PlayUpdates.storeDetails(app, new ArrayList<>(part));
-                    SharedPreferences.Editor e = prefs(app).edit();
-                    for (String p : part) {
-                        PlayAnon.StoreApp a = got.get(p);
-                        e.putString("k:" + p, a == null || a.categoryId == null ? "" : a.categoryId);
-                    }
-                    e.putLong("at", System.currentTimeMillis()).apply();
+                    look(app, part);
+                    prefs(app).edit().putLong("at", System.currentTimeMillis()).apply();
                 }
             } catch (Throwable ignored) {
                 prefs(app).edit().putLong("at", System.currentTimeMillis()).apply();
@@ -65,10 +92,11 @@ final class AppKinds {
         List<String> all = new ArrayList<>();
         for (Map.Entry<String, JSONObject> e : apps.entrySet()) {
             String k = get(c, e.getKey());
-            if (k == null) all.add(e.getKey());
-            else if (!k.isEmpty()) {
+            if (unknown(c, e.getKey())) all.add(e.getKey());
+            if (k != null && !k.isEmpty()) {
                 try {
                     e.getValue().put("k", k);
+                    if (prefs(c).getBoolean("a:" + e.getKey(), false)) e.getValue().put("a", 1);
                 } catch (Exception ignored) {
                 }
             }

@@ -190,6 +190,7 @@ final class PolicyApplier {
             out.put(pkg, entry(pkg, l == null ? pkg : l, false, hidden));
         }
         AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
+        for (Map.Entry<String, JSONObject> e : out.entrySet()) if (!e.getKey().equals(c.getPackageName()) && AppTells.vpn(c, e.getKey())) e.getValue().put("v", 1); // a VPN, whatever its name
         for (String pkg : inUse(c)) if (out.containsKey(pkg)) out.get(pkg).put("u", 1); // no plan on the dashboard closes these
         JSONArray arr = new JSONArray();
         for (JSONObject o : out.values()) arr.put(o);
