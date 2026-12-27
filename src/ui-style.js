@@ -586,4 +586,9 @@ label.row:has(>input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start;gap
 .sect .sectbody>.mute:first-child{margin-top:4px}
 details:not([class])>summary{cursor:pointer;font-weight:500;color:var(--primary);padding:10px 0}
 .simple .sect{max-width:none}
+.face{display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-weight:600;object-fit:cover;line-height:1}.face svg{width:56%;height:56%}
+.facebtn{border:0;background:none;padding:0;cursor:pointer;flex:none;display:flex;border-radius:14px}.facebtn:focus-visible{outline:2px solid var(--primary);outline-offset:3px}
+.pagehead>.facebtn+.grow,.pagehead>.face+.grow{flex:1 1 0;min-width:180px}
+.facepick{display:flex;justify-content:center;margin:14px 0}.facedots{display:flex;flex-wrap:wrap;gap:12px;justify-content:center;margin:4px 0 12px}.facedots button{width:32px;height:32px;border-radius:50%;border:0;cursor:pointer;padding:0}.facedots button.on{box-shadow:0 0 0 3px var(--surface-1),0 0 0 5px var(--primary)}
+.whoh{display:flex;align-items:center;gap:10px}
 `;

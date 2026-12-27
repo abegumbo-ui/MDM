@@ -359,7 +359,7 @@ const MUSIC_CHOICES=[
  ['blocked','Nothing','Our YouTube Music does not open at all.']];
 /* ----- The front page, in the new look: one card for each device ----- */
 function deviceCardNew(icon,name,sub,hash,chips,lines){
- const c=h('button',{type:'button',class:'dcard'},h('div',{class:'row',style:'flex-wrap:nowrap'},h('div',{class:'avatar'},svgIcon(icon,'currentColor')),h('div',{class:'grow'},h('div',{class:'ct'},name),h('div',{class:'mute small'},sub)),h('div',{class:'mute'},'›')));
+ const c=h('button',{type:'button',class:'dcard'},h('div',{class:'row',style:'flex-wrap:nowrap'},typeof icon==='string'?h('div',{class:'avatar'},svgIcon(icon,'currentColor')):icon,h('div',{class:'grow'},h('div',{class:'ct'},name),h('div',{class:'mute small'},sub)),h('div',{class:'mute'},'›')));
  const ch=h('div',{style:'margin-top:10px;display:flex;flex-wrap:wrap;gap:6px 0'});for(const x of chips)if(x)ch.append(x);c.append(ch);
  for(const l of lines)if(l)c.append(h('div',{class:'mute small',style:'margin-top:8px'},l));
  c.onclick=function(){location.hash=hash};return c}
@@ -380,7 +380,7 @@ function renderInbox(m,only){
    for(const msg of d.messages.slice().reverse())mc.append(h('div',{class:'app'},colorIcon('message','#15803d'),h('div',{class:'grow'},h('div',{class:'askt'},'Message'),h('div',{class:'mute small'},ago(msg.at)),askNote(msg.msg)),
     btn('Done','outline',async function(){await call('DELETE','/api/devices/'+d.id+'/messages?id='+encodeURIComponent(msg.id));load()})));
    col.append(mc)}
-  if(col.children.length)groups.push([d.name,col])}
+  if(col.children.length)groups.push([d.name,col,d])}
  for(const b of browsers){
   if(only&&b.id!==only)continue;
   const col=h('div');nReq+=(b.siteRequests||[]).length;
@@ -392,11 +392,11 @@ function renderInbox(m,only){
  for(const d of devices){
   if(only&&d.id!==only)continue;
   for(const e of (d.events||[]))if((e.k==='security'||e.k==='watchdog')&&when-e.at<48*3600000)notes.push({d:d,at:e.at,text:String(e.m||'')});
-  for(const p of healthProblems(d))if(p.level==='bad')notes.push({d:d,at:when,text:p.what})}
+  if(!oldPhone(d))for(const p of healthProblems(d))if(p.level==='bad')notes.push({d:d,at:when,text:p.what})}
  notes.sort(function(a,b){return b.at-a.at});
  const wrap=h('div',{class:'inbox'});
  if(!(nReq+notes.length))wrap.append(h('div',{class:'card empty'},h('div',{class:'bigic'},colorIcon('check','#15803d')),h('h2',null,'Nothing is waiting for you'),h('p',{class:'mute'},'When someone asks for a website, an app, YouTube or more time, it shows up here.')));
- for(const g of groups){if(many)wrap.append(h('h2',{class:'planh'},g[0]));wrap.append(g[1])}
+ for(const g of groups){if(many)wrap.append(h('h2',{class:'planh whoh'},g[2]?face(g[2],30):null,g[0]));wrap.append(g[1])}
  if(notes.length){
   const nc=h('div',{class:'card'},h('h2',null,'Needs your attention ('+notes.length+')'));
   for(const x of notes.slice(0,8)){
@@ -404,12 +404,19 @@ function renderInbox(m,only){
    nc.append(row)}
   if(notes.length>8)nc.append(h('div',{class:'mute small',style:'margin-top:6px'},'and '+(notes.length-8)+' more, on each phone\'s page.'));
   wrap.append(nc)}
+ if(!only)quietPhones(wrap);
  m.append(wrap)}
+/** Phones that stopped checking in a week or more ago: one line, instead of a warning for each thing that does not work on them. */
+function quietPhones(box){
+ const list=devices.filter(function(d){return oldPhone(d)&&!d.away});if(!list.length)return;
+ fold(box,'quiet-phones',list.length===1?'1 phone stopped checking in':list.length+' phones stopped checking in',function(b){
+  b.append(h('div',{class:'mute small',style:'margin-bottom:8px'},'Not in use any more? Put it away: it is no longer mentioned, and comes back by itself when it checks in. If a child still has it, open it and look why.'));
+  for(const d of list)b.append(h('div',{class:'app',style:'align-items:center'},face(d,40),h('div',{class:'grow'},h('div',{style:'font-weight:500'},d.name),h('div',{class:'mute small'},'Last seen '+ago(d.lastSeen))),btn('Open','tonal',function(){location.hash='device/'+d.id}),canName()?btn('Put away','outline',function(){return putAway(d,true)}):null))})}
 /** How many things one phone (or Browser) has waiting: its requests and messages, plus its alerts from the last two days. */
 function waitingFor(x){
  const when=Date.now();let n=(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length;
  if(x.events)for(const e of x.events)if((e.k==='security'||e.k==='watchdog')&&when-e.at<48*3600000)n++;
- if(x.events)for(const p of healthProblems(x))if(p.level==='bad')n++;
+ if(x.events&&!oldPhone(x))for(const p of healthProblems(x))if(p.level==='bad')n++;
  return n}
 /** Top of the Devices page: one short line to the Requests tab, instead of every request piled up above the phones. */
 function renderInboxLink(m){
@@ -435,14 +442,14 @@ function renderDevicesNew(m){
  bar.append(add,btn('Refresh','tonal',load),btn('Downloads','tonal',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}),btn('Recently deleted','tonal',function(){location.hash='deleted'}));head.append(bar);m.append(head);
  if(!total){m.append(h('div',{class:'card empty'},h('h2',null,'No devices yet'),h('p',{class:'mute'},'Press "Add device" to get a code for a phone or a Browser.')));return}
  renderInboxLink(m);
- const grid=h('div',{class:'dcards'});
+ const grid=h('div',{class:'dcards'}),oldGrid=h('div',{class:'dcards'});
  for(const d of devices){
   const reqs=(d.appRequests||[]).length+(d.siteRequests||[]).length;
   const bad=healthProblems(d).filter(function(x){return x.level==='bad'}).length;
   const bat=d.info&&d.info.battery;
   const st=(d.config||{}).screenTime||{},usage=d.usage||{},days=Object.keys(usage).sort().reverse();
   const today=days.length?usage[days[0]].total:null;
-  grid.append(deviceCardNew('device',d.name,[((d.info&&[d.info.manufacturer,d.info.model].filter(Boolean).join(' '))||'Android phone'),(state.session.role==='admin'&&d.ownerId)?d.ownerId:''].filter(Boolean).join(' · '),'device/'+d.id,[
+  const cardOf=function(){return deviceCardNew(face(d,42),d.name,[((d.info&&[d.info.manufacturer,d.info.model].filter(Boolean).join(' '))||'Android phone'),(state.session.role==='admin'&&d.ownerId)?d.ownerId:''].filter(Boolean).join(' · '),'device/'+d.id,[
    d.syncPaused?h('span',{class:'chip warn'},'Paused'):onlineChip(d),
    bat?h('span',{class:'chip '+(bat.pct<=15&&!bat.charging?'bad':'')},bat.pct+'%'+(bat.charging?' · charging':'')):null,
    lockedNow(d)?h('span',{class:'chip warn'},'Locked'):null,
@@ -451,15 +458,17 @@ function renderDevicesNew(m){
    needsUpdate(d)?h('span',{class:'chip warn'},'Update'):null,
    viaChip(d)],[
    today!=null?'Screen time today: '+fmtMin(today)+(st.dailyLimit?' of '+fmtMin(st.dailyLimit):''):null,
-   (withPi(d)?'Copied here ':'Last seen ')+ago(d.lastSeen)]))}
+   (withPi(d)?'Copied here ':'Last seen ')+ago(d.lastSeen)])};
+  if(oldPhone(d))oldGrid.append(cardOf());else grid.append(cardOf())}
  for(const b of browsers)grid.append(deviceCardNew('globe','Browser',b.name+' · no LockGuard app on this phone','browser/'+b.id,[h('span',{class:'chip'},'Browser')],[b.lastSeen?'Last seen '+ago(b.lastSeen):null]));
  for(const w of windevices)grid.append(deviceCardNew('device',w.name,(w.info.hostname||'LockGuard')+' · Windows','win/'+w.id,[h('span',{class:'chip '+(w.filterOn||w.enabled?'ok':'')},w.filterOn?'Filter on':w.enabled?'Locked down':'No filter')],[w.lastSeen?'Last seen '+ago(w.lastSeen):null]));
  // Search: by name, owner or model; hides cards in place so typing never loses its place.
  const dq=h('input',{type:'text',placeholder:'Search devices by name, owner or model…',value:devSearch,style:'flex:1;min-width:200px'});
- const applyDq=function(){const w=dq.value.trim();for(const el of grid.children){const hit=!w||fuzzyHit(w,String(el.textContent||''));el.style.display=hit?'':'none'}};
+ const applyDq=function(){const w=dq.value.trim();for(const el of [...grid.children].concat([...oldGrid.children])){const hit=!w||fuzzyHit(w,String(el.textContent||''));el.style.display=hit?'':'none'}};
  dq.oninput=function(){devSearch=dq.value;applyDq()};
  if(total>1)m.append(h('div',{class:'filters',style:'margin-bottom:12px'},dq));
  m.append(grid);
+ if(oldGrid.children.length)fold(m,'old-phones','Not used lately ('+oldGrid.children.length+')',function(b){b.append(oldGrid);for(const d of devices)if(d.away&&canName())b.append(h('div',{class:'row',style:'margin-top:10px'},h('span',{class:'grow mute small'},d.name+' was put away.'),btn('Bring it back','tonal',function(){return putAway(d,false)})))});
  applyDq();
  // Less used pages: quiet links, not buttons.
  const links=h('div',{class:'quietlinks'});

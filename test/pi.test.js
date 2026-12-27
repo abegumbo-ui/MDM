@@ -595,7 +595,8 @@ test("the Pi packs what it sends, and says so when nothing changed", async () =>
   const raw = (path, headers = {}, method = "GET", body) => new Promise((done, fail) => { const r = http.request(at + path, { method, headers }, (res) => { const c = []; res.on("data", (x) => c.push(x)); res.on("end", () => done({ status: res.statusCode, headers: res.headers, body: Buffer.concat(c) })); }); r.on("error", fail); if (body) r.write(body); r.end(); });
   const login = await raw("/login", { "content-type": "application/x-www-form-urlencoded" }, "POST", "password=pw");
   const cookie = login.headers["set-cookie"][0].split(";")[0];
-  const plain = await raw("/", { cookie }), small = await raw("/", { cookie, "accept-encoding": "gzip" }), tiny = await raw("/", { cookie, "accept-encoding": "gzip, deflate, br" });
+  const page = (await raw("/", { cookie })).body.toString(), piece = "/app/" + JSON.parse(/LIST=(\[.*?\])/.exec(page)[1])[4];
+  const plain = await raw(piece), small = await raw(piece, { "accept-encoding": "gzip" }), tiny = await raw(piece, { "accept-encoding": "gzip, deflate, br" });
   assert.equal(plain.headers["content-encoding"], undefined, "plain for whoever does not ask for it");
   assert.equal(small.headers["content-encoding"], "gzip");
   assert.equal(Number(small.headers["content-length"]), small.body.length);
@@ -603,11 +604,13 @@ test("the Pi packs what it sends, and says so when nothing changed", async () =>
   assert.equal(zlib.gunzipSync(small.body).toString(), plain.body.toString());
   assert.equal(tiny.headers["content-encoding"], "br"); assert.ok(tiny.body.length < small.body.length);
   assert.equal(zlib.brotliDecompressSync(tiny.body).toString(), plain.body.toString());
-  assert.deepEqual((await raw("/", { cookie, "accept-encoding": "br" })).body, tiny.body, "packed once, sent again");
-  assert.equal(small.headers["cache-control"], "private, no-cache");
-  const again = await raw("/", { cookie, "accept-encoding": "gzip", "if-none-match": small.headers.etag });
+  assert.deepEqual((await raw(piece, { "accept-encoding": "br" })).body, tiny.body, "packed once, sent again");
+  assert.match(small.headers["cache-control"], /immutable/, "a piece is kept for good");
+  const first = await raw("/", { cookie, "accept-encoding": "gzip" });
+  assert.equal(first.headers["cache-control"], "private, no-cache");
+  const again = await raw("/", { cookie, "accept-encoding": "gzip", "if-none-match": first.headers.etag });
   assert.equal(again.status, 304); assert.equal(again.body.length, 0);
-  const out = await raw("/", { "if-none-match": small.headers.etag });
+  const out = await raw("/", { "if-none-match": first.headers.etag });
   assert.equal(out.status, 200, "signed out: the sign-in page, not the kept one"); assert.ok(out.body.length < 200000);
   const J = { "content-type": "application/json", cookie };
   const { code } = JSON.parse((await raw("/api/codes", J, "POST", JSON.stringify({ type: "enroll" }))).body);

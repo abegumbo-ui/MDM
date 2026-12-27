@@ -434,6 +434,8 @@ function renderRemote(m,dv){
  }
 }
 /* ---------- notifications on this phone or computer (Web Push) ---------- */
+// Notifications already on: the browser looks now whether the part that shows them is new.
+if(typeof navigator!=='undefined'&&navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration('/sw.js').then(function(r){if(r)return r.update()}).catch(function(){});
 async function enablePush(){
  try{
   if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){snack('This browser cannot show notifications. On iPhone: Share → Add to Home Screen first, then open the dashboard from that icon.',1);return}

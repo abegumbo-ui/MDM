@@ -86,8 +86,8 @@ export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><he
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#F6F7F9"><title>LockGuard</title>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
-<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap" media="print" onload="this.media='all'">
+<script async src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.min.js"></script>
 <style>${STYLE}</style></head>
 <body>
 <header class="bar"><div class="top"><a class="brand" href="#devices"><span class="logo"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg></span>LockGuard</a><div class="crumbs" id="crumbs"></div><span id="tools"></span><span id="srv"></span><span id="mode"></span><span class="who" id="who"></span><a class="out" href="/logout">Sign out</a></div></header><nav id="tabbar" aria-label="Main places"></nav>
@@ -221,8 +221,10 @@ function svgIcon(name,fill){const s=document.createElementNS(SVGNS,'svg');s.setA
  const p=document.createElementNS(SVGNS,'path');p.setAttribute('d',ICONS[name]||'');s.append(p);return s}
 /** act: ['Undo', what it does]. */
 function snack(t,bad,act){const s=document.getElementById('snack');s.textContent=t;if(act){const b=h('button',{type:'button'},act[0]);b.onclick=function(){s.style.display='none';act[1]()};s.append(b)}s.style.background=bad?'var(--error)':'';s.style.color=bad?'#fff':'';s.style.display='block';clearTimeout(snack.t);snack.t=setTimeout(function(){s.style.display='none'},act?10000:4500)}
+/** The small first page asks for these lists while the rest of it is still on its way (see dashboardShell). */
+function early(path){const E=window.__early,p=E&&E[path];if(!p)return null;delete E[path];return p.catch(function(){return fetch(path)})}
 async function call(method,path,body){
- const r=await fetch(path,{method:method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
+ const r=await (method==='GET'&&early(path))||await fetch(path,{method:method,headers:{'content-type':'application/json'},body:body&&JSON.stringify(body)});
  const d=await r.json().catch(function(){return{}});
  if(r.status===401)location.reload();
  if(!r.ok){const e=new Error(d.error||r.statusText);e.conflict=!!d.conflict;throw e}return d}
@@ -284,7 +286,7 @@ function ask(title,fields,okLabel,note){
 const saving={},changedAt={},answered={},tags={};
 /** Asks for a list. old: what the page has of it now; what was changed here meanwhile stays as it is on the page. */
 async function askList(path,old){
- const asked=Date.now(),r=await fetch(path,{headers:tags[path]?{'if-none-match':tags[path]}:{}});
+ const asked=Date.now(),r=await early(path)||await fetch(path,{headers:tags[path]?{'if-none-match':tags[path]}:{}});
  if(r.status===304)return old(); // nothing new
  const got=await r.json().catch(function(){return {}});
  if(r.status===401)location.reload();
@@ -305,7 +307,8 @@ if(document.addEventListener){
 function busyHand(){return pressing&&Date.now()-pressedAt<8000||Date.now()-pressedAt<700}
 const DEVICES=function(){return devices},BROWSERS=function(){return browsers},WINDEVICES=function(){return windevices};
 async function load(){
- state=await call('GET','/api/state');devices=await askList('/api/devices',DEVICES);browsers=await askList('/api/browsers',BROWSERS);windevices=await askList('/api/windevices',WINDEVICES);
+ const got=await Promise.all([call('GET','/api/state'),askList('/api/devices',DEVICES),askList('/api/browsers',BROWSERS),askList('/api/windevices',WINDEVICES)]);
+ state=got[0];devices=got[1];browsers=got[2];windevices=got[3];
  for(const b of browsers)b.isBrowser=true;
  if(state.session.role==='admin')clients=await call('GET','/api/clients');
  render();
@@ -413,6 +416,8 @@ function moreSheet(d){
 const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
 let abeOpen=!!window.AbeAiApp; // the Abe AI app opens straight to Abe
 window.__abeToggle=function(){abeOpen=!abeOpen;abeFab()};
+/** Abe's own script is a third of everything and only needed for talking to him: fetched when his chat is opened. */
+function needAbe(){return typeof assistantReply==='function'||!window.__late?Promise.resolve():window.__late()}
 /** The floating Abe button on a phone's pages, and its chat panel. */
 function abeFab(){
  // Abe: on the Pi, and inside the LockGuard app (on the phone) whichever server answered; not in a browser on Cloudflare.
@@ -440,6 +445,7 @@ function abeFab(){
  const close=h('button',{type:'button',class:'abeX','aria-label':'Close'},'×');close.onclick=function(){abeOpen=false;abeFab()};
  panel.append(close);
  if(window.AbeAiApp&&devices.length>1){const sw=h('button',{type:'button',class:'btn tonal',style:'margin:0 0 8px;padding:4px 12px'},'About: '+(d.name||d.id)+' · switch phone');sw.onclick=function(){location.hash='#devices'};panel.append(sw)}
+ needAbe().catch(function(){}); // his words start coming while you type
  panel.append(assistantCard(d));
  if(typing){const inp=panel.querySelector('input');if(inp){inp.focus();inp.setSelectionRange(inp.value.length,inp.value.length)}}}
 /** Abe's button can be dragged anywhere; a tap (no drag) opens or closes the chat. The spot is remembered. */
@@ -517,3 +523,50 @@ function renderPage(){
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
 ${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}${UI_TOPICS}
 </script></body></html>`;
+
+/* ---------- the same page in pieces ----------
+ * All of it at once was 360 KB packed, and the way out of a house through Tailscale's public address carries about 14 KB a second: 25 seconds, again
+ * after every update. Now the address answers with a small page that fetches the pieces. A piece is named after what is in it, so a browser keeps it for
+ * good and an update brings only the pieces that changed. The backup server (Cloudflare, quick) has the same pieces: they are taken from there when it
+ * has them, checked against their name, and from this server otherwise. Nothing in them is about anybody. */
+let pieces = null;
+async function makePieces() {
+  const page = dashboardPage().replace(/\r\n/g, "\n"), a = page.indexOf("<script>\n// Cloudflare"), b = page.lastIndexOf("</script></body>");
+  const all = page.slice(a + 8, b), abe = ASSISTANT_JS.replace(/\r\n/g, "\n"), at = all.indexOf(abe), js = all.slice(0, at) + all.slice(at + abe.length);
+  const starts = ["const SETTINGS_INDEX=", "const ABE_KIT=", "// A public page's raw text", UI_DEVICES, UI_INTERNET, UI_CODES, UI_NEW, UI_NEW_PAGES].map((s) => js.indexOf(s.replace(/\r\n/g, "\n")));
+  if (a < 0 || at < 0 || starts.some((x, i) => x <= (i ? starts[i - 1] : 0))) throw new Error("The dashboard page could not be put together");
+  const cut = [0, ...starts, js.length], parts = cut.slice(1).map((end, i) => js.slice(cut[i], end));
+  const name = async (text) => btoa(String.fromCharCode(...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text))))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const files = {}, add = async (text, ext) => { const n = (await name(text)) + ext; files["/app/" + n] = { text, type: ext === ".css" ? "text/css;charset=utf-8" : "text/javascript;charset=utf-8" }; return n; };
+  const style = await add(STYLE.replace(/\r\n/g, "\n"), ".css"), late = await add(abe, ".js"), list = [];
+  for (const p of parts) list.push(await add(p, ".js"));
+  return { files, list, style, late, head: page.slice(0, page.indexOf("<style>")), body: page.slice(page.indexOf("<body>") + 6, a) };
+}
+/** Made once. A failed try is not kept. */
+const getPieces = () => (pieces = pieces || makePieces().catch((e) => { pieces = null; throw e; }));
+/** One piece by its address, or null. */
+export async function dashboardPiece(path) {
+  return (await getPieces()).files[path] || null;
+}
+/** The small page. cdn: the backup server's address, or "". */
+export async function dashboardShell(cdn = "") {
+  const p = await getPieces();
+  return p.head + `<style>#boot{position:fixed;inset:0;z-index:99;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:18px;background:#F3F4F6;color:#4b5563;font:15px system-ui,sans-serif}
+#boot i{width:120px;height:4px;border-radius:4px;background:#d6dae1;overflow:hidden}#boot i:before{content:"";display:block;width:40%;height:100%;border-radius:4px;background:#1b62c4;animation:bt 1.1s ease-in-out infinite alternate}@keyframes bt{to{transform:translateX(150%)}}
+#boot svg{width:56px;height:56px;padding:12px;border-radius:18px;background:#1b62c4;box-sizing:border-box}#boot button{font:inherit;padding:10px 20px;border:0;border-radius:10px;background:#1b62c4;color:#fff}
+@media (prefers-color-scheme:dark){#boot{background:#0f1113;color:#a8adb7}#boot i{background:#2b2f36}}</style></head>
+<body><div id="boot"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg><i></i><span></span></div>${p.body}
+<script>(function(){var CDN=${JSON.stringify(cdn)},LIST=${JSON.stringify(p.list)},E=window.__early={};
+['/api/state','/api/devices','/api/browsers','/api/windevices'].forEach(function(u){E[u]=fetch(u);E[u].catch(function(){})});
+var text=function(r){if(!r.ok)throw new Error(r.status);return r.text()};
+function get(n){var u='/app/'+n,own=function(){return fetch(u).then(text)};if(!CDN)return own();
+ var c=new AbortController(),t=setTimeout(function(){c.abort()},5000),sum=n.replace(/\\.\\w+$/,'').replace(/-/g,'+').replace(/_/g,'/')+'=';
+ return fetch(CDN+u,{credentials:'omit',integrity:'sha256-'+sum,signal:c.signal}).then(text).then(function(x){clearTimeout(t);return x},function(){clearTimeout(t);return own()})}
+function run(x){var s=document.createElement('script');s.textContent=x;document.body.append(s)}
+var late=null;window.__late=function(){return late=late||get('${p.late}').then(run,function(e){late=null;throw e})};
+Promise.all([get('${p.style}')].concat(LIST.map(get))).then(function(x){var s=document.createElement('style');s.textContent=x.shift();document.head.append(s);
+ try{sessionStorage.removeItem('bootTry')}catch(e){}document.getElementById('boot').remove();run(x.join(''))}).catch(function(){
+ // An update came in between: the new page knows the new pieces. Once by itself, then it says so.
+ var tried='1';try{tried=sessionStorage.getItem('bootTry');sessionStorage.setItem('bootTry','1')}catch(e){}if(!tried){location.reload();return}
+ var b=document.getElementById('boot');b.querySelector('i').remove();b.querySelector('span').textContent='The page did not load. Check the internet.';var k=document.createElement('button');k.textContent='Try again';k.onclick=function(){location.reload()};b.append(k)})})();</script></body></html>`;
+}

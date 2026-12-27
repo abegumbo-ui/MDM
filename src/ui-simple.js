@@ -213,6 +213,7 @@ function renderSimple(m,d){
  const msgs=d.messages||[];if(msgs.length)line('',msgs.length===1?'1 message':msgs.length+' messages',String(msgs[msgs.length-1].msg||'').slice(0,60),function(){goTo('overview','messages')});
  const pb=healthProblems(d),bad=pb.filter(function(x){return x.level==='bad'}).length;
  if(pb.length)line(bad?'bad':'',bad?bad+(bad===1?' thing needs fixing':' things need fixing'):'Something to look at',pb[0].what,function(){goTo('safety','health')});
+ if(modelNamed(d)&&canName())line('','Whose phone is this?','Give it a name and a picture',function(){editFace(d)});
  col.append(wait);
  simpleToday(col,d);
  simpleLocks(col,d);

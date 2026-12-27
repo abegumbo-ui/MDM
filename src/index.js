@@ -2,7 +2,8 @@ import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
 import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
-import { loginPage, dashboardPage } from "./ui.js";
+import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
+import { answerPush, askOf, pushPerson } from "./push-answer.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
@@ -502,6 +503,8 @@ const publicDevice = (d) => ({
   shots: d.shots || [],
   pushLog: (d.pushLog || []).slice(-30),
   ownerId: d.ownerId || null,
+  look: d.look || null,
+  away: !!d.away && Math.max(d.lastSeen || 0, liveSeen.get(d.id) || 0) <= d.away,
 });
 
 // Browser devices: a standalone Browser app connected straight to this dashboard, with no agent/MDM
@@ -929,6 +932,8 @@ async function adminApiInner(request, env, url, session) {
       const hp = await getJSON(env, `helper:${hpm[1]}`, null);
       if (!hp || hp.owner !== owner) return json({ error: "Not found" }, 404);
       await env.STATE.delete(`helper:${hpm[1]}`);
+      const al = await getAlerts(env); // their phone gets no more notifications either
+      if ((al.push || []).some((x) => x.login === hpm[1])) await putJSON(env, ALERTS_KEY, { ...al, push: al.push.filter((x) => x.login !== hpm[1]) });
       return json({ ok: true });
     }
     return json({ error: "Not found" }, 404);
@@ -1020,7 +1025,7 @@ async function adminApiInner(request, env, url, session) {
     const a = await getAlerts(env);
     const others = (a.push || []).filter((x) => x.endpoint !== endpoint);
     a.pushOrigin = url.origin; // the push services want a real contact: this dashboard's own address
-    a.push = path.endsWith("/subscribe") ? [...others, { endpoint, at: Date.now(), who: session.helper ? String(session.helperName || "Parent") : "Administrator" }].slice(-20) : others;
+    a.push = path.endsWith("/subscribe") ? [...others, { endpoint, at: Date.now(), who: session.helper ? String(session.helperName || "Parent") : "Administrator", ...(session.helper ? { login: session.helper } : {}) }].slice(-20) : others;
     await putJSON(env, ALERTS_KEY, a);
     return json({ ok: true, pushCount: a.push.length });
   }
@@ -1148,6 +1153,29 @@ async function adminApiInner(request, env, url, session) {
   if (path === "/api/latest-agent" && method === "GET") return json({ latest: await latestAgent(env) });
 
   // Custom app icons (shown on the dashboard) and the logo (shown on the phones).
+  // The picture that goes with a phone's name: kept apart from the phone, so the list of phones stays small.
+  const facePic = /^\/api\/devices\/([0-9a-f]+)\/photo$/.exec(path);
+  if (facePic) {
+    const key = `device:${facePic[1]}`, pkey = `devphoto:${facePic[1]}`, d = await getJSON(env, key, null);
+    if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
+    if (method === "GET") {
+      const b64 = await env.STATE.get(pkey);
+      return b64 ? new Response(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)), { headers: { "content-type": "image/jpeg", "cache-control": "private, max-age=31536000, immutable", "x-content-type-options": "nosniff" } }) : new Response(null, { status: 404 });
+    }
+    if (method === "DELETE") {
+      await env.STATE.delete(pkey);
+      d.look = { color: (d.look || {}).color || "" };
+      await putJSON(env, key, d);
+      return json({ ok: true });
+    }
+    if (method !== "PUT") return json({ error: "Method not allowed" }, 405);
+    const buf = await request.arrayBuffer(), top = new Uint8Array(buf.slice(0, 3));
+    if (buf.byteLength < 50 || buf.byteLength > 60000 || top[0] !== 0xff || top[1] !== 0xd8 || top[2] !== 0xff) return json({ error: "Use a small JPEG picture" }, 400);
+    await env.STATE.put(pkey, toBase64(buf));
+    d.look = { ...(d.look || {}), photo: Date.now() };
+    await putJSON(env, key, d);
+    return json({ ok: true });
+  }
   const iconPut = /^\/api\/icon\/([A-Za-z0-9_.]{1,200})$/.exec(path);
   if (iconPut && (method === "PUT" || method === "DELETE")) {
     // App icons are shared by every device and every person (the dashboard and the phones' home screens): only the administrator may change them.
@@ -1261,7 +1289,7 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|plan|master|unlock-code|clone-from|owner|name|assistant)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|plan|master|unlock-code|clone-from|owner|name|look|away|assistant)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
@@ -1284,6 +1312,21 @@ async function adminApiInner(request, env, url, session) {
       const nm = String(body.name || "").trim().slice(0, 60);
       if (!nm) return json({ error: "Name can't be empty" }, 400);
       d.name = nm;
+      await putJSON(env, key, d);
+      return json({ ok: true });
+    }
+    // The color that goes with the name.
+    if (devConfig[2] === "look" && method === "PUT") {
+      const color = String((body && body.color) || "");
+      if (color && !/^#[0-9a-f]{6}$/i.test(color)) return json({ error: "Unknown color" }, 400);
+      d.look = { ...(d.look || {}), color };
+      await putJSON(env, key, d);
+      return json({ ok: true });
+    }
+    // An old phone put away: off the front page and the Requests page until the moment it checks in again.
+    if (devConfig[2] === "away" && method === "PUT") {
+      if (body && body.on) d.away = Math.max(Date.now(), d.lastSeen || 0);
+      else delete d.away;
       await putJSON(env, key, d);
       return json({ ok: true });
     }
@@ -1683,6 +1726,8 @@ async function adminApiInner(request, env, url, session) {
     delete d.deletedAt;
     await putJSON(env, `device:${d.id}`, d);
     await env.STATE.delete(dkey);
+    const pic = d.look && d.look.photo ? await env.STATE.get(`devphoto:${d.id}`) : null;
+    if (pic) await env.STATE.put(`devphoto:${d.id}`, pic);
     invalidateListCache(`device:${d.id}`);
     await auditAdd(env, { who: session.role === "admin" ? "Administrator" : session.id, text: `Restored ${d.name} from Recently deleted` });
     return json({ ok: true });
@@ -1696,6 +1741,8 @@ async function adminApiInner(request, env, url, session) {
       invalidateListCache(key);
       // Kept for 30 days under deleted:device:<id> so a mistake can be undone (Devices -> Recently deleted -> Restore).
       await putJSON(env, `deleted:device:${dev[1]}`, { ...d, deletedAt: Date.now() }, { expirationTtl: 30 * 86400 });
+      const pic = d.look && d.look.photo ? await env.STATE.get(`devphoto:${dev[1]}`) : null;
+      if (pic) await env.STATE.put(`devphoto:${dev[1]}`, pic, { expirationTtl: 30 * 86400 }); // its picture goes when it does
       await env.STATE.delete(key);
       return json({ ok: true });
     }
@@ -2530,7 +2577,7 @@ async function agentApi(request, env, url, ctx) {
         const auto = abeApproves(d, added, now);
         const rest = added.filter((r) => !auto.some((a) => a.url === r.url));
         d.siteRequests = [...existing, ...rest].slice(-30);
-        for (const r of rest) toAlert.push({ kind: "requests", text: `Asked to open ${r.url}${r.minutes ? " for " + minutesWords(r.minutes) : ""}${r.note ? " — \"" + r.note + "\"" : ""}${r.abe ? " (Abe: " + r.abe.w + ")" : ""}` });
+        for (const r of rest) toAlert.push({ kind: "requests", ask: askOf(d.id, "site", r), text: `Asked to open ${r.url}${r.minutes ? " for " + minutesWords(r.minutes) : ""}${r.note ? " — \"" + r.note + "\"" : ""}${r.abe ? " (Abe: " + r.abe.w + ")" : ""}` });
         for (const a of auto) toAlert.push({ kind: "requests", text: `Abe approved ${a.url} by himself: ${a.why}` });
         if (auto.length) abeApprovedNow.push(...auto);
         dirty = true;
@@ -2646,7 +2693,7 @@ async function agentApi(request, env, url, ctx) {
       }
       if (added.length) {
         d.appRequests = [...existing, ...added].slice(-30);
-        for (const r of added) toAlert.push({ kind: "requests", text: (r.kind === "filein" ? `Wants to install ${r.label}${r.named && r.label !== r.pkg ? " (" + r.pkg + ")" : ""}, a file opened in ${r.by}` : r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}`) + (r.note ? `: "${r.note}"` : "") });
+        for (const r of added) toAlert.push({ kind: "requests", ask: askOf(d.id, "app", r), text: (r.kind === "filein" ? `Wants to install ${r.label}${r.named && r.label !== r.pkg ? " (" + r.pkg + ")" : ""}, a file opened in ${r.by}` : r.kind === "store" ? (r.update ? `Asked to update ${r.label || r.pkg}` : r.label ? `Asked for the Play Store to update ${r.label}` : "Asked to open the Play Store") : r.kind === "time" ? "Asked for more screen time" + (r.minutes ? ": " + minutesWords(r.minutes) : "") : r.kind === "chore" ? `Did a chore: ${r.label} (+${r.minutes} min)` : r.kind === "install" ? `Wants to install: ${r.label}` : r.kind === "storeapp" ? `Wants an app from the store: ${r.label}` : r.kind === "selfinstall" ? `${r.label} tried to install by itself` : `Asked for the app ${r.label}${r.minutes ? " for " + minutesWords(r.minutes) : ""}`) + (r.note ? `: "${r.note}"` : "") });
         dirty = true;
       }
     }
@@ -2703,9 +2750,9 @@ async function agentApi(request, env, url, ctx) {
     if (abeApprovedNow.length) config = normalizeConfig(d.config);
     if (toAlert.length) {
       const a = await getAlerts(env);
-      const lines = toAlert.filter((x) => x.kind === "sos" || a[x.kind]).map((x) => x.text); // a call for help always goes out
+      const told = toAlert.filter((x) => x.kind === "sos" || a[x.kind]), lines = told.map((x) => x.text); // a call for help always goes out
       if (alertsOn(a) && lines.length) {
-        const p = sendAlert(env, d.name, lines.join("\n"), a, { urgent: toAlert.some((x) => x.kind === "sos") });
+        const p = sendAlert(env, d.name, lines.join("\n"), a, { urgent: toAlert.some((x) => x.kind === "sos"), ask: told.length === 1 ? told[0].ask || null : null });
         if (ctx && typeof ctx.waitUntil === "function") ctx.waitUntil(p);
         else await p;
       }
@@ -3076,10 +3123,26 @@ export default {
         );
       }
       if (url.pathname === "/sw.js") return new Response(SERVICE_WORKER, { headers: { "content-type": "text/javascript", "cache-control": "no-cache" } });
+      if (url.pathname.startsWith("/app/") && request.method === "GET") {
+        // The dashboard's own script and style, the same for everybody and as public as the project itself. The Pi's page takes them from Cloudflare too.
+        const piece = await dashboardPiece(url.pathname);
+        const head = { "access-control-allow-origin": "*" };
+        return piece ? new Response(piece.text, { headers: { ...head, "content-type": piece.type, "cache-control": "public, max-age=31536000, immutable" } }) : new Response("Not found", { status: 404, headers: { ...head, "cache-control": "no-store" } });
+      }
+      if (url.pathname === "/push/answer" && request.method === "POST") {
+        const b = await request.json().catch(() => null);
+        const api = (method, path, body, person) => {
+          const u = new URL(path, url);
+          return adminApi(new Request(u, { method, ...(body ? { headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {}) }), env, u, person);
+        };
+        const r = await answerPush(env, b, (await getAlerts(env)).push, api);
+        return json({ said: r.said }, r.status);
+      }
       if (url.pathname === "/push/latest" && request.method === "POST") {
         // Asked by the service worker after a poke; answers only an address that is signed up.
         const b = await request.json().catch(() => ({}));
         const item = validPushEndpoint(b && b.endpoint) ? await latestForPush(env, b.endpoint) : null;
+        if (item && item.ask && !(await pushPerson(env, ((await getAlerts(env)).push || []).find((x) => x.endpoint === b.endpoint)))) delete item.ask; // may look, not answer
         return json(item || {});
       }
       const iconM = /^\/icon-(192|512)\.png$/.exec(url.pathname);
@@ -3172,7 +3235,8 @@ export default {
         return url.pathname.startsWith("/api/") ? json({ error: "Unauthorized" }, 401) : html(loginPage());
       }
       if (url.pathname.startsWith("/api/")) return await adminApi(request, env, url, session);
-      if (url.pathname === "/") return html(dashboardPage());
+      // The copy inside the phone app has it all at hand; over a line it comes in pieces (see dashboardShell).
+      if (url.pathname === "/") return html(env.RUNTIME === "phone" ? dashboardPage() : await dashboardShell(env.RUNTIME === "pi" ? (serversFor(env) || {}).backup || "" : ""));
       return html("Not found", 404);
     } catch (e) {
       const msg = e.message || String(e);

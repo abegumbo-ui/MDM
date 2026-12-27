@@ -34,18 +34,18 @@ const gzip = promisify(zlib.gzip), brotli = promisify(zlib.brotliCompress);
 const br = (bytes, level) => brotli(bytes, { params: { [zlib.constants.BROTLI_PARAM_QUALITY]: level, [zlib.constants.BROTLI_PARAM_SIZE_HINT]: bytes.length } });
 const TEXT = /^(?:text\/|application\/(?:json|javascript|manifest\+json|xml)|image\/svg)/;
 /** The answer packed, when the other side can unpack it and it is worth it; out: the headers, changed to match. */
-const page = { etag: '', br: null, gzip: null }; // the dashboard's own page (1.3 MB) is the same for everybody until the next version: packed once
-export async function pack(req, out, bytes) {
+const packed = new Map(); // the dashboard's own pieces (/app/...) are the same for everybody until the next version: packed once, small
+export async function pack(req, out, bytes, path = '') {
   if (bytes.length < 1400 || out['content-encoding'] || !TEXT.test(out['content-type'] || '')) return bytes;
   out.vary = out.vary ? out.vary + ', Accept-Encoding' : 'Accept-Encoding';
   const takes = String(req.headers['accept-encoding'] || ''), how = /\bbr\b/.test(takes) ? 'br' : /\bgzip\b/.test(takes) ? 'gzip' : '';
   if (!how) return bytes;
-  const front = bytes.length > 500000 && /html/.test(out['content-type']) && out.etag;
-  let small = front && page.etag === out.etag ? page[how] : null;
+  const front = path.startsWith('/app/') && /immutable/.test(out['cache-control'] || '');
+  let small = front ? packed.get(how + path) : null;
   if (!small) {
-    // On a thread of its own: nobody else waits for it. The page gets the slow, small kind (1.7 s on a Pi Zero, once for each version).
+    // On a thread of its own: nobody else waits for it. The pieces get the slow, small kind (1.7 s for all of them on a Pi Zero, once for each version).
     small = how === 'br' ? await br(bytes, front ? 9 : 4) : await gzip(bytes, { level: front ? 9 : 5 });
-    if (front) { if (page.etag !== out.etag) Object.assign(page, { etag: out.etag, br: null, gzip: null }); page[how] = small; }
+    if (front) packed.set(how + path, small);
   }
   out['content-encoding'] = how;
   out['content-length'] = String(small.length);
@@ -264,7 +264,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
         return;
       }
     }
-    const sent = await pack(req, out, bytes);
+    const sent = await pack(req, out, bytes, response.status === 200 ? url.pathname : '');
     res.writeHead(response.status, out);
     res.end(req.method === 'HEAD' ? undefined : sent);
   }
