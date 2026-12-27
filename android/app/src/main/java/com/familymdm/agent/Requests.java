@@ -195,12 +195,30 @@ final class Requests {
             newest = Math.max(newest, a.optLong("at"));
             boolean ok = a.optBoolean("ok");
             String what = a.optString("what", "");
-            notify(c, (int) (a.optLong("at") % 100000), ok ? "Request approved" : "Request not approved",
-                    ok ? what + " is allowed now. It may take a minute to open." : "Your parent said no to " + what + ".");
-            AskLog.answered(c, what, ok);
-            Agent.addEvent(c, "request", (ok ? "Approved: " : "Not approved: ") + what);
+            String span = ok ? span(c, a) : "";
+            notify(c, (int) (a.optLong("at") % 100000), !ok ? "Request not approved" : a.optLong("until") > 0 || a.optInt("minutes") > 0 ? "Approved " + span : "Request approved",
+                    !ok ? "Your parent said no to " + what + "." : "more screen time".equals(what) && a.optInt("minutes") > 0 ? "You have " + words(a.optInt("minutes")) + " more."
+                            : what + " is allowed " + (span.isEmpty() ? "now" : span) + ". It may take a minute to open.");
+            AskLog.answered(c, what, ok, span);
+            Agent.addEvent(c, "request", (ok ? "Approved: " : "Not approved: ") + what + (span.isEmpty() ? "" : " (" + span + ")"));
         }
         if (newest != seen) p.edit().putLong("requestAnswersSeen", newest).apply();
+    }
+
+    /** For how long it was approved: "for 1 hour, until 8:08 PM", "for 15 minutes", "from now on"; empty when the dashboard did not say. */
+    private static String span(Context c, JSONObject a) {
+        long until = a.optLong("until"), from = a.optLong("at");
+        if (until > from) {
+            boolean today = android.text.format.DateUtils.isToday(until);
+            String end = (today ? "" : new java.text.SimpleDateFormat(until - from < 6 * 86400_000L ? "EEEE " : "MMM d, ", java.util.Locale.getDefault()).format(new java.util.Date(until)))
+                    + android.text.format.DateFormat.getTimeFormat(c).format(new java.util.Date(until));
+            int m = (int) Math.round((until - from) / 60000.0);
+            if (m >= 60 && m % 60 >= 58) m += 60 - m % 60; // the answer comes a moment after the time began
+            if (m > 60 && m % 60 <= 2) m -= m % 60;
+            return (m > 0 && m < 48 * 60 ? "for " + words(m) + ", " : "") + "until " + end;
+        }
+        int m = a.optInt("minutes");
+        return m > 0 ? "for " + words(m) : a.optBoolean("always") ? "from now on" : "";
     }
 
     private static void notify(Context c, int id, String title, String text) {

@@ -132,7 +132,7 @@ function planChanges(m,d,always){
 /** The short page under the block: one line for each thing that is changed often. */
 function planRows(d){
  const c=d.config,p=d.plan,st=c.screenTime||{},list=h('div',{class:'ctls planrows'});
- const yt={free:'Open',filtered:'Filtered',ours:'Only what you allow',off:'Off'}[ytWhich(c,'yt')]||'';
+ const yt=ytSays(c);
  const row=function(perm,title,text,go){if(perm&&!can(perm))return;const b=h('button',{type:'button',class:'ctl'},h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),h('span',{class:'mute'},'›'));b.onclick=function(){go();window.scrollTo(0,0)};list.append(b)};
  row(canPlan()?'':'apps','Apps',p.open+' open, '+p.closed+' closed'+(p.decide?', '+p.decide+' waiting for you':''),function(){if(canPlan())planOpen(d,'see',p.id,true);else goTo('apps','main')});
  if(can('apps')){const s=simpleSwitch('New apps wait for my OK','',!!c.approveNew,async function(on){c.approveNew=on;try{await saveConfigFor(d,on?'New apps will wait for you.':'New apps open by themselves.')}catch(e){snack(e.message,1)}load()});s.className='setting inlist';list.append(s)}

@@ -411,6 +411,10 @@ button.choice:first-child{border-top:0}
 button.choice.on{background:none;border-color:var(--outline-variant)}
 button.choice.on .ct{color:var(--primary);font-weight:600}
 button.choice:hover .ct{color:var(--primary)}
+.card.unused{background:transparent;border-style:dashed;box-shadow:none}
+.card.unused>h2{color:var(--on-surface-variant);font-weight:500}
+.card.unused .setting{opacity:.5}
+.card.unused .sw{pointer-events:none}
 button.choice .rb{width:20px;height:20px;margin-top:1px}
 button.ctl.wait{background:var(--primary-container);color:var(--on-primary-container);border:0;border-radius:12px;padding:12px 16px;margin-bottom:12px}
 button.ctl.wait .mute{color:inherit}

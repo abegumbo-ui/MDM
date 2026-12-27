@@ -80,8 +80,8 @@ test("every dashboard page, group and tab opens without an error", async () => {
   for (const [p, set, now, list] of [["apps", "setSimpleApps", "simpleAppsNow", "SIMPLE_APPS"], ["web", "setSimpleWeb", "simpleWebNow", "SIMPLE_WEB"], ["pics", "setSimplePics", "simplePicsNow", "SIMPLE_PICS"], ["yt", "", "", "SIMPLE_YT"], ["time", "", "", ""]]) {
     tryRender("simple look, " + p, "openSimple('" + p + "')");
     for (const v of list ? run(list + ".map(function(x){return x[0]})") : []) {
-      vm.runInContext(set ? set + "(devices[0].config,'" + v + "')" : "pickYtWhich(devices[0],'yt','" + v + "')", ctx);
-      assert.equal(vm.runInContext(now ? now + "(devices[0].config)" : "ytWhich(devices[0].config,'yt')", ctx), v, p + ": what was chosen is what it says afterwards (" + v + ")");
+      vm.runInContext(set ? set + "(devices[0].config,'" + v + "')" : "setSimpleYt(devices[0],'" + v + "')", ctx);
+      assert.equal(vm.runInContext(now ? now + "(devices[0].config)" : "simpleYtNow(devices[0].config)", ctx), v, p + ": what was chosen is what it says afterwards (" + v + ")");
       tryRender("simple look, " + p + " " + v, "render()");
     }
   }
@@ -451,8 +451,8 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   // Which YouTube do they use: regular, regular filtered, or ours; for YouTube and for YouTube Music, in both looks.
   for (const [page, L] of [["youtube/yt", "YouTube"], ["youtube/music", "YouTube Music"]]) {
     assert.match(seen[page], new RegExp("Which " + L + " do they use\\?"), page + ": the three-way choice is on the page");
-    assert.match(seen[page], new RegExp("Regular " + L + ", no filter"));
-    assert.match(seen[page], new RegExp("Regular " + L + ", filtered"));
+    if (L === "YouTube Music") assert.match(seen[page], /Regular YouTube Music, no filter[^]*Regular YouTube Music, filtered/);
+    else assert.match(seen[page], /Regular YouTube/);
     assert.match(seen[page], new RegExp("Our " + L));
   }
   assert.doesNotMatch(seen["youtube/yt"], /Which YouTube Music do they use\?/, "the YouTube page is only about YouTube");
@@ -461,7 +461,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["youtube/music"], /Same as YouTube/);
   assert.doesNotMatch(seen["youtube/music"], /What can they watch\?/, "and none of the YouTube page");
   assert.match(seen["youtube/music"], /Approve music/, "approving songs is on the Music page");
-  assert.match(seen.home, /YouTube\s+Regular, filtered · 1 channel.*YouTube Music\s+Regular, filtered/, "the home page has a row for each, saying which one they use");
+  assert.match(seen.home, /YouTube\s+Regular, filtered.*YouTube Music\s+Regular, filtered/, "the home page has a row for each, saying which one they use");
   const ytTest = vm.runInContext("(function(){var out={},MU='com.google.android.apps.youtube.music',YT='com.google.android.youtube',c=JSON.parse(JSON.stringify(devices[0].config));" +
     "c.apps=c.apps||{};delete c.apps[MU];delete c.apps[YT];c.filterSkipApps=[];c.youtubeDns='off';c.youtubeAddon=false;c.youtubeMusicAddon=false;c.networkBlocklist={};" +
     "out.start=ytWhich(c,'music')+'/'+ytWhich(c,'yt');" +
@@ -532,10 +532,33 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["apps/main"], /Puzzle Fun/);
   assert.match(seen["time/limits"], /Screen time allowed per day/);
   assert.match(seen["time/main"], /Bedtime/);
-  assert.match(seen["youtube/yt"], /What can they watch\?/);
-  assert.match(seen["youtube/yt"], /Only what I allow/);
-  assert.match(seen["youtube/yt"], /YouTube Restricted Mode/);
-  assert.match(seen["youtube/yt"], /Moderate/);
+  // YouTube: on top only what does something with the choice made; the rest is grey, under "Not used with this choice".
+  const run = (code) => JSON.parse(vm.runInContext("JSON.stringify(" + code + ")", ctx));
+  const ytPage = (js) => {
+    const all = tryRender("youtube, " + js, "(function(){const d=devices[0],c=d.config=JSON.parse(window.__ytKeep||(window.__ytKeep=JSON.stringify(d.config)));c.youtubeMusicAddon=false;" + js + "})();tab='devices';openId=devices[0].id;goTo('youtube','yt')");
+    const i = all.indexOf("Not used with this choice");
+    assert.ok(i > 0, "the grey part is there: " + js);
+    return [all.slice(0, i), all.slice(i)];
+  };
+  let [top, grey] = ytPage("ytChoose(d,'ours');c.youtubeMode='open'");
+  for (const t of [/What can they watch\?/, /No ads in our YouTube/, /They can download/, /They can sign in/, /Kinds of videos/]) assert.match(top, t, "ours, everything: " + t);
+  for (const t of [/Allowed channels and videos/, /They can search and ask/]) { assert.match(grey, t); assert.doesNotMatch(top, t, "ours, everything: nothing about picking channels on top"); }
+  [top, grey] = ytPage("ytChoose(d,'ours');c.youtubeMode='channels'");
+  for (const t of [/Allowed channels and videos/, /Find on YouTube/, /They can search and ask/, /They can download/]) assert.match(top, t, "ours, only what is allowed: " + t);
+  assert.match(grey, /Kinds of videos/);
+  assert.doesNotMatch(top, /Kinds of videos/);
+  [top, grey] = ytPage("ytChoose(d,'filtered')");
+  for (const t of [/How much is filtered\?/, /Moderate/, /YouTube in the browsers/]) assert.match(top, t, "the regular app: " + t);
+  for (const t of [/No ads in our YouTube/, /They can download/, /They can sign in/]) { assert.match(grey, t); assert.doesNotMatch(top, t, "the regular app: nothing of ours on top"); }
+  [top, grey] = ytPage("ytChoose(d,'off')");
+  assert.match(top, /What they see instead/);
+  assert.match(grey, /They can download/);
+  // Another YouTube app: closed with the choice of ours, and one switch opens it and lets it through to YouTube.
+  assert.deepEqual(run("(function(){const d=devices[0],c=d.config=JSON.parse(window.__ytKeep),M='app.morphe.android.youtube';d.packages=d.packages.concat({p:M,l:'YouTube'});ytChoose(d,'ours');const a=[ytMods(d).map(String).join(';'),ytModOn(c,M)];setYtMod(c,M,'YouTube Morphe',true);a.push(ytModOn(c,M),c.apps[M].mode,c.youtubeOnlyApps.allow.includes(M),ytWhich(c,'yt'));d.packages=d.packages.filter(function(x){return x.p!==M});return a})()"),
+    ["app.morphe.android.youtube,YouTube Morphe", false, true, "allow", true, "ours"]);
+  // Closed closes the browsers too, and our YouTube Music keeps what it plays; the Simple look sets what plays as well.
+  assert.deepEqual(run("(function(){const d=devices[0],c=d.config=JSON.parse(window.__ytKeep);c.youtubeMusicAddon=true;c.musicMode='auto';c.youtubeMode='restricted';ytChoose(d,'off');const a=[c.youtubeMode,c.musicMode];ytChoose(d,'ours');a.push(c.youtubeMode);c.youtubeMode='open';setSimpleYt(d,'ours');a.push(c.youtubeMode);d.config=JSON.parse(window.__ytKeep);return a})()"),
+    ["blocked", "restricted", "channels", "channels"]);
   assert.match(seen.server, /This page comes from Cloudflare/);
   assert.match(seen.badgeCloudflare, /Cloudflare/);
   assert.match(seen.badgePi, /Raspberry Pi/);
@@ -584,7 +607,6 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["youtube/music"], /Albums and playlists/);
   assert.match(seen["youtube/music"], /Only for approved songs/);
   assert.match(seen["youtube/music"], /Allowed music/);
-  assert.match(seen["youtube/yt"], /Find on YouTube/);
   assert.match(seen["youtube/music"], /Downloaded on the phone \(1\)/, "the songs downloaded on the phone are listed");
   assert.match(seen["youtube/music"], /Test song/);
   assert.match(seen["youtube/music"], /Delete all 1 song from the phone/);

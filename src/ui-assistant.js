@@ -92,13 +92,13 @@ async function runAssistant(d,actions){
    // The same as the buttons on the request's card: allowed (for a while: blocked again by itself after), then answered.
    const q=a.req,mins=Math.max(1,Math.ceil((a.secs||0)/60));
    if(a.answer==='yes'){
-    if(q.kind==='app'){c.apps=c.apps||{};c.apps[q.pkg]=a.secs?{mode:'allow',label:q.label||q.pkg,until:Date.now()+a.secs*1000}:{mode:'allow',label:q.label||q.pkg};save=true}
+    if(q.kind==='app'){c.apps=c.apps||{};c.apps[q.pkg]=a.secs?{mode:'allow',label:q.label||q.pkg,until:Date.now()+a.secs*1000}:{mode:'allow',label:q.label||q.pkg};if(!a.secs)ytLetThrough(d,q.pkg);save=true}
     else if(q.kind==='site'&&q.host){const strip=function(list){return (list||[]).filter(function(x){x=String(x&&x.host||x);return x!==q.host})};c.dnsBlocklist=strip(c.dnsBlocklist);c.dnsAllowTimed=strip(c.dnsAllowTimed);c.dnsAllowlist=strip(c.dnsAllowlist);
      if(a.secs)c.dnsAllowTimed.push({host:q.host,until:Date.now()+a.secs*1000});else c.dnsAllowlist.push(q.host);save=true}
     else if(q.kind==='store')await call('POST','/api/devices/'+d.id+'/command',{type:'openStore',args:{minutes:a.secs?mins:0}});
     else if(q.kind==='time')await call('POST','/api/devices/'+d.id+'/command',{type:'addTime',args:{minutes:mins}})}
    if(q.kind==='site')await call('DELETE','/api/devices/'+d.id+'/site-requests?url='+encodeURIComponent(q.url)+'&answer='+a.answer);
-   else await call('DELETE','/api/devices/'+d.id+'/app-requests?key='+encodeURIComponent(q.rkey)+'&answer='+a.answer)}
+   else await call('DELETE','/api/devices/'+d.id+'/app-requests?key='+encodeURIComponent(q.rkey)+'&answer='+a.answer+(a.answer==='yes'&&a.secs&&(q.kind==='time'||q.kind==='store')?'&minutes='+mins:''))}
   else if(a.type==='plan'){c.plans=(c.plans||[]).concat([a.plan]);save=true}
   else if(a.type==='removePlans'){c.plans=(c.plans||[]).filter(function(p){return a.ids.indexOf(p.id)<0});save=true}}
  if(save)await saveConfigFor(d,'Saved. The phone gets it '+pickup()+'.');
