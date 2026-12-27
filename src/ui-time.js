@@ -620,6 +620,7 @@ function renderYoutube(m,dv){
   ['app','Regular YouTube','The real app from Google. Only Google’s own filter works in it.'],
   ['off','Closed','No YouTube on this phone.']],app?'app':which,function(v){
    ytChoose(dv,v==='app'?'filtered':v);
+   if(v==='app'&&eff==='channels')c.youtubeMode='restricted'; // the browsers go along: else this page would still ask for channels
    const too=ytMods(dv).map(function(x){return x[1]}).join(', ');save(v==='ours'?'Our YouTube goes on the phone and the regular app is closed'+(too?', and so is '+too:'')+'.':v==='app'?'Regular YouTube is on, with Google’s filter. Phones apply it '+pickup()+'.':'YouTube is closed. Phones apply it '+pickup()+'.')}));
  if(app&&c.youtubeAddon===true)first.append(simpleSwitch('Our YouTube is on the phone too','Its icon is next to the regular one.',true,function(){c.youtubeAddon=false;save('Our YouTube icon is removed at the next check-in.')}));
  if(!off)for(const x of ytMods(dv))first.append(simpleSwitch(x[1],'Another YouTube app on this phone.'+(ours?' What you choose here does not reach inside it.':''),ytModOn(c,x[0]),function(on){setYtMod(c,x[0],x[1],on);save(x[1]+(on?' opens and plays. Phones apply it ':' is closed. Phones apply it ')+pickup()+'.')}));
