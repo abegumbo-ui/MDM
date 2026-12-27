@@ -34,9 +34,12 @@ final class AbesVpn {
     private WgTunnel.Receiver tunWriter;
 
     static boolean enabled(Context c) {
+        return "true".equals(Agent.prefs(c).getString("vpnEnabled", ""));
+    }
+
+    private static boolean configured(Context c) {
         SharedPreferences p = Agent.prefs(c);
-        return "true".equals(p.getString("vpnEnabled", ""))
-                && !p.getString("vpnPeerKey", "").isEmpty()
+        return !p.getString("vpnPeerKey", "").isEmpty()
                 && !p.getString("vpnEndpoint", "").isEmpty();
     }
 
@@ -58,21 +61,42 @@ final class AbesVpn {
 
     void start(VpnService service, WgTunnel.Receiver onReceived) {
         if (started.getAndSet(true)) return;
-        SharedPreferences p = Agent.prefs(service);
-        byte[] privKey = Base64.decode(p.getString("vpnPrivateKey", ""), Base64.DEFAULT);
-        byte[] peerKey = Base64.decode(p.getString("vpnPeerKey", ""), Base64.DEFAULT);
-        String endpoint = p.getString("vpnEndpoint", "");
-        vpnAddress = parseIp(p.getString("vpnAddress", "10.2.0.2"));
-        vpnDns = parseIp(p.getString("vpnDns", "10.2.0.1"));
         this.tunWriter = onReceived;
 
-        tunnel.configure(privKey, peerKey, endpoint);
-        tunnel.start(service, ip -> {
-            // Rewrite destination from vpnAddress to TUN_SRC so the app gets the packet
-            rewriteInbound(ip);
-            onReceived.onPacket(ip);
-        });
-        Log.i(TAG, "Abes VPN started → " + endpoint);
+        new Thread(() -> {
+            try {
+                // Guest login + server setup if needed
+                if (!configured(service)) {
+                    if (!ProtonApi.hasSession(service)) {
+                        String err = ProtonApi.guestLogin(service);
+                        if (err != null) {
+                            Log.w(TAG, "Abes VPN guest login failed: " + err);
+                            started.set(false);
+                            return;
+                        }
+                    } else {
+                        ProtonApi.setupVpn(service);
+                    }
+                }
+
+                SharedPreferences p = Agent.prefs(service);
+                byte[] privKey = Base64.decode(p.getString("vpnPrivateKey", ""), Base64.DEFAULT);
+                byte[] peerKey = Base64.decode(p.getString("vpnPeerKey", ""), Base64.DEFAULT);
+                String endpoint = p.getString("vpnEndpoint", "");
+                vpnAddress = parseIp(p.getString("vpnAddress", "10.2.0.2"));
+                vpnDns = parseIp(p.getString("vpnDns", "10.2.0.1"));
+
+                tunnel.configure(privKey, peerKey, endpoint);
+                tunnel.start(service, ip -> {
+                    rewriteInbound(ip);
+                    onReceived.onPacket(ip);
+                });
+                Log.i(TAG, "Abes VPN started → " + endpoint);
+            } catch (Exception e) {
+                Log.w(TAG, "Abes VPN start failed: " + e);
+                started.set(false);
+            }
+        }, "abes-vpn-setup").start();
     }
 
     void stop() {
