@@ -184,9 +184,11 @@ document.addEventListener('click',function(e){const t=e.target&&e.target.closest
 const draft={},open={};
 
 /* ---------- tiny DOM helpers (text only, never innerHTML) ---------- */
+// append(nothing) writes the word "null" on the page; here it adds nothing.
+if(typeof Element!=='undefined'){const add=Element.prototype.append;Element.prototype.append=function(){return add.apply(this,[...arguments].filter(function(x){return x!=null&&x!==false}))}}
 function h(tag,attrs){const e=document.createElement(tag);attrs=attrs||{};
  for(const k in attrs){if(k==='class')e.className=attrs[k];else if(k.startsWith('on'))e[k]=attrs[k];else if(attrs[k]!==false&&attrs[k]!=null)e.setAttribute(k,attrs[k])}
- for(let i=2;i<arguments.length;i++){const c=arguments[i];if(c==null||c===false)continue;e.append(c.nodeType?c:document.createTextNode(String(c)))}
+ for(let i=2;i<arguments.length;i++){const c=arguments[i];if(c==null||c===false)continue;if(Array.isArray(c)){for(const x of c)if(x!=null&&x!==false)e.append(x);continue}e.append(c.nodeType?c:document.createTextNode(String(c)))}
  return e}
 // Same white-on-red icon tiles as the phone app itself: these are the exact vector paths from
 // android/app/src/main/res/drawable/ic_*_tile.xml (and ic_shield.xml), not lookalikes, so the

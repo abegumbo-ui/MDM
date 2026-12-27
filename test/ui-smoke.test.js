@@ -689,4 +689,5 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen.templates, /Teen phone/);
   assert.match(seen.templates, /Differs from a fresh phone in: .*Browser filter: moderate/, "the template says how it differs from a fresh phone");
   assert.match(seen.settings, /SIM card removed or changed/);
+  assert.equal(vm.runInContext("h('p',null,[h('b',null,'one'),null,'two']).children.length", ctx), 2, "a list given to h() is put on the page piece by piece");
 });
