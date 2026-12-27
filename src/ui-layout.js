@@ -29,7 +29,7 @@ function whereIs(g,s){
  const t=s&&(MOVED[g]||{})[s];
  return t?(typeof t==='object'?[t.g,t.s]:[g,t]):[g,s]}
 function getSub(g){const G=GROUPS.find(function(x){return x.key===g});const w=whereIs(g,subs[g]);const v=w[0]===g?w[1]:null;return G.subs.some(function(x){return x[0]===v})?v:G.subs[0][0]}
-function goTo(g,sub){rememberScroll();const w=whereIs(g,sub);if(planUi&&!(w[0]==='overview'&&w[1]==='setup'))planUi=null;setDeviceSection(w[0]);if(w[1]){subs[w[0]]=w[1];saveSubs()}render()}
+function goTo(g,sub,topic){rememberScroll();simpleTopic=topic||'';const w=whereIs(g,sub);if(planUi&&!(w[0]==='overview'&&w[1]==='setup'))planUi=null;setDeviceSection(w[0]);if(w[1]){subs[w[0]]=w[1];saveSubs()}render()}
 /** One line under the tabs, only where the name alone does not say it. */
 const PAGE_HELP={
  'apps/rules':'Rules for all apps together. For one app, tap it under All apps.',

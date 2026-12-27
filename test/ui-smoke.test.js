@@ -62,7 +62,7 @@ test("every dashboard page, group and tab opens without an error", async () => {
     [["safeBootDisabled", "debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], [["debuggingDisabled", "installUnknownSourcesDisabled", "oemUnlockDisabled"], ["safeBootDisabled"]]]);
   assert.deepEqual(run("SIMPLE_KINDS"), SITE_KINDS, "the kinds of sites are named as in the plans");
   const home = tryRender("simple look, home", "tab='devices';openId=devices[0].id;openBrowserId=null;openWinId=null;render()");
-  for (const w of ["Apps", "Websites", "Pictures", "YouTube", "Time", "All settings", "around the filter", "Right now", "Give more time"]) assert.ok(home.includes(w), "the simple page has " + w);
+  for (const w of ["Apps", "Websites", "Pictures", "YouTube", "Time", "All settings", "around the filter", "Pause an app", "Give more time"]) assert.ok(home.includes(w), "the simple page has " + w);
   for (const p of ["ask", "all"]) tryRender("simple look, " + p, "openSimple('" + p + "')");
   // Its first line leads to the plans; with a plan it says which one, and what the parent changed since.
   assert.ok(home.includes("Choose one: it sets the whole phone"), "a phone without a plan: the simple page offers one");
@@ -79,6 +79,20 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.ok(!vm.runInContext(shut, ctx).includes("mistake.example"), "not once the parent opened it");
   vm.runInContext("delete devices[0].config.sites['domain:mistake.example'];delete devices[0].info.pageClosed", ctx);
   tryRender("simple look, no plan again", "delete devices[0].plan;delete subs.overview;saveSubs();openSimple('')");
+  // Every setting the tabs of the other looks have is on one of the simple look's own pages, and each of those opens.
+  const lost = run(`(function(){
+    const names=function(e,out){if(!e||typeof e==='string')return out;const c=' '+(e.className||'')+' ';if(e.tagName==='h2')out.add(String(e.textContent).replace(/\\s*\\(\\d+\\)$/,'').trim());if(c.indexOf(' setting ')>=0){const g=e.children.find(function(x){return typeof x!=='string'&&/grow/.test(x.className||'')})||e,f=g.children.find(function(x){return typeof x!=='string'});if(f)out.add(String(f.textContent).trim())}for(const x of e.children)names(x,out);return out};
+    const d=devices[0],mine=new Set(),lost=[];
+    for(const t of TOPICS){deviceSection=t[4];subs[t[4]]=t[5];const m=h('div');if(t[7])t[7](m,d);else if(PAGES[t[4]+'/'+t[5]])PAGES[t[4]+'/'+t[5]](m,d);names(m,mine)}
+    for(const k of Object.keys(PAGES)){if(k==='overview/setup')continue;const w=k.split('/');deviceSection=w[0];subs[w[0]]=w[1];const m=h('div');PAGES[k](m,d);for(const n of names(m,new Set()))if(!mine.has(n))lost.push(k+': '+n)}
+    for(const G of GROUPS)for(const s of G.subs)if(!(G.key==='overview'&&(s[0]==='status'||s[0]==='setup'))&&!(G.key==='apps'&&s[0]==='main')&&!TOPICS.some(function(t){return t[4]===G.key&&t[5]===s[0]}))lost.push('tab '+G.key+'/'+s[0]);
+    deviceSection=null;subs={};return lost})()`);
+  assert.deepEqual(lost.filter((x) => !/^apps\/main: /.test(x)), [], "no setting is left out of the simple look");
+  assert.deepEqual(run("Object.keys(TOPIC_HEADS).filter(function(k){return !TOPICS.some(function(t){return topicId(t)===k})})"), []);
+  for (const id of run("TOPICS.map(topicId)")) assert.ok(tryRender("topic " + id, "(function(){const t=TOPICS.find(function(x){return topicId(x)==='" + id + "'});goTo(t[4],t[5],'" + id + "')})()").includes(run("TOPICS.find(function(x){return topicId(x)==='" + id + "'})[3]")), id + " opens under its own name");
+  for (const c of run("CATS.map(function(x){return x[4]})")) tryRender("subject " + c, "openSimple('" + c + "')");
+  assert.equal(run("topicWith(devices[0],'apps','rules','Side button (assistant)')"), "apps.side", "a search result opens the page about just that");
+  tryRender("simple look again", "subs={};saveSubs();openSimple('')");
   const keep = vm.runInContext("JSON.stringify(devices[0].config)", ctx);
   for (const [p, set, now, list] of [["apps", "setSimpleApps", "simpleAppsNow", "SIMPLE_APPS"], ["web", "setSimpleWeb", "simpleWebNow", "SIMPLE_WEB"], ["pics", "setSimplePics", "simplePicsNow", "SIMPLE_PICS"], ["yt", "", "", "SIMPLE_YT"], ["time", "", "", ""]]) {
     tryRender("simple look, " + p, "openSimple('" + p + "')");

@@ -416,6 +416,7 @@ function renderHomeNew(m,d){
 function renderGroupNew(m,d,sec,made){
  const G=GROUPS.find(function(g){return g.key===sec});
  if(inPlan(d)){m.append(groupPage(d,sec,made));return}
+ if(inSimple(d)){topicPage(m,d,sec,made);return}
  const back=h('button',{type:'button',class:'btn tonal'},'‹ Home');back.onclick=backHome;
  m.append(h('div',{class:'row',style:'margin-bottom:14px'},back,h('h1',{class:'ptitle'},sec==='overview'?'Status and activity':G.label)),groupPage(d,sec,made))}
 `;
