@@ -216,6 +216,48 @@ final class Stage {
         b.setBackground(ground(ink));
     }
 
+    /** An app that can be opened from here: its icon with a small open lock (a closed one when it is shut by its own hours), and its name. */
+    View openable(Drawable d, String name, boolean open, View.OnClickListener l) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setContentDescription(open ? "Open " + name : name + ", closed now");
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(l);
+        FrameLayout f = new FrameLayout(a);
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(d);
+        icon.setAlpha(open ? 1f : 0.45f);
+        f.addView(icon, new FrameLayout.LayoutParams(Ui.dp(a, 60), Ui.dp(a, 60)));
+        ImageView lock = Ui.icon(a, open ? R.drawable.ic_unlock : R.drawable.ic_lock_tile, color);
+        int p = Ui.dp(a, 5);
+        lock.setPadding(p, p, p, p);
+        lock.setBackground(Ui.shape(ink, Ui.dp(a, 13), color, Ui.dp(a, 2)));
+        f.addView(lock, new FrameLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26), Gravity.BOTTOM | Gravity.END));
+        box.addView(f, new LinearLayout.LayoutParams(Ui.dp(a, 66), Ui.dp(a, 66)));
+        TextView n = Ui.oneLine(Ui.text(a, name, 13, false, soft(0.86f)));
+        n.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = Ui.dp(a, 6);
+        box.addView(n, nl);
+        return Ui.springy(box);
+    }
+
+    /** Those, four in a row, in the middle of the page. */
+    void apps(java.util.List<View> all) {
+        LinearLayout rows = new LinearLayout(a);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setClipChildren(false);
+        for (int i = 0; i < all.size(); i += 4) {
+            LinearLayout row = new LinearLayout(a);
+            row.setClipChildren(false);
+            for (int k = i; k < i + 4; k++) row.addView(k < all.size() ? all.get(k) : new View(a), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            Ui.add(rows, row, i == 0 ? 0 : 18);
+        }
+        Ui.add(middle, rows, 34);
+    }
+
     /** A round button with a small name under it, for a row of them (rounds()). */
     View round(int icon, String name, String what, View.OnClickListener l) {
         LinearLayout box = new LinearLayout(a);

@@ -460,6 +460,20 @@ button.ctl.wait .mute{color:inherit}
 .papp{display:flex;align-items:center;gap:14px;padding:12px 0;border-top:1px solid var(--outline-variant)}
 .papp:first-child{border-top:0}
 .papp .grow{min-width:0}
+.trules{background:var(--surface-1);border:1px solid var(--outline-variant);border-radius:16px;box-shadow:var(--shadow);overflow:hidden;max-width:720px;margin:8px 0}
+details.trule+details.trule{border-top:1px solid var(--outline-variant)}
+details.trule>summary{display:flex;align-items:center;gap:14px;padding:14px 16px;cursor:pointer;list-style:none}
+details.trule>summary::-webkit-details-marker{display:none}
+details.trule .grow{display:flex;flex-direction:column;gap:2px;min-width:0;flex:1}
+details.trule .ct{font-weight:600;font-size:16px}
+.tico{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;background:var(--surface-3);color:var(--on-surface-variant);flex:none}
+.tico svg{width:22px;height:22px}.tico.on{background:var(--primary);color:var(--on-primary)}
+.chev{color:var(--on-surface-variant);font-size:20px;transition:transform .15s}
+details.trule[open]>summary .chev{transform:rotate(90deg)}
+.tbody{padding:0 16px 16px}.tbody>.card{border:0;box-shadow:none;margin:0;padding:0;background:none}.tbody>.card>h2{display:none}
+button.approw{width:100%;padding:12px 0;border-top:1px solid var(--outline-variant)}button.approw:first-child{border-top:0}
+button.approw .grow{display:flex;flex-direction:column;gap:2px;flex:1}
+.taddapp{max-width:620px}
 button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:inherit;font:inherit;cursor:pointer}
 .papp .ct{font-weight:500;font-size:15px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .planfind{width:100%;margin-top:14px;border-radius:999px;padding:12px 18px}

@@ -5,7 +5,7 @@ export const UI_APPS = String.raw`
 // as an installed app -- nothing useful ever comes from seeing it in its own app list, and there's
 // no sane action to take on it here (it can't be blocked off or uninstalled from itself).
 const SELF_PACKAGE='com.familymdm.agent';
-// Our own screens, picked like apps in modes, focus times and Shabbos mode.
+// Our own screens, picked like apps in modes and focus times.
 const OUR_APPS=[{p:SELF_PACKAGE+'.browser',l:'Our Browser'},{p:SELF_PACKAGE+'.youtube',l:'Our YouTube'},{p:SELF_PACKAGE+'.music',l:'Our YouTube Music'}];
 function modeApps(dv){return OUR_APPS.concat((dv.packages||[]).filter(function(x){return x.p!==SELF_PACKAGE}))}
 // What Abe may answer about this phone (read-only): when it checked in, battery, network, last location, screen time, what is blocked.

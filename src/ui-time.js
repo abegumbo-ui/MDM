@@ -92,7 +92,62 @@ function renderUsage(m,dv){
  }
  m.append(h('div',{class:'card'},h('h2',null,'Give extra time'),h('div',{class:'mute'},'Lifts bedtime and every time limit for that long, starting when the phone next checks in. Afterwards the limits apply again.'),
   h('div',{class:'row',style:'margin-top:8px'},send(15),send(30),send(60))))}
-/** part 'limits': how much. part 'hours': when (school, bedtime). */
+/** "45 min a day", "Open 16:00 to 18:00, every day", "Paused": every time rule of one app, in words. */
+function appTimeWords(dv,p){
+ const c=dv.config,st=c.screenTime||{},out=[],a=(c.apps||{})[p]||{};
+ if(pausedUntil(dv,p))out.push('Paused until '+hhmm(pausedUntil(dv,p)));
+ if(a.schedule&&a.mode!=='block'&&a.mode!=='broken')out.push('Open '+hoursText(a.schedule));
+ if((st.appLimits||{})[p])out.push(fmtMin(st.appLimits[p])+' a day');
+ if((st.appDayLimits||{})[p])out.push('another limit on some days');
+ return out}
+/** One line of the Rules page: a picture, a name, what is set now, and everything about it when it is opened. */
+function timeRule(box,key,icon,title,text,on,fill){
+ const det=h('details',{class:'trule',open:open[key]?'':null});det.ontoggle=function(){open[key]=det.open};
+ det.append(h('summary',null,h('span',{class:'tico'+(on?' on':'')},svgIcon(icon,'currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),h('span',{class:'chev'},'›')));
+ const body=h('div',{class:'tbody'});fill(body);det.append(body);box.append(det)}
+/** Screen time, Rules: the phone, then the apps that have a rule (with their icons), then websites. Everything that is rarely needed is under "More". */
+function renderTimeRules(m,dv){
+ const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const phone=h('div',{class:'trules'});
+ timeRule(phone,'tr-daily','clock','Time each day',st.dailyLimit?fmtMin(st.dailyLimit)+' a day'+(st.weekendLimit?', '+fmtMin(st.weekendLimit)+' on some days':''):'No limit',!!st.dailyLimit,function(x){renderTimeLimits(x,dv,'daily')});
+ timeRule(phone,'tr-bed','lock','Bedtime',st.bedtime?'Locked '+hoursText(st.bedtime):'Off',!!st.bedtime,function(x){renderTimeLimits(x,dv,'bed')});
+ timeRule(phone,'tr-school','doc','School time',st.schoolTime?'Only the basics '+hoursText(st.schoolTime):'Off',!!st.schoolTime,function(x){renderTimeLimits(x,dv,'school')});
+ const chosen=c.lockApps||['phone'],lockName=function(p){return p==='phone'?'Phone':p==='messages'?'Messages':((dv.packages||[]).find(function(a){return a.p===p})||{}).l||p};
+ timeRule(phone,'tr-lock','apps','What still opens while it is locked',chosen.length?chosen.map(lockName).join(', '):'Only emergency calls',chosen.length>0,function(x){
+  x.append(h('div',{class:'mute'},'At bedtime, or when the time is used up, these are on the locked screen. Nothing else opens, not even from inside them. Emergency calls always work.'));
+  const set=function(p,on){const l=chosen.filter(function(y){return y!==p});if(on)l.push(p);c.lockApps=l;save(lockName(p)+(on?' opens':' stays closed')+' while the phone is locked.')};
+  const line=function(p,icon){return h('div',{class:'papp','data-find':(lockName(p)+' '+p).toLowerCase()},icon,h('div',{class:'grow'},h('div',{class:'ct'},lockName(p))),sw(chosen.indexOf(p)>=0,function(on){set(p,on)}))};
+  const main=h('div',null,line('phone',h('span',{class:'tico on'},svgIcon('phone','currentColor'))),line('messages',h('span',{class:'tico on'},svgIcon('message','currentColor'))));
+  const others=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&((c.apps||{})[a.p]||{}).mode!=='block'&&((c.apps||{})[a.p]||{}).mode!=='broken'}).sort(function(a,b){return (chosen.indexOf(b.p)>=0?1:0)-(chosen.indexOf(a.p)>=0?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
+  for(const a of others.filter(function(a){return chosen.indexOf(a.p)>=0}))main.append(line(a.p,appIconEl(a,40)));
+  x.append(main);
+  const more=h('details',{class:'more',open:open['tr-lockmore']?'':null});more.ontoggle=function(){open['tr-lockmore']=more.open};more.append(h('summary',null,'Other apps'));
+  const box=h('div'),q=h('input',{type:'text',class:'planfind',placeholder:'Find an app'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of box.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};
+  for(const a of others.filter(function(a){return chosen.indexOf(a.p)<0}))box.append(line(a.p,appIconEl(a,40)));
+  more.append(q,box);x.append(more);
+  x.append(h('div',{class:'mute small',style:'margin-top:10px'},'An app with set hours of its own keeps them here too.'))});
+ m.append(h('h2',{class:'planh'},'The phone'),phone);
+ // ---- the apps ----
+ const all=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&!a.prot}),has=all.filter(function(a){return appTimeWords(dv,a.p).length}),byName=function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)};
+ const openApp=function(p){appSel=p;sheetTop=0;render()};
+ const row=function(a,text){const b=h('button',{type:'button',class:'papp plain approw','data-find':((a.l||'')+' '+a.p).toLowerCase()},appIconEl(a,44),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),text?h('span',{class:'mute small'},text):null),h('span',{class:'chev'},'›'));b.onclick=function(){openApp(a.p)};return b};
+ const list=h('div',{class:'papps'});for(const a of has.sort(byName))list.append(row(a,appTimeWords(dv,a.p).join(' · ')));
+ m.append(h('h2',{class:'planh'},'Apps'));if(has.length)m.append(list);
+ const add=h('details',{class:'more taddapp',open:open['tr-add']?'':null});add.ontoggle=function(){open['tr-add']=add.open};
+ add.append(h('summary',null,has.length?'Add another app':'Give an app a limit or set hours'));
+ const rest=all.filter(function(a){return has.indexOf(a)<0&&((c.apps||{})[a.p]||{}).mode!=='block'}).sort(byName),grid=h('div',{class:'papps'});
+ if(rest.length>8){const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app'});q.oninput=function(){const w=q.value.trim().toLowerCase();for(const e of grid.children)e.style.display=e.getAttribute('data-find').indexOf(w)>=0?'':'none'};add.append(q)}
+ for(const a of rest)grid.append(row(a,(st.exempt||[]).indexOf(a.p)>=0?'Does not count toward the daily limit':''));
+ add.append(grid);m.append(add);
+ // ---- websites ----
+ const sites=st.siteLimits||{},hosts=Object.keys(sites).sort(),web=h('div',{class:'trules'});
+ timeRule(web,'tr-sites','globe','Websites',hosts.length?hosts.map(function(x){return (x==='youtube.com'?'YouTube':x)+' '+fmtMin(sites[x])}).join(', ')+' a day':'No limit',hosts.length>0,function(x){renderSiteLimits(x,dv,st,function(msg){return save(msg)})});
+ m.append(h('h2',{class:'planh'},'Websites'),web);
+ fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderTimeLimits(x,dv,'exempt');renderSharedTime(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
+ const sel=appSel&&(dv.packages||[]).find(function(x){return x.p===appSel});
+ if(sel)m.append(appSheet(appDetailCard(dv,sel,save),function(){appSel=null;sheetTop=0;render()}))}
+/** One part of the time rules: 'daily', 'school', 'bed', or 'exempt' (the apps that do not count). */
 function renderTimeLimits(m,dv,part){
  const st=dv.config.screenTime=dv.config.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};
  st.appLimits=st.appLimits||{};st.exempt=st.exempt||[];
@@ -107,7 +162,7 @@ function renderTimeLimits(m,dv,part){
   h('div',{class:'mute'},'For example more time on weekends. Choose the days below.')),
   pick(st.weekendLimit||0,[[0,'Same as every day'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']],function(v){st.weekendLimit=v;save().then(render)})));
  if(st.weekendLimit){const wd=new Set(st.weekendDays||[0,6]);const row=h('div',{class:'days'});['S','M','T','W','T','F','S'].forEach(function(n,i){const b=h('button',{class:wd.has(i)?'on':''},n);b.onclick=function(){wd.has(i)?wd.delete(i):wd.add(i);st.weekendDays=[...wd].sort();save().then(render)};row.append(b)});dl.append(row)}
- if(part==='limits')m.append(dl);
+ if(part==='daily'){m.append(dl);return}
  // school time
  const sch=st.schoolTime,son=!!sch;
  const sc=h('div',{class:'card'},h('h2',null,'School time'));
@@ -139,22 +194,14 @@ function renderTimeLimits(m,dv,part){
     if(!from.value||!to.value||from.value===to.value){snack('Choose two different times.',1);return}
     if(!chosen.size){snack('Choose at least one night, or switch bedtime off.',1);return}
     st.bedtime={days:[...chosen].sort(),from:from.value,to:to.value};await save();render()}))}
- if(part==='hours'){m.append(bc,sc);return}
- // per app
- const ac=h('div',{class:'card'},h('h2',null,'Limits for single apps'),h('div',{class:'mute'},'Give one app its own daily limit: when it is used up, that app disappears until midnight. Or mark an app as not counting toward the daily limit (the phone app, maps).'));
- const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&(!p.s||st.appLimits[p.p]||st.exempt.includes(p.p))}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+ if(part==='bed'){bc.append(simpleSwitch('Black and white at bedtime','The screen loses its colors while the phone is locked for the night.',dv.config.bedGray!==false,function(v){dv.config.bedGray=v;save(v?'Black and white at bedtime: on.':'The screen keeps its colors at bedtime.').then(render)}));m.append(bc);return}
+ if(part==='school'){m.append(sc);return}
+ // the apps that do not count
+ const ac=h('div',{class:'card'},h('h2',null,'Apps that do not count'),h('div',{class:'mute'},'Their time is not taken off the daily limit, and they stay open in school time: maps, for example.'));
+ const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&(!p.s||st.exempt.includes(p.p))}).sort(function(a,b){return (st.exempt.includes(b.p)?1:0)-(st.exempt.includes(a.p)?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
  if(!apps.length)ac.append(h('div',{class:'mute small',style:'margin-top:8px'},'No apps reported by the phone yet.'));
- for(const a of apps){
-  const cb=h('input',{type:'checkbox'});cb.checked=st.exempt.includes(a.p);
-  cb.onchange=function(){const set=new Set(st.exempt);cb.checked?set.add(a.p):set.delete(a.p);st.exempt=[...set];save()};
-  ac.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},a.l||a.p),h('label',{class:'row small mute',style:'margin-top:2px;cursor:pointer'},cb,'Does not count toward the daily limit')),
-   pick(st.appLimits[a.p]||0,[[0,'No limit'],[15,'15 min a day'],[30,'30 min a day'],[45,'45 min a day'],[60,'1 hour a day'],[90,'1.5 hours a day'],[120,'2 hours a day'],[180,'3 hours a day']],function(v){if(v)st.appLimits[a.p]=v;else delete st.appLimits[a.p];save()})))}
- m.append(ac);
- renderSiteLimits(m,dv,st,function(msg){return save(msg).then(render)});
- renderSharedTime(m,dv);
- renderDayLimits(m,dv);
- renderChores(m,dv);
- m.append(h('div',{class:'card'},h('h2',null,'Good to know'),h('div',{class:'mute'},'Time is counted on the phone, so limits work with no internet too.')))}
+ for(const a of apps)ac.append(h('div',{class:'papp'},appIconEl(a,36),h('div',{class:'grow'},h('div',{class:'ct'},a.l||a.p)),sw(st.exempt.includes(a.p),function(on){const set=new Set(st.exempt);on?set.add(a.p):set.delete(a.p);st.exempt=[...set];save((a.l||a.p)+(on?' does not count any more.':' counts again.'))})));
+ m.append(ac)}
 
 /** "YouTube for 2 hours EVERY day": a daily time allowance per site. It starts again each morning; it is not 2 hours from when it was approved. */
 function renderSiteLimits(m,dv,st,save){

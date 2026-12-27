@@ -35,7 +35,7 @@ final class QuietMode {
     private static volatile Set<String> essentials;
     /** What is running now: Shabbos mode's settings or one Focus time's (its name, allowApps, noInternet). */
     private static volatile JSONObject cachedEntry;
-    private static volatile String cachedName = "Shabbos mode";
+    private static volatile String cachedName = "Focus time";
     private static volatile long essentialsAt;
     private static long lastToldAt;
 
@@ -74,7 +74,7 @@ final class QuietMode {
         boolean on = false;
         long until = 0;
         JSONObject entry = null;
-        String name = "Shabbos mode";
+        String name = "Focus time";
         if (!EmergencyUnlock.isActive(c)) {
             // A mode the parent switched on with one tap (School, Bedtime, Travel...) goes first; it ends by itself at its time.
             try {

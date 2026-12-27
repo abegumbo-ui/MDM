@@ -5,7 +5,7 @@ export const UI_LAYOUT = String.raw`
 const GROUPS=[
  {key:'overview',label:'Home',icon:'home',subs:[['status','Now'],['messages','Messages'],['log','Activity log'],['setup','Plan'],['phone','This phone']]},
  {key:'apps',label:'Apps',icon:'apps',subs:[['main','All apps'],['rules','Rules'],['get','Install'],['updates','Updates'],['appstore','App store'],['blocking','Block page and parts'],['kiosk','Home screen'],['addons','Our apps']]},
- {key:'time',label:'Screen time',icon:'clock',subs:[['main','Today'],['limits','Limits'],['hours','Set times'],['modes','Modes'],['shabbos','Shabbos mode']]},
+ {key:'time',label:'Screen time',icon:'clock',subs:[['main','Today'],['limits','Rules'],['modes','Modes']]},
  {key:'browser',label:'Websites',icon:'globe',subs:[['main','What opens'],['sites','Sites'],['pictures','Pictures'],['words','Words and hours'],['history','History'],['advanced','Advanced']]},
  {key:'youtube',label:'YouTube',icon:'play',subs:[['yt','YouTube'],['music','YouTube Music']]},
  {key:'calls',label:'Calls & texts',icon:'phone',subs:[['rules','Who can call'],['contacts','Contacts'],['calllog','Call log'],['texts','Texts']]},
@@ -16,7 +16,7 @@ const GROUPS=[
 /** Tabs that were folded into another one: an old link, a saved place or an answer from Abe still opens the right page. */
 const MOVED={
  apps:{regular:'main',store:'get',system:'blocking'},
- time:{report:'main'},
+ time:{report:'main',hours:'limits',shabbos:'limits'},
  browser:{summary:'main',access:'main',youtube:{g:'youtube',s:'yt'},apps:'advanced',inspect:'advanced'},
  youtube:{main:'yt'},
  music:{music:{g:'youtube',s:'music'}},
@@ -34,7 +34,6 @@ function goTo(g,sub){rememberScroll();const w=whereIs(g,sub);if(planUi&&!(w[0]==
 const PAGE_HELP={
  'apps/rules':'Rules for all apps together. For one app, tap it under All apps.',
  'apps/blocking':'What they see on a locked app, and single screens or buttons inside apps that are closed.',
- 'time/hours':'When the phone or an app works, by day and hour.',
  'time/modes':'Start one from Home whenever you like. It ends by itself.',
  'browser/words':'Words that close a page, and a different filter level at set hours.',
  'browser/advanced':'Rarely needed: our own browser, Chrome settings, web pages inside apps, the filter itself.',
@@ -65,11 +64,9 @@ const PAGES={
   fold(m,'sysapps','Hidden system apps (advanced)',function(x){renderSystemApps(x,d)})},
  'apps/kiosk':function(m,d){renderKiosk(m,d)},
  'apps/addons':function(m,d){renderAddons(m,d)},
- 'time/main':function(m,d){waitLine(m,d);renderUsage(m,d);renderSchedules(m,d)},
- 'time/limits':function(m,d){renderTimeLimits(m,d,'limits')},
- 'time/hours':function(m,d){renderTimeLimits(m,d,'hours');renderFocusTimes(m,d)},
+ 'time/main':function(m,d){waitLine(m,d);renderUsage(m,d)},
+ 'time/limits':function(m,d){renderTimeRules(m,d)},
  'time/modes':function(m,d){renderModes(m,d);renderModesSetup(m,d)},
- 'time/shabbos':function(m,d){renderQuietMode(m,d)},
  'browser/main':function(m,d){waitLine(m,d);essWebLevel(m,d);essSafeBrowsing(m,d)},
  'browser/sites':function(m,d){waitLine(m,d);renderAbeApproved(m,d);essSites(m,d);renderSiteSchedules(m,d);renderAppSiteBlocks(m,d);renderSiteCode(m,d)},
  'browser/pictures':function(m,d){essPictures(m,d);if(!d.isWindows&&!d.isBrowser)renderAppPictures(m,d)},

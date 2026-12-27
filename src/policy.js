@@ -646,25 +646,6 @@ export function normalizePlans(v) {
   return out;
 }
 
-export function normalizeQuietMode(v) {
-  const q = v && typeof v === "object" ? v : {};
-  const day = (d, dflt) => (Number.isInteger(d) && d >= 0 && d <= 6 ? d : dflt);
-  const num = (n, lo, hi, dflt) => (Number.isInteger(n) && n >= lo && n <= hi ? n : dflt);
-  const coord = (x, lim) => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= lim ? Math.round(x * 1e4) / 1e4 : null);
-  const lat = coord(q.lat, 90), lon = coord(q.lon, 180);
-  return {
-    on: q.on === true,
-    how: q.how === "times" ? "times" : "sunset",
-    beforeMin: num(q.beforeMin, 0, 120, 18),
-    afterMin: num(q.afterMin, 0, 180, 50),
-    fromDay: day(q.fromDay, 5), fromTime: HHMM.test(q.fromTime) ? q.fromTime : "16:00",
-    toDay: day(q.toDay, 6), toTime: HHMM.test(q.toTime) ? q.toTime : "18:30",
-    allowApps: pkgList(q.allowApps, 50),
-    noInternet: q.noInternet === true,
-    ...(lat !== null && lon !== null ? { lat, lon } : {}),
-  };
-}
-
 /**
  * Website hours: [{host, mode, days, from, to}], at most 40. mode "only" = the site opens only in these hours (several
  * "only" entries for one site add up); "never" = the site is closed in these hours. Checked on the phone by its own clock,
@@ -1338,7 +1319,9 @@ export function normalizeConfig(input) {
     maxVolume: Number.isInteger(c.maxVolume) && c.maxVolume >= 10 && c.maxVolume < 100 ? c.maxVolume : 0,
     neverSilent: c.neverSilent === true,
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
-    quietMode: normalizeQuietMode(c.quietMode),
+    // What still opens while the whole phone is locked for a time: packages, "phone" and "messages" (whichever apps do that there). Nothing chosen yet: the phone.
+    lockApps: Array.isArray(c.lockApps) ? [...new Set(c.lockApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 20) : ["phone"],
+    bedGray: c.bedGray !== false, // black and white at bedtime
     focusTimes: normalizeFocusTimes(c.focusTimes),
     modes: normalizeModes(c.modes),
     modeNow: normalizeModeNow(c.modeNow),
@@ -1773,7 +1756,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.maxVolume = cfg.maxVolume;
   out.neverSilent = cfg.neverSilent;
   out.lockScreenMessage = cfg.lockScreenMessage;
-  out.quietMode = cfg.quietMode;
+  out.lockApps = cfg.lockApps;
+  out.bedGray = cfg.bedGray;
   out.focusTimes = cfg.focusTimes || [];
   out.modeNow = cfg.modeNow || null;
   out.blockLooks = cfg.blockLooks || {};
@@ -1907,7 +1891,8 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.grayscale || {}) !== JSON.stringify(after.grayscale || {})) lines.push("Black and white screen: " + ({ always: "always", hours: "at set hours" }[(after.grayscale || {}).mode] || "off"));
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
-  if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
+  if (JSON.stringify(before.lockApps || ["phone"]) !== JSON.stringify(after.lockApps || ["phone"])) lines.push("Opens while the phone is locked: " + ((after.lockApps || []).map((p) => (p === "phone" ? "Phone" : p === "messages" ? "Messages" : ((after.apps || {})[p] || {}).label || p)).join(", ") || "only emergency calls"));
+  if ((before.bedGray !== false) !== (after.bedGray !== false)) lines.push("Black and white at bedtime: " + (after.bedGray !== false ? "on" : "off"));
   if (JSON.stringify(before.plans || []) !== JSON.stringify(after.plans || [])) lines.push("Planned: " + ((after.plans || []).filter((p) => p.on).map((p) => p.label || p.type).join("; ") || "nothing"));
   if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);
   if (JSON.stringify(before.modes || []) !== JSON.stringify(after.modes || [])) lines.push("Modes changed: " + (after.modes || []).map((m) => m.name).join(", "));
