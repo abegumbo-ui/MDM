@@ -503,6 +503,10 @@ final class TlsInspection {
                 policy.optBoolean("blockImages", false), imagesAllow, words);
         rules.setPageCheck(policy.optBoolean("pageLook", true) ? new PageLook(c) : null);
         rules.setBlockImageSearch(policy.optBoolean("blockImageSearch", false));
+        JSONArray shut = policy.optJSONArray("filterExtras");
+        boolean noAi = false;
+        for (int i = 0; shut != null && i < shut.length(); i++) noAi |= "ai".equals(shut.optString(i));
+        rules.setBlockAi(noAi);
         rules.setMusicPictures(!"hide".equals(policy.optString("musicPictures", "allowed")));
         String restrictDns = policy.optString("youtubeDns", "off"); // YouTube's Restricted Mode, forced from the dashboard: also for YouTube Music
         rules.setRestrictLevel("strict".equals(restrictDns) ? "Strict" : "moderate".equals(restrictDns) ? "Moderate" : null);

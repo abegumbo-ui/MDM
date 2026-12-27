@@ -237,7 +237,7 @@ export function normalizeAskOff(v) {
 export const planOf = (id) => PLANS.find((p) => p.id === id) || null;
 
 /** Kinds of websites the filtered plan can close, as the parent reads them. */
-export const SITE_KINDS = [["adult", "Adult"], ["gambling", "Gambling"], ["drugs", "Drugs"], ["scams", "Scams"], ["piracy", "Piracy"], ["social", "Social media"], ["news", "News"], ["shopping", "Shopping"], ["games", "Games"], ["video", "Video"], ["dating", "Dating"]];
+export const SITE_KINDS = [["adult", "Adult"], ["gambling", "Gambling"], ["drugs", "Drugs"], ["scams", "Scams"], ["piracy", "Piracy"], ["social", "Social media"], ["news", "News"], ["shopping", "Shopping"], ["games", "Games"], ["video", "Video"], ["dating", "Dating"], ["ai", "AI"]];
 
 /** Everything a plan sets besides the kinds and single apps. The ones with the same first word are one line for the parent: [line, its value in words]. */
 const onOff = (v) => (v ? "on" : "off"), offOn = (v) => (v ? "off" : "on"), shutOpen = (v) => (v ? "closed" : "open");
@@ -304,7 +304,9 @@ export function applyPlan(before, packages, req) {
   if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT, { restrictions: { ...next.restrictions, installUnknownSourcesDisabled: true } });
   if (!keep && plan.id === "porn") next.restrictions = { ...next.restrictions, installUnknownSourcesDisabled: false }; // a grown-up's phone: they install what they like (the phone looks into it: AppCheck)
   if (!keep) Object.assign(next, { approveNew: true }, clone(plan.set));
-  if (plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), keep ? keep.filterKinds : plan.set.filterKinds, wanted(req.sites));
+  // AI apps and AI websites go together, unless something else was asked for: closing the one and leaving the other open closes nothing.
+  const sites = wanted(req.sites), aiApps = wanted(req.kinds).ai;
+  if (plan.set.filterKinds) next.filterKinds = shutOf(SITE_KINDS.map((s) => s[0]), keep ? keep.filterKinds : plan.set.filterKinds, aiApps && !sites.ai ? { ...sites, ai: aiApps } : sites);
   // The parent's own list of channels and videos: a plan does not open YouTube wider than that, or throw it away. (Calls only has no YouTube at all.)
   if (had.youtubeMode === "channels" && plan.id !== "calls") next.youtubeMode = "channels";
   // YouTube off is for videos: where music stays open, our own Music icon keeps what it had (left on "the same as YouTube" it would go off too).

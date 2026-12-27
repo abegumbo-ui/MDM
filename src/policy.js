@@ -1030,7 +1030,7 @@ export function normalizeFilterSchedule(s) {
 
 /** The filter level right now: the schedule's level inside its hours, else the normal one. tz = the phone's offset from UTC in minutes. */
 /** The kinds of site that can be closed on top of Strict or Medium, in every browser (the same ids the phones' lists use). */
-export const FILTER_EXTRAS = ["social", "news", "shopping", "games", "video", "dating"];
+export const FILTER_EXTRAS = ["social", "news", "shopping", "games", "video", "dating", "ai"];
 /** What "Open: close only what I choose" can close: the five kinds Medium closes together, one by one, then the extras. */
 export const FILTER_BASE_KINDS = ["adult", "gambling", "drugs", "scams", "piracy"];
 export const FILTER_KINDS = [...FILTER_BASE_KINDS, ...FILTER_EXTRAS];
@@ -1195,7 +1195,7 @@ export function normalizeFileAppsLet(v) {
 export const FILE_ID = /^[0-9a-f]{24}$/;
 
 /** Kinds of site the user's code may be kept from opening (adult sites are never opened by it, whatever is chosen). */
-export const UNLOCK_KINDS = ["gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating"];
+export const UNLOCK_KINDS = ["gambling", "drugs", "scams", "piracy", "social", "news", "shopping", "games", "video", "dating", "ai"];
 
 /** The user's code: {sites, apps, store, maxMinutes, lockedKinds}. On by default for sites, apps and the Play Store, at most 1 hour, gambling/drugs/scams locked. */
 export function normalizeUnlockRules(v) {

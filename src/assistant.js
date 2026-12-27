@@ -736,11 +736,11 @@ export function assistantReply(input0, ctx0) {
     if (!many && /\b(?:incognito|private (?:tabs?|browsing|mode|window))\b/.test(g) && /\b(?:dont|do not|no|block|stop|disable|turn off|without|cant)\b/.test(g)) return say("Chrome can’t open incognito tabs any more, so everything stays in its history.", [{ type: "config", patch: { "chromePolicy/noIncognito": true } }]);
     // Kinds of site.
     {
-      const KIND = [["gambling", /gambl|casino|betting/], ["drugs", /\bdrugs?\b|vap(?:e|ing)/], ["scams", /scam|phishing/], ["piracy", /pirat|torrent/], ["social", /social media|social network/], ["news", /\bnews\b/], ["shopping", /shopping/], ["dating", /dating/], ["adult", /adult|porn|inappropriate/]];
+      const KIND = [["gambling", /gambl|casino|betting/], ["drugs", /\bdrugs?\b|vap(?:e|ing)/], ["scams", /scam|phishing/], ["piracy", /pirat|torrent/], ["social", /social media|social network/], ["news", /\bnews\b/], ["shopping", /shopping/], ["dating", /dating/], ["ai", /\bai\b|chat ?bots?|artificial intelligence/], ["adult", /adult|porn|inappropriate/]];
       if (!many && /^(?:no|block|close|stop|dont allow|dont let \w+ (?:on|go to|see))\b/.test(g) && /\b(?:sites?|websites?|pages?)\b/.test(g) && !/\.[a-z]{2,}\b/.test(g)) {
         const k = KIND.find((x) => x[1].test(g));
         if (k) {
-          const f = cfg.browserFilter || "off", base = ["adult", "gambling", "drugs", "scams", "piracy"], name = { adult: "Adult", gambling: "Gambling", drugs: "Drug", scams: "Scam", piracy: "Piracy", social: "Social media", news: "News", shopping: "Shopping", dating: "Dating" }[k[0]] + " sites";
+          const f = cfg.browserFilter || "off", base = ["adult", "gambling", "drugs", "scams", "piracy"], name = { adult: "Adult", gambling: "Gambling", drugs: "Drug", scams: "Scam", piracy: "Piracy", social: "Social media", news: "News", shopping: "Shopping", dating: "Dating", ai: "AI" }[k[0]] + " sites";
           const have = f === "off" || (f === "custom" ? (cfg.filterKinds || ["adult"]).includes(k[0]) : base.includes(k[0]) || (f === "strict" && k[0] === "social") || (cfg.filterExtras || []).includes(k[0]));
           if (have) return say(name + " are already closed, in every browser" + (f === "off" ? " (only the sites you approved open)" : "") + ".", [], { links: [place("What opens", "browser", "main")] });
           const key = f === "custom" ? "filterKinds" : "filterExtras";
@@ -1611,7 +1611,7 @@ export function assistantReply(input0, ctx0) {
   // ---- Kinds of websites: "block news sites", "close shopping websites", "open news sites again" ----
   {
     const sk = textO.toLowerCase();
-    const SK = [["social", "social media", /\bsocial(?: media| network(?:ing)?)?\b/], ["news", "news", /\bnews\b/], ["shopping", "shopping", /\bshopping\b|\bstores?\b|\bonline shops?\b/], ["games", "games", /\bgam(?:e|es|ing)\b/], ["video", "video and streaming", /\bvideos?\b|\bstreaming\b|\bmovies?\b/], ["dating", "dating", /\bdating\b/],
+    const SK = [["social", "social media", /\bsocial(?: media| network(?:ing)?)?\b/], ["news", "news", /\bnews\b/], ["shopping", "shopping", /\bshopping\b|\bstores?\b|\bonline shops?\b/], ["games", "games", /\bgam(?:e|es|ing)\b/], ["video", "video and streaming", /\bvideos?\b|\bstreaming\b|\bmovies?\b/], ["dating", "dating", /\bdating\b/], ["ai", "AI", /\bai\b|\bchat ?bots?\b|\bartificial intelligence\b/],
       ["adult", "adult", /\badult\b|\bporn\w*\b|\bxxx\b/], ["gambling", "gambling", /\bgambl\w*\b|\bbetting\b|\bcasinos?\b/], ["drugs", "drugs and vaping", /\bdrugs?\b|\bvap\w*\b/], ["scams", "scam and malware", /\bscams?\b|\bmalware\b|\bphishing\b/], ["piracy", "piracy and torrent", /\bpiracy\b|\btorrents?\b/]];
     const sites = /\b(?:sites?|websites?|web ?pages?|on the (?:web|internet)|online)\b/.test(sk);
     const verb = sk.match(/^\s*(?:please\s+)?(block|close|ban|stop|filter|unblock|open|allow|let)\b/);

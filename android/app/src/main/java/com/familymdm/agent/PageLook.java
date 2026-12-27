@@ -143,16 +143,19 @@ final class PageLook implements YoutubeInspector.PageCheck {
 
     @Override
     public boolean wants(String host) {
-        return host != null && on(c) && FamilyDns.judges(c, null, host);
+        return host != null && (on(c) && FamilyDns.judges(c, null, host) || AiLook.judges(c, host));
     }
 
     @Override
     public String instead(String url, String host, byte[] page) {
-        if (!adult(host, text(page, null))) {
-            FINE.put(clean(host), System.currentTimeMillis() + 10 * 60_000L); // read here already: glance() need not
+        String html = text(page, null);
+        boolean ai = AiLook.judges(c, host), front = com.familymdm.agent.sitepolicy.AiSite.front(url);
+        if (on(c) && FamilyDns.judges(c, null, host) && adult(host, html)) close(c, host);
+        else if (ai && front && com.familymdm.agent.sitepolicy.AiSite.page(html)) AiLook.close(c, host);
+        else {
+            if (!ai || front) FINE.put(clean(host), System.currentTimeMillis() + 10 * 60_000L); // read here already: glance() need not
             return null;
         }
-        close(c, host);
         String why = BrowserCategoryFilter.refusal(c, host);
         return TlsInspection.closedPage(c, url, why == null ? "This site is closed on this phone." : why);
     }
@@ -173,26 +176,33 @@ final class PageLook implements YoutubeInspector.PageCheck {
         if (now - lookedAt < 800) return;
         lookedAt = now;
         final Context c = s.getApplicationContext();
-        if (!on(c)) return;
+        if (!on(c) && !AiLook.on(c)) return;
         final String host = BrowserSites.siteShown(s);
         if (host == null || host.equals(last)) return;
         last = host;
-        if (known(c, host)) {
+        if (known(c, host) || shutAsAi(c, host)) {
             SiteShut.refused(c, pkg); // the browser still knew the way, so nothing was refused
             return;
         }
         Long fine = FINE.get(clean(host));
         if (fine != null && fine > System.currentTimeMillis()) return;
         READING.execute(() -> {
-            if (!FamilyDns.judges(c, pkg, host)) return;
+            final boolean forAdult = FamilyDns.judges(c, pkg, host), forAi = AiLook.judges(c, host) && !Protection.skips(c, pkg);
+            if (!forAdult && !forAi) return;
             if (TlsInspection.running()) { // a browser that goes through it has its pages read on the way
                 SystemClock.sleep(2500);
                 Long seen = FINE.get(clean(host));
-                if (seen != null && seen > System.currentTimeMillis() || known(c, host)) return;
+                if (seen != null && seen > System.currentTimeMillis() || known(c, host) || shutAsAi(c, host)) return;
             }
             long from = SystemClock.elapsedRealtime();
-            Boolean adult = read("https://", host);
-            if (adult == null) adult = read("http://", host); // an old site without a secure address
+            String html = read("https://", host);
+            if (html == null) html = read("http://", host); // an old site without a secure address
+            Boolean adult = html == null ? null : forAdult && adult(host, html);
+            if (adult != null && !adult && forAi && com.familymdm.agent.sitepolicy.AiSite.page(html)) {
+                AiLook.close(c, host);
+                SiteShut.refused(c, pkg);
+                return;
+            }
             android.util.Log.i("MdmAgent", "a site nobody knows was read: " + (adult == null ? "not reached" : adult ? "adult, closed" : "ordinary") + ", " + (SystemClock.elapsedRealtime() - from) + " ms");
             if (adult == null) return; // not reached: looked at again next time
             if (!adult) {
@@ -204,8 +214,13 @@ final class PageLook implements YoutubeInspector.PageCheck {
         });
     }
 
-    /** Reads the front page of a site, like a browser would. Null when it could not be read, or is another site's page. */
-    private static Boolean read(String how, String host) {
+    /** Closed as an AI, and not opened by the parent. */
+    private static boolean shutAsAi(Context c, String host) {
+        return AiLook.judges(c, host) && AiLook.known(c, host);
+    }
+
+    /** Reads the front page of a site, like a browser would. Null when it could not be read, or is another site's page; "" when it is not a page. */
+    private static String read(String how, String host) {
         HttpURLConnection con = null;
         try {
             con = (HttpURLConnection) new URL(how + host + "/").openConnection();
@@ -217,13 +232,13 @@ final class PageLook implements YoutubeInspector.PageCheck {
             if (con.getResponseCode() != 200) return null;
             String to = clean(con.getURL().getHost()), from = clean(host), type = con.getContentType();
             if (!to.equals(from) && !to.endsWith("." + from) && !from.endsWith("." + to)) return null;
-            if (type != null && !type.toLowerCase(Locale.ROOT).contains("html")) return false;
+            if (type != null && !type.toLowerCase(Locale.ROOT).contains("html")) return "";
             ByteArrayOutputStream all = new ByteArrayOutputStream();
             try (InputStream in = con.getInputStream()) {
                 byte[] b = new byte[16384];
                 for (int n; all.size() < READ && (n = in.read(b)) > 0; ) all.write(b, 0, n);
             }
-            return adult(host, text(all.toByteArray(), type));
+            return text(all.toByteArray(), type);
         } catch (Exception e) {
             return null;
         } finally {

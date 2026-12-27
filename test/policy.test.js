@@ -377,7 +377,7 @@ test("per-site pictures and videos: the boxes on each approved site become the p
 });
 
 test("extra categories (news, shopping...) reach the phone only with a level on, and never twice", () => {
-  assert.deepEqual(FILTER_EXTRAS, ["social", "news", "shopping", "games", "video", "dating"]);
+  assert.deepEqual(FILTER_EXTRAS, ["social", "news", "shopping", "games", "video", "dating", "ai"]);
   assert.deepEqual(normalizeFilterExtras(["news", "bogus", "news", 5, "shopping"]), ["news", "shopping"], "unknown and repeated ids are dropped");
   assert.deepEqual(normalizeFilterExtras("news"), []);
   const pol = (cfg) => buildAgentPolicy(cfg, []).filterExtras;
