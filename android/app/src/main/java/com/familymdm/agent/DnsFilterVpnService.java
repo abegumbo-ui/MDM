@@ -58,6 +58,7 @@ public class DnsFilterVpnService extends VpnService {
     private TcpRelay tcpRelay;
     private UdpRelay udpRelay;
     private UidResolver uidResolver;
+    private AbesVpn abesVpn;
 
     /**
      * How much traffic goes through this filter. "full": every IPv4 connection (needed to see HTTPS names and to cut
@@ -83,7 +84,8 @@ public class DnsFilterVpnService extends VpnService {
         boolean allOff = EmergencyUnlock.isActive(this);
         boolean appCutOffs = !NetworkBlocklist.list(this).isEmpty() || p.getBoolean("internetOnlyApps", false) || Protection.internetOff(this) || Protection.hasAppInternetRules(this) || DataLimits.anyOver(this) || AppOrigin.anyClosed(this);
         // With "Cut the internet if the filter stops", whatever does not come through here is refused by Android: everything must come through.
-        boolean light = p.getString("filterLockdownKey", "").isEmpty() && (allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false))));
+        boolean vpnOn = AbesVpn.enabled(this);
+        boolean light = !vpnOn && p.getString("filterLockdownKey", "").isEmpty() && (allOff || (!appCutOffs && (Protection.paused(this) || p.getBoolean("filterFast", false))));
         return (light ? "dns" : "full") + "|" + String.join(",", Protection.outside(this));
     }
 
@@ -128,6 +130,10 @@ public class DnsFilterVpnService extends VpnService {
                 uidResolver = new UidResolver(this);
                 tcpRelay = new TcpRelay(this, this, this::writePacket);
                 udpRelay = new UdpRelay(this, this, this::writePacket);
+                if (AbesVpn.enabled(this)) {
+                    abesVpn = new AbesVpn();
+                    abesVpn.start(this, this::writePacket);
+                }
                 final int g = gen;
                 final ParcelFileDescriptor first = tun;
                 readerThread = new Thread(() -> readLoop(first, g), "mdm-dns-filter");
@@ -158,6 +164,7 @@ public class DnsFilterVpnService extends VpnService {
         VpnFreeze.kick(this); // "Freeze apps if the filter stops": starts counting now
         main.removeCallbacks(recheck);
         if (readerThread != null) readerThread.interrupt();
+        if (abesVpn != null) abesVpn.stop();
         if (tcpRelay != null) tcpRelay.shutdown();
         if (udpRelay != null) udpRelay.shutdown();
         closeTun();
@@ -290,7 +297,11 @@ public class DnsFilterVpnService extends VpnService {
         DashboardHost.refresh(this); // cheap: does nothing until 90 s have passed since the last try
 
         if (protocol == NetUtil.IPPROTO_TCP) {
-            tcpRelay.handle(buf, ihl, len, srcIp, dstIp);
+            if (abesVpn != null && abesVpn.isConnected()) {
+                abesVpn.forward(buf, len);
+            } else {
+                tcpRelay.handle(buf, ihl, len, srcIp, dstIp);
+            }
             return;
         }
         if (protocol != NetUtil.IPPROTO_UDP) return; // ICMP and anything else: not handled, see class doc
@@ -324,6 +335,10 @@ public class DnsFilterVpnService extends VpnService {
             if (dstPort == 443 && BrowserCategoryFilter.blockQuic(this) || com.familymdm.agent.sitepolicy.NameServers.hidden(dstIp, dstPort) && BrowserCategoryFilter.byName(this)) {
                 byte[] refusal = NetUtil.buildIcmpPortUnreachable(buf, ihl, len);
                 if (refusal != null) writePacket(refusal);
+                return;
+            }
+            if (abesVpn != null && abesVpn.isConnected()) {
+                abesVpn.forward(buf, len);
                 return;
             }
             int payloadLen = Math.min(udpLength, len - udpOffset) - 8;
@@ -379,6 +394,10 @@ public class DnsFilterVpnService extends VpnService {
                 new Thread(() -> answerSafely(origSrcIp, origDstIp, srcPort, dstPort, query, safeTarget, qtype), "mdm-dns-safe").start();
                 return;
             }
+        }
+        if (abesVpn != null && abesVpn.isConnected()) {
+            abesVpn.forwardDns(buf, len);
+            return;
         }
         final String asker = pkg;
         final int askerUid = uid;
