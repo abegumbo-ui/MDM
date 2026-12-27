@@ -314,6 +314,7 @@ export function applyPlan(before, packages, req) {
     if ((v !== "open" && v !== "close") || kinds[a.p] === "basic") continue;
     const does = planDoes(a.p), schedule = next.apps[a.p] && next.apps[a.p].schedule ? { schedule: next.apps[a.p].schedule } : null, label = a.l || a.p;
     if (v === "open" && (does !== "open" || schedule)) next.apps[a.p] = { mode: "allow", label, ...schedule };
+    else if (v === "close" && does === "open" && next.apps[a.p] && next.apps[a.p].mode === "broken") continue; // locked already, in the way the parent chose
     else if (v === "close" && does === "open") next.apps[a.p] = next.phonePlan.look === "page" || a.p === GOOGLE_APP ? { mode: "broken", onTap: "screen", label } : { mode: "block", label };
     else delete next.apps[a.p]; // the plan does that by itself: no rule of its own
   }

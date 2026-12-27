@@ -272,9 +272,24 @@ final class Requests {
         }
     }
 
+    /** Says that the time an app was allowed for is over: it closed without a word, and looked like a fault. */
+    private static void over(Context c, String pkg) {
+        String label = MyAppsActivity.labelOf(c.getPackageManager(), pkg);
+        if (label == null) try {
+            label = String.valueOf(c.getPackageManager().getApplicationLabel(c.getPackageManager().getApplicationInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES)));
+        } catch (Exception e) {
+            label = "An app";
+        }
+        notify(c, 90_000 + Math.abs(pkg.hashCode() % 9000), label + " is closed again", "It was allowed for a while, and that time is over. You can ask for it again.");
+    }
+
     /** "Blocked apps keep their place": closed again by freezing it, so that its icon stays where it is. False when it has to be hidden. */
     private static boolean keptInPlace(Context c, String pkg) {
-        if (!DayView.policy(c).optBoolean("keepPlace", false) || StoreAccess.PKG.equals(pkg)) return false;
+        JSONObject policy = DayView.policy(c);
+        JSONArray back = policy.optJSONArray("appsBack"); // it was locked with our page before it was allowed for a while
+        boolean page = false;
+        for (int i = 0; back != null && i < back.length(); i++) page |= pkg.equals(back.optString(i));
+        if (!page && !policy.optBoolean("keepPlace", false) || StoreAccess.PKG.equals(pkg)) return false;
         String all = Agent.prefs(c).getString("crashApps", "");
         if (!java.util.Arrays.asList(all.split(",")).contains(pkg)) Agent.prefs(c).edit().putString("crashApps", all.isEmpty() ? pkg : all + "," + pkg).apply();
         Protection.holdSuspended(c);
@@ -314,6 +329,7 @@ final class Requests {
                     }
                 }
                 Agent.addEvent(c, "hide", "Time is up, blocked again: " + pkg);
+                over(c, pkg);
             }
             if (changed) {
                 p.edit().putString("appsUntil", u.toString()).apply();

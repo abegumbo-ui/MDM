@@ -24,7 +24,7 @@ const G = (group, keys) => Object.fromEntries(keys.split(/\s+/).filter(Boolean).
 // A setting that two groups both own (allowed channels and songs live in "sites"; Restricted Mode is YouTube's and the web's) may be changed by either.
 export const KEY_GROUPS = {
   ...G("apps", "appPauses keepPlace fileNoAsk blockNotes assistKey selfUpdateApps appUpdates store blockAppeal askOff phonePlan fileAppsOpen fileAppsLet storeBackground blockLooks blockMessages apps approveNew blockUnlisted lockSettings blockAppGroups homeScreen hideKioskAdmin wholeAppBlocklist blockedParts blockedScreens blockedComponents blockWaStatus blockWaChannels"),
-  ...G("time", "plans chores quietMode focusTimes modes modeNow screenTime restrictionsOffUntil restrictionsOffSince"),
+  ...G("time", "plans chores lockApps bedGray focusTimes modes modeNow screenTime restrictionsOffUntil restrictionsOffSince"),
   ...G("browser", "abeAutoApprove blockPageColor blockPageMessage adsAllowedApps adsAutoCoverOff adsCoveredSites adsOffUntil adsYoutubeOff adultListOff pageLookOff blockAds blockImageSearch blockImages blockVideos blockedWords browserAddonEnabled browserFilter browserLook networkFilterOff chromePolicy filterExtras filterKinds filterSchedule imagesAllow inAppBrowsers inAppExceptions inspectBypass inspectSkipGoogle noPictureSites openWeb pictureGuard coverWhole pictureChipOff pictureRemove pictureLevel pictureLevelApps siteSchedules restrictBrowsing safeSearch safeSearchOff searchOff skinWho tlsInspection tlsInspectionOff inspectionV mapsNoPictures wazeNoPictures"),
   ...G("youtube", "youtubeKindsOff youtubeOnlyApps musicArtists youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
   ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
@@ -35,6 +35,7 @@ export const KEY_GROUPS = {
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
   youtubeDns: ["youtube", "browser"],
+  youtubeReal: ["youtube", "browser"],
 };
 
 /** What each phone command needs. Anything not listed needs the administrator. */

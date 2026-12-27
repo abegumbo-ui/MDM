@@ -409,7 +409,7 @@ final class PolicyApplier {
         ContactSync.apply(c, policy); // contacts shown on the dashboard / allowed numbers in the phone's contacts
         boolean safeSearch = policy.optBoolean("safeSearch", false);
         String youtubeDns = policy.optString("youtubeDns", "off");
-        Agent.prefs(c).edit().putBoolean("safeSearch", safeSearch).putString("youtubeDns", youtubeDns).apply();
+        Agent.prefs(c).edit().putBoolean("safeSearch", safeSearch).putString("youtubeDns", youtubeDns).putBoolean("youtubeReal", policy.optBoolean("youtubeReal", false)).apply();
         // "Turn the web filter off completely": no VPN at all, whatever else is set (app controls keep working).
         applyDnsFilter(c, dpm, admin, policy.optJSONArray("dnsBlocklist"), !policy.optBoolean("networkFilterOff", false) && (
                 (!"off".equals(filterTier) && !filterBase.isEmpty()) || "off".equals(filterTier) || safeSearch || !"off".equals(youtubeDns)

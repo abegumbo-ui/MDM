@@ -22,6 +22,16 @@ public class LockActivity extends Screen {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private TextView countdown;
 
+    private int ticks;
+    private String shown = "";
+
+    /** What can be opened now, and what is shut by its own hours. */
+    private String openNow() {
+        StringBuilder b = new StringBuilder();
+        for (String p : LockedPhone.apps(this)) b.append(p).append(LockedPhone.shut(this, p) ? "-" : "+");
+        return b.toString();
+    }
+
     private final Runnable tick = new Runnable() {
         @Override
         public void run() {
@@ -29,6 +39,12 @@ public class LockActivity extends Screen {
             long left = until - System.currentTimeMillis();
             if (until == 0 || left <= 0) {
                 finishLock();
+                return;
+            }
+            // The parent may change what opens now, or its hours begin: this page follows at once.
+            if (++ticks % 3 == 0 && !openNow().equals(shown)) {
+                Agent.dpm(LockActivity.this).setLockTaskPackages(Agent.admin(LockActivity.this), LockedPhone.packages(LockActivity.this));
+                recreate();
                 return;
             }
             long s = left / 1000;
@@ -65,10 +81,14 @@ public class LockActivity extends Screen {
             return true;
         });
         if (!ours && !msg.isEmpty()) s.text(msg); // the parent's own words
-        countdown = Ui.text(this, "", 44, true, s.ink);
+        // When: the hours the parent set, not only how much longer.
+        String hours = hours(night, ours);
+        if (hours != null) s.text(hours);
+        countdown = Ui.text(this, "", 60, true, s.ink);
+        countdown.setIncludeFontPadding(false);
         countdown.setFontFeatureSettings("tnum");
         s.middle(countdown, 26);
-        s.middle(Ui.text(this, night ? "Opens at " + Ui.time(this, until) : ours ? "Opens again tomorrow" : "until it opens", 16, false, s.soft(0.8f)), 6);
+        s.middle(Ui.text(this, "until it opens, at " + (ours && !night ? "midnight" : Ui.time(this, until)), 16, false, s.soft(0.8f)), 6);
 
         if (ours && online) {
             s.panel(AskBox.time(this, () -> {
@@ -77,14 +97,17 @@ public class LockActivity extends Screen {
             }));
             ask = s.main("Ask for more time", v -> page.pull());
         }
-        // A locked phone can still call the allowed numbers (the parents), up to three, and for help; the parent's code opens it.
-        java.util.List<View> round = new java.util.ArrayList<>();
-        for (String num : Calls.allowedNumbers(this)) {
-            if (round.size() >= 3) break;
-            String name = Calls.contactName(this, num);
-            round.add(s.round(R.drawable.ic_call, name != null && !name.isEmpty() ? name : num, "Call " + (name != null && !name.isEmpty() ? name : num), v -> dial("tel:" + num)));
+        // The apps that still open now, with an open lock on their icon; help; and the parent's code.
+        shown = openNow();
+        java.util.List<View> apps = new java.util.ArrayList<>();
+        for (final String pkg : LockedPhone.apps(this)) {
+            if (apps.size() >= 8) break;
+            String name = MyAppsActivity.labelOf(getPackageManager(), pkg);
+            apps.add(s.openable(MyAppsActivity.iconOf(getPackageManager(), pkg), name == null ? "App" : name, !LockedPhone.shut(this, pkg), v -> LockedPhone.open(this, pkg)));
         }
-        round.add(s.round(R.drawable.ic_warn, "Emergency", "Emergency call", v -> dial(null)));
+        if (!apps.isEmpty()) s.apps(apps);
+        java.util.List<View> round = new java.util.ArrayList<>();
+        round.add(s.round(R.drawable.ic_warn, "Emergency", "Emergency call", v -> LockedPhone.emergency(this)));
         round.add(s.round(R.drawable.ic_key, "Code", "Parent code", v -> promptMaster()));
         s.rounds(round);
         page = s;
@@ -100,12 +123,21 @@ public class LockActivity extends Screen {
         else page.wake(ask, "Ask for more time");
     }
 
-    private void dial(String number) {
+    /** "Closed from 10:00 PM to 7:00 AM every day." or "You used your 3 hours for today." */
+    private String hours(boolean night, boolean ours) {
         try {
-            Intent i = new Intent(Intent.ACTION_DIAL).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            startActivity(number == null ? i : i.setData(android.net.Uri.parse(number)));
+            org.json.JSONObject st = DayView.policy(this).optJSONObject("screenTime");
+            if (!ours || st == null) return null;
+            if (night) {
+                org.json.JSONObject b = st.optJSONObject("bedtime");
+                if (b == null) return null;
+                String days = SchedulesActivity.daysText(b.optJSONArray("days"));
+                return "The phone is closed from " + Ui.clock(this, b.optString("from")) + " to " + Ui.clock(this, b.optString("to")) + ("every day".equals(days) ? " every night." : ", " + days + ".");
+            }
+            int limit = SchedulesActivity.dailyLimitToday(st, java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1);
+            return limit > 0 ? "You used your " + Requests.words(limit) + " for today." : null;
         } catch (Exception e) {
-            Say.it(this, "No phone app available.", true);
+            return null;
         }
     }
 

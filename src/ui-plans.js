@@ -159,7 +159,7 @@ function planRows(d){
  const c=d.config,p=d.plan,st=c.screenTime||{},list=h('div',{class:'ctls planrows'});
  const yt=ytSays(c);
  const row=function(perm,title,text,go){if(perm&&!can(perm))return;const b=h('button',{type:'button',class:'ctl'},h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),h('span',{class:'mute'},'›'));b.onclick=function(){go();window.scrollTo(0,0)};list.append(b)};
- row(canPlan()?'':'apps','Apps',p.open+' open, '+p.closed+' closed'+(p.decide?', '+p.decide+' waiting for you':''),function(){if(canPlan())planOpen(d,'see',p.id,true);else goTo('apps','main')});
+ row(canPlan()?'':'apps','Apps',p.open+' open, '+p.closed+' closed'+(p.decide?', '+p.decide+' waiting for you':''),function(){goOrSimple('apps','apps')});
  if(can('apps')){const s=simpleSwitch('New apps wait for my OK','',!!c.approveNew,async function(on){c.approveNew=on;try{await saveConfigFor(d,on?'New apps will wait for you.':'New apps open by themselves.')}catch(e){snack(e.message,1)}load()});s.className='setting inlist';list.append(s)}
  if(c.browserFilter!=='off')row('browser','Websites',c.browserFilter==='custom'?((c.filterKinds||[]).length===1?(c.filterKinds[0]==='adult'?'Only adult sites are closed':'1 kind closed'):(c.filterKinds||[]).length+' kinds closed'):c.browserFilter==='strict'?'Strict filter':'Medium filter',function(){goTo('browser','main')});
  if(can('apps')){const off=askNow(d);row('apps','Asking',c.blockAppeal===false?'They can’t ask for anything':off.apps.length+(off.apps.length===1?' kind of app':' kinds of apps')+(off.sites.indexOf('*')>=0?' and every website':off.sites.length?' and '+off.sites.length+' kinds of websites':'')+' can’t be asked for',function(){goTo('apps','blocking')})}

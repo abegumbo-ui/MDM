@@ -124,6 +124,7 @@ tasks.register('copyWebAssets', Sync) {
 preBuild.dependsOn copyWebAssets
 
 dependencies {
+    implementation 'androidx.webkit:webkit:1.12.1' // our own YouTube: the way to YouTube's real address (RealYoutube)
     implementation project(':sitepolicy')
     // The family Browser, as an add-on of this app (its icon is turned on from the dashboard).
     implementation project(':browserlib')

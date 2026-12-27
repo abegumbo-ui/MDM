@@ -1,63 +1,6 @@
 // Internet per app, the block pages' look, the browser's rules, location, templates. Part of the dashboard page (see ui.js, which puts the parts together). Plain page script and CSS: no imports here.
 export const UI_INTERNET = String.raw`
 /* ---------- Internet: per-app filter modes ---------- */
-/** Sunset at a place on a day (the phone uses the same almanac formula: QuietMode.sunsetMs). A Date in this browser's time. */
-function sunsetAt(day,lat,lon){
- const rad=Math.PI/180,sin=function(x){return Math.sin(x*rad)},norm=function(v,r){v%=r;return v<0?v+r:v};
- const y=day.getFullYear(),mo=day.getMonth()+1,d=day.getDate();
- const n=Math.floor(275*mo/9)-Math.floor((mo+9)/12)*(1+Math.floor((y-4*Math.floor(y/4)+2)/3))+d-30,lh=lon/15,t=n+(18-lh)/24,M=0.9856*t-3.289;
- const L=norm(M+1.916*sin(M)+0.020*sin(2*M)+282.634,360);let RA=norm(Math.atan(0.91764*Math.tan(L*rad))/rad,360);RA=(RA+Math.floor(L/90)*90-Math.floor(RA/90)*90)/15;
- const sd=0.39782*sin(L),cd=Math.cos(Math.asin(sd)),cosH=(Math.cos(90.833*rad)-sd*sin(lat))/(cd*Math.cos(lat*rad));if(cosH>1||cosH<-1)return null;
- const ut=norm(Math.acos(cosH)/rad/15+RA-0.06571*t-6.622-lh,24);let ms=Date.UTC(y,mo-1,d)+ut*3600e3;const noon=new Date(y,mo-1,d,12).getTime();
- while(ms<noon)ms+=86400e3;while(ms>noon+86400e3)ms-=86400e3;return new Date(ms)}
-/** Where the phone was last seen (its location history), or the first saved place; null if neither. */
-function phonePlace(dv){const l=(dv.locations||[])[(dv.locations||[]).length-1];if(l&&l.lat!=null)return {lat:l.lat,lon:l.lon,what:'where the phone was last'};
- const p=(dv.config.places||[])[0];return p?{lat:p.lat,lon:p.lon,what:p.name}:null}
-/** "Fri 4:10 PM" */
-function shortWhen(d){return d.toLocaleString([],{weekday:'short',hour:'numeric',minute:'2-digit'})}
-
-/** Screen time → Shabbos mode: only calls and chosen apps from Friday before sunset to Saturday night. */
-function renderQuietMode(m,dv){
- if(dv.isWindows||dv.isBrowser)return;
- const c=dv.config,q=Object.assign({on:false,how:'sunset',beforeMin:18,afterMin:50,fromDay:5,fromTime:'16:00',toDay:6,toTime:'18:30',allowApps:[],noInternet:false},c.quietMode||{});
- const save=async function(next,msg){c.quietMode=Object.assign({},q,next);try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const place=phonePlace(dv);
- const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:600;font-size:16px'},'Shabbos mode'),
-  h('div',{class:'mute small'},'Only calls and the apps you choose open; everything else goes straight back to the home screen. Incoming calls, the alarm clock and the keyboard always work. It starts and ends by itself, even with no internet.')),
-  sw(q.on,function(on){save({on:on,...(place&&!q.lat?{lat:place.lat,lon:place.lon}:{})},on?'Shabbos mode is on. It starts by itself each week.':'Shabbos mode is off.')})));
- // This week, worked out here the same way the phone does.
- const fri=new Date();fri.setDate(fri.getDate()+((5-fri.getDay()+7)%7));fri.setHours(12,0,0,0);const sat=new Date(fri.getTime()+86400e3);
- let preview='';
- if(q.how==='sunset'&&place){const a=sunsetAt(fri,place.lat,place.lon),b=sunsetAt(sat,place.lat,place.lon);
-  if(a&&b)preview='This week: starts '+shortWhen(new Date(a.getTime()-q.beforeMin*60e3))+', ends '+shortWhen(new Date(b.getTime()+q.afterMin*60e3))+' (sunset near '+place.what+').'}
- else if(q.how==='sunset')preview='The phone works out sunset from where it is. Until it knows, it uses the set times below.';
- else preview='Every week from '+DAY_NAMES[q.fromDay]+' '+q.fromTime+' to '+DAY_NAMES[q.toDay]+' '+q.toTime+'.';
- card.append(h('div',{class:'notice',style:'margin-top:10px'},h('div',{style:'font-weight:500'},preview)));
- const how=h('div',{class:'choice'});
- for(const [v,l] of [['sunset','By sunset (automatic)'],['times','Set times']]){const b=h('button',{type:'button',class:q.how===v?'on':''},l);b.onclick=function(){save({how:v},v==='sunset'?'Shabbos mode follows sunset.':'Shabbos mode uses set times.')};how.append(b)}
- card.append(h('div',{style:'margin-top:12px;font-weight:500'},'When'),how);
- const minSel=function(vals,cur,label,key){const s=h('select');for(const v of vals)s.append(new Option(v+' minutes '+label,String(v)));if(!vals.includes(cur))s.append(new Option(cur+' minutes '+label,String(cur)));s.value=String(cur);
-  s.onchange=function(){const o={};o[key]=Number(s.value);save(o,'Saved.')};return s};
- if(q.how==='sunset'){
-  card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Starts on Friday'),h('div',{class:'mute small'},'Before sunset (candle lighting is usually 18 minutes before).')),minSel([0,10,18,20,30,40],q.beforeMin,'before sunset','beforeMin')),
-   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ends on Saturday night'),h('div',{class:'mute small'},'After sunset (42, 50 or 72 minutes, as your community keeps).')),minSel([42,50,60,72],q.afterMin,'after sunset','afterMin')))}
- const daySel=function(cur){const s=h('select');DAY_NAMES.forEach(function(n,i){s.append(new Option(n,String(i)))});s.value=String(cur);return s};
- const fd=daySel(q.fromDay),ft=h('input',{type:'time',value:q.fromTime}),td=daySel(q.toDay),tt=h('input',{type:'time',value:q.toTime});
- card.append(h('div',{style:'margin-top:12px;font-weight:500'},q.how==='times'?'Set times':'Set times (used until the phone knows where it is)'),
-  h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},h('span',null,'From'),fd,ft,h('span',null,'to'),td,tt,btn('Save times','tonal',function(){save({fromDay:Number(fd.value),fromTime:ft.value||'16:00',toDay:Number(td.value),toTime:tt.value||'18:30'},'Times saved.')})));
- // Apps that stay open.
- const allowed=q.allowApps||[],labelOf=function(p){const a=modeApps(dv).find(function(x){return x.p===p});return a?(a.l||p):p};
- const chips=h('div',{style:'display:flex;flex-wrap:wrap;gap:6px;margin-top:8px'});
- for(const p of allowed)chips.append(h('span',{class:'chip'},labelOf(p),h('button',{type:'button',class:'x',title:'Close it on Shabbos',onclick:function(){save({allowApps:allowed.filter(function(x){return x!==p})},labelOf(p)+' closes on Shabbos again.')}},'×')));
- const pick=h('select',{style:'flex:1;min-width:180px'});pick.append(new Option('Choose an app…',''));
- for(const a of modeApps(dv).filter(function(x){return !allowed.includes(x.p)}).sort(function(x,y){return (x.l||x.p).localeCompare(y.l||y.p)}))pick.append(new Option(a.l||a.p,a.p));
- card.append(h('div',{style:'margin-top:14px;font-weight:500'},'Apps that stay open'),h('div',{class:'mute small'},'Calls, contacts, the clock and the keyboard are always open. Add others (a siddur, a calculator, a torch…).'),chips,
-  h('div',{class:'row',style:'margin-top:8px'},pick,btn('Keep open','tonal',function(){if(!pick.value){snack('Choose an app first.',1);return}save({allowApps:[...allowed,pick.value]},labelOf(pick.value)+' stays open on Shabbos.')})));
- card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'No internet either'),h('div',{class:'mute small'},'Every app is offline too. Calls and texts still work.')),
-  sw(!!q.noInternet,function(on){save({noInternet:on},on?'No internet on Shabbos.':'Internet stays on for the open apps.')})));
- m.append(card)}
-
-/** Home → Modes: one tap puts the phone in School, Bedtime, Travel (or your own) until a time you pick. The phone keeps to it even offline. */
 function renderModes(col,d){
  if(d.isWindows||d.isBrowser||!can('time'))return;
  const c=d.config,list=c.modes||[],on=c.modeNow&&c.modeNow.until>Date.now()?c.modeNow:null;if(!list.length&&!on)return;

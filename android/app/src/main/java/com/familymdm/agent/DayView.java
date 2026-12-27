@@ -278,14 +278,23 @@ final class DayView {
         }
     }
 
-    /** School and bedtime today, the app that runs out first, and apps that are open for a while. */
+    /**
+     * "Your schedule": the hours and limits the parent set, each with what it means right now. The phone first (paused apps, bedtime, school), then the apps
+     * with set hours and the ones with a limit. Five at most; "See all" has every one.
+     */
     static void comingUp(Activity a, Page page) {
-        JSONObject cfg = policy(a).optJSONObject("screenTime"), rep = report(a);
+        JSONObject policy = policy(a), cfg = policy.optJSONObject("screenTime"), used = SchedulesActivity.usedByApp(a);
         Calendar cal = Calendar.getInstance();
         int dow = cal.get(Calendar.DAY_OF_WEEK) - 1, mins = cal.get(Calendar.HOUR_OF_DAY) * 60 + cal.get(Calendar.MINUTE);
         PackageManager pm = a.getPackageManager();
-        View.OnClickListener open = v -> Page.open(a, SchedulesActivity.open(a));
+        View.OnClickListener open = v -> Page.open(a, SchedulesActivity.rules(a));
         List<View> rows = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        JSONObject paused = ClosedTime.pauses(a);
+        for (Iterator<String> it = paused.keys(); it.hasNext(); ) {
+            String pkg = it.next();
+            if (MyAppsActivity.labelOf(pm, pkg) != null && seen.add(pkg)) rows.add(appRow(a, pkg, true, "Paused", Ui.time(a, paused.optJSONObject(pkg).optLong("until"))));
+        }
         for (String[] k : new String[][]{{"schoolTime", "School time"}, {"bedtime", "Bedtime"}}) {
             JSONObject w = cfg == null ? null : cfg.optJSONObject(k[0]);
             int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
@@ -294,45 +303,50 @@ final class DayView {
             boolean today = days.length == 0;
             for (int d : days) today |= d == dow;
             boolean now = ScreenTimeRules.inWindow(days, from, to, dow, mins);
-            if (!now && !(today && from > mins)) continue;
-            String hours = Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to"));
-            int icon = "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school;
-            Ui.Row r = Ui.item(a, Ui.badge(a, icon, k[1]), k[1], hours, Ui.end(a, now ? "now" : "in " + Ui.span(from - mins)), open);
-            if (now) rows.add(0, r);
-            else rows.add(r);
+            String on = SchedulesActivity.daysText(w.optJSONArray("days"));
+            rows.add(Ui.item(a, Ui.badge(a, "bedtime".equals(k[0]) ? R.drawable.ic_moon : R.drawable.ic_school, k[1]), k[1], Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to")) + ("every day".equals(on) ? "" : ", " + on),
+                    now ? Ui.end(a, "now") : today && from > mins ? Ui.end(a, "in " + Ui.span(from - mins)) : null, open));
         }
-        // The app with the least time left, once it has been used today.
-        JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
-        String best = null;
-        int bestLeft = Integer.MAX_VALUE, bestOf = 0;
-        for (int i = 0; apps != null && i < apps.length(); i++) {
-            JSONObject o = apps.optJSONObject(i);
-            if (o == null || o.optInt("m") <= 0) continue;
-            String pkg = o.optString("p");
-            int lim = SchedulesActivity.limitToday(cfg, pkg, dow);
-            if (lim <= 0 || MyAppsActivity.labelOf(pm, pkg) == null || lim - o.optInt("m") >= bestLeft) continue;
-            best = pkg;
-            bestOf = lim;
-            bestLeft = Math.max(0, lim - o.optInt("m"));
-        }
-        final String soon = best;
-        if (best != null) rows.add(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, best), bestLeft == 0), MyAppsActivity.labelOf(pm, best),
-                bestLeft == 0 ? "Time's up for today" : Ui.span(bestLeft) + " left of " + Ui.span(bestOf), null, v -> Page.open(a, AppUseActivity.open(a, soon).putExtra("home", true))));
-        Set<String> seen = new HashSet<>();
         for (String key : new String[]{"appsUntil", "appsUntilLocal"}) {
             try {
                 JSONObject u = new JSONObject(Agent.prefs(a).getString(key, "{}"));
                 for (Iterator<String> it = u.keys(); it.hasNext(); ) {
                     String pkg = it.next();
-                    if (u.optLong(pkg) <= System.currentTimeMillis() || MyAppsActivity.labelOf(pm, pkg) == null || !seen.add(pkg)) continue;
-                    rows.add(Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, pkg), false), MyAppsActivity.labelOf(pm, pkg), "Open until " + Ui.time(a, u.optLong(pkg)), null, open));
+                    if (u.optLong(pkg) > System.currentTimeMillis() && MyAppsActivity.labelOf(pm, pkg) != null && seen.add(pkg)) rows.add(appRow(a, pkg, false, "Open until " + Ui.time(a, u.optLong(pkg)), null));
                 }
             } catch (Exception ignored) {
             }
         }
+        JSONObject hours = policy.optJSONObject("schedules");
+        for (Iterator<String> it = hours == null ? new ArrayList<String>().iterator() : hours.keys(); it.hasNext(); ) {
+            String pkg = it.next();
+            JSONObject w = hours.optJSONObject(pkg);
+            if (w == null || MyAppsActivity.labelOf(pm, pkg) == null || !seen.add(pkg)) continue;
+            boolean in = PolicyApplier.withinSchedule(w);
+            String on = SchedulesActivity.daysText(w.optJSONArray("days"));
+            rows.add(appRow(a, pkg, !in, Ui.clock(a, w.optString("from")) + " to " + Ui.clock(a, w.optString("to")) + ("every day".equals(on) ? "" : ", " + on), in ? "open" : "closed"));
+        }
+        // Limits: the one that runs out first on top.
+        List<String[]> lim = new ArrayList<>();
+        Set<String> names = new HashSet<>();
+        for (String key : new String[]{"appLimits", "appDayLimits"}) {
+            JSONObject o = cfg == null ? null : cfg.optJSONObject(key);
+            for (Iterator<String> it = o == null ? new ArrayList<String>().iterator() : o.keys(); it.hasNext(); ) names.add(it.next());
+        }
+        for (String pkg : names) {
+            int l = SchedulesActivity.limitToday(cfg, pkg, dow);
+            if (l > 0 && MyAppsActivity.labelOf(pm, pkg) != null && !seen.contains(pkg)) lim.add(new String[]{pkg, String.valueOf(l), String.valueOf(Math.max(0, l - used.optInt(pkg)))});
+        }
+        lim.sort((x, y) -> Integer.compare(Integer.parseInt(x[2]), Integer.parseInt(y[2])));
+        for (String[] x : lim) rows.add(appRow(a, x[0], "0".equals(x[2]), Ui.span(Integer.parseInt(x[1])) + " a day", "0".equals(x[2]) ? "used up" : Ui.span(Integer.parseInt(x[2])) + " left"));
         if (rows.isEmpty()) return;
-        page.put(Ui.section(a, "Coming up"), 14);
+        page.put(Ui.section(a, "Your schedule", "See all", open), 14);
         for (int i = 0; i < rows.size() && i < 5; i++) page.put(rows.get(i), 0);
+    }
+
+    private static View appRow(Activity a, String pkg, boolean locked, String sub, String end) {
+        PackageManager pm = a.getPackageManager();
+        return Ui.item(a, Ui.appIcon(a, MyAppsActivity.iconOf(pm, pkg), locked), MyAppsActivity.labelOf(pm, pkg), sub, end == null ? null : Ui.end(a, end), v -> Page.open(a, AppUseActivity.open(a, pkg).putExtra("home", true)));
     }
 
     /** The things asked for most, one press each. */

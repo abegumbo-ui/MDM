@@ -1,6 +1,7 @@
 package com.familymdm.agent;
 
 import android.app.Activity;
+import android.content.Context;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.view.Gravity;
@@ -19,12 +20,13 @@ import android.widget.TextView;
  * a few big words and one line under them in the middle; what can be done about it at the bottom, where the thumb is.
  */
 final class Stage {
-    final Activity a;
+    final Context a;
     /** The color of the page and of everything written on it. */
     final int color, ink;
     private final LinearLayout middle, bottom;
 
-    Stage(Activity a, int color, int ink) {
+    /** a: the page's activity; or the accessibility service, for the same page drawn on its sheet (AppBlockedActivity.sheet), which only has a face. */
+    Stage(Context a, int color, int ink) {
         this.a = a;
         this.color = color;
         this.ink = ink;
@@ -35,12 +37,12 @@ final class Stage {
     }
 
     /** In any color: black or white words on it, whichever can be read. */
-    static Stage in(Activity a, int color) {
+    static Stage in(Context a, int color) {
         return new Stage(a, color, Theme.ink(color));
     }
 
     /** In the look's own strong color. */
-    static Stage plain(Activity a) {
+    static Stage plain(Context a) {
         Theme t = Theme.get(a);
         return new Stage(a, t.hero, t.onHero);
     }
@@ -69,28 +71,28 @@ final class Stage {
     Stage app(Drawable d) {
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
-        return locked(icon);
+        return badged(icon, R.drawable.ic_lock_tile);
     }
 
     /** A site: its first letter on a tile, with the same small lock. */
     Stage site(String host) {
-        TextView v = AskBox.letter(a, host, soft(0.15f), ink);
+        TextView v = AskBox.letter((Activity) a, host, soft(0.15f), ink);
         v.setTextSize(38);
         v.setBackground(Ui.shape(soft(0.15f), Ui.dp(a, 24), 0, 0));
-        return locked(v);
+        return badged(v, R.drawable.ic_lock_tile);
     }
 
-    /** The app is open again: its icon without the lock. */
+    /** The app is open again: the same icon, with an open lock. */
     Stage openApp(Drawable d) {
         ImageView icon = new ImageView(a);
         icon.setImageDrawable(d);
-        return picture(icon, 84);
+        return badged(icon, R.drawable.ic_unlock);
     }
 
-    private Stage locked(View icon) {
+    private Stage badged(View icon, int badge) {
         FrameLayout box = new FrameLayout(a);
         box.addView(icon, new FrameLayout.LayoutParams(Ui.dp(a, 84), Ui.dp(a, 84)));
-        ImageView lock = Ui.icon(a, R.drawable.ic_lock_tile, color);
+        ImageView lock = Ui.icon(a, badge, color);
         int p = Ui.dp(a, 8);
         lock.setPadding(p, p, p, p);
         lock.setBackground(Ui.shape(ink, Ui.dp(a, 18), color, Ui.dp(a, 3)));
@@ -216,6 +218,51 @@ final class Stage {
         b.setBackground(ground(ink));
     }
 
+    /** An app that can be opened from here: its icon with a small open lock (a closed one when it is shut by its own hours), and its name. */
+    View openable(Drawable d, String name, boolean open, View.OnClickListener l) {
+        LinearLayout box = new LinearLayout(a);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setContentDescription(open ? "Open " + name : name + ", closed now");
+        box.setClickable(true);
+        box.setFocusable(true);
+        box.setOnClickListener(l);
+        FrameLayout f = new FrameLayout(a);
+        ImageView icon = new ImageView(a);
+        icon.setImageDrawable(d);
+        icon.setAlpha(open ? 1f : 0.45f);
+        f.addView(icon, new FrameLayout.LayoutParams(Ui.dp(a, 60), Ui.dp(a, 60)));
+        ImageView lock = Ui.icon(a, open ? R.drawable.ic_unlock : R.drawable.ic_lock_tile, color);
+        int p = Ui.dp(a, 5);
+        lock.setPadding(p, p, p, p);
+        lock.setBackground(Ui.shape(ink, Ui.dp(a, 13), color, Ui.dp(a, 2)));
+        f.addView(lock, new FrameLayout.LayoutParams(Ui.dp(a, 26), Ui.dp(a, 26), Gravity.BOTTOM | Gravity.END));
+        box.addView(f, new LinearLayout.LayoutParams(Ui.dp(a, 66), Ui.dp(a, 66)));
+        TextView n = Ui.oneLine(Ui.text(a, name, 13, false, soft(0.86f)));
+        n.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams nl = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        nl.topMargin = Ui.dp(a, 6);
+        box.addView(n, nl);
+        return Ui.springy(box);
+    }
+
+    /** Those, four in a row, in the middle of the page. */
+    void apps(java.util.List<View> all) {
+        LinearLayout rows = new LinearLayout(a);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        rows.setClipChildren(false);
+        for (int i = 0; i < all.size(); i += 4) {
+            LinearLayout row = new LinearLayout(a);
+            row.setClipChildren(false);
+            for (int k = i; k < i + 4; k++) {
+                boolean one = k < all.size(); // an empty place has no height of its own: it would take all there is
+                row.addView(one ? all.get(k) : new View(a), new LinearLayout.LayoutParams(0, one ? ViewGroup.LayoutParams.WRAP_CONTENT : 1, 1f));
+            }
+            Ui.add(rows, row, i == 0 ? 0 : 18);
+        }
+        Ui.add(middle, rows, 34);
+    }
+
     /** A round button with a small name under it, for a row of them (rounds()). */
     View round(int icon, String name, String what, View.OnClickListener l) {
         LinearLayout box = new LinearLayout(a);
@@ -268,6 +315,7 @@ final class Stage {
     }
 
     void show() {
+        final Activity a = (Activity) this.a;
         behind = true;
         a.setContentView(view(true));
         a.getWindow().setBackgroundDrawable(new Watermark(a, color, ink)); // the window's own: under the bars too
@@ -313,7 +361,7 @@ final class Stage {
         grip.setContentDescription("Pull down to ask");
         grip.setOnClickListener(v -> pull());
         page.addView(grip, new FrameLayout.LayoutParams(Ui.dp(a, 96), Ui.dp(a, 44), Gravity.TOP | Gravity.CENTER_HORIZONTAL));
-        pull = new PullDown(a, page, scroll, panel, color, whole);
+        pull = new PullDown((Activity) a, page, scroll, panel, color, whole);
         return pull;
     }
 }

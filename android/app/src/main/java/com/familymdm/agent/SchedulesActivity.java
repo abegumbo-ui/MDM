@@ -34,6 +34,11 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         return new Intent(c, SchedulesActivity.class);
     }
 
+    /** Only the rules: when the phone and which apps are open and closed. */
+    static Intent rules(Context c) {
+        return open(c).putExtra("rules", true);
+    }
+
     private static final String[] DAYS = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
 
     /** The day that is shown: 0 today, 1 yesterday... */
@@ -114,7 +119,8 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
     }
 
     private void build() {
-        Page page = new Page(this).back().title("Screen time");
+        final boolean rules = getIntent().getBooleanExtra("rules", false);
+        Page page = new Page(this).back().title(rules ? "Schedule" : "Screen time");
         if (back > 0) {
             pastDay(page);
             page.nav(Ui.NAV_APPS).show();
@@ -129,7 +135,15 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         Theme t = Ui.th(this);
 
         // ---- today ----
-        if (!counting) {
+        if (rules) {
+            if (daily > 0) page.put(limitRow(this, Ui.badge(this, R.drawable.ic_schedule_tile, "phone"), "The phone, each day", total, daily, null, null), 4);
+            JSONObject paused = ClosedTime.pauses(this);
+            for (Iterator<String> it = paused.keys(); it.hasNext(); ) {
+                String pkg = it.next(), label = MyAppsActivity.labelOf(pm, pkg);
+                if (label != null) page.put(Ui.item(this, Ui.appIcon(this, MyAppsActivity.iconOf(pm, pkg), true), label, "Paused until " + Ui.time(this, paused.optJSONObject(pkg).optLong("until")), null, app(pkg)), 0);
+            }
+            if (!TimeRules.any(this) && policy.optJSONObject("schedules") == null && paused.length() == 0) page.put(Ui.note(this, "No hours or limits are set on this phone."), 4);
+        } else if (!counting) {
             TextView n = Ui.note(this, "Nothing to show yet today.");
             n.setTextColor(t.warn);
             page.put(n, 4);
@@ -144,7 +158,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
             }
         }
 
-        if (counting) {
+        if (counting && !rules) {
             page.put(AppUseActivity.days(this, back, this::pick), 16);
             AppTimes.Phone p = known.get(0);
             chart(page, p == null ? new int[24] : p.hours, cal.get(Calendar.HOUR_OF_DAY), cfg);
@@ -241,7 +255,7 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
         }
 
         // ---- every app of today ----
-        JSONArray apps = rep == null ? null : rep.optJSONArray("apps");
+        JSONArray apps = rep == null || rules ? null : rep.optJSONArray("apps");
         first = true;
         for (int i = 0; apps != null && i < apps.length(); i++) {
             JSONObject o = apps.optJSONObject(i);

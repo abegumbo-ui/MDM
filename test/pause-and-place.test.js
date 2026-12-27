@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildAgentPolicy, normalizeConfig, normalizeAppPauses, cleanStartConfig } from "../src/policy.js";
+import { buildAgentPolicy, normalizeConfig, normalizeAppPauses, cleanStartConfig, rememberBack } from "../src/policy.js";
 import { appKinds, phoneApps } from "../src/plans.js";
 import { assistantReply } from "../src/assistant.js";
 
@@ -34,6 +34,28 @@ test("only what can really get around LockGuard on this phone counts as such", (
   assert.deepEqual(kinds({}, {}), Array(6).fill("around"), "nothing known about the phone: all of them");
   assert.deepEqual(kinds({ deviceOwner: true, bootloader: "locked" }, { restrictions: { debuggingDisabled: true } }), ["tools", "tools", "tools", "tools", "around", "around"]);
   assert.deepEqual(kinds({ deviceOwner: true, bootloader: "unlocked" }, { restrictions: {}, networkFilterOff: true }), ["around", "tools", "around", "around", "around", "around"]);
+});
+
+test("the network's YouTube filter is ignored only when the parent says so, and never with a Restricted Mode of the parent's own", () => {
+  const real = (c) => buildAgentPolicy(normalizeConfig(c), [], {}).youtubeReal;
+  assert.equal(real({}), false);
+  assert.equal(real({ youtubeReal: true }), true);
+  assert.equal(real({ youtubeReal: true, youtubeDns: "strict" }), false);
+});
+
+test("an app allowed for an hour goes back to exactly what it was", () => {
+  const was = { apps: { "com.a": { mode: "broken", onTap: "screen", label: "A" }, "com.b": { mode: "block", label: "B" }, "com.c": { mode: "allow", label: "C", schedule: { days: [1, 2], from: "16:00", to: "18:00" } } } };
+  const until = Date.now() + 3600e3, hour = (l) => ({ mode: "allow", label: l, until });
+  const during = rememberBack(normalizeConfig(was), normalizeConfig({ apps: { "com.a": hour("A"), "com.b": hour("B"), "com.c": hour("C"), "com.d": hour("D") } }));
+  assert.deepEqual(during.apps["com.a"].back, { mode: "broken", onTap: "screen" });
+  // Ten minutes more on top: it still knows what it was at first.
+  const again = rememberBack(during, normalizeConfig({ apps: { "com.a": { ...hour("A"), until: until + 600e3 } } }));
+  assert.equal(again.apps["com.a"].back.mode, "broken");
+  const here = ["com.a", "com.b", "com.c", "com.d"], open = buildAgentPolicy(during, here, {}), after = buildAgentPolicy(during, here, { now: until + 1 });
+  assert.deepEqual([open.hide, open.crashApps, open.appsBack], [[], [], ["com.a"]]);
+  assert.ok(after.crashApps.includes("com.a") && !after.hide.includes("com.a"), "locked with our page, as before");
+  assert.ok(after.hide.includes("com.b") && after.hide.includes("com.d"));
+  assert.deepEqual(after.schedules["com.c"], { days: [1, 2], from: "16:00", to: "18:00" });
 });
 
 test("Abe pauses an app and ends the pause", () => {

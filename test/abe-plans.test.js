@@ -55,8 +55,7 @@ test("round 9: free day, camera, Shorts/Reels, search history, age question", ()
 
 test("round 10: Shabbos, calls, grounding, call log, purchases, bedtime, unlock for a while", () => {
   const r = (x, cfg, phone) => assistantReply(x, { apps: [], plans: [], config: cfg || {}, phone, now });
-  assert.equal(r("no screens during shabbos").actions[0].patch.quietMode.on, true);
-  assert.equal(r("turn off shabbos mode", { quietMode: { on: true } }).actions[0].patch.quietMode.on, false);
+  assert.match(r("turn on shabbos mode").say, /no Shabbos mode any more/);
   assert.deepEqual(r("block calls from strangers").actions[0].patch, { callsIn: "contacts" });
   assert.equal(r("he can only text family").actions.length, 0);
   assert.equal(r("ground him for the weekend").ask.options.length, 2);

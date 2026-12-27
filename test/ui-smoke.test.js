@@ -381,8 +381,10 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["time/main"], /Instagram/);
   assert.match(seen["time/main"], /44 min of 30 min/);
   assert.match(seen["time/main"], /Give 15 minutes/);
-  assert.match(seen["time/hours"], /Locked from 22:00 to 07:00/);
-  assert.match(seen["time/limits"], /Does not count toward the daily limit/);
+  assert.match(seen["time/limits"], /Locked from 22:00 to 07:00/);
+  assert.match(seen["time/limits"], /Apps that do not count/);
+  assert.match(seen["time/limits"], /On the locked screen/);
+  assert.doesNotMatch(Object.values(seen).join(" "), /Shabbos/);
   assert.match(seen["overview/status"], /Play Store open/);
   assert.match(seen["apps/rules"], /Kinds of apps/);
   assert.match(seen["apps/rules"], /Social media\s+1/, "with how many this phone has: Instagram");
@@ -534,7 +536,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(seen["apps/main"], /Apps on this phone/);
   assert.match(seen["apps/main"], /Puzzle Fun/);
   assert.match(seen["time/limits"], /Screen time allowed per day/);
-  assert.match(seen["time/main"], /Bedtime/);
+  assert.match(seen["time/limits"], /Bedtime/);
   // YouTube: on top only what does something with the choice made; the rest is grey, under "Not used with this choice".
   const run = (code) => JSON.parse(vm.runInContext("JSON.stringify(" + code + ")", ctx));
   const ytPage = (js) => {

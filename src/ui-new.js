@@ -286,18 +286,17 @@ function planTitle(dv,p){
  const apps=planApps(p);if(apps.length)return apps.map(function(x){return appLabelOf(dv,x)}).join(', ');
  const s=p.set||{};
  return s.internetOff?'Internet':s.browserFilter?'Web filter':s.grayscale?'Black and white':s.youtubeMode?'YouTube':/Store$/.test(p.type)?'Play Store':p.type==='lock'||p.type==='unlock'?'Phone lock':p.type==='addTime'?'Extra time':'Planned'}
-/** Every rule that runs on set days and hours, in one list (Time page): bedtime, apps open only at set times, apps online only at set hours, Shabbos mode. Tap one to change it. */
+/** Every rule that runs on set days and hours, in one list (Time page): bedtime, apps open only at set times, apps online only at set hours. Tap one to change it. */
 function renderSchedules(box,dv){
  const c=dv.config,st=c.screenTime||{},rows=[];
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
- const hours=function(){goTo('time','hours');window.scrollTo(0,0)};
+ const hours=function(){goTo('time','limits');window.scrollTo(0,0)};
  if(st.bedtime)rows.push(['Bedtime','Locked '+hoursText(st.bedtime),hours]);
  if(st.schoolTime)rows.push(['School time','Only the basics '+hoursText(st.schoolTime),hours]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goTo('internet','appnet')}])}
  for(const s of (c.siteSchedules||[]))rows.push([s.host,(s.mode==='never'?'Closed ':'Open only ')+hoursText(s),function(){goTo('browser','sites');window.scrollTo(0,0)}]);
  for(const ft of (c.focusTimes||[]))if(ft.on!==false)rows.push([ft.name,'Only calls and chosen apps, '+hoursText(ft)+(ft.noInternet?', no internet':''),hours]);
- const q=c.quietMode||{};if(q.on)rows.push(['Shabbos mode',q.how==='times'?'Set times every week':'By sunset, every week',function(){goTo('time','shabbos');window.scrollTo(0,0)}]);
  // Planned with Abe, the assistant (or here): each one, including the ones for single apps.
  for(const p of (c.plans||[]))if(p.on!==false)rows.push([planTitle(dv,p),p.label||p.type,function(){goHome();window.scrollTo(0,0)}]);
  const card=h('div',{class:'card'},h('h2',null,'Set days and hours ('+rows.length+')'),h('div',{class:'mute'},'Everything that only works at set times, in one list. Tap one to change it.'));

@@ -282,12 +282,15 @@ public class BlockAccessibilityService extends AccessibilityService {
     static void shutIfOpen(java.util.Set<String> pkgs) {
         final BlockAccessibilityService s = instance;
         if (s == null || pkgs.isEmpty()) return;
+        // Looked at now: a moment later Android has closed the frozen app by itself, and the home screen is in front (then no page came at all).
+        final String was = s.frontPkg();
+        if (was.isEmpty() || !pkgs.contains(was) || EmergencyUnlock.isActive(s)) return;
         s.main.postDelayed(() -> {
-            String front = s.frontPkg();
-            if (front.isEmpty() || !pkgs.contains(front) || EmergencyUnlock.isActive(s) || !Protection.crashes(s, front)) return;
+            if (!Protection.crashes(s, was) || s.inFront(s.getPackageName())) return;
             s.lastNoteAt = 0;
-            s.blockNow(front, front, System.currentTimeMillis());
-        }, 150);
+            if (s.inFront(was)) s.blockNow(was, was, System.currentTimeMillis());
+            else s.showStopped(was, System.currentTimeMillis());
+        }, 450);
     }
 
     static BlockAccessibilityService running() {
@@ -302,7 +305,7 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     static void pageIsUp() {
         BlockAccessibilityService s = instance;
-        if (s != null) s.main.postDelayed(s.uncover, 250);
+        if (s != null) s.main.postDelayed(s.uncover, android.os.Build.VERSION.SDK_INT >= 29 ? 60 : 250); // its picture is on the screen by then
     }
 
     /**
@@ -548,6 +551,11 @@ public class BlockAccessibilityService extends AccessibilityService {
     }
 
     private void coverNow(int color) {
+        coverNow(color, null);
+    }
+
+    /** pkg: the sheet looks like the page of this app right away; null: only its color. */
+    private void coverNow(int color, String pkg) {
         try {
             if (cover == null) {
                 android.view.WindowManager.LayoutParams lp = new android.view.WindowManager.LayoutParams(
@@ -556,8 +564,13 @@ public class BlockAccessibilityService extends AccessibilityService {
                         android.view.WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
                                 | android.view.WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,
                         android.graphics.PixelFormat.OPAQUE);
-                android.view.View v = new android.view.View(this);
-                v.setBackgroundColor(color);
+                if (android.os.Build.VERSION.SDK_INT >= 30) { // the whole screen, under the status bar and the camera too
+                    lp.setFitInsetsTypes(0);
+                    lp.layoutInDisplayCutoutMode = android.view.WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                }
+                android.view.View face = pkg == null ? null : AppBlockedActivity.sheet(this, pkg);
+                android.view.View v = face != null ? face : new android.view.View(this);
+                if (face == null) v.setBackgroundColor(color);
                 v.setClickable(true); // every tap lands on the sheet, never on the app under it
                 v.setOnTouchListener((view, e) -> true);
                 ((android.view.WindowManager) getSystemService(WINDOW_SERVICE)).addView(v, lp);
@@ -875,7 +888,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (locked == null && saysGemini() && isHome(pkg) && GeminiPass.needed(this)) openGemini(true);
             if (locked != null) {
                 coveredAt = lastClickAt;
-                coverNow(pageColor(locked));
+                coverNow(pageColor(locked), locked);
                 main.removeCallbacks(uncover);
                 main.postDelayed(uncover, 900); // it was something else after all: the block page lifts it otherwise
             }

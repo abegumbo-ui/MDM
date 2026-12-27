@@ -60,6 +60,7 @@ final class ScreenSound {
     }
 
     private static boolean grayscaleWanted(Context c) {
+        if (LockedPhone.gray(c)) return true; // bedtime
         try {
             JSONObject g = new JSONObject(Agent.prefs(c).getString("grayscale", "{}"));
             String mode = g.optString("mode", "off");

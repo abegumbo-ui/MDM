@@ -646,25 +646,6 @@ export function normalizePlans(v) {
   return out;
 }
 
-export function normalizeQuietMode(v) {
-  const q = v && typeof v === "object" ? v : {};
-  const day = (d, dflt) => (Number.isInteger(d) && d >= 0 && d <= 6 ? d : dflt);
-  const num = (n, lo, hi, dflt) => (Number.isInteger(n) && n >= lo && n <= hi ? n : dflt);
-  const coord = (x, lim) => (typeof x === "number" && Number.isFinite(x) && Math.abs(x) <= lim ? Math.round(x * 1e4) / 1e4 : null);
-  const lat = coord(q.lat, 90), lon = coord(q.lon, 180);
-  return {
-    on: q.on === true,
-    how: q.how === "times" ? "times" : "sunset",
-    beforeMin: num(q.beforeMin, 0, 120, 18),
-    afterMin: num(q.afterMin, 0, 180, 50),
-    fromDay: day(q.fromDay, 5), fromTime: HHMM.test(q.fromTime) ? q.fromTime : "16:00",
-    toDay: day(q.toDay, 6), toTime: HHMM.test(q.toTime) ? q.toTime : "18:30",
-    allowApps: pkgList(q.allowApps, 50),
-    noInternet: q.noInternet === true,
-    ...(lat !== null && lon !== null ? { lat, lon } : {}),
-  };
-}
-
 /**
  * Website hours: [{host, mode, days, from, to}], at most 40. mode "only" = the site opens only in these hours (several
  * "only" entries for one site add up); "never" = the site is closed in these hours. Checked on the phone by its own clock,
@@ -1169,6 +1150,23 @@ export function normalizeUnlockRules(v) {
   };
 }
 
+/** What an app that is allowed for a while goes back to: {mode, onTap, schedule}, or null (then it is blocked). */
+function backTo(b, pkg) {
+  if (!b || !["allow", "block", "broken"].includes(b.mode)) return null;
+  const schedule = b.mode === "allow" ? normalizeSchedule(b.schedule) : null;
+  return { mode: b.mode, ...(b.mode === "broken" ? { onTap: b.onTap === "close" && pkg === GOOGLE_APP ? "close" : "screen" } : {}), ...(schedule ? { schedule } : {}) };
+}
+
+/** Every app that was just allowed for a while remembers how it was closed before (whoever sent the change: the dashboard, Abe, an answer to a request). */
+export function rememberBack(before, next) {
+  for (const [p, a] of Object.entries(next.apps || {})) {
+    if (a.mode !== "allow" || !a.until || a.back) continue;
+    const had = ((before && before.apps) || {})[p], back = had && had.until ? had.back : backTo(had, p);
+    if (back) a.back = back;
+  }
+  return next;
+}
+
 export function normalizeConfig(input) {
   const c = input || {};
   const frpAccounts = normalizeFrpAccounts(c.frpAccounts);
@@ -1194,8 +1192,12 @@ export function normalizeConfig(input) {
       // "Allow for a while" (1 hour, the time the child asked for...): after this time the app is blocked again.
       const until = Number(a.until);
       if (a.mode === "allow" && Number.isFinite(until) && until > 0) {
-        if (until > Date.now()) entry.until = Math.floor(until);
-        else entry.mode = "block"; // its time is up: the dashboard shows it blocked again
+        const back = backTo(a.back, pkg);
+        if (until > Date.now()) Object.assign(entry, { until: Math.floor(until) }, back ? { back } : {});
+        else { // its time is up: it is again what it was before
+          delete entry.schedule;
+          Object.assign(entry, back || { mode: "block" });
+        }
       }
       apps[pkg] = entry;
     }
@@ -1243,6 +1245,8 @@ export function normalizeConfig(input) {
     safeSearch: c.safeSearch === true,
     // Forces YouTube's own Restricted Mode everywhere, the YouTube app included: "off", "moderate" or "strict".
     youtubeDns: ["moderate", "strict"].includes(c.youtubeDns) ? c.youtubeDns : "off",
+    // Some networks force YouTube's Restricted Mode on everybody (no comments, videos missing): this phone asks for YouTube's real address itself.
+    youtubeReal: c.youtubeReal === true,
     // Hides pictures on web pages: always in our own browsers; in Chrome and others only with inspection on.
     blockImages: c.blockImages === true,
     // Videos on web pages do not play, except on the sites marked "Allow videos" (our own browsers; Chrome and others with inspection on).
@@ -1338,7 +1342,9 @@ export function normalizeConfig(input) {
     maxVolume: Number.isInteger(c.maxVolume) && c.maxVolume >= 10 && c.maxVolume < 100 ? c.maxVolume : 0,
     neverSilent: c.neverSilent === true,
     lockScreenMessage: typeof c.lockScreenMessage === "string" ? c.lockScreenMessage.replace(/\s+/g, " ").trim().slice(0, 140) : "",
-    quietMode: normalizeQuietMode(c.quietMode),
+    // What still opens while the whole phone is locked for a time: packages, "phone" and "messages" (whichever apps do that there). Nothing chosen yet: the phone.
+    lockApps: Array.isArray(c.lockApps) ? [...new Set(c.lockApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 20) : ["phone"],
+    bedGray: c.bedGray !== false, // black and white at bedtime
     focusTimes: normalizeFocusTimes(c.focusTimes),
     modes: normalizeModes(c.modes),
     modeNow: normalizeModeNow(c.modeNow),
@@ -1616,11 +1622,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // dashboard that anything changed (the admin still sees "Allow" selected).
   // An app allowed for a while is blocked once its time is up (the phone also blocks it on time by itself: appsUntil below).
   const now = opts.now || Date.now();
-  const appsUntil = {};
+  const appsUntil = {}, appsBack = []; // appsBack: locked with our page again after that, not hidden
   for (const [pkg, a] of Object.entries(apps)) {
     if (a.mode === "allow" && a.until) {
-      if (a.until <= now) apps[pkg] = { ...a, mode: "block" };
-      else appsUntil[pkg] = a.until;
+      if (a.until <= now) apps[pkg] = { label: a.label, ...(a.back || { mode: "block" }) };
+      else {
+        appsUntil[pkg] = a.until;
+        if (a.back && a.back.mode === "broken") appsBack.push(pkg);
+      }
     }
   }
   for (const [pkg, a] of Object.entries(apps)) {
@@ -1721,6 +1730,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.chromePolicy = cfg.chromePolicy;
   out.blockedWords = cfg.blockedWords;
   out.filterFast = cfg.filterFast;
+  out.youtubeReal = cfg.youtubeReal && cfg.youtubeDns === "off"; // the parent's own Restricted Mode comes first
+  if (appsBack.length) out.appsBack = appsBack;
   out.pageLook = !cfg.pageLookOff;
   const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p));
   if (pauses.length) out.appPauses = Object.fromEntries(pauses);
@@ -1773,7 +1784,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.maxVolume = cfg.maxVolume;
   out.neverSilent = cfg.neverSilent;
   out.lockScreenMessage = cfg.lockScreenMessage;
-  out.quietMode = cfg.quietMode;
+  out.lockApps = cfg.lockApps;
+  out.bedGray = cfg.bedGray;
   out.focusTimes = cfg.focusTimes || [];
   out.modeNow = cfg.modeNow || null;
   out.blockLooks = cfg.blockLooks || {};
@@ -1907,7 +1919,8 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.grayscale || {}) !== JSON.stringify(after.grayscale || {})) lines.push("Black and white screen: " + ({ always: "always", hours: "at set hours" }[(after.grayscale || {}).mode] || "off"));
   if ((before.maxVolume || 0) !== (after.maxVolume || 0)) lines.push("Volume limit: " + (after.maxVolume ? after.maxVolume + "%" : "none"));
   if (!!before.neverSilent !== !!after.neverSilent) lines.push("Ringer " + (after.neverSilent ? "cannot be silenced" : "can be silenced again"));
-  if (JSON.stringify(before.quietMode || {}) !== JSON.stringify(after.quietMode || {})) lines.push("Shabbos mode: " + ((after.quietMode || {}).on ? ((after.quietMode || {}).how === "times" ? "on, set times" : "on, by sunset") : "off"));
+  if (JSON.stringify(before.lockApps || ["phone"]) !== JSON.stringify(after.lockApps || ["phone"])) lines.push("Opens while the phone is locked: " + ((after.lockApps || []).map((p) => (p === "phone" ? "Phone" : p === "messages" ? "Messages" : ((after.apps || {})[p] || {}).label || p)).join(", ") || "only emergency calls"));
+  if ((before.bedGray !== false) !== (after.bedGray !== false)) lines.push("Black and white at bedtime: " + (after.bedGray !== false ? "on" : "off"));
   if (JSON.stringify(before.plans || []) !== JSON.stringify(after.plans || [])) lines.push("Planned: " + ((after.plans || []).filter((p) => p.on).map((p) => p.label || p.type).join("; ") || "nothing"));
   if (JSON.stringify(before.modeNow || null) !== JSON.stringify(after.modeNow || null)) lines.push(after.modeNow ? "Mode on: " + after.modeNow.name : "Mode ended: " + before.modeNow.name);
   if (JSON.stringify(before.modes || []) !== JSON.stringify(after.modes || [])) lines.push("Modes changed: " + (after.modes || []).map((m) => m.name).join(", "));
@@ -1998,6 +2011,7 @@ export function summarizeConfigChange(before, after) {
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
   for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes");
+  if (!!before.youtubeReal !== !!after.youtubeReal) lines.push("YouTube filter of the Wi-Fi: " + (after.youtubeReal ? "ignored" : "followed"));
   if (!!before.keepPlace !== !!after.keepPlace) lines.push("Blocked apps keep their place on the home screen: " + (after.keepPlace ? "on" : "off"));
   if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
   if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));

@@ -105,14 +105,13 @@ final class Actions {
     static void startTimedLock(Context c) {
         DevicePolicyManager dpm = Agent.dpm(c);
         ComponentName admin = Agent.admin(c);
-        // Home-screen mode already allows the agent and the phone app; otherwise allow just those two.
-        String[] allowed = Kiosk.lockTaskPackages(c);
-        dpm.setLockTaskPackages(admin, allowed);
+        dpm.setLockTaskPackages(admin, LockedPhone.packages(c)); // the apps the parent chose for then, and the screen of a call
         if (Build.VERSION.SDK_INT >= 28) dpm.setLockTaskFeatures(admin, 0);
         Intent i = new Intent(c, LockActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
         ActivityOptions opts = ActivityOptions.makeBasic();
         opts.setLockTaskEnabled(true);
         c.startActivity(i, opts.toBundle());
+        ScreenSound.enforce(c); // black and white at bedtime
     }
 
     /** Called on a timer and after reboot: keeps a running timed lock in place, or ends an expired one. */
@@ -133,6 +132,7 @@ final class Actions {
     static void endTimedLock(Context c) {
         boolean wasLocked = Agent.prefs(c).getLong("lockUntil", 0) != 0;
         Agent.prefs(c).edit().remove("lockUntil").remove("lockMsg").remove("lockBy").apply();
+        ScreenSound.enforce(c); // the colors come back
         try {
             Agent.dpm(c).setDeviceOwnerLockScreenInfo(Agent.admin(c), null);
             Agent.dpm(c).setLockTaskPackages(Agent.admin(c), Kiosk.active(c) ? Kiosk.lockTaskPackages(c) : new String[0]);
