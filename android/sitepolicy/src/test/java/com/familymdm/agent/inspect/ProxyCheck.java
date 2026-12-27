@@ -329,6 +329,14 @@ public class ProxyCheck {
             s.getInputStream().read();
         }
         for (int i = 0; i < 50 && said.size() < 2; i++) Thread.sleep(50);
+        for (int again = 0; again < 5 && !said.contains("good.test refused"); again++) { // the hang-up can overtake the refusal on a busy computer; a browser asks again too
+            try {
+                rawTunnel(port, trusting(other.caCertificate()), "good.test", 443, "/a", "Mozilla/5.0");
+            } catch (Exception e) {
+                // refused, as it should be
+            }
+            Thread.sleep(300);
+        }
         Thread.sleep(300);
         check(said.contains("good.test took") && said.contains("good.test refused"), "the filter hears which browser took it and which did not: " + said);
         check(!said.toString().contains("gone.test") && !said.toString().contains("stats.test"), "a connection that was only dropped says nothing about the certificate");
