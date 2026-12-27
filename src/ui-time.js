@@ -78,7 +78,7 @@ function renderUsage(m,dv){
   const card=h('div',{class:'card'},h('h2',null,dayName(days[0])),h('div',{class:'hero'},fmtMin(today.total)),
    h('div',{class:'mute'},limit?'of '+fmtMin(limit)+' allowed today':'on screen so far. No daily limit is set.'));
   if(limit)card.append(h('div',{class:'meter',title:fmtMin(today.total)+' of '+fmtMin(limit)},h('i',{style:'width:'+Math.min(100,Math.round(100*today.total/limit))+'%'})));
-  if(today.ok===false)card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'The Agent cannot see app usage on this phone'),
+  if(today.ok===false)card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'LockGuard cannot see app usage on this phone'),
    h('div',{class:'mute small',style:'margin-top:6px'},'LockGuard switches usage access on by itself while the phone is unlocked (Safety, Health check, Fix now). Until then the time is counted less exactly.'));
   if(today.extraUntil&&today.extraUntil>Date.now())card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'Extra time until '+new Date(today.extraUntil).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'})));
   const apps=today.apps||[];
@@ -338,9 +338,18 @@ function tidyRequest(row){
  const more=h('button',{type:'button',class:'btn outline'},'More');
  more.onclick=function(){const open=box.style.display==='none';box.style.display=open?'':'none';more.textContent=open?'Less':'More'};
  row.append(no,more,box)}
+/** On the Requests page every request is a card of its own; elsewhere they are lines in one card. */
+let askBare=false;
+function askNote(t){return t?h('div',{class:'bubble'},'“'+t+'”'):null}
+function askIcon(dv,r){
+ const k=r.kind,a=r.pkg&&(dv.packages||[]).find(function(p){return p.p===r.pkg});
+ if(a&&k!=='time'&&k!=='chore')return appIconEl(a,44);
+ return k==='time'?colorIcon('clock','#7c3aed'):k==='chore'?colorIcon('check','#15803d'):k==='store'?colorIcon('play','#0369a1'):colorIcon('apps','#2563eb')}
+/** The button "For a while…" on a site or video: how long, and it is allowed until then. */
+function allowAwhile(go){return timeBtn('For a while…',async function(m){allowFor='custom';customD=Math.floor(m/1440);customH=Math.floor((m%1440)/60);customM=m%60;await go()})}
 function renderAppRequests(m,dv){
  const reqs=dv.appRequests||[];if(!reqs.length)return;
- const rc=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'),h('div',{class:'mute'},'Asked for on the phone. One without an answer goes away after a day, or as soon as it has no point any more.'));
+ const rc=askBare?h('div',{class:'asklist'}):h('div',{class:'card asks',style:'border-color:var(--primary)'},h('h2',null,'Requests from the phone ('+reqs.length+')'));
  for(const r of reqs){
   const dismiss=async function(ans,minutes){await call('DELETE','/api/devices/'+dv.id+'/app-requests?key='+encodeURIComponent(r.key)+(ans==='yes'||ans==='no'?'&answer='+ans:'')+(minutes>0?'&minutes='+minutes:''));load()};
   const row=h('div',{class:'row',style:'margin-top:8px'});
@@ -391,8 +400,8 @@ function renderAppRequests(m,dv){
   }
   row.append(btn(r.kind==='fileapp'?'Keep it offline':r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'||r.kind==='filein'?'Say no':'Dismiss','outline',function(){return dismiss(r.kind==='app'||r.kind==='store'||r.kind==='time'||r.kind==='storeapp'||r.kind==='filein'?'no':undefined)}));
   tidyRequest(row);
-  rc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='filein'?'Wants to install: '+r.label:r.kind==='fileapp'?r.label+' isn’t from an app store':r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'App: '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
-   h('div',{class:'mute small'},(r.kind==='filein'?(r.named?r.pkg+' · opened in '+r.by:'Opened in '+r.by+'. The phone couldn’t read the app’s name')+' · ':r.kind==='fileapp'?'It has no internet. '+fileFrom(r.by)+' · '+r.pkg+' · ':r.kind==='app'||r.kind==='storeapp'?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),r.note?h('div',{style:'margin-top:6px;padding:8px 12px;border-radius:12px;background:var(--surface-3);font-size:15px'},'“'+r.note+'”'):null,row)))}
+  rc.append(h('div',{class:'app'},askIcon(dv,r),h('div',{class:'grow'},h('div',{class:'askt'},r.kind==='time'?'More screen time'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):r.kind==='install'?'Wants to install: '+r.label:r.kind==='storeapp'?'Wants from the app store: '+r.label:r.kind==='filein'?'Wants to install: '+r.label:r.kind==='fileapp'?r.label+' isn’t from an app store':r.kind==='selfinstall'?r.label+' tried to install by itself (refused)':r.kind==='chore'?'Did a chore: '+r.label+' (+'+fmtMin(r.minutes||0)+')':r.kind==='store'?(r.label?'Play Store, to update '+r.label+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':''):'Open the Google Play Store'+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')):'Open '+(r.label||r.pkg)+(r.minutes>0?' (asks for '+fmtMin(r.minutes)+')':'')),
+   h('div',{class:'mute small'},(r.kind==='filein'?(r.named?r.pkg+' · opened in '+r.by:'Opened in '+r.by+'. The phone couldn’t read the app’s name')+' · ':r.kind==='fileapp'?'It has no internet. '+fileFrom(r.by)+' · '+r.pkg+' · ':r.kind==='storeapp'||r.kind==='app'&&!r.label?r.pkg+' · ':'')+ago(r.at)+goesAway(r)),askNote(r.note),row)))}
  m.append(rc)}
 /** Where an app that is not from a store came from, in words (AppOrigin.java says which). */
 function fileFrom(by){return by==='computer'?'Put on from a computer':by==='phone'?'Copied from another phone':!by||by==='file'?'Put on from a file':'Put on by '+by}
@@ -496,16 +505,16 @@ function renderUserMenu(m,dv){
 
 /** Optional: the phone gets its own certificate and a local proxy, so browsers' secure pages can be filtered by their content. */
 function renderInspection(m,dv){
- if(dv.isBrowser){m.append(h('div',{class:'card'},h('div',{class:'mute'},'This only applies to phones managed by the Agent app.')));return}
+ if(dv.isBrowser){m.append(h('div',{class:'card'},h('div',{class:'mute'},'This only applies to phones with LockGuard.')));return}
  const on=dv.config.tlsInspectionOff!==true;
  const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},'Browser inspection (advanced)'),h('span',{class:'chip '+(on?'warn':'')},on?'On':'Off')),
   h('div',{class:'mute'},'Filters what is on a page, not just which site it is, in Chrome and other browsers.'));
  const row=h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Look inside browsers\' secure pages on this phone'),
   h('div',{class:'mute'},'On by itself. Only you can turn it off, here. It puts LockGuard’s own certificate on the phone, so Android says the “network may be monitored”, and the child can’t change the screen lock there: set it under Locks and codes.')),
   sw(on,async function(v){
-   if(v&&!confirm('Turn on browser inspection for this phone?\n\n• The Agent installs a certificate of its own, made on this phone. Its key cannot be copied off the phone.\n• While on, the filter can see everything in browsers on this phone, including passwords typed on web pages, except sites on the skip list below.\n• Some sites and apps may stop working or show certificate warnings. Apps other than browsers are mostly not affected.\n• Turning it off removes the certificate again.\n\nThis is untested on real phones so far: try it on one phone first.')){render();return}
+   if(v&&!confirm('Turn on browser inspection for this phone?\n\n• LockGuard installs a certificate of its own, made on this phone. Its key cannot be copied off the phone.\n• While on, the filter can see everything in browsers on this phone, including passwords typed on web pages, except sites on the skip list below.\n• Some sites and apps may stop working or show certificate warnings. Apps other than browsers are mostly not affected.\n• Turning it off removes the certificate again.\n\nThis is untested on real phones so far: try it on one phone first.')){render();return}
    dv.config.tlsInspection=v;dv.config.tlsInspectionOff=!v;
-   try{await saveConfigFor(dv,v?'Saved. The Agent turns it on at its next check-in.':'Saved. The Agent turns it off and removes the certificate at its next check-in.')}catch(e){snack(e.message,1)}
+   try{await saveConfigFor(dv,v?'Saved. The phone turns it on at its next check-in.':'Saved. The phone turns it off and removes the certificate at its next check-in.')}catch(e){snack(e.message,1)}
    render()}));
  card.append(row);
  card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Do not look inside Google (stops "are you a robot?")'),
@@ -517,7 +526,7 @@ function renderInspection(m,dv){
   h('div',{class:'mute'},'For banks and sites that stop working. The common banks and payment sites are already on it.'),ta,
   h('div',{style:'margin-top:8px'},btn('Save list','tonal',async function(){
    dv.config.inspectBypass=ta.value.split(/\s+/).map(function(x){return x.trim().toLowerCase()}).filter(Boolean);
-   await saveConfigFor(dv,'Saved. The Agent picks it up at its next check-in.');render()})));
+   await saveConfigFor(dv,'Saved. The phone picks it up at its next check-in.');render()})));
  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'If pages stop opening on the phone, turn this off.'));
  m.append(card)}
 /** What can be chosen for the pictures and, separately, the videos of one allowed site. Filter = checked on the phone before it shows, skin covered. */
@@ -566,7 +575,7 @@ function renderSitesEditor(m,dv){
    col.append(media('pictures','Pictures on this site',SITE_PICTURE_CHOICES),media('videos','Videos on this site',SITE_VIDEO_CHOICES),
     h('div',{class:'mute small',style:'max-width:260px;text-align:right'},SITE_FILTER_HELP))}
   if(s.type!=='youtube')col.append(h('label',{class:'row small'},h('input',{type:'checkbox',checked:s.installable===false?false:true,onchange:async function(e){s.installable=e.target.checked;await saveConfigFor(dv,'Saved.')}}),'Allow home-screen shortcut'));
-  col.append(btn('Remove','danger',async function(){if(!confirm('Remove '+(s.label||s.url)+' from the allowlist?'))return;delete dv.config.sites[key];await saveConfigFor(dv,'Removed.')}));
+  col.append(btn('Remove','danger',async function(){if(!confirm('Remove '+(s.label||s.url)+' from the allowed sites?'))return;delete dv.config.sites[key];await saveConfigFor(dv,'Removed.')}));
   row.append(col);list.append(row)}
  m.append(list);
 }
@@ -1148,7 +1157,17 @@ function renderBrowserGlance(m,b){
  const line=fs?'Last check-in '+ago(b.lastSeen)+'.':'The Browser has not reported yet (it needs the newest version, opened once).';
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},line));
  m.append(card)}
+/** On a phone screen and in the simple look a browser's or computer's pages open from a list. */
+function leanPages(){return uiMode==='simple'||window.innerWidth<=700}
+function pageRows(m,rows,go){
+ const list=h('div',{class:'ctls topics'});
+ for(const r of rows){const b=h('button',{type:'button',class:'ctl'},colorIcon(r[1],r[2]),h('span',{class:'grow'},h('span',{class:'ct'},r[3]),h('span',{class:'mute'},r[4])),h('span',{class:'mute'},'›'));
+  b.onclick=function(){go(r[0]);window.scrollTo(0,0)};list.append(b)}
+ m.append(list)}
+const BROWSER_ROWS=[['sites','check','#15803d','Allowed sites','What always opens'],['web','globe','#0f766e','Web','How much of the web opens, safe search, ads'],['youtube','play','#dc2626','YouTube','What plays'],['pictures','image','#c2410c','Pictures and video','What shows on web pages'],['settings','device','#475569','This browser','Its look, name and owner']];
 function renderBrowserDetail(m,b){
+ const goSec=function(k){browserSection=k;try{sessionStorage.setItem('browserSection',k)}catch(e){}render()},lean=leanPages();
+ if(lean&&browserSection!=='overview'){const r=BROWSER_ROWS.find(function(x){return x[0]===browserSection});if(r)topicHead(m,b.name,r[3],function(){goSec('overview')},r[2],r[1])}else
  m.append(h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('globe','currentColor')),h('div',{class:'grow'},h('h1',null,b.name),h('div',{class:'mute small'},'Browser · last check-in '+ago(b.lastSeen))),btn('Refresh','tonal',load)));
  const nReq=(b.siteRequests||[]).length;
  const sec=BROWSER_GROUPS.some(function(g){return g.key===browserSection})?browserSection:'overview';
@@ -1159,7 +1178,8 @@ function renderBrowserDetail(m,b){
   x.onclick=function(){browserSection=g.key;try{sessionStorage.setItem('browserSection',g.key)}catch(e){}render()};side.append(x)}
  const content=h('div',{class:'content'});
  const requests=function(){renderRequestsCard(content,(b.siteRequests||[]).map(function(r){return{path:'/api/browsers/'+b.id+'/site-requests',deviceName:b.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes}}),b)};
- if(sec==='overview'){renderBrowserGlance(content,b);requests();renderBrowserSitesOpened(content,b)}
+ if(sec==='overview'&&lean){requests();pageRows(content,BROWSER_ROWS,goSec);renderBrowserGlance(content,b);renderBrowserSitesOpened(content,b)}
+ else if(sec==='overview'){renderBrowserGlance(content,b);requests();renderBrowserSitesOpened(content,b)}
  else if(sec==='web'){renderWebAccess(content,b);renderBrowserSwitches(content,b);renderBlockAds(content,b);renderAdsCovered(content,b);renderBlockedWords(content,b);renderImageSearch(content,b)}
  else if(sec==='youtube')renderYoutube(content,b);
  else if(sec==='pictures'){renderSearchPictures(content,b);renderNoPictureSites(content,b)}
@@ -1180,10 +1200,12 @@ function renderBrowserDetail(m,b){
    sel.onchange=async function(){try{await call('PUT','/api/browsers/'+b.id+'/owner',{ownerId:sel.value||null});b.ownerId=sel.value||null;snack('Saved.');load()}catch(e){snack(e.message,1);sel.value=b.ownerId||''}};
    ownerCard.append(sel);content.append(ownerCard)}
   renderCloneCard(content,b)}
- m.append(h('div',{class:'shell'},side,content));
+ if(lean){content.className='simple';foldIn(content,'br',[['Blocked words','doc','#0f766e'],['No pictures on these sites','image','#c2410c'],['Clone settings','update','#475569'],['Owner','key','#475569']]);m.append(content)}
+ else m.append(h('div',{class:'shell'},side,content));
 }
 
-let winTab='filter';
+let winTab='home',winShown='';
+const WIN_ROWS=[['filter','globe','#0f766e','Web filter','What opens, sites, words, safe search'],['programs','apps','#2563eb','Programs and browsers','What may run, and what may go online'],['time','clock','#7c3aed','Screen time','Daily limit and bedtime'],['history','doc','#0369a1','Sites visited','What was opened, by day'],['computer','device','#475569','This computer','See its screen, protection, remove LockGuard']];
 // Same as EMAIL_SERVICES in src/index.js: what each email service needs to load and sign in.
 const EMAIL_HOSTS={gmail:['mail.google.com','accounts.google.com','apis.google.com','ogs.google.com','contacts.google.com','gstatic.com','googleusercontent.com','googleapis.com'],
  outlook:['outlook.live.com','outlook.office.com','outlook.office365.com','login.live.com','account.live.com','login.microsoftonline.com','office.net','msauth.net','msftauth.net','live.net'],
@@ -1255,30 +1277,37 @@ function renderWinWhatsOn(m,w){
  if(win.bedFrom&&win.bedTo)rows.push('🌙  Bedtime '+win.bedFrom+'–'+win.bedTo);
  if(win.unlockName&&win.unlockText)rows.push('🗝  Unlock file set'+(w.info&&w.info.unlocked?' and IN USE right now: everything is off':''));
  const card=h('div',{class:'card'},h('h2',null,"What's on for this computer"));
- for(const r of rows)card.append(h('div',{class:'act'},r));
+ for(const r of rows){const i=r.indexOf('  ');card.append(signLine(r.slice(0,i),r.slice(i+2)))}
  m.append(card)}
+/** Websites asked for on a computer: here and on the Requests page. */
+function winAsks(m,w){
+ const reqs=w.siteRequests||[];if(!reqs.length)return;
+ const rc=askBare?h('div',{class:'asklist'}):h('div',{class:'card asks',style:'border-color:var(--primary)'},h('h2',null,'Asked for on the computer ('+reqs.length+')'));
+ for(const r of reqs.slice().reverse()){
+  const host=hostOfUrl(r.url),gone=async function(){await call('DELETE','/api/windevices/'+w.id+'/site-requests?url='+encodeURIComponent(r.url));load()};
+  const go=async function(){const until=allowUntil();if(until<0){snack('Choose how long to allow it (at least one minute).',1);return}allowFor='always';
+   if(until)w.config.dnsAllowTimed=[...(w.config.dnsAllowTimed||[]).filter(function(t){return t.host!==host}),{host:host,until:until}];
+   else w.config.dnsAllowlist=[...new Set([...(w.config.dnsAllowlist||[]),host])];
+   await saveConfigFor(w,host+' allowed'+(until?' '+untilText(until):'')+'.');await gone()};
+  rc.append(h('div',{class:'app'},colorIcon('globe','#0f766e'),h('div',{class:'grow'},h('div',{class:'askt'},host||r.url),h('div',{class:'mute small',style:'overflow-wrap:anywhere'},r.url+' · '+ago(r.at)),askNote(r.note),
+   h('div',{class:'row',style:'margin-top:8px'},btn('Allow '+host,'',function(){allowFor='always';return go()}),btn('Say no','outline',gone),allowAwhile(go)))))}
+ m.append(rc)}
 function renderWinDetail(m,w){
  w.isWindows=true;w.packages=w.packages||[];w.config=w.config||{};w.win=w.win||{};
- const dv=w,f=(w.info&&w.info.filter)||null;
+ const dv=w,f=(w.info&&w.info.filter)||null,lean=leanPages();
+ if(lean&&winShown&&winShown!==w.id)winTab='home';winShown=w.id;if(!lean&&winTab==='home')winTab='filter';
+ const inside=lean&&winTab!=='home'&&WIN_ROWS.find(function(x){return x[0]===winTab});
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- m.append(h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,w.name),h('div',{class:'mute small'},(w.info.hostname||'Windows computer')+' · last check-in '+ago(w.lastSeen))),btn('Refresh','tonal',load)));
+ if(inside)topicHead(m,w.name,inside[3],function(){winTab='home';render()},inside[2],inside[1]);
+ else m.append(h('div',{class:'pagehead'},h('div',{class:'avatar'},svgIcon('device','currentColor')),h('div',{class:'grow'},h('h1',null,w.name),h('div',{class:'mute small'},(w.info.hostname||'Windows computer')+' · last check-in '+ago(w.lastSeen))),btn('Refresh','tonal',load)));
  if(state.session&&state.session.viewOnly)m.append(h('div',{class:'card',style:'border-color:var(--warn)'},h('div',{class:'mute'},'This login can only look. Changes have to be made from a full login.')));
  const tabs=h('div',{class:'row',style:'margin:0 0 12px;flex-wrap:wrap'});
  for(const [k,l] of [['filter','Web filter'],['programs','Programs & browsers'],['time','Screen time'],['history','Sites visited'],['computer','Computer']])tabs.append(btn(l,winTab===k?'':'tonal',function(){winTab=k;render()}));
- m.append(tabs);
- if(winTab==='filter'){
-  renderWinWhatsOn(m,w);
-  if((w.siteRequests||[]).length){
-   const rq=h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Asked for on the computer ('+w.siteRequests.length+')'),allowForPicker());
-   for(const r of w.siteRequests.slice().reverse()){
-    const host=hostOfUrl(r.url);
-    rq.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},host||r.url),r.note?h('div',{style:'margin-top:2px'},'Their message: “'+r.note+'”'):null,h('div',{class:'mute small'},r.url+' · '+ago(r.at))),
-     btn('Allow','',async function(){const until=allowUntil();if(until<0){snack('Choose how long to allow it (at least one minute).',1);return}allowFor='always';
-      if(until)w.config.dnsAllowTimed=[...(w.config.dnsAllowTimed||[]).filter(function(t){return t.host!==host}),{host:host,until:until}];
-      else w.config.dnsAllowlist=[...new Set([...(w.config.dnsAllowlist||[]),host])];
-      await saveConfigFor(w,host+' allowed'+(until?' '+untilText(until):'')+'.');await call('DELETE','/api/windevices/'+w.id+'/site-requests?url='+encodeURIComponent(r.url));load()}),
-     btn('Dismiss','outline',async function(){await call('DELETE','/api/windevices/'+w.id+'/site-requests?url='+encodeURIComponent(r.url));load()})))}
-   m.append(rq)}
+ if(!lean)m.append(tabs);
+ const outer=m;if(lean){m=h('div',{class:'simple'});outer.append(m)}
+ if(winTab==='home'){winAsks(m,w);const aw=adminWarning(w);if(aw)m.append(aw);pageRows(m,WIN_ROWS,function(k){winTab=k;render()});renderWinWhatsOn(m,w)}
+ else if(winTab==='filter'){
+  if(!lean){renderWinWhatsOn(m,w);winAsks(m,w)}
   let status='The filter is off: every website opens.';
   if(w.filterOn){
    if(!f)status='Waiting for the computer to check in (it needs the latest LockGuard).';
@@ -1286,7 +1315,7 @@ function renderWinDetail(m,w){
    else if(!f.on)status='Waiting for the computer to switch the filter on (within a minute).';
    else if(!f.listsReady)status='On. Downloading the category lists (about 13 MB); until they are in, only essential sites open.';
    else status='On and working.';}
-  const aw=adminWarning(w);if(aw)m.append(aw);
+  const aw=lean?null:adminWarning(w);if(aw)m.append(aw);
   m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Filter websites on this computer'),h('div',{class:'mute small'},status)),
    sw(w.filterOn,function(on){w.filterOn=on;save(on?'The filter switches on within a minute.':'The filter switches off within a minute; the computer\'s network settings go back to how they were.')}))));
   if(w.filterOn){
@@ -1358,7 +1387,7 @@ function renderWinDetail(m,w){
   const controls=h('div',{class:'card'},h('h2',null,'Internet only for chosen programs'),h('div',{class:'mute'},'Stricter than the web filter: every program except the ones listed below is cut off from the internet altogether (they still open). Leave off unless you need it.'));
   controls.append(h('div',{class:'setting'},h('div',{class:'grow'},'Only the programs below may use the internet'),sw(w.enabled,async function(on){
    await call('PUT','/api/windevices/'+w.id+'/config',{enabled:on});snack(on?'Applies within a minute.':'Turned off.');load()})));
-  if(w.enabled!==w.reportedEnabled)controls.append(h('div',{class:'mute small',style:'margin-top:4px'},'⏳ Waiting for the computer to apply this.'));
+  if(w.enabled!==w.reportedEnabled)controls.append(h('div',{class:'mute small',style:'margin-top:4px'},'Waiting for the computer to apply this.'));
   m.append(controls);
   const progCard=h('div',{class:'card'},h('h2',null,'Allowed programs'),
   h('div',{class:'mute'},'Everything else on this computer stays installed and opens normally — it just can\'t reach the internet. Full path to the .exe, e.g. C:\\Program Files\\Outlook\\outlook.exe'));
@@ -1397,7 +1426,7 @@ function renderWinDetail(m,w){
   un.append(unName,unText,h('div',{class:'row',style:'margin-top:8px'},
    btn('Save','',function(){w.win.unlockName=unName.value.trim();w.win.unlockText=unText.value.trim();if(w.win.unlockName&&!/^[A-Za-z0-9 ._-]{3,60}$/.test(w.win.unlockName)){snack('Use 3 to 60 letters, numbers, spaces, dots, dashes or underscores for the file name.',1);return}save(w.win.unlockName&&w.win.unlockText?'Saved. The computer knows the file within a minute.':'Unlock file turned off.')}),
    btn('Turn off','outline',function(){w.win.unlockName='';w.win.unlockText='';unName.value='';unText.value='';save('Unlock file turned off.')})),
-   w.info.unlocked?h('div',{style:'margin-top:8px;color:var(--warn);font-weight:500'},'The unlock file is on the computer right now: everything is off.'):null);
+   w.info.unlocked?h('div',{style:'margin-top:8px;color:var(--warn);font-weight:500'},'The unlock file is on the computer right now: everything is off.'):'');
   m.append(un);
   const controls=h('div',{class:'card'},h('h2',null,'This computer'),kv('Name on the computer',w.info.hostname||'unknown'),kv('Last check-in',ago(w.lastSeen)),kv('LockGuard build',w.info.build?String(w.info.build):'not numbered (built on a computer)'));
   controls.append(h('div',{class:'row',style:'margin-top:12px;flex-wrap:wrap'},
@@ -1409,5 +1438,7 @@ function renderWinDetail(m,w){
   if(!(w.events||[]).length)ll.append(h('div',{class:'mute small'},'Nothing logged yet.'));
   for(const e of (w.events||[]).slice().reverse())ll.append(h('div',{class:'act'},e.m+' · '+ago(e.at)));
   m.append(ll)}
+ if(lean){const g='#0f766e',b='#2563eb',s='#475569';foldIn(m,'win',[['Email only','message',g],['Pause web filtering','pausebars',g,'For a while'],['Turn the internet off','wifi',g,'For a while'],['Safe search and pictures','search',g,'Safe search, YouTube, pictures'],['Sites','globe',g,'Always allowed, always blocked'],['Allowed for a while','clock',g],['Blocked words','doc',g],
+  ['Other programs to close (by file name)','lock',b],['Internet only for chosen programs','wifi',b],['Allowed programs','check',b],['Removal code','key',s],['Unlock file','unlock',s],['Computer log','doc',s,'What it did']])}
 }
 `;

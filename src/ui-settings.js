@@ -285,8 +285,8 @@ function renderUpdatesSection(m,dv){
      await call('POST','/api/devices/'+dv.id+'/command',{type:'updateApp',args:{packageName:u.p}});
      snack('Updating '+(u.l||u.p)+'. It starts '+pickupNext()+'.');load()})))}}
  m.append(card);
- m.append(h('div',{class:'card'},h('h2',null,'Agent updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update the agent automatically'),
-  h('div',{class:'mute'},'The phone looks every 6 hours and updates LockGuard by itself.')),
+ m.append(h('div',{class:'card'},h('h2',null,'LockGuard updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Update LockGuard by itself'),
+  h('div',{class:'mute'},'The phone looks for a new version every 6 hours.')),
   sw(dv.config.autoUpdate===true,async function(on){dv.config.autoUpdate=on;try{await saveConfigFor(dv,on?'Automatic updates are on for this phone.':'Automatic updates are off for this phone.')}catch(e){snack(e.message,1)}}))));
  m.append(h('div',{class:'card'},h('h2',null,'System updates'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Freeze Android system updates'),
   h('div',{class:'mute'},'Holds back Android’s own updates. Android allows 90 days at a time with 60 days between, so an update can still come in.')),
@@ -306,7 +306,7 @@ function renderDeviceCard(m,dv,part){
  dr.append(btn('Reconnect this phone','tonal',async function(){
   try{const r=await call('POST','/api/codes',{type:'enroll',reconnect:true,deviceId:dv.id});
    reOut.textContent='';reOut.append(h('div',null,'On the phone, open LockGuard (dial *#*#636#*#* if its icon is hidden), and under “Connect to the dashboard” type this code:'),h('div',{style:'font-size:28px;font-weight:700;letter-spacing:3px;margin:6px 0'},r.code),h('div',null,'It works once, for 1 hour, and puts the phone back on this same record: its settings and history stay. Use it when the phone lost its connection to the dashboard (it shows “Connect to the dashboard” again).'))}catch(e){snack(e.message,1)}}));
- if(needsUpdate(dv))cmdHere('Update agent to build '+latest.versionCode,'updateAgent',{});else cmdHere('Update agent','updateAgent',{},null,'outline');
+ if(needsUpdate(dv))cmdHere('Update LockGuard to '+latest.versionCode,'updateAgent',{});else cmdHere('Update LockGuard','updateAgent',{},null,'outline');
  if(nOv)cmdHere('Clear phone-side changes','clearOverrides',{},'Forget the app changes made on the phone with the master code?','outline');
  devBox.append(dr,reOut);
  const dd=h('div',{class:'row',style:'margin-top:12px'});
@@ -314,7 +314,7 @@ function renderDeviceCard(m,dv,part){
   if(confirmMsg&&!confirm(confirmMsg))return;let a=args;if(typeof args==='function'){a=args();if(!a)return}
   await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:a||{}});snack(label+' queued. The phone runs it '+pickupNext()+'.');load()}))};
  cmdDd('Release device','release',{uninstall:false},'Release this device? It stops being managed and every restriction is removed.','outline');
- cmdDd('Release & remove app','release',{uninstall:true},'Release the device AND start removing the agent app? The phone will ask to confirm.','outline');
+ cmdDd('Release & remove app','release',{uninstall:true},'Free this phone and remove LockGuard from it? The phone asks to confirm.','outline');
  cmdDd('Wipe','wipe',null,'ERASE this device completely?','danger');
  dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? Its settings go with it. The phone stays managed; use Release first if you want to actually free the phone. You can undo this for 30 days under Devices → Recently deleted.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
  devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'These cannot be undone from here, except Delete device (30 days).'),dd));m.append(devBox);
@@ -350,12 +350,12 @@ function renderExtraLocks(m,dv){
    if(list.some(function(x){return !/^(people\/)?[0-9]{15,25}$/.test(x)})){snack('That is not a Google account ID. It is a number of about 21 digits (see the steps below), not an email address.',1);return}
    dv.config.frpAccounts=list;await saveConfigFor(dv,'Saved. The phone applies it '+pickup()+'.');await load()}),
   btn('Turn off','outline',async function(){dv.config.frpAccounts=[];await saveConfigFor(dv,'Reset protection removed.');await load()})));
- frp.append(h('div',{class:'mute small',style:'margin-top:10px'},'How to get your Google account ID:'),
-  h('ol',{class:'mute small',style:'margin:4px 0 0 18px;padding:0'},
-   h('li',null,'Open ',h('a',{href:'https://developers.google.com/people/api/rest/v1/people/get',target:'_blank',rel:'noopener'},'the Google People API page'),' and click "Try it".'),
-   h('li',null,'Set resourceName to people/me and personFields to metadata, then click Execute and sign in with the Google account you control.'),
-   h('li',null,'In the result, copy the long number (about 21 digits) next to "id" or after "people/". Paste it above.')),
-  h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
+ fold(frp,'frpid','Where do I find that number?',function(det){det.append(h('ol',{class:'steps'},
+   h('li',null,h('div',null,'Open ',h('a',{href:'https://developers.google.com/people/api/rest/v1/people/get',target:'_blank',rel:'noopener'},'this Google page'),' and press “Try it”.')),
+   h('li',null,h('div',null,'Type people/me next to resourceName and metadata next to personFields.')),
+   h('li',null,h('div',null,'Press Execute and sign in with your own Google account.')),
+   h('li',null,h('div',null,'Copy the long number next to "id" (about 21 digits) and paste it above.'))))});
+ frp.append(h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
  m.append(frp);
  m.append(h('div',{class:'card'},h('h2',null,'Accessibility'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block accessibility services'),
   h('div',{class:'mute'},'Stops apps that read the screen and tap by themselves, a known way around. It also stops accessibility apps someone needs, unless you gave that app every permission.')),

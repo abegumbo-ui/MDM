@@ -425,7 +425,7 @@ function renderInAppBrowsers(m,dv){
   card.append(h('label',{class:'setting',style:'cursor:pointer'},r,h('div',{class:'grow',style:'margin-left:10px'},h('div',{style:'font-weight:500'},l),h('div',{class:'mute small'},d))))}
  if(mode!=='off'){
   if(on===false)card.append(h('div',{class:'card',style:'border-color:var(--warn);margin-top:10px'},h('div',{style:'font-weight:500'},'Not working yet'),h('div',{class:'mute small'},'LockGuard switches its accessibility on by itself and has not managed yet on this phone: Safety → Health check → Fix now. To stop it being switched off again, keep "Block changing apps in Settings" on (Locks and codes → Restrictions).')));
-  else if(on===undefined)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The phone has not said yet whether this is switched on (it needs the latest Agent build).'));
+  else if(on===undefined)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'The phone has not said yet whether this is switched on (it needs the newest LockGuard).'));
   else card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Active on the phone.'));
  }
  if(mode==='all'){
@@ -451,8 +451,9 @@ function renderFilterSchedule(m,dv){
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Filter schedule'),
   h('div',{class:'mute small'},'A different level at set times, for example Strict on school days from 8:00 to 15:00. Uses the '+(dv.isWindows?'computer':'phone')+'\'s own clock; a change takes effect at its next check-in (within '+(dv.isWindows?'a minute':'about 5 minutes')+'). Outside these hours the level above applies.'+(s.on?' Now on: '+(LV.find(function(x){return x[0]===s.level})||[0,''])[1]+' '+s.from+' to '+s.to+'.':''))),
   sw(s.on,function(on){save(on)})),
-  h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('span',null,'Level'),lv,h('span',null,'from'),from,h('span',null,'to'),to),days,
-  h('div',{style:'margin-top:8px'},btn('Save schedule','tonal',function(){save(true)})));
+  // The hours only matter while it is on: switching it on shows them.
+  s.on?h('div',{class:'row',style:'margin-top:8px;flex-wrap:wrap'},h('span',null,'Level'),lv,h('span',null,'from'),from,h('span',null,'to'),to):null,s.on?days:null,
+  s.on?h('div',{style:'margin-top:8px'},btn('Save schedule','tonal',function(){save(true)})):null);
  m.append(card)}
 
 /* ---------- Browser: sites visited ---------- */
@@ -497,18 +498,17 @@ function renderSitesVisited(m,dv){
 /* ---------- Internet: only chosen apps get internet ---------- */
 function renderInternetApps(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('h2',null,'Internet only for chosen apps'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only the apps ticked below can use the internet'),
-  h('div',{class:'mute small'},'Every other app opens without internet. Calls and texts keep working. The phone shows a key icon.')),
-  sw(c.internetOnlyApps,function(on){c.internetOnlyApps=on;save(on?'From the next check-in only the ticked apps have internet.':'Every app has internet again from the next check-in.')})));
- const chosen=new Set(c.internetApps||[]),count=h('div',{style:'font-weight:500;margin-top:12px'},chosen.size+' app(s) ticked');
- const list=h('div',{style:'margin-top:6px'});
- const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE}).sort(function(a,b){return (a.s?1:0)-(b.s?1:0)||(a.l||a.p).localeCompare(b.l||b.p)});
- for(const a of apps){const cb=h('input',{type:'checkbox'});cb.checked=chosen.has(a.p);cb.onchange=function(){if(cb.checked)chosen.add(a.p);else chosen.delete(a.p);count.textContent=chosen.size+' app(s) ticked'};
-  list.append(h('label',{class:'row',style:'cursor:pointer;margin:4px 0'},cb,(a.l||a.p)+(a.s?' (built in)':'')))}
- if(!apps.length)list.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
- card.append(count,list,h('div',{style:'margin-top:8px'},btn('Save the ticked apps','',function(){c.internetApps=[...chosen];save('Saved.')})));
+ const chosen=new Set(c.internetApps||[]),nm=function(a){return a.l||a.p};
+ const card=h('div',{class:'card'},h('h2',null,'Internet only for chosen apps'),simpleSwitch('Only the apps switched on below can use the internet','Every other app opens without internet. Calls and texts keep working. The phone shows a key icon.',c.internetOnlyApps,function(on){
+  if(on&&!chosen.size&&!confirm('No app is switched on below, so no app will have internet. Go on?')){render();return}
+  c.internetOnlyApps=on;save(on?'From the next check-in only the chosen apps have internet.':'Every app has internet again from the next check-in.')}));
+ const row=function(a){return h('div',{class:'papp'},appIconEl(a,36),h('div',{class:'grow'},h('div',{class:'ct'},nm(a))),sw(chosen.has(a.p),function(on){if(on)chosen.add(a.p);else chosen.delete(a.p);c.internetApps=[...chosen];save(nm(a)+(on?' may go online.':' is off the list.'))}))};
+ const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE}).sort(function(a,b){return nm(a).localeCompare(nm(b))}),own=apps.filter(function(a){return !a.s}),sys=apps.filter(function(a){return a.s});
+ const on=chosen.size;card.append(h('div',{style:'font-weight:500;margin:14px 0 4px'},on?on+(on===1?' app':' apps')+' may go online':'No app chosen yet'));
+ for(const a of own)card.append(row(a));
+ if(sys.length)fold(card,'inetsys','Apps that came with the phone ('+sys.filter(function(a){return chosen.has(a.p)}).length+' of '+sys.length+' on)',function(det){for(const a of sys)det.append(row(a))});
+ if(!apps.length)card.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
  m.append(card)}
-
 /* ---------- Device: location history and places ---------- */
 function distM(a,b,c,d){const r=Math.PI/180,x=Math.sin((c-a)*r/2)**2+Math.cos(a*r)*Math.cos(c*r)*Math.sin((d-b)*r/2)**2;return 2*6371000*Math.asin(Math.min(1,Math.sqrt(x)))}
 function placeAt(places,f){for(const p of places||[])if(distM(p.lat,p.lon,f.lat,f.lon)<=p.r)return p;return null}
@@ -583,22 +583,23 @@ function renderTemplates(m){
  const box=h('div',null,h('div',{class:'card'},h('div',{class:'mute'},'Loading…')));m.append(box);
  call('GET','/api/templates').then(function(list){
   box.textContent='';
-  if(!list.length){box.append(h('div',{class:'card empty'},h('h2',null,'No templates yet'),h('p',{class:'mute'},'Set up one phone the way you want, then on that phone\'s page open Phone settings → Controls → Templates → "Save as template".')));return}
+  if(!list.length){box.append(h('div',{class:'card empty'},h('div',{class:'bigic'},colorIcon('doc','#2563eb')),h('h2',null,'No templates yet'),h('p',{class:'mute'},'Set up one phone the way you want it. Then open its Plan page and press “Save as template”.')));return}
+  box.append(h('div',{class:'mute',style:'margin:0 0 12px'},'One phone’s settings, ready to put on other phones.'));
   for(const t of list){
-   const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},t.name),h('span',{class:'mute small'},'from '+(t.from||'a phone')+' · '+ago(t.createdAt))));
-   card.append(h('div',{class:'mute'},t.summary&&t.summary.length?'Differs from a fresh phone in: '+t.summary.slice(0,12).join('; ')+(t.summary.length>12?'; and '+(t.summary.length-12)+' more':''):'Same as a fresh phone.'));
-   const picks=h('div',{style:'margin-top:10px'});
-   for(const d of devices){const cb=h('input',{type:'checkbox',value:d.id});picks.append(h('label',{class:'row',style:'cursor:pointer;margin:4px 0'},cb,d.name))}
-   card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Apply to'),picks,h('div',{class:'row',style:'margin-top:8px'},
-    btn('Apply to the chosen phones','',async function(){
+   const n=(t.summary||[]).length,card=h('div',{class:'card',style:'max-width:760px'},h('div',{class:'row',style:'flex-wrap:nowrap;gap:14px'},colorIcon('doc','#2563eb'),h('div',{class:'grow'},h('div',{class:'askt'},t.name),h('div',{class:'mute small'},'From '+(t.from||'a phone')+' · '+ago(t.createdAt)))));
+   const picks=h('div',{class:'ckgrid'});
+   for(const d of devices)picks.append(h('label',null,h('input',{type:'checkbox',value:d.id}),h('span',null,d.name)));
+   card.append(h('div',{style:'font-weight:500;margin-top:16px'},'Put it on'),picks,h('div',{class:'row',style:'margin-top:14px'},
+    btn('Apply','',async function(){
      const ids=[...picks.querySelectorAll('input:checked')].map(function(x){return x.value});
      if(!ids.length){snack('Choose at least one phone.',1);return}
-     if(!confirm('Replace the settings of '+ids.length+' phone(s) with "'+t.name+'"?'))return;
-     const r=await call('POST','/api/templates/'+t.id+'/apply',{deviceIds:ids});snack('Applied to '+r.applied+' phone(s). They pick it up '+pickup()+'.');load()}),
-    btn('Delete template','danger',async function(){if(!confirm('Delete the template "'+t.name+'"? Phones it was applied to keep their settings.'))return;await call('DELETE','/api/templates/'+t.id);render()})));
+     if(!confirm('Replace the settings of '+(ids.length===1?'this phone':ids.length+' phones')+' with "'+t.name+'"?'))return;
+     const r=await call('POST','/api/templates/'+t.id+'/apply',{deviceIds:ids});snack('Applied to '+r.applied+(r.applied===1?' phone':' phones')+'. Picked up '+pickup()+'.');load()}),
+    btn('Delete','outline',async function(){if(!confirm('Delete the template "'+t.name+'"? Phones it was applied to keep their settings.'))return;await call('DELETE','/api/templates/'+t.id);render()})));
+   if(!n)card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Same as a fresh phone.'));
+   else fold(card,'tpl-'+t.id,'What is in it ('+n+')',function(det){det.append(h('div',{class:'mute small'},'Differs from a fresh phone in: '));const ul=h('ul',{class:'plainlist'});for(const x of t.summary)ul.append(h('li',null,x));det.append(ul)});
    box.append(card)}
  }).catch(function(e){box.textContent='';box.append(h('div',{class:'card'},h('div',{class:'mute'},e.message)))})}
-
 /** Chrome's own settings, locked by the Agent (no certificate needed). */
 function renderChromeLock(m,dv){
  const cp=dv.config.chromePolicy=dv.config.chromePolicy||{};
@@ -669,7 +670,7 @@ function renderSearchPictures(m,dv){
   const older=(c.imagesAllow||[]).slice();
   if(older.length){card.append(h('div',{style:'font-weight:500;margin-top:8px'},'Older "show pictures anyway" sites'));
    for(const x of older)card.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},x),btn('Remove','outline',function(){c.imagesAllow=(c.imagesAllow||[]).filter(function(y){return y!==x});save('Removed.')})))}
-  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Safe search and YouTube Restricted Mode run through the Agent\'s site filter, so the phone shows a VPN (key) icon while either is on.'));
+  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Safe search and YouTube Restricted Mode run through LockGuard\'s site filter, so the phone shows a VPN (key) icon while either is on.'));
  }
  m.append(card)}
 `;

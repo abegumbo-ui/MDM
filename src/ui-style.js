@@ -73,7 +73,7 @@ button.btn.outline{background:transparent;color:var(--on-surface);border-color:v
 button.btn.outline:hover{background:var(--surface-3);filter:none}
 button.btn.danger{background:transparent;color:var(--error);border-color:var(--error)}
 button.btn:disabled{opacity:.45;cursor:default}
-input[type=text],input[type=time],input[type=password],select,textarea{font:inherit;color:inherit;background:var(--surface-1);border:1px solid var(--outline);border-radius:8px;padding:9px 12px;min-width:0}
+input[type=text],input[type=time],input[type=password],input[type=tel],input[type=number],input[type=email],input[type=search],input[type=date],select,textarea{font:inherit;color:inherit;background:var(--surface-1);border:1px solid var(--outline);border-radius:8px;padding:9px 12px;min-width:0}
 input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(--primary) 45%,transparent);border-color:var(--primary)}
 /* status chips */
 .chip{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:12px;font-weight:500;background:var(--surface-3);color:var(--on-surface-variant);margin:0 6px 0 0}
@@ -105,7 +105,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 select{max-width:100%}
 }
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.seg button{border:1px solid var(--outline-variant);background:transparent;color:inherit;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}.seg button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary,#fff)}
-.setting .grow>.mute,.card>.mute:first-of-type{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.setting .grow>.mute,.card>div.mute:first-of-type{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
 .setting .grow>.mute.open,.card>.mute:first-of-type.open{display:block;-webkit-line-clamp:unset;overflow:visible}
 .setting:first-child{border-top:0}
 .act{padding:8px 0;border-top:1px solid var(--outline-variant);font-size:13px}
@@ -266,7 +266,7 @@ section.cols>.card{margin:0}
   button.btn,a.btn{font-size:15px;min-height:44px;padding:11px 16px}
   .seg button,.pills button{font-size:14px;min-height:42px}
   .side button.nav{font-size:15px;min-height:42px}
-  input[type=text],input[type=time],input[type=password],input[type=number],input[type=email],input[type=search],select,textarea{font-size:16px;min-height:44px}
+  input[type=text],input[type=time],input[type=password],input[type=tel],input[type=number],input[type=email],input[type=search],select,textarea{font-size:16px;min-height:44px}
   .sw{width:50px;height:30px}
   .sw i{border-radius:15px}
   .sw i::after{width:26px;height:26px}
@@ -556,4 +556,34 @@ button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:i
 .lastchange .grow{flex:1;min-width:0;overflow-wrap:anywhere}
 .lastchange .what{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
 @media (prefers-reduced-motion:reduce){.locks>summary::after{transition:none}}
+/* ticks and round choices, the same everywhere */
+input[type=checkbox],input[type=radio]{appearance:none;-webkit-appearance:none;width:22px;height:22px;margin:0;flex:none;border:2px solid var(--on-surface-variant);border-radius:7px;background:var(--surface-1);cursor:pointer;display:inline-grid;place-items:center;transition:background .12s}
+input[type=radio]{border-radius:50%}
+.sw input[type=checkbox]{width:100%;height:100%;border:0}
+input[type=checkbox]:checked,input[type=radio]:checked{border-color:var(--primary);background:var(--primary)}
+input[type=checkbox]:checked::after{content:'';width:5px;height:10px;border:solid var(--on-primary);border-width:0 2.5px 2.5px 0;transform:translateY(-1px) rotate(45deg)}
+input[type=radio]:checked::after{content:'';width:8px;height:8px;border-radius:50%;background:var(--on-primary)}
+input[type=radio]:checked+.grow>div:first-child{color:var(--primary)}
+label.setting:has(>input[type=radio]){flex-wrap:nowrap;align-items:flex-start;gap:12px}label.setting:has(>input[type=radio])>.grow{flex:1 1 0;margin-left:0!important}
+.card>.setting:first-child{padding-top:0}.card>.setting:last-child{padding-bottom:0}
+label.row:has(>input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start;gap:10px}
+.ckgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:4px 14px;margin-top:8px}.ckgrid label{display:flex;align-items:center;gap:10px;min-height:44px;cursor:pointer}
+.card>.mute+.setting{margin-top:10px}
+/* a line with a small sign in front */
+.icl{display:flex;align-items:flex-start;gap:12px}.icl>.grow{min-width:0;flex:1;overflow-wrap:anywhere}
+.sti{flex:none;display:inline-flex;color:var(--on-surface-variant)}.sti svg{width:20px;height:20px}.sti.ok{color:var(--ok)}.sti.bad{color:var(--error)}.sti.warn{color:var(--warn)}
+.setting>.sti{align-self:flex-start}.setting:has(>.sti){flex-wrap:nowrap;gap:12px}.setting:has(>.sti)>.grow{flex:1 1 0}
+/* requests */
+.askt{font-weight:600;font-size:16px;line-height:1.35;overflow-wrap:anywhere}
+.bubble{display:table;margin-top:8px;padding:9px 14px;border-radius:4px 16px 16px 16px;background:var(--surface-3);font-size:15px;overflow-wrap:anywhere}
+.asklist{display:grid;gap:10px;max-width:760px;margin:0 0 10px}
+.asklist>.app{border:0;border-radius:18px;background:var(--surface-1);box-shadow:var(--shadow);padding:16px}
+.asks .app .row,.asklist .app .row{gap:8px}
+.app>.cic{width:44px;height:44px}.asks>.app,.asklist>.app{gap:14px}
+.inbox{max-width:760px}.bigic{display:flex;justify-content:center;margin-bottom:12px}.bigic .cic{width:56px;height:56px;border-radius:18px}
+.plainlist{margin:6px 0 0;padding:0 0 0 18px;display:grid;gap:5px;font-size:14px}
+.sect summary h2{font-size:16px;font-weight:600;margin:0}.sect summary .grow{min-width:0}.sect summary .mute{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
+.sect .sectbody>.mute:first-child{margin-top:4px}
+details:not([class])>summary{cursor:pointer;font-weight:500;color:var(--primary);padding:10px 0}
+.simple .sect{max-width:none}
 `;

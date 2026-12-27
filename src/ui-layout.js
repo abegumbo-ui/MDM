@@ -138,8 +138,8 @@ function renderApkInstall(m,dv){
   const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
   if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
   else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
-  ar.append(btn('Install from link…','',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
-  ar.append(btn('Uninstall by package…','',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
+  ar.append(btn('Install from link…','tonal',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
+  ar.append(btn('Uninstall by package…','outline',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
   appBox.append(ar,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
    h('div',{class:'mute small',style:'margin-top:8px'},'Upload an app file (up to 2 GB) or paste a link. The phone installs it by itself. Uploads are kept for a week.'));
   m.append(appBox);
@@ -164,7 +164,7 @@ function renderPhoneCodes(m,dv){
   const out=h('div',{style:'margin-top:10px'});
   const paintCode=function(c){out.textContent='';if(!c||c.at+3600e3<Date.now())return;
    out.append(h('div',{class:'code'},c.code),
-    h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens one blocked website for '+c.minutes+' minutes: typed in "I have a code" on the blocked page.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove agent.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
+    h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens one blocked website for '+c.minutes+' minutes: typed in "I have a code" on the blocked page.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove LockGuard.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
   const genCode=async function(type,minutes){
    const r=await call('POST','/api/codes',{type:type,deviceId:dv.id,minutes:minutes});
    const c={type:type,code:r.code,minutes:r.minutes,at:Date.now()};rememberCode(dv.id,c);paintCode(c)};

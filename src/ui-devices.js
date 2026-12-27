@@ -1,7 +1,7 @@
 // The list of devices and one phone's page. Part of the dashboard page (see ui.js, which puts the parts together). Plain page script and CSS: no imports here.
 export const UI_DEVICES = String.raw`
 /* ---------- devices ---------- */
-const NAMES={message:'Message to the phone',ring:'Ring the phone',addTime:'Extra screen time',askPinControl:'Show PIN-control prompt',openStore:'Open Play Store',closeStore:'Close Play Store',lock:'Lock screen',reboot:'Reboot',wipe:'Wipe',release:'Release device',install:'Install APK',uninstall:'Uninstall app',sync:'Sync','install-result':'Install result','code:install':'Install code used','code:uninstall':'Removal code used',setPin:'Set screen PIN',clearPin:'Remove screen lock',unlock:'Unlock',addWifi:'Add Wi-Fi',resetAppCode:'Reset app code',updateAgent:'Update agent','uninstall-result':'Uninstall result',listSystemApps:'Scan for hidden system apps',locate:'Find location',checkUpdates:'Check for app updates',updateApp:'Update app',screenshot:'Screenshot'};
+const NAMES={message:'Message to the phone',ring:'Ring the phone',addTime:'Extra screen time',askPinControl:'Show PIN-control prompt',openStore:'Open Play Store',closeStore:'Close Play Store',lock:'Lock screen',reboot:'Reboot',wipe:'Wipe',release:'Release device',install:'Install APK',uninstall:'Uninstall app',sync:'Sync','install-result':'Install result','code:install':'Install code used','code:uninstall':'Removal code used',setPin:'Set screen PIN',clearPin:'Remove screen lock',unlock:'Unlock',addWifi:'Add Wi-Fi',resetAppCode:'Reset app code',updateAgent:'Update LockGuard','uninstall-result':'Uninstall result',listSystemApps:'Scan for hidden system apps',locate:'Find location',checkUpdates:'Check for app updates',updateApp:'Update app',screenshot:'Screenshot'};
 const ICON={hide:'🙈',show:'👁️',app:'📦',error:'⚠️',command:'▶️',restriction:'🔒',local:'🔑',security:'🛡️',update:'⬆️',lock:'🔒',watchdog:'👀'};
 function isOnline(d){return d.lastSeen&&Date.now()-d.lastSeen<12*60000}
 /** On the Cloudflare page: a phone checks in there only when it cannot reach the Raspberry Pi. Not hearing from it does not mean it is offline. */
@@ -42,7 +42,7 @@ function chipsFor(d,full){
  if(storeOpen(d))c.append(h('span',{class:'chip warn'},'Play Store open'+(d.info.storeUntil>0?' until '+new Date(d.info.storeUntil).toLocaleTimeString([],{hour:'2-digit',minute:'2-digit'}):'')));
  if(browsingFreely(d))c.append(h('span',{class:'chip warn'},'Free browsing until '+hl(d.info.browseUntil)));
  if(d.info.kiosk)c.append(h('span',{class:'chip ok'},'Home screen mode'));
- if(d.info.deviceOwner===false)c.append(h('span',{class:'chip bad'},'Not device owner!'));
+ if(d.info.deviceOwner===false)c.append(h('span',{class:'chip bad'},'Not in control'));
  if(needsUpdate(d))c.append(h('span',{class:'chip warn'},'Update available'));
  if(full){const vc=viaChip(d);if(vc)c.append(vc)}
  const n=pendingCount(d);if(n&&full)c.append(h('span',{class:'chip warn',title:pendingApps(d).map(function(p){return p.l||p.p}).join(', ')},n+(n===1?' change':' changes')+' on the way'));
@@ -150,10 +150,10 @@ function resetCard(d){
  const i=d.info,rs=i.restrictions||[];
  const rows=[];
  rows.push(i.bootloader==='locked'?[1,'Bootloader locked','Nobody can flash or erase the phone from a computer.']
-  :i.bootloader==='unlocked'?[0,'Bootloader is UNLOCKED','With an unlocked bootloader the protection can be erased from a computer. Use a phone whose bootloader stays locked.']
+  :i.bootloader==='unlocked'?[0,'The bootloader is unlocked','With an unlocked bootloader the protection can be erased from a computer. Use a phone whose bootloader stays locked.']
   :[2,'Bootloader state unknown','The phone did not report it.']);
  rows.push(i.frpSupported===false?[0,'Android is too old for reset protection','Android 11 or newer is needed.']
-  :i.frpAccounts>0?[1,'Reset protection is set','After a reset from recovery mode, setup demands '+i.frpAccounts+' Google account(s) you chose.']
+  :i.frpAccounts>0?[1,'Reset protection is set','After a reset from recovery mode, setup asks for the Google account you chose.']
   :[0,'Reset protection is not set','Add your Google account ID below.']);
  rows.push(rs.indexOf('no_factory_reset')>=0?[1,'Reset from Settings is blocked','']:[0,'Reset from Settings is not blocked','Turn on "Block factory reset from Settings".']);
  rows.push(rs.indexOf('no_safe_boot')>=0?[1,'Safe Mode is blocked','']:[0,'Safe Mode is not blocked','Turn on "Block Safe Mode".']);
@@ -162,7 +162,7 @@ function resetCard(d){
   rows.push(months<=12?[1,'Security patch '+i.securityPatch,'Recent enough.']:[2,'Security patch '+i.securityPatch+' is old','Old patches have known ways around reset protection. Install system updates.'])}
  const strong=rows.every(function(r){return r[0]===1});
  const card=h('div',{class:'card'},h('div',{class:'row'},h('h2',{class:'grow'},'Reset protection'),h('span',{class:'chip '+(strong?'ok':'warn')},strong?'Strong':'Not yet strong')));
- for(const r of rows)card.append(h('div',{class:'kv'},h('span',null,(r[0]===1?'✅ ':r[0]===0?'❌ ':'⚠️ ')+r[1]),h('span',{class:'mute small',style:'text-align:right;max-width:55%'},r[2])));
+ for(const r of rows)card.append(signLine(r[0]===1?'✅':r[0]===0?'❌':'⚠️',h('div',{style:'font-weight:500'},r[1]),r[2]?h('div',{class:'mute small'},r[2]):null));
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'These are the known ways around a reset. No phone protection is unbreakable.'));
  return card}
 
@@ -263,7 +263,7 @@ function renderDeviceDetail(m,d){
  const about=h('section');
  const info=h('div',{class:'card'},h('h2',null,'Phone'));
  info.append(kv('Recovery code',fmtRecovery(d.fallbackCode)||'not seen yet (needs a check-in on a current build)'),
-  kv('Android',d.info.android||'?'),kv('Agent build',(d.info.versionCode||'?')+(latest?' (latest '+latest.versionCode+')':'')),
+  kv('Android',d.info.android||'?'),kv('LockGuard version',(d.info.versionCode||'?')+(latest?' (latest '+latest.versionCode+')':'')),
   kv('Last check-in',ago(d.lastSeen)),kv('Battery',d.info.battery?d.info.battery.pct+'%'+(d.info.battery.charging?' (charging)':''):'unknown'),
   kv('Connection',d.info.wifi?(d.info.wifi.transport==='wifi'?'Wi-Fi '+(d.info.wifi.ssid||'(name hidden)')+(d.info.wifi.rssi?' · '+d.info.wifi.rssi+' dBm':''):d.info.wifi.transport==='mobile'?'SIM card'+(d.info.wifi.carrier?' — '+d.info.wifi.carrier:''):'None'):'unknown'),
   kv('Screen lock',d.info.screenLock===undefined?'unknown':d.info.screenLock?'On'+(d.info.lockStrength&&d.info.lockStrength!=='set'?' · '+d.info.lockStrength:''):'Off'),
@@ -274,7 +274,7 @@ function renderDeviceDetail(m,d){
   const pinV=h('b',null,'••••');const showPin=h('button',{class:'btn outline',style:'padding:2px 10px;margin-left:8px'},'Show');showPin.onclick=function(){pinV.textContent=d.adminPin.pin};
   info.append(h('div',{class:'kv'},h('span',{class:'mute'},'PIN you set'),h('span',null,pinV,showPin)))}
  const nOv=Object.keys(d.overrides||{}).length;
- if(nOv)info.append(kv('Changed on the phone',nOv+' app(s)'));
+ if(nOv)info.append(kv('Changed on the phone',nOv+(nOv===1?' app':' apps')));
  about.append(info);
  if(state.session.role==='admin'){
   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),
@@ -299,9 +299,9 @@ function renderDeviceDetail(m,d){
   about.append(ownerCard);
  }
  const acts=h('div',{class:'card'},h('h2',null,'Activity'));
- if(d.pending)acts.append(h('div',{class:'act'},'⏳ '+d.pending+' command(s) waiting for the phone\'s next check-in'));
- for(const c of d.inflight)acts.append(h('div',{class:'act'},'⏳ '+(NAMES[c.type]||c.type)+' — sent '+ago(c.at)+', waiting for the phone to confirm'));
- for(const r of d.results.slice().reverse().slice(0,6).filter(function(r){return r.type!=='listSystemApps'&&r.type!=='locate'&&r.type!=='checkUpdates'&&r.type!=='findScreen'}))acts.append(h('div',{class:'act'},(r.ok?'✅ ':'❌ ')+(NAMES[r.type]||r.type)+(r.msg?' — '+r.msg:'')+' · '+ago(r.at)));
+ if(d.pending)acts.append(signLine('⏳',d.pending+(d.pending===1?' thing waits':' things wait')+' for the phone\'s next check-in'));
+ for(const c of d.inflight)acts.append(signLine('⏳',(NAMES[c.type]||c.type)+': sent '+ago(c.at)+', waiting for the phone'));
+ for(const r of d.results.slice().reverse().slice(0,6).filter(function(r){return r.type!=='listSystemApps'&&r.type!=='locate'&&r.type!=='checkUpdates'&&r.type!=='findScreen'}))acts.append(signLine(r.ok?'✅':'❌',(NAMES[r.type]||r.type)+(r.msg?': '+r.msg:'')+' · '+ago(r.at)));
  if(acts.children.length===1)acts.append(h('div',{class:'mute'},'No activity yet.'));
 
  // ----- Lock (hub: Lock / App lock / Administrator code -- every kind of lock in one place) -----
@@ -379,10 +379,10 @@ function renderDeviceDetail(m,d){
   maxSel.onchange=function(){ur.maxMinutes=Number(maxSel.value);saveRules('User code: at most '+maxSel.options[maxSel.selectedIndex].text+' at a time.')};
   uc.append(h('div',{class:'row',style:'margin-top:10px;gap:10px;align-items:center'},h('span',null,'Longest time at once'),maxSel));
   const KINDS=[['gambling','Gambling'],['drugs','Drugs'],['scams','Scams and harmful sites'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video and streaming'],['dating','Dating']];
-  const kindsBox=h('div',{style:'margin-top:10px'},h('div',{style:'font-weight:500'},'Never opens these kinds of site'),h('div',{class:'mute small'},'Adult sites are always closed to the user code. Sites on your own block list are too.'));
+  const kindsGrid=h('div',{class:'ckgrid'}),kindsBox=h('div',{style:'margin-top:16px'},h('div',{style:'font-weight:500'},'Never opens these kinds of site'),h('div',{class:'mute small'},'Adult sites and the sites you blocked never open with it.'),kindsGrid);
   KINDS.forEach(function(k){const cb=h('input',{type:'checkbox'});cb.checked=ur.lockedKinds.includes(k[0]);
    cb.onchange=function(){const s=new Set(ur.lockedKinds);cb.checked?s.add(k[0]):s.delete(k[0]);ur.lockedKinds=[...s];saveRules('User code: '+k[1]+(cb.checked?' locked.':' may be opened.'))};
-   kindsBox.append(h('label',{class:'row small',style:'gap:8px;margin-top:6px;align-items:center'},cb,k[1]))});
+   kindsGrid.append(h('label',null,cb,h('span',null,k[1])))});
   uc.append(kindsBox);
   lk.append(uc);
   lk.append(h('div',{class:'card'},h('h2',null,'Recovery code'),
@@ -400,21 +400,21 @@ function renderDeviceDetail(m,d){
    mc.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',null,msg.msg),h('div',{class:'mute small'},ago(msg.at))),
     btn('Dismiss','outline',async function(){await call('DELETE','/api/devices/'+d.id+'/messages?id='+encodeURIComponent(msg.id));load()})))}
   msgs.append(mc)
- } else msgs.append(h('div',{class:'card'},h('div',{class:'mute'},'No messages from the phone yet.')));
+ }
 
  // ----- Log (dashboard-only -- the phone app has no log viewer of its own) -----
  const lg=h('section');
- const pl=h('div',{class:'card'},h('h2',null,'Dashboard log'),h('div',{class:'mute'},'What was sent from here. Compare against Phone log below to see whether it actually arrived -- it should, '+pickup()+'.'));
+ const pl=h('div',{class:'card'},h('h2',null,'Dashboard log'),h('div',{class:'mute'},'Changes sent to the phone from here.'));
  if(!d.pushLog.length)pl.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing sent yet.'));
  for(const p of d.pushLog.slice().reverse()){
-  const row=h('div',{class:'act'},'📤 '+ago(p.at));
-  for(const c of p.changes)row.append(h('div',{class:'mute small',style:'margin-left:20px'},c));
+  const row=signLine('📤',h('div',{style:'font-weight:500'},ago(p.at)));
+  for(const c of p.changes)row.children[1].append(h('div',{class:'mute small'},c));
   pl.append(row)}
  renderConfigHistory(lg,d);
  lg.append(acts,pl);
  const ll=h('div',{class:'card'},h('h2',null,'Phone log'),h('div',{class:'mute'},'What the phone itself did and noticed.'));
  if(!d.events.length)ll.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing logged yet.'));
- for(const e of d.events.slice().reverse())ll.append(h('div',{class:'act'},(ICON[e.k]||'•')+' '+e.m+' · '+ago(e.at)));
+ for(const e of d.events.slice().reverse())ll.append(signLine(ICON[e.k]||'',e.m+' · '+ago(e.at)));
  lg.append(ll);
 
 
@@ -424,7 +424,7 @@ function renderDeviceDetail(m,d){
  // ----- search: every group and tab -----
  const searchIndex=[
    ['Remote control: see the screen and tap, swipe and type on the phone from here','safety','remote'],['Set days and hours: every schedule in one list (bedtime, apps at set times, internet hours)','time','limits'],['Pictures and videos: hide nudity, cover skin, no pictures, block videos, sites set differently, photo alerts','browser','pictures'],['Main page of Apps: every app with Allow, Block, Locked, time and internet (same as the New look)','apps','main'],['Main page of Screen time: daily limit, bedtime, every schedule, Shabbos mode','time','main'],['Main page of Browser: what can they open, safe browsing, approved sites, pictures and videos','browser','main'],['Main page of YouTube: what they can watch, YouTube Music','youtube','yt'],['Focus times: school time, homework, dinner (only chosen apps at set hours, optionally no internet)','time','limits'],['Force stop an app every time it opens (close it for real): Locked','apps','main'],['Make an app crash: Locked (it opens, shows keeps stopping and goes back home; it stays on the phone)','apps','main'],['Fix the phone: LockGuard gives itself accessibility, usage access, location and battery again (Health check, Fix now)','safety','health'],['Daily data limit per app (MB a day, then no internet until midnight)','internet','appnet'],['Your not allowed page: your own message and colour (block page)','browser','main'],['Screen and sound: black and white (grey) screen at night, volume limit, never silent ringer, lock screen message','device','screen'],['Internet per app: Wi-Fi only, only at set hours, no internet (app still works offline), not filtered','internet','appnet'],['Pause ad blocking for a while, YouTube ads, apps that may show ads','browser','main'],['Approval mode: hold newly installed apps until I approve them','apps','rules'],['Close a whole kind of apps: browsers, social media, games, video, AI chats, news, shopping, dating...','apps','rules'],['Block social media apps','apps','rules'],['Block games','apps','rules'],['App categories','apps','rules'],
-   ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update the LockGuard app (the agent) automatically','apps','updates'],
+   ['Break (lunch): a time when the phone works normally, whatever the limits','time','limits'],['Update LockGuard by itself','apps','updates'],
    ['Also close these kinds of site in every browser (news, shopping, games...) / close only these kinds of site','browser','main'],['Ads covered in black: notice sites that refuse ad blocking automatically','browser','main'],
    ['Do not look inside Google (stops "are you a robot?")','browser','advanced'],['Turn the internet off, or let only email through','overview','status'],
    ['Alerts to my phone or email: a phone battery is low, new apps, worrying words (Settings page)','@page','settings'],

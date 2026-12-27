@@ -14,6 +14,30 @@ const CATS=[
  ['alerts','bell','Alerts and health','#b45309','c:alerts','Worrying words, photos, screenshots, remote control'],
  ['locks','lock','Locks and codes','#475569','c:locks','Screen lock, codes, restrictions, reset'],
  ['phone','device','This phone','#4f46e5','c:phone','Location, sound, restart, the log']];
+Object.assign(ICONS,{okc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8z',badc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12z',warnt:'M1,21h22L12,2zM13,18h-2v-2h2zM13,14h-2v-4h2z'});
+/** The small sign in front of a line: right, wrong, careful, or what the line is about. */
+const LINE_SIGNS={'✅':'okc','❌':'badc','⚠️':'warnt','🔴':'badc','🟡':'warnt','⏳':'clock','📤':'update','🌐':'globe','⏸':'pausebars','📵':'wifi','🔌':'wifi','🕘':'clock','🚫':'lock','🧭':'globe','🛡':'shield','🛡️':'shield','🔒':'lock','🔐':'lock','🔓':'unlock','🗝':'key','🔑':'key','🌙':'moon','🏫':'school','🧩':'apps','📦':'apps','💬':'message','🔗':'globe','📞':'phone','🔔':'bell','🔎':'search','📄':'doc','📍':'pin','🙈':'lock','👁️':'unlock','▶️':'play','⬆️':'update'};
+function stIcon(mark){const n=LINE_SIGNS[mark]||'doc';return h('span',{class:'sti'+(n==='okc'?' ok':n==='badc'?' bad':n==='warnt'?' warn':'')},svgIcon(n,'currentColor'))}
+function signLine(mark){const box=h('span',{class:'grow'});for(let i=1;i<arguments.length;i++)if(arguments[i]!=null)box.append(arguments[i]);return h('div',{class:'act icl'},stIcon(mark),box)}
+/** Long pages: the cards named here start folded, each with a color icon, its name and what is chosen in it. list: [name, icon, color, a few words]. */
+function foldIn(page,key,list){
+ const cards=[],walk=function(n){for(const c of [...(n.children||[])]){if(/(^| )card( |$)/.test(c.className||'')&&!/foldcard|herocard/.test(c.className))cards.push(c);else walk(c)}};walk(page);
+ for(const c of cards){
+  const top=c.children[0];if(!top)continue;
+  const title=top.tagName==='H2'?top:top.querySelector?top.querySelector('h2'):null;if(!title||title!==top&&title.parentNode!==top)continue;
+  const name=String(title.textContent).trim().replace(/\s*\(\d+\)$/,''),x=list.find(function(y){return y[0]===name});if(!x)continue;
+  const pick=c.querySelector('.choice.on .ct'),first=c.querySelector('.mute'),about=x[3]||(pick||first||{}).textContent||'';
+  const k='sect-'+key+'-'+name,det=h('details',{class:'more',open:open[k]?'':null}),body=h('div',{class:'sectbody'});det.ontoggle=function(){open[k]=det.open};
+  const rest=[...c.childNodes].filter(function(n){return n!==top}),chips=top===title?[]:[...top.childNodes].filter(function(n){return n!==title});
+  for(const n of rest)body.append(n);
+  title.className='';const sum=h('summary',null,colorIcon(x[1],x[2]),h('span',{class:'grow'},title,h('span',{class:'mute small'},about)));for(const n of chips)sum.append(n);if(top!==title)top.remove();
+  det.append(sum,body);c.className+=' foldcard sect';c.append(det)}}
+/** Which cards start folded on the longest pages. */
+const FOLDS={'yt.yt':[['Kinds of videos','apps'],['In our YouTube','play'],['Downloaded on the phone','update']],
+ 'yt.music':[['Allowed music','check'],['Our YouTube Music','play'],['Downloaded on the phone','update']],
+ 'pics.more':[['How sure the nudity check has to be','shield'],['Videos on web pages','play'],['Sites set differently','globe'],['No pictures on these sites','image']],
+ 'apps.updates':[['LockGuard updates','shield'],['System updates','device']],
+ 'locks.codes':[['User code (opens things for a while)','clock'],['Recovery code','key'],['Codes for this phone','doc']]};
 const catOf=function(k){return CATS.find(function(x){return x[0]===k})};
 const manyOf=function(n,one,many,none){return n?n+' '+(n===1?one:many):none};
 /** Only some cards of a page that draws several: those whose title starts with one of these; not = all the others. */
@@ -144,5 +168,6 @@ function topicPage(m,d,sec,made){
  else if(t&&t[7])t[7](page,d);else if(made&&made[key])page.append(made[key]);else PAGES[key](page,d);
  // The page's name is said once.
  const first=page.querySelector('h2');if(t&&first&&first.textContent.trim()===t[3]&&first.parentNode.children.length>1)first.remove();
+ if(t&&FOLDS[topicId(t)])foldIn(page,topicId(t),FOLDS[topicId(t)].map(function(x){return [x[0],x[1],catOf(t[0])[3]]}));
  col.append(page);m.append(col)}
 `;
