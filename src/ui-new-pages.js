@@ -480,14 +480,14 @@ async function loadServerPage(){
  if(tab==='server')render()}
 /** The Server page: how it is doing on top, everything else folded. */
 function renderServer(m){
- const box=h('div'),p=piInfo&&!piInfo.error?piInfo:null,s=state.server||{};
+ const box=h('div',{style:'max-width:760px'}),p=piInfo&&!piInfo.error?piInfo:null,s=state.server||{};
  if(s.runtime==='pi'&&p){
   const hl=p.health||{},r=p.replication||{},bad=[];
   if(hl.power&&hl.power.raw&&!hl.power.ok)bad.push('The power is too low. Use the wall charger.');
   if(hl.cpuTempC>=80)bad.push('It is very hot ('+hl.cpuTempC+' °C). Give it more air.');
   if(hl.diskFreeGB!=null&&hl.diskFreeGB<2)bad.push('Almost no storage left ('+hl.diskFreeGB+' GB).');
   if(r.configured&&r.backupReachable===false)bad.push('The backup at Cloudflare can’t be reached.');
-  const hero=h('div',{class:'card herocard'},h('div',{class:'mute'},'Your server'),h('div',{class:'hero',style:'font-size:28px'},bad.length?(bad.length===1?'One thing to look at':bad.length+' things to look at'):'Everything is working'));
+  const hero=h('div',{class:'card herocard',style:'max-width:760px'},h('div',{class:'mute'},'Your server'),h('div',{class:'hero',style:'font-size:28px'},bad.length?(bad.length===1?'One thing to look at':bad.length+' things to look at'):'Everything is working'));
   for(const b of bad)hero.append(h('div',{style:'margin-top:8px;font-weight:500'},b));
   hero.append(h('div',{class:'topapps'},h('span',null,'On for '+fmtUp(hl.uptimeSeconds)),hl.cpuTempC!=null?h('span',null,hl.cpuTempC+' °C'):null,hl.diskFreeGB!=null?h('span',null,hl.diskFreeGB+' GB free'):null),
    h('div',{class:'row'},btn('Refresh','',loadServerPage)));
