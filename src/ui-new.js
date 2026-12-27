@@ -182,24 +182,27 @@ function renderDeviceNew(m,d,body){
  renderGroupNew(m,d,sec,body)}
 
 /** "Right now": the four things a parent reaches for in the moment, each asking for a time. In the New look they live only here. */
-function renderRightNow(col,d){
+/** Today's use as the phone counts it: {total, apps}, or null when it has not reported today. */
+function todayUse(d){const tz=Number((d.info||{}).tz),off=(d.info||{}).tz==null||!Number.isFinite(tz)?-new Date().getTimezoneOffset():tz;return (d.usage||{})[new Date(Date.now()+off*60000).toISOString().slice(0,10)]||null}
+/** few: the everyday buttons only, the others folded under them. */
+function renderRightNow(col,d,few){
  const c=d.config||{},now=Date.now();
  const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
  const queue=async function(label,type,args){await call('POST','/api/devices/'+d.id+'/command',{type:type,args:args||{}});snack(label+' queued. The phone runs it at its next check-in.');load()};
  const card=h('div',{class:'card quick'},h('h2',null,'Right now'));
- const row=h('div',{class:'row',style:'margin-top:8px'});
+ const row=h('div',{class:'row',style:'margin-top:8px'}),rest=few?h('div',{class:'row',style:'margin-top:8px'}):row;
  const say=[];
  // 1. Pause the web filter.
  const paused=(c.pauseUntil||0)>now;
  if(paused)say.push('Web filter paused until '+hl(c.pauseUntil)+'.');
- if(can('internet'))row.append(btn(paused?'Web filter back on':'Pause web filter','tonal',async function(){
+ if(can('internet'))(paused?row:rest).append(btn(paused?'Web filter back on':'Pause web filter','tonal',async function(){
   if(paused){c.pauseUntil=0;await save('The web filter comes back on at the next check-in.');return}
   const v=await ask('Pause the web filter',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['60','1 hour'],['180','3 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Pause','Every site opens for a while: blocked sites, kinds of site, blocked words, SafeSearch and YouTube Restricted Mode stand down. Blocked apps stay blocked. It comes back by itself, even if the phone is offline.');
   if(!v)return;c.pauseUntil=Date.now()+Number(v.minutes)*60000;await save('Paused until '+hl(c.pauseUntil)+'.')}));
  // 2. All restrictions off.
  const alloff=(c.restrictionsOffUntil||0)>now;
  if(alloff)say.push('ALL restrictions are off until '+hl(c.restrictionsOffUntil)+'.');
- if(can('time'))row.append(btn(alloff?'Turn everything back on':'All restrictions off',alloff?'':'tonal',async function(){
+ if(can('time'))(alloff?row:rest).append(btn(alloff?'Turn everything back on':'All restrictions off',alloff?'':'tonal',async function(){
   if(alloff){c.restrictionsOffUntil=0;await save('Restrictions come back on at the phone\'s next check-in.');return}
   const v=await ask('Turn off ALL restrictions',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['480','8 hours'],['1440','1 day'],['4320','3 days'],['10080','1 week'],['20160','2 weeks'],['43200','30 days']],value:'60',maxMinutes:43200}],'Turn off','The website filter, blocked apps, screen time and bedtime, blocked screens, YouTube limits and internet cut-offs all stand down. The phone stays managed and keeps reporting. Everything comes back by itself when the time is up, even with no internet.');
   if(!v)return;c.restrictionsOffUntil=Date.now()+Number(v.minutes)*60000;c.restrictionsOffSince=Date.now();await save('All restrictions off until '+hl(c.restrictionsOffUntil)+'.')}));
@@ -211,7 +214,7 @@ function renderRightNow(col,d){
  const resting=(d.packages||[]).filter(function(a){return pausedUntil(d,a.p)});
  for(const a of resting)say.push((a.l||a.p)+' is paused until '+hl(pausedUntil(d,a.p))+'.');
  if(can('apps')&&!d.isWindows&&!d.isBrowser)row.append(btn('Pause an app','tonal',async function(){
-  const used={};for(const u of ((d.usage||{}).apps||[]))used[u.p]=u.m||0;
+  const used={};for(const u of ((todayUse(d)||{}).apps||[]))used[u.p]=u.m||0;
   const list=(d.packages||[]).filter(function(a){const m=((c.apps||{})[a.p]||{}).mode;return !a.prot&&a.p!=='com.familymdm.agent'&&m!=='block'&&m!=='broken'&&!pausedUntil(d,a.p)}).sort(function(x,y){return (used[y.p]||0)-(used[x.p]||0)||String(x.l||x.p).localeCompare(String(y.l||y.p))});
   if(!list.length){snack('There is no app to pause.');return}
   const v=await ask('Pause an app',[{key:'app',label:'Which app',options:list.map(function(a){return [a.p,(a.l||a.p)+(used[a.p]?' · '+fmtMin(used[a.p])+' today':'')]})},{key:'minutes',label:'For how long',options:[['5','5 minutes'],['10','10 minutes'],['15','15 minutes'],['30','30 minutes'],['60','1 hour']],value:'10',maxMinutes:1440}],'Pause','It closes right away, also when it is open. The phone shows a page that counts down, and the app opens again by itself.');
@@ -225,13 +228,16 @@ function renderRightNow(col,d){
   const v=await ask('Turn the internet off',[{key:'minutes',label:'For how long',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours'],['240','4 hours'],['1440','Until tomorrow']],value:'60'}],'Turn off','No app can use the internet for a while. Calls and texts still work, and apps under "Internet only for chosen apps" keep theirs. It comes back by itself.');
   if(!v)return;c.internetOffUntil=Date.now()+Number(v.minutes)*60000;await save('Internet off until '+hl(c.internetOffUntil)+'.')}));
  // 5. Talk to whoever has the phone, or find it.
- if(can('device'))row.append(btn('Send a message','tonal',async function(){
+ if(can('device'))rest.append(btn('Send a message','tonal',async function(){
   const v=await ask('Send a message to this phone',[{key:'text',label:'Message',placeholder:'Dinner is ready. Come home.',max:300}],'Send','It comes up on the phone at once, over whatever is open, with a box to answer. The answer shows under Messages.');
   if(!v||!String(v.text||'').trim())return;await queue('Message','message',{text:String(v.text).trim()})}),
   btn('Make it ring','tonal',function(){return queue('Ringing','ring',{})}));
  card.append(row);
+ const under=few?h('div'):card;
  for(const t of say)card.append(h('div',{class:'mute small',style:'margin-top:8px;font-weight:500'},t));
- if(can('internet'))card.append(simpleSwitch('Faster internet (lighter filter)','Only site names go through the phone\'s filter; the rest goes straight out, so apps are not slowed down. Blocked sites stay blocked.',!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}));
+ if(few)under.append(rest);
+ if(can('internet'))under.append(simpleSwitch('Faster internet (lighter filter)','Only site names go through the phone\'s filter; the rest goes straight out, so apps are not slowed down. Blocked sites stay blocked.',!!c.filterFast,function(v){c.filterFast=v;save(v?'Faster internet is on.':'The full filter is back.')}));
+ if(few&&(rest.children.length||can('internet')))fold(card,'now-more','More',function(x){x.append(under)});
  col.append(card)}
 
 /** One line saying what Pictures is set to (home tile, Websites page). */

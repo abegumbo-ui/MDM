@@ -384,7 +384,7 @@ function renderTabbar(){
   add('home','Home',home,nHome,function(){if(simple)openSimple('');else if(newish())backHome();else goTo('overview')});
   if(can('apps'))add('apps','Apps',on('apps','apps'),0,function(){goOrSimple('apps','apps')});
   if(can('time'))add('clock','Time',on('time','time'),0,function(){goOrSimple('time','time')});
-  if(can('browser'))add('globe','Web',on('browser','web'),0,function(){goOrSimple('browser','web')});
+  if(can('browser'))add('globe','Websites',on('browser','web'),0,function(){goOrSimple('browser','web')});
   add('more','More',!home&&!(simple&&!deviceSection)&&!on('apps')&&!on('time')&&!on('browser'),0,function(){moreSheet(d)});
  }else{
   const nReq=devices.reduce(function(n,x){return n+(x.appRequests||[]).length+(x.siteRequests||[]).length+(x.messages||[]).length},0);
@@ -395,17 +395,19 @@ function renderTabbar(){
  }}
 /** Everything that has no tab of its own, as a list over the page. */
 function moreSheet(d){
- const card=h('div',{class:'card'},h('h2',null,'More')),list=h('div',{class:'morelist'});card.append(list);
+ const card=h('div',{class:'card'},h('h2',null,'More'));let list=null;const part=function(t){list=h('div',{class:'morelist'});card.append(h('h3',{class:'morepart'},t),list)};
  const sheet=appSheet(card,function(){sheet.remove()});sheetTop=0;
  const row=function(icon,label,go){const b=h('button',{type:'button'},svgIcon(icon,'currentColor'),h('span',null,label));b.onclick=function(){sheet.remove();go()};list.append(b)};
- if(d){for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});}
+ if(d){part(d.name||'This phone');for(const g of GROUPS)if(['overview','apps','time','browser'].indexOf(g.key)<0&&can(g.key))row(g.icon,g.label,function(){goTo(g.key)});}
  const admin=state.session&&state.session.role==='admin',inApp=state.session&&state.session.phone;
  if(!inApp){
+  part('Every phone');
   if(d)row('device','All phones',function(){location.hash='devices'});
   row('apps','Add a device',function(){location.hash='codes'});
   row('device','Recently deleted',function(){location.hash='deleted'});
   if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('phone','Clients',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
   row('wifi','Server',function(){location.hash='server'})}
+ part('This dashboard');
  for(const o of LOOKS)if(o[0]!==uiMode)row('home','Switch to the '+o[1]+' look',function(){setUiMode(o[0])});
  row('device',wideView()?'Phone view':'Computer view (small, everything at once)',function(){try{localStorage.setItem('wideView',wideView()?'0':'1')}catch(e){}applyWide();render()});
  row('shield',inApp?'Close':'Sign out',function(){if(inApp&&window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'});
