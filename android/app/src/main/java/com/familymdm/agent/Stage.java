@@ -252,9 +252,9 @@ final class Stage {
             Ui.add(middle, page(all), 34);
             return;
         }
-        final int wide = a.getResources().getDisplayMetrics().widthPixels - 2 * Ui.gutter(a) - 2 * Ui.dp(a, 8), pages = (all.size() + 7) / 8;
+        final int pages = (all.size() + 7) / 8;
         LinearLayout strip = new LinearLayout(a);
-        for (int i = 0; i < pages; i++) strip.addView(page(all.subList(i * 8, Math.min(all.size(), i * 8 + 8))), new LinearLayout.LayoutParams(wide, ViewGroup.LayoutParams.WRAP_CONTENT));
+        for (int i = 0; i < pages; i++) strip.addView(page(all.subList(i * 8, Math.min(all.size(), i * 8 + 8))), new LinearLayout.LayoutParams(1, ViewGroup.LayoutParams.WRAP_CONTENT)); // as wide as the row: see Pages
         final LinearLayout dots = new LinearLayout(a);
         dots.setGravity(Gravity.CENTER);
         for (int i = 0; i < pages; i++) {
@@ -263,7 +263,7 @@ final class Stage {
             dl.leftMargin = dl.rightMargin = Ui.dp(a, 4);
             dots.addView(d, dl);
         }
-        Pages p = new Pages(a, wide, pages, n -> {
+        Pages p = new Pages(a, pages, n -> {
             for (int i = 0; i < dots.getChildCount(); i++) dots.getChildAt(i).setBackground(Ui.shape(soft(i == n ? 1f : 0.32f), Ui.dp(a, 4), 0, 0));
         });
         p.addView(strip);
@@ -289,18 +289,26 @@ final class Stage {
 
     /** Pages side by side: a swipe goes to the next one and stops there. */
     private static final class Pages extends android.widget.HorizontalScrollView {
-        private final int wide, pages;
+        private final int pages;
+        private int wide = 1;
         private final java.util.function.IntConsumer shown;
         private int at;
 
-        Pages(Context c, int wide, int pages, java.util.function.IntConsumer shown) {
+        Pages(Context c, int pages, java.util.function.IntConsumer shown) {
             super(c);
-            this.wide = wide;
             this.pages = pages;
             this.shown = shown;
             setHorizontalScrollBarEnabled(false);
             setOverScrollMode(OVER_SCROLL_NEVER);
             shown.accept(0);
+        }
+
+        @Override
+        protected void onMeasure(int w, int h) {
+            wide = Math.max(1, MeasureSpec.getSize(w));
+            ViewGroup strip = (ViewGroup) getChildAt(0);
+            for (int i = 0; strip != null && i < strip.getChildCount(); i++) strip.getChildAt(i).getLayoutParams().width = wide;
+            super.onMeasure(w, h);
         }
 
         private void go(int n) {
