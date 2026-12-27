@@ -25,7 +25,8 @@ import { ABE_LEXICON } from "./abe-lexicon.js";
 import { BLOCK_PAGE_COLORS, APP_GROUPS, BROWSER_PACKAGES, LOOK } from "./policy.js";
 
 
-export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><meta charset="utf-8">
+/** One form for everybody. Only a password: the main account. needCode: the password was right and the authenticator code is asked for. */
+export const loginPage = (error = "", needCode = false) => `<!doctype html><html lang="en"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1"><meta name="theme-color" content="#0E1016"><title>Sign in · LockGuard</title>
 <link rel="manifest" href="/manifest.webmanifest"><link rel="apple-touch-icon" href="/icon-192.png">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
@@ -34,60 +35,50 @@ export const loginPage = (error = "") => `<!doctype html><html lang="en"><head><
  background-image:radial-gradient(900px 500px at 50% -10%,rgba(99,102,241,.30),transparent 60%)}
 .lg .box{width:100%;max-width:400px}
 .lg .brand{display:flex;flex-direction:column;align-items:center;gap:12px;margin-bottom:22px;text-align:center}
-.lg .shield{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(145deg,#6366F1,#4338CA);box-shadow:0 10px 30px rgba(79,70,229,.45)}
+.lg .shield{width:64px;height:64px;border-radius:20px;display:grid;place-items:center;background:linear-gradient(145deg,#1b62c4,#4338ca);box-shadow:0 10px 30px rgba(67,56,202,.4)}
 .lg .brand h1{font-size:24px;font-weight:700;margin:0;letter-spacing:-.01em}
 .lg .brand p{margin:0;color:var(--on-surface-variant);font-size:14px}
 .lg .card{padding:22px;border-radius:20px}
-.lg .tabs{display:grid;grid-template-columns:1fr 1fr;gap:4px;padding:4px;border-radius:14px;background:var(--surface-2);margin-bottom:18px}
-.lg .tabs input{display:none}
-.lg .tabs label{text-align:center;padding:10px 6px;border-radius:10px;font-weight:600;font-size:14px;cursor:pointer;color:var(--on-surface-variant);transition:background .15s,color .15s}
-.lg .tabs input:checked+label{background:var(--surface-1);color:var(--on-surface);box-shadow:0 1px 3px rgba(0,0,0,.25)}
 .lg .field{display:block;margin-bottom:12px}
 .lg .field span{display:block;font-size:13px;font-weight:500;margin-bottom:6px;color:var(--on-surface-variant)}
 .lg .field input,.lg .field select{width:100%;box-sizing:border-box;height:48px;font-size:16px;border-radius:12px}
 .lg .field select{background:var(--x-field,#0F1118);border:1px solid var(--x-line,#272B37);color:var(--x-text,#ECEEF3);padding:0 12px}
-.lg .who{font-size:13px;color:var(--on-surface-variant);margin:-6px 0 14px}
 .lg .go{width:100%;height:50px;font-size:16px;font-weight:600;border-radius:14px;margin-top:6px}
 .lg .more{background:none;border:0;color:var(--primary);font:inherit;font-size:13px;padding:6px 0;cursor:pointer}
 .lg .err{display:flex;gap:8px;align-items:flex-start;background:rgba(239,68,68,.12);color:var(--error);border-radius:12px;padding:10px 12px;font-size:14px;margin-bottom:14px}
 .lg .foot{text-align:center;font-size:12px;color:var(--on-surface-variant);margin-top:16px}
-.lg[data-mode=admin] .fam{display:none}.lg[data-mode=family] .adm{display:none}
 .lg{--x-bg:#0E1016;--x-card:#161922;--x-line:#272B37;--x-text:#ECEEF3;--x-mute:#9AA1B2;--x-field:#0F1118;--x-tab:#0F1118;--x-on:#232736;color:var(--x-text);background-color:var(--x-bg)}
 @media (prefers-color-scheme:light){.lg{--x-bg:#F3F4F8;--x-card:#FFFFFF;--x-line:#E3E5EC;--x-text:#141824;--x-mute:#5D6475;--x-field:#F7F8FB;--x-tab:#EEF0F5;--x-on:#FFFFFF}}
 .lg *{box-sizing:border-box}
-.lg .brand h1{color:var(--x-text)}.lg .brand p,.lg .who,.lg .field span,.lg .foot{color:var(--x-mute)}
+.lg .brand h1{color:var(--x-text)}.lg .brand p,.lg .field span,.lg .foot{color:var(--x-mute)}.lg .field em{font-style:normal;font-weight:400;opacity:.8}.lg .stay{display:flex;align-items:center;gap:12px;margin:14px 0}.lg .stay span{margin:0;flex:1}.lg .field.stay select{width:auto;height:40px;font-size:14px}.lg .go:disabled{opacity:.6}
 .lg .card{background:var(--x-card);border:1px solid var(--x-line);width:100%;max-width:none;margin:0;box-shadow:0 20px 50px rgba(0,0,0,.35);color:var(--x-text)}
-.lg .tabs{background:var(--x-tab)}.lg .tabs label{color:var(--x-mute)}.lg .tabs input:checked+label{background:var(--x-on);color:var(--x-text)}
 .lg .field input{background:var(--x-field);border:1px solid var(--x-line);color:var(--x-text);padding:0 14px;outline:none}
 .lg .field input:focus{border-color:#6366F1;box-shadow:0 0 0 3px rgba(99,102,241,.25)}
-.lg .go{background:#5B5FEF;color:#fff;border:0}.lg .more{color:#8B8EF7}
+.lg .go{background:linear-gradient(135deg,#1b62c4,#4338ca);color:#fff;border:0}
 </style></head>
-<body><div class="lg" id="lg" data-mode="admin"><div class="box">
+<body><div class="lg" id="lg" data-code="${needCode ? 1 : 0}"><div class="box">
 <div class="brand"><div class="shield"><svg width="34" height="34" viewBox="0 0 24 24" fill="none"><path d="M12 2.5 4.5 5.3v6.1c0 4.7 3.2 8.9 7.5 10.1 4.3-1.2 7.5-5.4 7.5-10.1V5.3L12 2.5Z" fill="#fff" opacity=".95"/><path d="m8.6 12.2 2.4 2.4 4.6-4.8" stroke="#4338CA" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
 <h1>LockGuard</h1><p>Sign in to manage your phones</p></div>
 <div class="card"><form method="post" action="/login" id="f">
-<div class="tabs" role="tablist"><input type="radio" name="as" id="asA" value="admin" checked><label for="asA">Administrator</label><input type="radio" name="as" id="asF" value="family"><label for="asF">Family account</label></div>
-${error ? `<div class="err" role="alert"><span>⚠</span><span>${error}</span></div>` : ""}
-<p class="who adm">The main account: every phone and every setting.</p>
-<p class="who fam">The login name and password your administrator gave you.</p>
-<label class="field fam"><span>Login name</span><input type="text" name="loginName" id="ln" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></label>
-<label class="field"><span>Password</span><input type="password" name="password" id="pw" autocomplete="current-password" required autofocus></label>
-<div id="codeWrap" style="display:none"><label class="field"><span>Code from your authenticator app</span><input type="text" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label></div>
-<button type="button" class="more" id="codeBtn">I use two-step sign-in (authenticator code)</button>
-<label class="field"><span>Stay signed in</span><select name="stay" id="stay"><option value="">12 hours (default)</option><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="1y">1 year</option><option value="never">Until I sign out (this device only)</option></select></label>
-<button class="btn go">Sign in</button>
+<div class="err" id="err" role="alert"${error ? "" : ' style="display:none"'}><span>⚠</span><span id="errText">${error}</span></div>
+<label class="field"><span>Name <em>(leave empty if you only have a password)</em></span><input type="text" name="loginName" id="ln" autocapitalize="off" autocorrect="off" autocomplete="username" spellcheck="false"></label>
+<label class="field"><span>Password</span><input type="password" name="password" id="pw" autocomplete="current-password" required></label>
+<label class="field" id="codeWrap"${needCode ? "" : ' style="display:none"'}><span>Code from your authenticator app</span><input type="text" name="code" id="cd" inputmode="numeric" autocomplete="one-time-code" maxlength="8"></label>
+<label class="field stay"><span>Stay signed in</span><select name="stay" id="stay"><option value="">12 hours</option><option value="1d">1 day</option><option value="7d">7 days</option><option value="30d">30 days</option><option value="1y">1 year</option><option value="never">Until I sign out</option></select></label>
+<button class="btn go" id="go">Sign in</button>
 </form></div>
 <p class="foot">Add this page to your home screen to open it like an app.</p>
 </div></div>
-<script>(function(){var lg=document.getElementById('lg'),ln=document.getElementById('ln'),pw=document.getElementById('pw');
-function set(m){lg.setAttribute('data-mode',m);document.getElementById(m==='family'?'asF':'asA').checked=true;ln.required=m==='family';try{localStorage.setItem('lgAs',m)}catch(e){}(m==='family'&&!ln.value?ln:pw).focus()}
-var saved='admin';try{saved=localStorage.getItem('lgAs')||'admin'}catch(e){}set(saved);
-document.getElementById('asA').onchange=function(){set('admin')};document.getElementById('asF').onchange=function(){set('family')};
-var cw=document.getElementById('codeWrap'),cb=document.getElementById('codeBtn');var codeOn=false;try{codeOn=localStorage.getItem('lgCode')==='1'}catch(e){}
-function code(on){cw.style.display=on?'':'none';cb.textContent=on?'I don’t use an authenticator code':'I use two-step sign-in (authenticator code)';try{localStorage.setItem('lgCode',on?'1':'0')}catch(e){}}
-code(codeOn);cb.onclick=function(){codeOn=!codeOn;code(codeOn);if(codeOn)cw.querySelector('input').focus()};
-var st=document.getElementById('stay');try{st.value=localStorage.getItem('lgStay')||''}catch(e){}
-document.getElementById('f').onsubmit=function(){if(lg.getAttribute('data-mode')==='admin')ln.value='';try{localStorage.setItem('lgStay',st.value)}catch(e){}};})();</script>
+<script>(function(){var g=function(i){return document.getElementById(i)},f=g('f'),ln=g('ln'),pw=g('pw'),go=g('go'),st=g('stay');
+var keep=function(k,v){try{localStorage.setItem(k,v)}catch(e){}},kept=function(k){try{return localStorage.getItem(k)||''}catch(e){return ''}};
+st.value=kept('lgStay');if(!ln.value)ln.value=kept('lgName');(g('lg').getAttribute('data-code')==='1'&&pw.value?g('cd'):pw).focus();
+var say=function(t,code){g('errText').textContent=t;g('err').style.display=t?'':'none';if(code)g('codeWrap').style.display='';go.disabled=false;go.textContent='Sign in';(code?g('cd'):pw).focus();(code?g('cd'):pw).select()};
+// Signs in without leaving the page, so the password stays typed when the authenticator code is asked for.
+f.onsubmit=function(e){keep('lgStay',st.value);e.preventDefault();go.disabled=true;go.textContent='Signing in…';
+ fetch('/login',{method:'POST',body:new URLSearchParams(new FormData(f)),redirect:'manual',credentials:'same-origin'}).then(function(r){
+  if(r.type==='opaqueredirect'||r.redirected||r.ok){keep('lgName',ln.value.trim());if(location.pathname==='/')location.reload();else location.href='/'+location.hash;return}
+  return r.text().then(function(t){var d=new DOMParser().parseFromString(t,'text/html'),x=d.getElementById('errText'),l=d.getElementById('lg');say(x?x.textContent:'Something went wrong. Try again.',!!l&&l.getAttribute('data-code')==='1')})
+ }).catch(function(){say('No connection. Check the internet and try again.')})}})();</script>
 </body></html>`;
 
 export const dashboardPage = () => String.raw`<!doctype html><html lang="en"><head><meta charset="utf-8">
@@ -407,7 +398,7 @@ function moreSheet(d){
   if(d)row('device','All phones',function(){location.hash='devices'});
   row('apps','Add a device',function(){location.hash='codes'});
   row('device','Recently deleted',function(){location.hash='deleted'});
-  if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('phone','Clients',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
+  if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('device','Families',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
   row('wifi','Server',function(){location.hash='server'})}
  part('This dashboard');
  for(const o of LOOKS)if(o[0]!==uiMode)row('home','Switch to the '+o[1]+' look',function(){setUiMode(o[0])});
@@ -499,7 +490,7 @@ function renderPage(){
  renderBar();
  const toolsBox=document.getElementById('tools');if(toolsBox)toolsBox.textContent=''; // the phone's page puts pause/play and the search here
  const m=document.getElementById('main');m.textContent='';
- const who=document.getElementById('who');if(who&&state&&state.session)who.textContent=state.session.helper?state.session.helper+(state.session.viewOnly?' (view only)':''):state.session.role==='admin'?'Administrator':'Client account';
+ const who=document.getElementById('who');if(who&&state&&state.session)who.textContent=state.session.helper?state.session.helper+(state.session.viewOnly?' (view only)':''):'';
  if(inApp&&who){who.textContent='';who.append(h('button',{class:'btn tonal',style:'padding:6px 14px',onclick:function(){if(window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'}},'Close'))}
  if(tab==='devices'&&openId){const d=devices.find(function(x){return x.id===openId});if(d){setCrumbs([['Devices','devices'],[d.name]]);renderDeviceDetail(m,d);return}openId=null}
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
@@ -507,7 +498,7 @@ function renderPage(){
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}
  if(tab==='requests'){setCrumbs([['Devices','devices'],['Requests']]);pageHead(m,'Requests','Everything the phones asked for, by phone. One without an answer goes away after a day, or as soon as it has no point any more.');renderRequestsPage(m);return}
  if(tab==='codes'||tab==='settings'||tab==='clients'||tab==='audit'||tab==='templates'||tab==='deleted'){
-  const T={codes:'Add a device',clients:'Clients',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
+  const T={codes:'Add a device',clients:'Families',settings:'Settings',audit:'Activity',templates:'Templates',deleted:'Recently deleted'}[tab];
   setCrumbs([['Devices','devices'],[T]]);
   pageHead(m,T);
   if(tab==='codes')renderCodes(m);

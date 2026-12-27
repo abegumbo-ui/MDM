@@ -1,6 +1,12 @@
 // Settings, clients, restrictions, updates and the phone's controls. Part of the dashboard page (see ui.js, which puts the parts together). Plain page script and CSS: no imports here.
 export const UI_SETTINGS = String.raw`
 /* ---------- settings ---------- */
+/** One closed part of a page: a colored icon, its name, what it is for. start: open the first time. */
+function sect(m,key,icon,color,title,text,fill,start){
+ const k='sect-'+key;if(open[k]===undefined)open[k]=!!start;
+ const det=h('details',{class:'more',id:'sect-'+key,open:open[k]?'':null}),body=h('div',{class:'sectbody'});det.ontoggle=function(){open[k]=det.open};
+ det.append(h('summary',null,colorIcon(icon,color),h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute small'},text))),body);fill(body);
+ m.append(h('div',{class:'card foldcard sect'},det))}
 /** The only things left that aren't a specific phone's own: branding shown on every phone. */
 function renderSettings(m){
  const logoCard=h('div',{class:'card'},h('h2',null,'Logo on the phones'),
@@ -9,20 +15,20 @@ function renderSettings(m){
  logoCard.append(prev,h('div',{class:'row',style:'margin-top:10px'},
   btn('Upload logo…','',async function(){const blob=await pickImage(256,false);if(!blob)return;await putImage('/api/logo',blob);iconVer.__logo=Date.now();snack('Logo saved. Phones pick it up '+pickup()+'.');render()}),
   btn('Remove logo','outline',async function(){await call('DELETE','/api/logo');iconVer.__logo=Date.now();snack('Logo removed.');render()})));
- m.append(logoCard);
- if(state.session.role==='admin'){if(!state.session.helper)renderTwoStep(m);renderAlerts(m)}
- if(!state.session.helper)renderHelpers(m);
- m.append(h('div',{class:'card'},h('h2',null,'Everything else moved'),
-  h('div',{class:'mute'},'New-apps approval, Factory Reset Protection, Home screen mode, auto-update, Wi-Fi reporting, the master code, and every restriction switch are now each phone\'s own — open a phone and look for its Settings box.')));
+ const admin=state.session.role==='admin',main=!state.session.helper;
+ if(admin)sect(m,'alerts','bell','#b45309','Notifications','What you are told about, and when',function(x){renderAlerts(x)},true);
+ if(main)sect(m,'parents','key','#7c3aed','Other parents','Their own login to the same phones',function(x){renderHelpers(x)});
+ if(admin&&main)sect(m,'twostep','lock','#475569','Two-step sign-in','A code from your phone, on top of the password',function(x){renderTwoStep(x)});
+ sect(m,'logo','image','#c2410c','Logo on the phones','Your picture on the lock screen and in LockGuard',function(x){x.append(logoCard)});
+ m.append(h('div',{class:'mute small',style:'margin:14px 4px'},'Settings of one phone are on that phone’s own page.'));
 }
 /* ---------- clients (admin-only: each owns a slice of devices/browsers, created here) ---------- */
 function renderClients(m){
- m.append(h('div',{class:'card'},h('h2',null,'Clients'),
-  h('div',{class:'mute'},'Each client logs in on their own, sees only their own phones and browsers, and generates their own codes to enroll them. You (the administrator) still see everything, from every client, right here.')));
+ m.append(h('div',{class:'mute',style:'margin:-6px 0 14px'},'Each family signs in with its own name and password, and sees only its own phones. You see all of them.'));
+ const listAt=h('div');m.append(listAt);
  // Sign-ups: people ask for their own portal on a page you can switch on; nothing exists until you approve it here.
  if(state&&state.session&&state.session.role==='admin'&&!state.session.helper){
-  const su=h('div',{class:'card'},h('h2',null,'Sign-ups'));
-  const suBody=h('div',{class:'mute'},'Loading…');su.append(suBody);m.append(su);
+  const suBody=h('div',{class:'mute'},'Loading…');sect(m,'signups','globe','#0f766e','Sign-ups','Let people ask for their own login',function(x){x.append(suBody)});
   const fill=function(r){
    suBody.textContent='';suBody.className='';
    suBody.append(simpleSwitch('Open the sign-up page','Anyone who has the link can ask for their own portal. Nothing is created until you approve it below. Switch it off when you are not expecting anyone.',r.open,async function(on){
@@ -43,28 +49,28 @@ function renderClients(m){
       if(!confirm('Deny the request from '+p.name+'?'))return;
       try{await call('DELETE','/api/signups/'+p.id);snack('Denied.');render()}catch(e){snack(e.message,1)}})))}};
   call('GET','/api/signups').then(fill).catch(function(e){suBody.textContent=e.message})}
- const addCard=h('div',{class:'card'},h('h2',null,'Add a client'));
- const loginName=h('input',{type:'text',placeholder:'Login name (3-32 letters/numbers/-/_, what they log in with)',style:'width:100%;margin-top:8px'});
- const name=h('input',{type:'text',placeholder:'Display name (optional, defaults to the login name)',style:'width:100%;margin-top:8px'});
- const password=h('input',{type:'password',placeholder:'Password (6+ characters) -- give this to them yourself',style:'width:100%;margin-top:8px'});
- addCard.append(loginName,name,password,h('div',{style:'margin-top:8px'},btn('Add client','tonal',async function(){
+ const addCard=h('div');
+ const loginName=h('input',{type:'text',placeholder:'Name to sign in with, e.g. cohen',style:'width:100%;margin-top:8px'});
+ const name=h('input',{type:'text',placeholder:'Family name, e.g. The Cohens (if you like)',style:'width:100%;margin-top:8px'});
+ const password=h('input',{type:'password',placeholder:'Password (6 or more characters)',style:'width:100%;margin-top:8px'});
+ addCard.append(loginName,name,password,h('div',{class:'mute small',style:'margin-top:8px'},'The sign-in name: 3 to 32 small letters, numbers, - or _. Tell them the name and password yourself.'),h('div',{style:'margin-top:8px'},btn('Add family','',async function(){
   try{
    await call('POST','/api/clients',{loginName:loginName.value.trim(),name:name.value.trim(),password:password.value});
-   snack('Client added. Give them the login name and password to sign in.');
+   snack('Added. Give them the name and password.');
    loginName.value='';name.value='';password.value='';
    clients=await call('GET','/api/clients');render()
   }catch(e){snack(e.message,1)}})));
- m.append(addCard);
+ sect(m,'addfamily','unlock','#2563eb','Add a family','A name and a password for them',function(x){x.append(addCard)},!clients.length);
 
  const list=h('div',{class:'card'});
- if(!clients.length)list.append(h('div',{class:'mute'},'No clients yet.'));
+ if(!clients.length)list.append(h('div',{class:'mute'},'No families yet.'));
  for(const c of clients){
   const n=devices.filter(function(d){return d.ownerId===c.id}).length+browsers.filter(function(d){return d.ownerId===c.id}).length;
   const have=new Set(c.perms||[]);
   const groups=(state&&state.permGroups)||[];
   const ctl=h('div',{class:'mute small',style:'margin-top:4px'},have.size>=groups.length?'May control everything':have.size?'May control: '+groups.filter(function(g){return have.has(g.key)}).map(function(g){return g.label}).join(', '):'May not control anything yet');
   list.append(h('div',{class:'app'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},c.name),
-   h('div',{class:'mute small'},'Login: '+c.id+(c.email?' · '+c.email:'')+' · '+n+' device(s)'+(c.via==='signup'?' · signed up':'')),ctl,
+   h('div',{class:'mute small'},'Signs in as '+c.id+(c.email?' · '+c.email:'')+' · '+n+(n===1?' phone':' phones')+(c.via==='signup'?' · signed up':'')),ctl,
    open['perm-'+c.id]?(function(){
     const box=h('div',{style:'margin-top:10px'});const boxes={};
     box.append(h('div',{class:'mute small'},'Tick what '+c.name+' may do on their own phones. The server refuses everything else, even if they try.'));
@@ -77,9 +83,9 @@ function renderClients(m){
     return box})():null),
    btn('Controls','tonal',function(){open['perm-'+c.id]=!open['perm-'+c.id];render()}),
    btn('Delete','danger',async function(){
-    if(!confirm('Delete client "'+c.name+'"? They can no longer log in. Their devices stay exactly as they are -- not deleted, not reassigned -- just invisible to every client until you hand them to a new or recreated account.'))return;
+    if(!confirm('Delete "'+c.name+'"? They can no longer sign in. Their phones stay as they are, and only you see them until you give them to someone else.'))return;
     await call('DELETE','/api/clients/'+c.id);clients=await call('GET','/api/clients');render()})))}
- m.append(list);
+ listAt.append(list);
 }
 /** Everything that used to be shared by every phone, now that specific phone's own. */
 /* ---------- Settings hub: Permissions / Network / Updates / Device (Settings Menu is phone-only) ---------- */

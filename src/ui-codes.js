@@ -14,16 +14,12 @@ function renderDeleted(m){
    btn('Restore','',async function(){try{await call('POST','/api/deleted-devices/'+r.id+'/restore',{});snack(r.name+' is back on the Devices list.');await load();location.hash='device/'+r.id}catch(e){snack(e.message,1)}})))
  }).catch(function(e){list.textContent=e.message})}
 function renderCodes(m){
- renderDownloads(m);
- m.append(h('div',{class:'card',style:'border-color:var(--primary)'},h('h2',null,'Add a phone: step by step'),
-  h('ol',{style:'margin:8px 0 0 18px;line-height:1.7'},
-   h('li',null,'The phone must be new, or reset to factory settings (Settings → System → Reset → Erase all data). Back up anything on it first.'),
-   h('li',null,'Turn it on. On the first "Welcome" screen, tap the same empty spot 6 times quickly. A camera opens to scan a QR code.'),
-   h('li',null,'Below, under "Set up with a QR code", type your Wi-Fi name and password, then press "Generate enrollment QR".'),
-   h('li',null,'Scan the QR code with the phone. It downloads LockGuard and sets itself up. Just tap Next / Accept on the phone.'),
-   h('li',null,'When it is done, the phone shows up on the Devices list (Refresh). Open it, tap Choose a plan, and pick one.'),
-   h('li',null,'Open Safety → Health check on the dashboard and do anything it shows in red (usually one switch on the phone).')),
-  h('div',{class:'mute small',style:'margin-top:8px'},'The tapping step works on almost every Android phone from Android 7 on. If no camera opens, the phone may need its own Wi-Fi first: some phones ask for Wi-Fi before the scanner appears.')));
+ const steps=function(list){const o=h('ol',{class:'steps'});for(const t of list)o.append(h('li',null,t));return o};
+ const phone=h('div'),other=h('div'),pc=h('div');
+ sect(m,'add-phone','device','#2563eb','A phone or tablet','Scan one code with it. No computer needed.',function(x){x.append(phone)},true);
+ sect(m,'add-other','key','#7c3aed','Only a browser, or with a computer','Codes for setting up another way',function(x){x.append(other)});
+ sect(m,'downloads','update','#0f766e','Downloads','The phone app, the setup programs, and LockGuard for Windows',function(x){renderDownloads(x)});
+ phone.append(steps(['Take a new phone, or reset it: Settings → System → Reset → Erase all data. Save what is on it first.','Turn it on. On the first screen (“Welcome”), tap an empty spot 6 times. A camera opens.','Type your Wi-Fi here and press Show the code.','Point the phone at the code, then tap Next and Accept on it.','The phone shows up under Phones. Open it and choose a plan.']));
  for(const type of ['enroll','browser']){
   const card=h('div',{class:'card'},h('h2',null,CODE_INFO[type][0]),h('div',{class:'mute'},CODE_INFO[type][1]));
   const out=h('div');
@@ -34,24 +30,23 @@ function renderCodes(m){
     out.append(h('div',{class:'mute',style:'margin-top:8px'},'Advanced, only if you set phones up with a computer. On the computer, with the phone connected and USB debugging on:'),
      h('pre',{class:'cmd'},'adb install mdm-agent-enroll.apk\nadb shell dpm set-device-owner com.familymdm.agent/.AdminReceiver\nadb shell am start -n com.familymdm.agent/.MainActivity --es code '+r.code),
      h('div',{class:'mute small'},'Get mdm-agent-enroll.apk from GitHub → Releases → "Latest agent build" (it\'s the same app with a couple of permissions it doesn\'t need yet left out, so it looks less suspicious to Play Protect on a first install — it switches itself to the full build right after enrolling). If this build has the dashboard address baked in, that\'s all you need to type — otherwise tap "Use a different dashboard" on the phone once and enter '+r.server+'. No Google account needed for either command.'),
-     h('div',{class:'mute small',style:'margin-top:8px'},'Prefer no computer at all? Use the QR code below instead — scan it on a brand-new or freshly reset phone, nothing to type.'))}
+     h('div',{class:'mute small',style:'margin-top:8px'},'Prefer no computer at all? Use “A phone or tablet” above instead — scan it on a brand-new or freshly reset phone, nothing to type.'))}
    if(type==='browser'){
     out.append(h('div',{class:'mute',style:'margin-top:8px'},'In the Browser app (no agent needed), tap "Connect to a dashboard" and enter:'),
      h('pre',{class:'cmd'},'Dashboard address: '+r.server+'\nCode: '+r.code),
      h('div',{class:'mute small'},'Get mdm-browser.apk from GitHub → Releases → "Latest agent build", same place as the agent. It shows up on the Devices list once connected.'))}
   })),out);
   const later=card;
-  if(type!=='enroll')m.append(card);
+  if(type!=='enroll')other.append(card);
   if(type==='enroll'){
-   const qrCard=h('div',{class:'card'},h('h2',null,'Set up with a QR code (no computer)'),
-    h('div',{class:'mute'},'Works on a brand-new or freshly factory-reset phone, before it finishes its own setup wizard. Tap the Welcome screen 6 times, scan this, and the phone downloads the agent, becomes managed, and enrolls itself — nothing to type.'));
-   const ssid=h('input',{type:'text',placeholder:'Wi-Fi network name (optional, so the phone can get online to download the app)',style:'width:100%;margin-top:10px'});
-   const pass=h('input',{type:'text',placeholder:'Wi-Fi password (leave empty for an open network)',style:'width:100%;margin-top:8px'});
+   const qrCard=h('div');
+   const ssid=h('input',{type:'text',placeholder:'Wi-Fi name',style:'width:100%;margin-top:10px'});
+   const pass=h('input',{type:'text',placeholder:'Wi-Fi password',style:'width:100%;margin-top:8px'});
    const qrOut=h('div',{style:'margin-top:10px'});
-   qrCard.append(ssid,pass,qrOut,h('div',{style:'margin-top:10px'},btn('Generate enrollment QR','',async function(){
+   qrCard.append(ssid,pass,qrOut,h('div',{style:'margin-top:10px'},btn('Show the code','',async function(){
     qrOut.textContent='';
     const r=await call('POST','/api/codes',{type:'enroll'});
-    if(!r.apkUrl||!r.sha256){qrOut.append(h('div',{class:'mute',style:'color:var(--error)'},'The latest agent build has not finished publishing its checksum yet. Wait a minute for the build to finish, or use the adb command above instead.'));return}
+    if(!r.apkUrl||!r.sha256){qrOut.append(h('div',{class:'mute',style:'color:var(--error)'},'A new version is just being put up. Try again in a few minutes.'));return}
     const payload={
      'android.app.extra.PROVISIONING_DEVICE_ADMIN_COMPONENT_NAME':'com.familymdm.agent/.AdminReceiver',
      'android.app.extra.PROVISIONING_DEVICE_ADMIN_PACKAGE_DOWNLOAD_LOCATION':r.apkUrl,
@@ -63,16 +58,16 @@ function renderCodes(m){
      if(pass.value){payload['android.app.extra.PROVISIONING_WIFI_PASSWORD']=pass.value;payload['android.app.extra.PROVISIONING_WIFI_SECURITY_TYPE']='WPA'}}
     const qr=qrcode(0,'M');qr.addData(JSON.stringify(payload));qr.make();
     qrOut.append(h('img',{src:qr.createDataURL(6,8),alt:'Enrollment QR code',style:'background:#fff;padding:4px;border-radius:12px;display:block'}),
-     h('div',{class:'mute small',style:'margin-top:8px'},'Valid for 1 hour, one use. On the new phone: tap the Welcome screen 6 times, then scan.'))})));
-   m.append(qrCard,later)}}
- m.append(h('div',{class:'card'},h('div',{class:'mute small'},'Codes to install or remove apps, or to browse freely for a while, are made on each phone\'s own page, so they only work on that one phone.')))
+     h('div',{class:'mute small',style:'margin-top:8px'},'Works for 1 hour, on one phone.'))})));
+   phone.append(qrCard,h('div',{class:'mute small',style:'margin-top:10px'},'No camera after 6 taps? Some phones ask for Wi-Fi first. When it is done, open the phone here → All settings → Alerts and health → Is everything working?'));other.append(later)}}
+ m.append(h('div',{class:'mute small',style:'margin:14px 4px'},'Codes for one phone (to open the internet or an app for a while) are on that phone’s own page.'))
 }
 
 /* ---------- activity: who changed what ---------- */
 function renderAudit(m){
  if(state.session.role!=='admin'){m.append(h('div',{class:'card'},h('div',{class:'mute'},'Only the administrator can see this.')));return}
- const card=h('div',{class:'card'},h('h2',null,'Recent activity'),h('div',{class:'mute'},'Sign-ins and every change made from the dashboard, newest first. It records what was done, never PINs or codes.'));
- const box=h('div',{style:'margin-top:12px;overflow-x:auto'},h('div',{class:'mute'},'Loading…'));card.append(box);m.append(card);
+ const card=h('div',null,h('div',{class:'mute',style:'margin:-6px 0 0'},'Who signed in and what was changed. PINs and codes are never written down.'));
+ const box=h('div',{style:'margin-top:12px'},h('div',{class:'mute'},'Loading…'));card.append(box);m.append(card);
  const nameOf=function(t){
   if(!t)return '';
   const list=t.kind==='browsers'?browsers:t.kind==='windevices'?windevices:devices;
@@ -80,9 +75,12 @@ function renderAudit(m){
  call('GET','/api/audit').then(function(r){
   box.textContent='';
   if(!r.entries.length){box.append(h('div',{class:'mute'},'Nothing recorded yet.'));return}
-  const tb=h('table',{class:'tbl'},h('tr',null,h('th',null,'When'),h('th',null,'Who'),h('th',null,'What'),h('th',null,'Device')));
-  for(const e of r.entries.slice(0,150))tb.append(h('tr',null,h('td',{class:'mute',style:'white-space:nowrap'},new Date(e.at).toLocaleString([],{month:'short',day:'numeric',hour:'2-digit',minute:'2-digit'})),h('td',null,e.who||''),h('td',null,e.text||''),h('td',null,nameOf(e.target))));
-  box.append(tb)}).catch(function(e){box.textContent='';box.append(h('div',{class:'mute'},e.message))})}
+  // By day, newest first. The main account reads as "You" to the main account.
+  const me=!state.session.helper;let day='',list=null;
+  for(const e of r.entries.slice(0,150)){const at=new Date(e.at),dd=at.toDateString();
+   if(dd!==day){day=dd;const back=Math.round((new Date(new Date().toDateString())-new Date(dd))/864e5);list=h('div',{class:'ctls'});box.append(h('h2',{class:'planh'},back===0?'Today':back===1?'Yesterday':at.toLocaleDateString([],{weekday:'long',month:'long',day:'numeric'})),list)}
+   const on=nameOf(e.target);list.append(h('div',{class:'ctl logrow'},h('span',{class:'grow'},h('span',{class:'ct'},String(e.text||'').replace('Made a "enroll" code','Made a code to add a phone').replace('Made a "browser" code','Made a code to connect a browser')),h('span',{class:'mute small'},(me&&e.who==='Administrator'?'You':e.who||'')+(on?' · '+on:''))),h('span',{class:'mute small'},at.toLocaleTimeString([],{hour:'numeric',minute:'2-digit'}))))}
+  }).catch(function(e){box.textContent='';box.append(h('div',{class:'mute'},e.message))})}
 
 /* ---------- settings: two-step login + alerts ---------- */
 function renderTwoStep(m){
@@ -112,21 +110,21 @@ function renderTwoStep(m){
  draw()}
 function renderAlerts(m){
  const card=h('div',{class:'card'},h('h2',null,'Alerts'),
-  h('div',{class:'mute'},'Get told when something needs attention. Easiest: press "Get notifications on this device" on your own phone. You can also (or instead) paste a notification-service address below.'));
+  h('div',{class:'mute'},'Press this on your own phone, and it tells you when something needs you.'));
  const pushRow=h('div',{class:'row',style:'margin-top:10px'},btn('Get notifications on this device','',enablePush),btn('Stop them on this device','outline',disablePush));
- card.append(pushRow,h('div',{class:'mute small',style:'margin-top:6px'},'Android: works in Chrome; installing the dashboard to the home screen (browser menu → Add to Home screen) is best. iPhone: first tap Share → Add to Home Screen, open the dashboard from that new icon, then press the button. Each phone or computer signs up once.'),
-  h('div',{class:'mute small',style:'margin-top:10px'},'Other ways, for advanced use: the free ntfy app (address https://ntfy.sh/your-private-topic) or a Discord, Slack or Teams webhook address.'));
+ card.append(pushRow,h('div',{class:'mute small',style:'margin-top:6px'},'iPhone: first tap Share → Add to Home Screen, and open LockGuard from that new icon. Android: use Chrome.'));
  const body=h('div',{style:'margin-top:12px'},h('div',{class:'mute'},'Loading…'));card.append(body);m.append(card);
  call('GET','/api/alerts').then(function(a){
   body.textContent='';
   const save=async function(patch,msg){try{a=await call('PUT','/api/alerts',patch);snack(msg||'Saved.')}catch(e){snack(e.message,1)}};
   const url=h('input',{type:'text',placeholder:a.urlSet?'Saved ('+a.urlHint+'). Paste a new address to replace it':'https://ntfy.sh/your-private-topic',style:'width:100%'});
-  body.append(url,h('div',{class:'row',style:'margin-top:8px'},
+  const other=h('div',null,h('div',{class:'mute small',style:'margin-bottom:8px'},'The free ntfy app (https://ntfy.sh/your-private-topic), or a Discord, Slack or Teams webhook address.'));
+  other.append(url,h('div',{class:'row',style:'margin-top:8px'},
    btn('Save address','',async function(){if(!url.value.trim()){snack('Paste an address first.',1);return}await save({url:url.value.trim()},'Address saved.');url.value='';render()}),
    btn('Send a test','tonal',async function(){try{await call('POST','/api/alerts/test',{});snack('Test sent. Check your phone.')}catch(e){snack(e.message,1)}}),
    a.urlSet?btn('Remove address','outline',async function(){await save({url:''},'Address removed.');render()}):null));
   const opt=function(key,label,extra){
-   const row=h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},label)),extra||null,sw(a[key],function(on){const p={};p[key]=on;save(p)}));
+   const row=h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},label),extra?h('div',{style:'margin-top:6px'},extra):null),sw(a[key],function(on){const p={};p[key]=on;save(p)}));
    body.append(row)};
   const hours=h('select');for(const n of [1,2,3,6,12,24])hours.append(new Option(n+(n===1?' hour':' hours'),n));hours.value=String(a.offlineHours);
   hours.onchange=function(){save({offlineHours:parseInt(hours.value,10)})};
@@ -136,8 +134,8 @@ function renderAlerts(m){
   opt('battery','A phone battery is at or below',pct);
   opt('requests','A phone asks to open a site or sends you a message');
   opt('tamper','Something security related: a phone restarted, its SIM card removed or changed, or a blocked attempt');
-  opt('places','A phone arrived at or left a place you saved (Phone settings → Location)');
-  opt('messages','Worrying words in a child\'s chats or searches (phones with Safety → Alerts on)');
+  opt('places','A phone arrived at or left a place you saved');
+  opt('messages','Worrying words in a child\'s chats or searches (phones where you switched that on)');
   opt('apps','A new app was installed on a phone');
   if(a.pushCount)body.prepend(h('div',{class:'mute small',style:'margin-bottom:8px'},a.pushCount+(a.pushCount===1?' phone or computer gets':' phones or computers get')+' notifications.'));
   opt('weekly','Weekly report, Sunday evening: screen time, sites, calls, requests for each phone');
@@ -147,6 +145,7 @@ function renderAlerts(m){
   qf.onchange=function(){save({quietFrom:qf.value,quietTz:zone()},'Quiet hours saved.')};qt.onchange=function(){save({quietTo:qt.value,quietTz:zone()},'Quiet hours saved.')};
   body.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Quiet hours'),h('div',{class:'mute small'},'Alerts wait, and come together as one message when the quiet hours end.')),sw(a.quiet,function(on){save({quiet:on,quietTz:zone()},on?'Quiet hours are on.':'Quiet hours are off.')})),
    h('div',{class:'row',style:'align-items:center'},h('span',{class:'mute'},'From'),qf,h('span',{class:'mute'},'to'),qt));
+  fold(body,'alerts-other','Another way: ntfy, Discord, Slack, Teams',function(x){x.append(other)});
   card.append(h('div',{class:'mute small',style:'margin-top:8px'},'When someone taps "I need help" on a phone, you always get an alert.'));
  }).catch(function(e){body.textContent='';body.append(h('div',{class:'mute'},e.message))})}
 

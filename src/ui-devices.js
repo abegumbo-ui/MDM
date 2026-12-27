@@ -68,12 +68,12 @@ function renderDevices(m){
  const bar=h('div',{class:'toolbar'});
  bar.append(btn('Refresh','tonal',load));
  const codes=h('button',{class:'btn'},'Add device');codes.onclick=function(){location.hash='codes'};bar.append(codes);
- bar.append(btn('Downloads','tonal',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}));
+ bar.append(btn('Downloads','tonal',function(){open['sect-downloads']=true;location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)}));
  bar.append(btn('Recently deleted','tonal',function(){location.hash='deleted'}));
  if(state.session.role==='admin'){
   const act=h('button',{class:'btn tonal'},'Activity');act.onclick=function(){location.hash='audit'};
   const tp=h('button',{class:'btn tonal'},'Templates');tp.onclick=function(){location.hash='templates'};bar.append(tp);
-  const clients=h('button',{class:'btn tonal'},'Clients');clients.onclick=function(){location.hash='clients'};
+  const clients=h('button',{class:'btn tonal'},'Families');clients.onclick=function(){location.hash='clients'};
   const settings=h('button',{class:'btn tonal'},'Settings');settings.onclick=function(){location.hash='settings'};
   bar.append(act,clients,settings)}
  head.append(bar);m.append(head);
@@ -280,7 +280,7 @@ function renderDeviceDetail(m,d){
   const ownerCard=h('div',{class:'card'},h('h2',null,'Owner'),
    h('div',{class:'mute'},'Who else can manage this phone. They log in themselves and see only their own phones. You always see all of them.'));
   const sel=h('select',{style:'width:100%;margin-top:8px'});
-  sel.append(h('option',{value:''},'Admin only (no client)'));
+  sel.append(h('option',{value:''},'Only me'));
   for(const c of clients)sel.append(h('option',{value:c.id},c.name+' ('+c.id+')'));
   sel.value=d.ownerId||'';
   sel.onchange=async function(){
@@ -443,7 +443,7 @@ function renderDeviceDetail(m,d){
  // The pages that are not part of one phone (they open their own page). Only what this login may open is offered.
   const pageIndex=function(){
    const ss=state&&state.session;if(!ss||ss.helper)return [];
-   const p=[['Clients: give someone (a customer) their own login and page: add a client, sign-up link, what they may do','@page','clients'],['Server: Raspberry Pi, Cloudflare backup, Cloudflare free plan usage, outage history','@page','server'],['Templates: save settings and apply them to other phones','@page','templates'],['Activity: who changed what and when','@page','audit']].filter(function(x){return ss.role==='admin'});
+   const p=[['Families: give someone (a client, a customer) their own login and page: add a family, sign-up link, what they may do','@page','clients'],['Server: Raspberry Pi, Cloudflare backup, Cloudflare free plan usage, outage history','@page','server'],['Templates: save settings and apply them to other phones','@page','templates'],['Activity: who changed what and when','@page','audit']].filter(function(x){return ss.role==='admin'});
    p.push(['Add a device: step by step, enrollment code, QR code to set up a phone','@page','codes'],['Settings: two-step sign-in, phone alerts, helper logins (view only)','@page','settings']);
    return p};
   const sWrap=h('div',{class:'search',style:'margin:0;flex:1 1 320px;min-width:220px;max-width:100%'});

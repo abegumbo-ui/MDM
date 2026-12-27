@@ -298,8 +298,8 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
       return text;
     };
     const adminHits = found("client");
-    assert.ok(adminHits.includes("Clients: give someone (a customer) their own login and page"), "searching 'client' finds the Clients page: " + adminHits.slice(0, 120));
-    assert.ok(found("customer").includes("Clients: give someone"), "'customer' finds it too");
+    assert.ok(adminHits.includes("Families: give someone (a client, a customer) their own login and page"), "searching 'client' finds the Families page: " + adminHits.slice(0, 120));
+    assert.ok(found("customer").includes("Families: give someone"), "'customer' finds it too");
     assert.ok(found("qr").includes("Add a device: step by step"), "'qr' finds Add a device");
     assert.ok(found("raspberry").includes("Server: Raspberry Pi"), "'raspberry' finds the Server page");
     const clientHits = found("client", "{role:'client',id:'pat',name:'Pat',perms:['apps']}");
