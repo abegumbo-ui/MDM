@@ -199,8 +199,10 @@ final class OtgSetup {
         shell("rm /data/local/tmp/owner-helper.b64");
     }
 
-    private boolean makeOwner(int sdk) throws Exception {
+    private boolean makeOwner(int sdk, String key) throws Exception {
         log.line("Making Family MDM the manager of that phone...");
+
+        // 1. Direct attempt
         if (setOwner()) return true;
         if (ownerAnswer.toLowerCase().contains("already an admin")) {
             log.line("An earlier try left the app half registered. Clearing that and trying again...");
@@ -208,20 +210,71 @@ final class OtgSetup {
             Thread.sleep(4000);
             if (setOwner()) return true;
         }
-        // The setup trick: tell Android first-time setup isn't done, which bypasses the account check on many phones.
+
+        // 2. The setup trick (user_setup_complete exploit, Android 12+)
         log.line("Trying the setup bypass...");
         if (setOwnerViaSetupTrick(sdk)) return true;
-        // If accounts are still the problem, ask the person to remove Samsung account as a last resort.
-        if (ownerAnswer.toLowerCase().contains("account")) {
-            if (Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG)) {
-                if (!waitForSamsungAccountGone()) return false;
-                samsungAccountRemoved = true;
-                if (setOwner()) return true;
-            }
-            log.line("PROBLEM: that phone will not hand over management because of an account on it. Remove its accounts (Settings > Accounts), run this again, and add them back afterwards.");
-        } else {
+
+        if (!ownerAnswer.toLowerCase().contains("account")) {
             log.line("PROBLEM: that phone would not make Family MDM its manager. What it answered is in the details.");
+            return false;
         }
+
+        // 3. Samsung account: can't be disabled from a computer, ask the person to remove it
+        String dump = shell("dumpsys account");
+        if (Parse.accountTypes(dump).contains(SAMSUNG)) {
+            if (!waitForSamsungAccountGone()) return false;
+            samsungAccountRemoved = true;
+            dump = shell("dumpsys account"); // re-read after Samsung is gone
+            if (setOwner()) return true;
+        }
+
+        // 4. Disable account services (Google etc.), try again, re-enable them
+        int accountCount = Parse.accountCount(dump);
+        if (accountCount <= 0) {
+            log.line("PROBLEM: that phone will not hand over management. No accounts were found to disable.");
+            return false;
+        }
+        Map<String, String> authMap = Parse.authenticators(dump);
+        List<String> toSwitchOff = new ArrayList<>();
+        List<String> alreadyOff = Parse.packages(shell("pm list packages -d --user 0"));
+        for (String type : Parse.accountTypes(dump)) {
+            String pkg = authMap.get(type);
+            if (pkg != null && !pkg.equals(PACKAGE) && !toSwitchOff.contains(pkg) && !alreadyOff.contains(pkg))
+                toSwitchOff.add(pkg);
+        }
+        if (toSwitchOff.isEmpty()) {
+            // Couldn't figure out which services to switch off — take all authenticators
+            for (String pkg : authMap.values())
+                if (!pkg.equals(PACKAGE) && !toSwitchOff.contains(pkg) && !alreadyOff.contains(pkg))
+                    toSwitchOff.add(pkg);
+        }
+        if (toSwitchOff.isEmpty()) {
+            log.line("PROBLEM: that phone will not hand over management because of accounts, but no account services were found to switch off.");
+            return false;
+        }
+
+        writeState(key, toSwitchOff); // written BEFORE anything is touched
+        log.line("Switching off account services for a moment (" + toSwitchOff.size() + ")...");
+        List<String> refused = new ArrayList<>();
+        for (String pkg : toSwitchOff) {
+            String answer = shell("pm disable-user --user 0 " + pkg);
+            if (!answer.toLowerCase().contains("disabled-user")) refused.add(pkg);
+        }
+        if (!refused.isEmpty()) {
+            log.line("PROBLEM: Android would not let this switch off: " + String.join(", ", refused)
+                    + ". Remove the matching accounts on the phone (Settings > Accounts), run this again, and add them back afterwards.");
+            putBack(key);
+            return false;
+        }
+        // Try again now that account services are off
+        if (setOwner()) {
+            log.line("OK  Family MDM is now the manager of that phone.");
+            putBack(key);
+            return true;
+        }
+        putBack(key);
+        log.line("PROBLEM: that phone still would not hand over management even after switching off account services.");
         return false;
     }
 
@@ -521,7 +574,7 @@ final class OtgSetup {
             if (!ownerIsUs) {
                 // The test-only app is allowed to become device owner with accounts still on the phone, so nothing
                 // is switched off or removed first.
-                if (!makeOwner(sdk)) return false;
+                if (!makeOwner(sdk, key)) return false;
                 log.line("OK  Family MDM is now the manager of that phone.");
             }
 
