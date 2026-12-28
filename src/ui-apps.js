@@ -115,7 +115,7 @@ function renderTrafficLog(m,dv){
   h('div',{class:'mute'},'Every address the phone’s apps asked for, newest first: which app, and whether it was blocked. It fills in only while the list above has something in it.'));
  if(!log.length)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Nothing logged yet.'));
  for(const e of log.slice().reverse()){
-  const row=h('div',{class:'act'},(e.blocked?'⛔ ':'• ')+'['+(e.kind==='dns'?'DNS':'TLS')+'] '+(e.host||'(no hostname)')+' · '+ago(e.time));
+  const row=h('div',{class:'act'},(e.blocked?'⛔ ':'• ')+'['+(e.kind==='dns'?'DNS':'TLS')+'] '+(e.host||'(no hostname)')+(e.wifi?' · blocked by the Wi-Fi, not LockGuard':'')+' · '+ago(e.time));
   row.append(h('div',{class:'mute small',style:'margin-left:20px'},e.app||('uid '+e.uid)));
   card.append(row)}
  m.append(card);

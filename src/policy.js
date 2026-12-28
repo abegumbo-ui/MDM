@@ -872,7 +872,8 @@ export function normalizeScreenTime(raw) {
   const bedtimeLast = normalizeBedtime(c.bedtimeLast), schoolTimeLast = normalizeBedtime(c.schoolTimeLast);
   // The apps that open in school time next to the basics; not set: the ones that never count (exempt), as before.
   const schoolApps = Array.isArray(c.schoolApps) ? [...new Set(c.schoolApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 40) : null;
-  return { ...(bedtimeLast ? { bedtimeLast } : {}), ...(schoolTimeLast ? { schoolTimeLast } : {}), ...(schoolApps ? { schoolApps } : {}), dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeBedtime(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
+  const today = normalizeToday(c.today);
+  return { ...(today ? { today } : {}), ...(bedtimeLast ? { bedtimeLast } : {}), ...(schoolTimeLast ? { schoolTimeLast } : {}), ...(schoolApps ? { schoolApps } : {}), dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeBedtime(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
 const MIN_OF = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
@@ -921,7 +922,7 @@ export function timeConflicts(cfg) {
 /** Is anything on this phone decided by the time of day or by minutes used? Then its clock must not be changeable (see buildAgentPolicy). */
 export function hasTimeRules(cfg) {
   const s = (cfg && cfg.screenTime) || {};
-  return !!(s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
+  return !!((s.today && s.today.limit) || s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
     (s.groups || []).length || Object.keys(s.siteLimits || {}).length || (cfg && cfg.modeNow) || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
 }
 
@@ -1077,6 +1078,18 @@ export function normalizeCallNumbers(list) {
     if (out.length >= 300) break;
   }
   return out;
+}
+
+/** Who gets a text from the phone itself when "I need help" is pressed: {name, number}, a real phone number; at most 5. */
+export function normalizeHelpTexts(list) {
+  return normalizeCallNumbers(list).filter((x) => !x.number.startsWith("*") && x.number.replace(/\D/g, "").length >= 7).slice(0, 5);
+}
+
+/** A limit for one single day, {day: "2026-12-27", limit: minutes}; 0 = no limit that day. Gone by itself once the day has passed everywhere. */
+export function normalizeToday(t, now = Date.now()) {
+  if (!t || typeof t !== "object" || !/^\d{4}-\d{2}-\d{2}$/.test(t.day || "") || !Number.isInteger(t.limit) || t.limit < 0 || t.limit > 1440) return null;
+  const at = Date.parse(t.day + "T00:00:00Z");
+  return Number.isFinite(at) && at > now - 2 * 86400000 && at < now + 2 * 86400000 ? { day: t.day, limit: t.limit } : null;
 }
 
 /** Saved places for arrive/leave alerts: a name, a point and a radius in metres (50 to 5000); at most 20. */
@@ -1429,6 +1442,9 @@ export function normalizeConfig(input) {
     callsIn: CALL_MODES.includes(c.callsIn) ? c.callsIn : "all",
     callsOut: CALL_MODES.includes(c.callsOut) ? c.callsOut : "all",
     callNumbers: normalizeCallNumbers(c.callNumbers),
+    helpTexts: normalizeHelpTexts(c.helpTexts),
+    // Texts log: say so when a number that is not in the phone's contacts texts for the first time.
+    textStrangers: c.textStrangers === true,
     // Send the phone's call log / texts log to the dashboard; texts with their words only if textContent.
     // The strictest option: read every text and call, sent and received, with the words. Forces the call log and the texts log (with the words) on.
     strictComms: c.strictComms === true,
@@ -1899,6 +1915,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.callsIn = cfg.callsIn;
   out.callsOut = cfg.callsOut;
   out.callNumbers = cfg.callNumbers.map((n) => n.number);
+  if (cfg.helpTexts.length) out.helpTexts = cfg.helpTexts;
   out.strictComms = cfg.strictComms;
   out.callLog = cfg.callLog || cfg.strictComms;
   out.textLog = cfg.textLog || cfg.strictComms;
@@ -2030,7 +2047,9 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.inAppExceptions || []) !== JSON.stringify(after.inAppExceptions || [])) lines.push("Apps allowed web pages: " + (after.inAppExceptions || []).length);
   if (!!before.recordSearches !== !!after.recordSearches) lines.push("Searches list: " + (after.recordSearches ? "on" : "off"));
   if (!!before.nudityAlerts !== !!after.nudityAlerts) lines.push("Photo alerts: " + (after.nudityAlerts ? "on" : "off"));
-  if (!!before.recordVideos !== !!after.recordVideos) lines.push("YouTube videos list: " + (after.recordVideos ? "on" : "off"));
+  if (JSON.stringify(normalizeHelpTexts(before.helpTexts)) !== JSON.stringify(normalizeHelpTexts(after.helpTexts))) lines.push("Texted when they ask for help: " + (normalizeHelpTexts(after.helpTexts).length || "nobody"));
+  if (!!before.textStrangers !== !!after.textStrangers) lines.push("Alert when an unknown number texts: " + (after.textStrangers ? "on" : "off"));
+  if (!!before.recordVideos !== !!after.recordVideos) lines.push("Videos watched list: " + (after.recordVideos ? "on" : "off"));
   if (!!before.recordSites !== !!after.recordSites) lines.push("Sites visited list: " + (after.recordSites ? "on" : "off"));
   if ((after.browserFilter === "custom" || before.browserFilter === "custom") && JSON.stringify(normalizeFilterKinds(before.filterKinds || ["adult"])) !== JSON.stringify(normalizeFilterKinds(after.filterKinds || ["adult"]))) {
     lines.push("Open web, closed kinds: " + (normalizeFilterKinds(after.filterKinds || ["adult"]).join(", ") || "none"));
@@ -2055,6 +2074,7 @@ export function summarizeConfigChange(before, after) {
     if (cpB[k] !== cpA[k]) lines.push(label + ": " + (cpA[k] ? "on" : "off"));
   }
   const stB = normalizeScreenTime(before.screenTime), stA = normalizeScreenTime(after.screenTime);
+  if (JSON.stringify(stB.today || null) !== JSON.stringify(stA.today || null)) lines.push("Only today: " + (stA.today ? (stA.today.limit ? stA.today.limit + " minutes" : "no limit") : "the usual limit again"));
   if (stB.dailyLimit !== stA.dailyLimit) lines.push("Daily screen time: " + (stA.dailyLimit ? stA.dailyLimit + " minutes" : "no limit"));
   if (JSON.stringify(stB.bedtime) !== JSON.stringify(stA.bedtime)) lines.push("Bedtime: " + (stA.bedtime ? [stA.bedtime, ...(stA.bedtime.more || [])].map((b) => b.from + " to " + b.to + (b.days.length < 7 ? " (" + b.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(" ") + ")" : "")).join(", ") : "off"));
   if (JSON.stringify(stB.siteLimits) !== JSON.stringify(stA.siteLimits)) lines.push("Daily time per site: " + (Object.entries(stA.siteLimits).map(([h, m]) => h + " " + m + " min").join(", ") || "none"));

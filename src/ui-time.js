@@ -74,7 +74,7 @@ function renderUsage(m,dv){
  if(!days.length){
   m.append(h('div',{class:'card'},h('h2',null,'Screen time'),h('div',{class:'mute'},'Nothing reported yet. The phone sends its screen time with each check-in once it is on a build that has this feature.')));
  }else{
-  const today=usage[days[0]],limit=st.dailyLimit||0;
+  const today=usage[days[0]],limit=days[0]===phoneDay(dv).day?limitNow(dv):st.dailyLimit||0;
   const card=h('div',{class:'card'},h('h2',null,dayName(days[0])),h('div',{class:'hero'},fmtMin(today.total)),
    h('div',{class:'mute'},limit?'of '+fmtMin(limit)+' allowed today':'on screen so far. No daily limit is set.'));
   if(limit)card.append(h('div',{class:'meter',title:fmtMin(today.total)+' of '+fmtMin(limit)},h('i',{style:'width:'+Math.min(100,Math.round(100*today.total/limit))+'%'})));
@@ -91,7 +91,11 @@ function renderUsage(m,dv){
   renderWeek(m,usage,days);
  }
  m.append(h('div',{class:'card'},h('h2',null,'Give extra time'),h('div',{class:'mute'},'Lifts bedtime and every time limit for that long, starting when the phone next checks in. Afterwards the limits apply again.'),
-  h('div',{class:'row',style:'margin-top:8px'},send(15),send(30),send(60))))}
+  h('div',{class:'row',style:'margin-top:8px'},send(15),send(30),send(60))));
+ if(dv.isBrowser||dv.isWindows)return;
+ const only=onlyToday(dv);
+ m.append(h('div',{class:'card'},h('h2',null,'Only today'),h('div',{class:'mute'},only?'Today: '+(only.limit?fmtMin(only.limit):'no limit')+'. Tomorrow the usual limit is back.':'More or less screen time than usual, just for today.'),
+  h('div',{class:'row',style:'margin-top:8px'},todayButtons(dv))))}
 /** "45 min a day", "Open 16:00 to 18:00, every day", "Paused": every time rule of one app, in words. */
 function appTimeWords(dv,p){
  const c=dv.config,st=c.screenTime||{},out=[],a=(c.apps||{})[p]||{};
@@ -501,6 +505,23 @@ function renderUserMenu(m,dv){
    dv.config.userMenu=dv.config.userMenu||{};dv.config.userMenu[k]=v;
    try{await saveConfigFor(dv,'Saved. The phone\'s menu changes '+pickup()+'.')}catch(e){snack(e.message,1)}})))}
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Requests they send arrive on this phone\'s Home here and, if alerts are set up, on your own phone.'));
+ m.append(card);renderHelpTexts(m,dv)}
+/** "I need help": the people the phone texts by itself. */
+function renderHelpTexts(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const c=dv.config,list=c.helpTexts||[],on=!!(c.userMenu&&c.userMenu.help===true);
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Text family when they ask for help'),
+  h('div',{class:'mute'},'You are always told. The phone can also text up to 5 people that it needs help, and where it is. It works without internet, but needs phone service.'));
+ list.forEach(function(p,i){card.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},(p.name?p.name+' · ':'')+p.number),btn('Remove','danger',function(){c.helpTexts=list.filter(function(x,k){return k!==i});save('Removed.')})))});
+ if(list.length<5){
+  const name=h('input',{placeholder:'Name',style:'flex:1;min-width:110px'}),num=h('input',{placeholder:'Phone number',type:'tel',style:'flex:1;min-width:140px'});
+  card.append(h('div',{class:'row',style:'margin-top:10px'},name,num,btn('Add','tonal',function(){
+   if(num.value.replace(/\D/g,'').length<7){snack('Type the whole phone number.',1);return}
+   c.helpTexts=list.concat([{name:name.value.trim(),number:num.value.trim()}]);
+   if(!on){c.userMenu=c.userMenu||{};c.userMenu.help=true}
+   save(on?'Added.':'Added. The “I need help” button is on the phone now.')})))}
+ if(list.length&&!on)card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'The “I need help” button is off. Turn it on above.'));
  m.append(card)}
 
 /** Optional: the phone gets its own certificate and a local proxy, so browsers' secure pages can be filtered by their content. */

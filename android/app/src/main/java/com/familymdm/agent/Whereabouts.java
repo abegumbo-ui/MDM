@@ -94,7 +94,7 @@ final class Whereabouts {
         final Context app = c.getApplicationContext();
         Agent.addEvent(app, "sos", "Asked for help from the phone");
         AgentService.requestSync();
-        fixAsync(app, "sos");
+        fixAsync(app, HelpTexts.ask(app) ? "sostext" : "sos");
     }
 
     /** "Check in": tells the parent where the phone is (not an emergency). */
@@ -113,7 +113,9 @@ final class Whereabouts {
         }, "mdm-checkin").start();
     }
 
-    private static void fixAsync(final Context c, final String why) {
+    private static void fixAsync(final Context c, final String reason) {
+        final boolean texts = "sostext".equals(reason); // the people who are texted get the place too
+        final String why = texts ? "sos" : reason;
         busy = true;
         new Thread(() -> {
             try {
@@ -126,6 +128,7 @@ final class Whereabouts {
                     QuietMode.recheck(); // a Focus time at a place may start or end now
                     return; // only for the rules on the phone: not added to the history
                 }
+                if (texts) HelpTexts.where(c, "https://maps.google.com/?q=" + fix.optDouble("lat") + "," + fix.optDouble("lon"));
                 if (why != null) fix.put("why", why);
                 add(c, fix);
                 if ("sos".equals(why)) {
@@ -134,6 +137,7 @@ final class Whereabouts {
                 }
                 AgentService.requestSync();
             } catch (Exception e) {
+                if (texts) HelpTexts.where(c, null);
                 if ("sos".equals(why)) Agent.addEvent(c, "sos", "Help request: the phone could not find its location (" + e.getMessage() + ")");
             } finally {
                 busy = false;

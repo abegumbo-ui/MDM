@@ -308,6 +308,8 @@ public class SchedulesActivity extends Screen implements Ui.SubPage {
     /** The minutes allowed today for the whole phone: the day-of-week limit wins over the weekend one, which wins over the usual one. */
     static int dailyLimitToday(JSONObject cfg, int dow) {
         if (cfg == null) return 0;
+        JSONObject only = cfg.optJSONObject("today"); // "only today" from the dashboard wins over everything
+        if (only != null && DayView.day().equals(only.optString("day"))) return Math.max(0, only.optInt("limit", 0));
         int limit = cfg.optInt("dailyLimit", 0);
         int weekend = cfg.optInt("weekendLimit", 0);
         JSONArray wd = cfg.optJSONArray("weekendDays");

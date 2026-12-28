@@ -60,12 +60,20 @@ final class Monitor {
         boolean videos = policy.optBoolean("recordVideos", false);
         boolean hadVideos = Agent.prefs(c).getBoolean("recordVideos", false);
         Agent.prefs(c).edit().putBoolean("recordVideos", videos).apply();
-        if (videos && !hadVideos) tellChild(c, "YouTube videos are listed", "Your parent can see the names of the YouTube videos watched on this phone.");
+        // Told once more on phones where it was on before TikTok was looked at too.
+        if (videos && (!hadVideos || !Agent.prefs(c).getBoolean("videosTikTokTold", false))) {
+            tellChild(c, "Videos are listed", "Your parent can see the names of the YouTube and TikTok videos watched on this phone.");
+            Agent.prefs(c).edit().putBoolean("videosTikTokTold", true).apply();
+        }
         boolean nudity = policy.optBoolean("nudityAlerts", false);
         boolean hadNudity = Agent.prefs(c).getBoolean("nudityAlerts", false);
         PhotoWatch.apply(c, nudity);
-        if (nudity && !hadNudity) tellChild(c, "Photo alerts are on",
-                "New photos on this phone are checked on the phone itself. If one may show nudity, your parent is told when it was saved. The photo is never sent to anyone.");
+        // Told once more on phones where it was on before videos were checked too.
+        if (nudity && (!hadNudity || !Agent.prefs(c).getBoolean("nudityVideosTold", false))) {
+            tellChild(c, "Photo alerts are on",
+                    "New photos and videos on this phone are checked on the phone itself. If one may show nudity, your parent is told when it was saved. It is never sent to anyone.");
+            Agent.prefs(c).edit().putBoolean("nudityVideosTold", true).apply();
+        }
         boolean was = Agent.prefs(c).getBoolean("msgAlerts", false);
         Agent.prefs(c).edit().putBoolean("msgAlerts", on).putString("msgWords", sb.toString()).apply();
         // Told once more on phones where it was on before chats with an AI were looked at too.
@@ -246,8 +254,14 @@ final class Monitor {
      * documented, so this looks for views whose id mentions "player" and "title".
      */
     static void trackVideo(Context c, String pkg, AccessibilityNodeInfo root) {
-        if (root == null || !"com.google.android.youtube".equals(pkg) || !Agent.prefs(c).getBoolean("recordVideos", false)) return;
+        if (!Agent.prefs(c).getBoolean("recordVideos", false)) return;
         long now = System.currentTimeMillis();
+        if (TIKTOK.contains(pkg)) {
+            trackTikTok(c, root, now);
+            return;
+        }
+        if (tikSeen != null && !"com.android.systemui".equals(pkg)) tikTokNow(c, null, null, now); // another app is in front
+        if (root == null || !"com.google.android.youtube".equals(pkg)) return;
         if (now - lastVideoLook < 2000) return;
         lastVideoLook = now;
         boolean player = false;
@@ -275,15 +289,60 @@ final class Monitor {
         if (!title.equals(seenTitle)) { seenTitle = title; seenSince = now; return; }
         if (now - seenSince < 10000 || title.equals(keptTitle)) return;
         keptTitle = title;
-        keepVideo(c, title, seenSince);
+        keepVideo(c, title, null, seenSince);
     }
 
-    private static synchronized void keepVideo(Context c, String title, long at) {
+    /** TikTok, its version for other countries, and TikTok Lite. */
+    private static final java.util.Set<String> TIKTOK = java.util.Set.of("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go");
+    private static String tikSeen, tikBy, tikKept;
+    private static long tikSince, lastTikLook;
+
+    /**
+     * The video on TikTok's screen: its words (the view "desc") and who posted it ("title"). TikTok keeps the video before and
+     * the one after ready as well, so only what is really on the screen counts.
+     */
+    private static void trackTikTok(Context c, AccessibilityNodeInfo root, long now) {
+        if (root == null || now - lastTikLook < 1500) return;
+        lastTikLook = now;
+        String pkg = String.valueOf(root.getPackageName());
+        if (!TIKTOK.contains(pkg)) return;
+        String words = shown(root, pkg + ":id/desc"), by = shown(root, pkg + ":id/title");
+        tikTokNow(c, words == null ? by : words, by, now); // a video without words goes by who posted it
+    }
+
+    private static String shown(AccessibilityNodeInfo root, String id) {
+        List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+        for (int i = 0; found != null && i < found.size(); i++) {
+            AccessibilityNodeInfo n = found.get(i);
+            if (n == null || !n.isVisibleToUser() || n.getText() == null) continue;
+            String t = n.getText().toString().replaceAll("\\s+", " ").trim();
+            if (!t.isEmpty()) return t.length() > 200 ? t.substring(0, 200) : t;
+        }
+        return null;
+    }
+
+    /** A video that plays may leave the screen's words as they are for its whole length, so the 10 seconds are also looked at when the next one comes. */
+    private static void tikTokNow(Context c, String title, String by, long now) {
+        if (tikSeen != null && now - tikSince >= 10000 && !tikSeen.equals(tikKept)) {
+            tikKept = tikSeen;
+            keepVideo(c, tikSeen, tikBy == null ? "" : tikBy, tikSince);
+        }
+        if (title == null || !title.equals(tikSeen)) {
+            tikSeen = title;
+            tikBy = by;
+            tikSince = now;
+        }
+    }
+
+    /** by: who posted it, for TikTok ("" when it isn't known); null = a YouTube video. */
+    private static synchronized void keepVideo(Context c, String title, String by, long at) {
         try {
             JSONArray list = new JSONArray(Agent.prefs(c).getString(VIDEOS, "[]"));
             JSONObject o = new JSONObject();
             o.put("title", title);
             o.put("at", at);
+            if (by != null) o.put("app", "tiktok");
+            if (by != null && !by.isEmpty() && !by.equals(title)) o.put("by", by);
             list.put(o);
             JSONArray out = new JSONArray();
             for (int i = Math.max(0, list.length() - 100); i < list.length(); i++) out.put(list.get(i));

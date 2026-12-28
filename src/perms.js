@@ -27,11 +27,11 @@ export const KEY_GROUPS = {
   ...G("time", "plans chores lockApps limitApps bedGray focusTimes modes modeNow screenTime restrictionsOffUntil restrictionsOffSince"),
   ...G("browser", "abeAutoApprove blockPageColor blockPageMessage adsAllowedApps adsAutoCoverOff adsCoveredSites adsOffUntil adsYoutubeOff adultListOff pageLookOff blockAds blockImageSearch blockImages blockVideos blockedWords browserAddonEnabled browserFilter browserLook networkFilterOff chromePolicy filterExtras filterKinds filterSchedule imagesAllow inAppBrowsers inAppExceptions inspectBypass inspectSkipGoogle noPictureSites openWeb pictureGuard coverWhole pictureChipOff pictureRemove pictureLevel pictureLevelApps siteSchedules restrictBrowsing safeSearch safeSearchOff searchOff skinWho tlsInspection tlsInspectionOff inspectionV mapsNoPictures wazeNoPictures"),
   ...G("youtube", "youtubeKindsOff youtubeOnlyApps musicArtists youtubeMode musicMode youtubeAddon youtubeMusicAddon youtubeOffMessage youtubeSearchOff youtubeSearchPictures youtubeSignIn downloadsOff musicPictures"),
-  ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog"),
+  ...G("calls", "callLog callNumbers callsIn callsOut reportContacts strictComms syncContacts textContent textLog textStrangers"),
   ...G("internet", "appsFilterDefault filterOnlyApps appInternet lockedInternet dataLimits dnsAllowTimed dnsAllowlist dnsBlocklist filterFast filterSkipApps filterLockdown freezeOnVpnDrop internetApps internetOffUntil internetOnlyApps networkBlocklist pauseUntil perAppDnsAllowlist"),
   ...G("safety", "autoShotEvery messageAlerts messageGroups messageWords nudityAlerts recordSearches recordSites recordVideos waTextOnly"),
   ...G("security", "waysLeft unlockCodeRules blockAccessibility accessGate disableBiometricUnlock frpAccounts hideAppIcon phoneDashboard protectScreens restrictions"),
-  ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent locationEvery places reportWifi userMenu appLook dnsFilterNotifText dnsFilterNotifTitle clearSystemNotes"),
+  ...G("device", "autoUpdate freezeUpdates grayscale lockScreenMessage maxVolume neverSilent helpTexts locationEvery places reportWifi userMenu appLook dnsFilterNotifText dnsFilterNotifTitle clearSystemNotes"),
   sites: ["browser", "youtube"],
   appSiteBlocks: ["apps", "browser"],
   youtubeDns: ["youtube", "browser"],
@@ -40,7 +40,7 @@ export const KEY_GROUPS = {
 
 /** What each phone command needs. Anything not listed needs the administrator. */
 export const COMMAND_GROUPS = {
-  addTime: "time",
+  addTime: "time", endTime: "time",
   openStore: "apps", closeStore: "apps", install: "apps", uninstall: "apps", grantAll: "apps", updateApp: "apps", installApp: "apps", listSystemApps: "apps", findScreen: "apps", installHeld: "apps", dropHeld: "apps", letIn: "apps",
   lock: "device", unlock: "device", locate: "device", message: "device", ring: "device", reboot: "device", sync: "device", checkUpdates: "device", updateAgent: "device",
   screenshot: "safety", live: "safety", control: "safety",

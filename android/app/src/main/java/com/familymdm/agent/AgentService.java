@@ -868,6 +868,10 @@ public class AgentService extends Service {
                     msg = minutes + " minutes of extra time";
                     break;
                 }
+                case "endTime":
+                    ScreenTime.endGrant(this);
+                    msg = "extra time ended";
+                    break;
                 case "closeStore":
                     StoreAccess.stop(this, "from the dashboard");
                     msg = "Play Store closed";

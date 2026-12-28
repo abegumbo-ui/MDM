@@ -425,6 +425,8 @@ public class DnsFilterVpnService extends VpnService {
                 byte[] real = RealYoutube.answer(query, this);
                 if (real != null) answer = real;
             }
+            // Closed by the Wi-Fi's own filter, not by us: written down, so the dashboard can say whose doing it was.
+            if (qname != null && com.familymdm.agent.sitepolicy.WifiBlock.in(answer)) TrafficLog.byWifi(this, qname, uid, uidResolver.labelFor(uid));
             if (answer == null) return; // like a lookup that got lost on any network: the app asks again
             // Keep answers short-lived, so a rule that changes (a pause that ends, another filter level) applies within a minute
             // instead of whenever the phone's own DNS memory lets go of the old answer.

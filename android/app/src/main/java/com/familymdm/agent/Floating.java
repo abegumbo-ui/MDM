@@ -44,7 +44,7 @@ final class Floating {
 
     private static boolean limited(JSONObject cfg) {
         if (cfg == null) return false;
-        if (cfg.optInt("dailyLimit", 0) > 0 || cfg.optInt("weekendLimit", 0) > 0 || cfg.optJSONArray("dayLimits") != null) return true;
+        if (cfg.optJSONObject("today") != null || cfg.optInt("dailyLimit", 0) > 0 || cfg.optInt("weekendLimit", 0) > 0 || cfg.optJSONArray("dayLimits") != null) return true;
         for (String k : new String[]{"appLimits", "appDayLimits"}) if (cfg.optJSONObject(k) != null && cfg.optJSONObject(k).length() > 0) return true;
         return cfg.optJSONArray("groups") != null && cfg.optJSONArray("groups").length() > 0;
     }

@@ -73,7 +73,7 @@ public class UserActivity extends Screen {
         if (online && menuOn("help")) {
             android.widget.Button help = Ui.button(this, "I need help", Ui.DANGER, v -> Ui.alertDialog(this)
                     .setTitle("Ask for help?")
-                    .setMessage("This tells your parent right away and sends where the phone is. In an emergency, call the emergency number.")
+                    .setMessage("This tells your parent right away and sends where the phone is." + (HelpTexts.names(this) == null ? "" : " It also texts " + HelpTexts.names(this) + ".") + " In an emergency, call the emergency number.")
                     .setNegativeButton("Cancel", null)
                     .setPositiveButton("Send", (d, w) -> {
                         Whereabouts.sos(this);

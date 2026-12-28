@@ -91,6 +91,24 @@ final class TrafficLog {
     }
 
     static void add(Context c, String kind, String host, int uid, String appLabel, boolean blocked) {
+        add(c, kind, host, uid, appLabel, blocked, false);
+    }
+
+    private static String wifiHost;
+    private static long wifiAt;
+
+    /** The Wi-Fi's own filter closed this site. A browser asks several times over: the same one once a minute. */
+    static void byWifi(Context c, String host, int uid, String appLabel) {
+        long now = System.currentTimeMillis();
+        synchronized (LOCK) {
+            if (host.equals(wifiHost) && Math.abs(now - wifiAt) < 60_000) return;
+            wifiHost = host;
+            wifiAt = now;
+        }
+        add(c, KIND_DNS, host, uid, appLabel, false, true);
+    }
+
+    private static void add(Context c, String kind, String host, int uid, String appLabel, boolean blocked, boolean wifi) {
         ensureLoaded(c);
         try {
             JSONObject entry = new JSONObject();
@@ -100,6 +118,7 @@ final class TrafficLog {
             entry.put("uid", uid);
             entry.put("app", appLabel == null ? "" : appLabel);
             entry.put("blocked", blocked);
+            if (wifi) entry.put("wifi", true);
             synchronized (LOCK) {
                 ring.addFirst(entry);
                 while (ring.size() > MAX) ring.removeLast();

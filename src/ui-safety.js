@@ -167,13 +167,13 @@ function renderHealth(m,d){
 function renderNudityAlerts(m,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo alerts (nudity)'),
-  h('div',{class:'mute small'},'New photos are checked on the phone itself. If one may show nudity you are told when and which folder. The photo is never sent to anyone.')),
+ const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo and video alerts (nudity)'),
+  h('div',{class:'mute small'},'New photos and videos are checked on the phone itself. If one may show nudity you are told when and which folder. It is never sent to anyone.')),
   sw(c.nudityAlerts,function(on){c.nudityAlerts=on;save(on?'Photo alerts on. The phone tells the child that this is on.':'Photo alerts off.')})));
- card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new photos only, not videos, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new ones only, looks at a few moments of each video, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
  const list=(dv.nudityAlerts||[]).slice().reverse();
  if(list.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Alerts ('+list.length+')'));
-  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},'A photo that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
+  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},(x.video?'A video':'A photo')+' that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
  else if(c.nudityAlerts)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No alerts.'));
  m.append(card)}
 function renderMsgAlerts(m,dv){

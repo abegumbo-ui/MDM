@@ -100,6 +100,18 @@ final class ScreenTime {
         }
     }
 
+    /** The administrator ends the extra time early: the limits and bedtime count again. */
+    static void endGrant(Context c) {
+        if (Agent.prefs(c).getLong("timeFreeUntil", 0) <= System.currentTimeMillis()) return;
+        Agent.prefs(c).edit().remove("timeFreeUntil").apply();
+        Agent.addEvent(c, "lock", "Extra time ended (from the dashboard)");
+        soon();
+        try {
+            PolicyApplier.applyStored(c); // the site limits too
+        } catch (Exception ignored) {
+        }
+    }
+
     /** What is sent to the dashboard with each check-in: today's total and the most-used apps. */
     static JSONObject report(Context c) {
         try {
@@ -249,17 +261,8 @@ final class ScreenTime {
         saveReport(c, day, used, excluded, total, canCount);
 
         boolean free = Agent.prefs(c).getLong("timeFreeUntil", 0) > now;
-        int dailyLimit = cfg == null ? 0 : cfg.optInt("dailyLimit", 0);
-        // A different limit on chosen days (weekends), in the phone's own time.
-        int weekendLimit = cfg == null ? 0 : cfg.optInt("weekendLimit", 0);
-        if (weekendLimit > 0) {
-            org.json.JSONArray wd = cfg.optJSONArray("weekendDays");
-            int today = java.util.Calendar.getInstance().get(java.util.Calendar.DAY_OF_WEEK) - 1;
-            for (int i = 0; wd != null && i < wd.length(); i++) if (wd.optInt(i, -1) == today) dailyLimit = weekendLimit;
-        }
-        // A limit set for this day of the week wins over both (0 = no limit today).
-        int todays = dayValue(cfg == null ? null : cfg.optJSONArray("dayLimits"), dow);
-        if (todays >= 0) dailyLimit = todays;
+        // The day's own limit wins over the weekend's, which wins over the usual one; "only today" over all of them.
+        int dailyLimit = SchedulesActivity.dailyLimitToday(cfg, dow);
         JSONObject bed = bedAt(cfg, dow, mins);
         boolean bedNow = bed != null;
         int bedTo = bed == null ? -1 : minutesOf(bed.optString("to"));
