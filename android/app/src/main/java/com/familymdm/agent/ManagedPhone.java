@@ -17,6 +17,16 @@ final class ManagedPhone {
 
     private static final String TAG = "ManagedPhone";
 
+    /** What Android's "Action not allowed" box says: the parent's own words from the dashboard, or ours. */
+    static String words(Context c) {
+        return words(DayView.policy(c));
+    }
+
+    private static String words(JSONObject policy) {
+        String own = policy.optString("closedWords", "").trim();
+        return own.isEmpty() ? "This is set by your parent. You can ask in LockGuard." : own;
+    }
+
     /** With every policy; only what is not that way yet is changed. */
     static void apply(Context c, DevicePolicyManager dpm, ComponentName admin, JSONObject policy) {
         try {
@@ -29,8 +39,7 @@ final class ManagedPhone {
             Log.w(TAG, "backup: " + e);
         }
         try {
-            String own = policy.optString("closedWords", "").trim(); // the parent's own words, from the dashboard
-            String shortWords = own.isEmpty() ? "This is set by your parent. You can ask in LockGuard." : own;
+            String own = policy.optString("closedWords", "").trim(), shortWords = words(policy);
             if (!shortWords.contentEquals(String.valueOf(dpm.getShortSupportMessage(admin)))) {
                 dpm.setShortSupportMessage(admin, shortWords);
                 dpm.setLongSupportMessage(admin, !own.isEmpty() ? own : "Your parent looks after this phone with LockGuard. To ask for something, open LockGuard and tap Ask.");

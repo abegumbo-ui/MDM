@@ -818,7 +818,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (root != null) collectText(root, sb, 0);
         } catch (Exception ignored) {
         }
-        String text = sb.toString();
+        String text = sb.toString().replace(ManagedPhone.words(this), " "); // the parent's own words may name an app
         if (now0() - lastClickAt < 3000 && lastLockedTap != null) return lastLockedTap;
         // A press on a widget (Google's search bar) says which app it belongs to, not its name.
         if (now0() - lastClickAt < 3000 && lastClickPkg != null && Agent.getSet(this, "heldSuspend").contains(lastClickPkg)) return lastClickPkg;
@@ -847,6 +847,37 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName)) return true;
         // From the home screen: a locked app's shortcut or widget, unless what was pressed there was "Uninstall" (that is locked too, but no app).
         return now0() - lastClickAt < 3000 && lastClickText != null && !lastClickText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*\\b(uninstall|disable|remove|app info)\\b.*");
+    }
+
+    private long settingBoxAt;
+
+    /**
+     * Android's box about a closed setting: our page over it, which can say what Android can't (ClosedSettingActivity). Known by the words in it, which
+     * are the ones LockGuard gave Android itself (ManagedPhone.words). False when it is something else.
+     */
+    private boolean settingBox(AccessibilityEvent event) {
+        if (EmergencyUnlock.isActive(this) || SelfSetup.released) return false;
+        StringBuilder sb = new StringBuilder();
+        for (CharSequence cs : event.getText()) sb.append(cs).append(' ');
+        String ours = ManagedPhone.words(this);
+        if (sb.indexOf(ours) < 0) {
+            try {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null) collectText(root, sb, 0);
+            } catch (Exception ignored) {
+            }
+            if (sb.indexOf(ours) < 0) return false;
+        }
+        long now = now0();
+        if (now - ClosedSettingActivity.leftAt < 1500 || now - settingBoxAt < 700) return true; // being put away, or our page is on its way
+        settingBoxAt = now;
+        String screen = PartBlocker.currentScreen, title = PartBlocker.currentTitle;
+        boolean here = "com.android.settings".equals(PartBlocker.currentScreenPkg);
+        com.familymdm.agent.sitepolicy.ClosedSettings.What w = com.familymdm.agent.sitepolicy.ClosedSettings.of(
+                now - lastClickAt < 3000 ? lastClickText : null, here ? screen : null, here ? title : null);
+        Agent.addEvent(this, "restriction", "Tried to open a closed setting: " + w.name);
+        ClosedSettingActivity.show(this, w.key);
+        return true;
     }
 
     /** The app that was in front before Android's box, and the one the last press was in. */
@@ -954,7 +985,10 @@ public class BlockAccessibilityService extends AccessibilityService {
                 return;
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
-            if (!lockedByUs(event)) return;
+            if (!lockedByUs(event)) {
+                settingBox(event);
+                return;
+            }
             boolean byItself = lastClickAt == 0 || now0() - lastClickAt > 3000;
             if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", byItself
                     ? "Something tried to open a locked app by itself while " + frontBefore + " was open (the assistant is " + AssistKey.owner(this) + "): stopped, nothing shown"
@@ -969,6 +1003,8 @@ public class BlockAccessibilityService extends AccessibilityService {
             pageOverBox(null);
             return;
         }
+        // The same box as part of a page of Settings (the VPN page): no screen of its own.
+        if ("com.android.settings".equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && settingBox(event)) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !Protection.isOverlayPackage(pkg)) {
             frontBefore = pkg;
             boxInFront = false; // another screen came in its place
