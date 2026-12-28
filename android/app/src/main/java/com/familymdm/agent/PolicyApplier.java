@@ -1621,6 +1621,16 @@ final class PolicyApplier {
             } catch (Exception ignored) {
             }
         }
+        // Apps frozen by holdSuspended (locked apps, schedule/time-limit locks, the store) were suspended directly through
+        // Android, not through a restriction: clearing restrictions above does nothing for them, so wake them up here too.
+        Set<String> held = Agent.getSet(c, "heldSuspend");
+        if (!held.isEmpty()) {
+            try {
+                dpm.setPackagesSuspended(admin, held.toArray(new String[0]), false);
+            } catch (Exception ignored) {
+            }
+            Agent.putSet(c, "heldSuspend", new HashSet<>());
+        }
         if (Agent.prefs(c).getBoolean("dnsFilterApplied", false)) {
             try {
                 dpm.setAlwaysOnVpnPackage(admin, null, false);
