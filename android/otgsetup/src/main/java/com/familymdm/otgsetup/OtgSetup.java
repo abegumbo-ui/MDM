@@ -247,6 +247,10 @@ final class OtgSetup {
 
             String owner = Parse.deviceOwner(shell("dumpsys device_policy"));
             boolean ownerIsUs = owner.equals(PACKAGE);
+            if (!owner.isEmpty() && !ownerIsUs && dryRun) {
+                log.line("PROBLEM: '" + owner + "' manages that phone now. Only one app can, so it has to be removed first. Nothing was changed.");
+                return false;
+            }
             if (!owner.isEmpty() && !ownerIsUs) {
                 log.line("That phone was managed by '" + owner + "'. Trying to take over...");
                 if (!clearPreviousOwner(owner, sdk)) {

@@ -4,6 +4,7 @@ import android.content.Context;
 import android.net.nsd.NsdManager;
 import android.net.nsd.NsdServiceInfo;
 import android.os.Build;
+import android.util.Log;
 
 import org.bouncycastle.asn1.x500.X500Name;
 import org.bouncycastle.cert.jcajce.JcaX509CertificateConverter;
@@ -33,7 +34,9 @@ import java.util.Collections;
 import java.util.Date;
 import java.util.HashSet;
 import java.util.List;
+import java.util.Map;
 import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.ExecutionException;
 import java.util.concurrent.ExecutorService;
@@ -41,6 +44,8 @@ import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 
 import io.github.muntashirakon.adb.AbsAdbConnectionManager;
 import io.github.muntashirakon.adb.AdbPairingRequiredException;
@@ -60,6 +65,8 @@ import io.github.muntashirakon.adb.AdbStream;
 final class WifiLink implements Link {
     static final String PAIRING = "_adb-tls-pairing._tcp.";
     static final String CONNECT = "_adb-tls-connect._tcp.";
+
+    private static final String TAG = "PhoneSetup";
 
     private final Manager adb;
 
@@ -145,18 +152,42 @@ final class WifiLink implements Link {
         return out;
     }
 
+    /** Which announcement is wanted: `host` only that address, `name` only that announced name (null: any). */
+    static final class Want {
+        final String host, name;
+        final boolean self;
+
+        private Want(String host, String name, boolean self) {
+            this.host = host;
+            this.name = name;
+            this.self = self;
+        }
+
+        static Want thisPhone() {
+            return new Want(null, null, true);
+        }
+
+        static Want otherPhone(String host) {
+            return new Want(host, null, false);
+        }
+
+        static Want named(String name) {
+            return new Want(null, name, false);
+        }
+    }
+
     /**
-     * Listens on the Wi-Fi for up to `seconds` for phones announcing `type`. `wantHost`: only that address (null: any).
-     * `self`: only this phone's own announcement. Returns what was found (empty when nothing answered in time).
+     * Listens on the Wi-Fi for up to `seconds` for phones announcing `type`, or until `stop` says so.
+     * Returns what was found (empty when nothing answered in time).
      */
-    static List<Found> discover(Context c, String type, String wantHost, boolean self, int seconds) {
+    static List<Found> discover(Context c, String type, Want want, int seconds, java.util.function.BooleanSupplier stop) throws IOException {
         NsdManager nsd = (NsdManager) c.getSystemService(Context.NSD_SERVICE);
-        List<NsdServiceInfo> seen = Collections.synchronizedList(new ArrayList<>());
-        CountDownLatch firstSeen = new CountDownLatch(1);
+        Map<String, NsdServiceInfo> seen = new ConcurrentHashMap<>();
+        AtomicInteger failed = new AtomicInteger();
         NsdManager.DiscoveryListener l = new NsdManager.DiscoveryListener() {
             @Override
             public void onStartDiscoveryFailed(String t, int e) {
-                firstSeen.countDown();
+                failed.set(e == 0 ? -1 : e);
             }
 
             @Override
@@ -173,78 +204,77 @@ final class WifiLink implements Link {
 
             @Override
             public void onServiceFound(NsdServiceInfo s) {
-                seen.add(s);
-                firstSeen.countDown();
+                Log.i(TAG, "found " + type + " " + s.getServiceName());
+                seen.put(s.getServiceName(), s);
             }
 
             @Override
             public void onServiceLost(NsdServiceInfo s) {
+                seen.remove(s.getServiceName());
             }
         };
         List<Found> out = new ArrayList<>();
-        Set<String> own = self ? ownAddresses() : null;
+        Set<String> own = ownAddresses();
         long end = System.currentTimeMillis() + seconds * 1000L;
+        nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l);
         try {
-            nsd.discoverServices(type, NsdManager.PROTOCOL_DNS_SD, l);
-            // Wait for announcements, resolving each one into an address and port as it comes.
-            int done = 0;
-            while (System.currentTimeMillis() < end) {
-                firstSeen.await(500, TimeUnit.MILLISECONDS);
-                List<NsdServiceInfo> now;
-                synchronized (seen) {
-                    now = new ArrayList<>(seen.subList(done, seen.size()));
-                }
-                for (NsdServiceInfo s : now) {
-                    done++;
+            while (out.isEmpty() && System.currentTimeMillis() < end && !stop.getAsBoolean()) {
+                if (failed.get() != 0) throw new IOException("Android could not search the Wi-Fi (error " + failed.get() + "). Turn Wi-Fi off and on, and try again.");
+                Thread.sleep(300);
+                // Every phone still announced is asked again on each round: the first answer often gets lost on the Wi-Fi.
+                for (NsdServiceInfo s : new ArrayList<>(seen.values())) {
+                    if (want.name != null && !want.name.equals(s.getServiceName())) continue;
                     Found f = resolve(nsd, s);
                     if (f == null) continue;
-                    if (wantHost != null && !wantHost.equals(f.host)) continue;
-                    if (self && !own.contains(f.host)) continue;
-                    if (self) f = new Found("127.0.0.1", f.port); // this phone talks to itself
-                    out.add(f);
+                    if (want.host != null && !want.host.equals(f.host)) continue;
+                    if (want.self != own.contains(f.host)) continue;
+                    out.add(want.self ? new Found("127.0.0.1", f.port) : f);
                 }
-                if (!out.isEmpty()) break;
             }
-        } catch (InterruptedException ignored) {
+        } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-        } catch (Exception ignored) {
         } finally {
             try {
                 nsd.stopServiceDiscovery(l);
             } catch (Exception ignored) {
             }
         }
+        Log.i(TAG, type + ": " + out.size() + " usable of " + seen.size() + " announced");
         return out;
     }
 
     @SuppressWarnings("deprecation")
     private static Found resolve(NsdManager nsd, NsdServiceInfo s) throws InterruptedException {
-        final Found[] r = new Found[1];
+        AtomicReference<Found> r = new AtomicReference<>();
         CountDownLatch done = new CountDownLatch(1);
         nsd.resolveService(s, new NsdManager.ResolveListener() {
             @Override
             public void onResolveFailed(NsdServiceInfo i, int e) {
+                Log.i(TAG, "no address for " + i.getServiceName() + " (error " + e + ")");
                 done.countDown();
             }
 
             @Override
             public void onServiceResolved(NsdServiceInfo i) {
-                InetAddress a = i.getHost();
-                if (a instanceof Inet4Address) r[0] = new Found(a.getHostAddress(), i.getPort());
+                List<InetAddress> all = Build.VERSION.SDK_INT >= 34 ? i.getHostAddresses() : Collections.singletonList(i.getHost());
+                for (InetAddress a : all)
+                    if (a instanceof Inet4Address) r.set(new Found(a.getHostAddress(), i.getPort()));
+                Log.i(TAG, i.getServiceName() + " is at " + all + " port " + i.getPort());
                 done.countDown();
             }
         });
         done.await(5, TimeUnit.SECONDS);
-        return r[0];
+        return r.get();
     }
-
     // ---------------- pairing and connecting ----------------
 
     /** Pairs with the code that phone shows. Throws with a plain message when the code or the port was wrong. */
     static void pair(Context c, String host, int port, String code) throws Exception {
         try {
-            new Manager(c.getApplicationContext()).pair(host, port, code.trim());
+            if (!new Manager(c.getApplicationContext()).pair(host, port, code.trim())) throw new IOException("the phone said no");
+            Log.i(TAG, "paired with " + host + ":" + port);
         } catch (Exception e) {
+            Log.w(TAG, "pairing with " + host + ":" + port + " failed", e);
             throw new IOException("Pairing did not work (" + (e.getMessage() == null ? e.getClass().getSimpleName() : e.getMessage())
                     + "). Check the code, keep the 'Pair with code' window open on that phone, and try again.");
         }
@@ -258,9 +288,30 @@ final class WifiLink implements Link {
         } catch (AdbPairingRequiredException e) {
             throw new IOException("That phone is not paired with this app yet: pair it first with the 6-digit code.");
         }
+        Log.i(TAG, "connected to " + host + ":" + port);
         return new WifiLink(m);
     }
 
+    /**
+     * Connects right after pairing. The phone can take a while to announce its connection, and changes the port when
+     * Wireless debugging restarts, so it is looked up again before every try.
+     */
+    static WifiLink connectPaired(Context c, Want want, java.util.function.BooleanSupplier stop) throws Exception {
+        Exception last = null;
+        long end = System.currentTimeMillis() + 60_000L;
+        while (System.currentTimeMillis() < end && !stop.getAsBoolean()) {
+            for (Found f : discover(c, CONNECT, want, 15, stop)) {
+                try {
+                    return connect(c, f.host, f.port);
+                } catch (Exception e) {
+                    Log.w(TAG, "connecting to " + f.host + ":" + f.port + " failed", e);
+                    last = e;
+                }
+            }
+            Thread.sleep(1000);
+        }
+        throw last != null ? last : new IOException("Paired, but the phone is not answering. Check that Wireless debugging is still on, and try again.");
+    }
     // ---------------- Link ----------------
 
     private static final ExecutorService OPENER = Executors.newCachedThreadPool();
@@ -289,9 +340,24 @@ final class WifiLink implements Link {
 
     @Override
     public String shell(String cmd) throws Exception {
-        try (AdbStream s = open("shell:" + cmd)) {
-            return readAll(s.openInputStream());
+        Exception last = null;
+        for (int attempt = 0; attempt < 2; attempt++) {
+            AdbStream s = open("shell:" + cmd);
+            Future<String> f = OPENER.submit(() -> readAll(s.openInputStream()));
+            try {
+                return f.get(25, TimeUnit.SECONDS);
+            } catch (TimeoutException slow) {
+                Log.w(TAG, "no end to: " + cmd);
+                f.cancel(true);
+                last = new IOException("The phone stopped answering.");
+            } finally {
+                OPENER.submit(() -> {
+                    s.close(); // can itself wait on a connection that is gone
+                    return null;
+                });
+            }
         }
+        throw last;
     }
 
     @Override

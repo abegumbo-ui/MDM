@@ -12,6 +12,7 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
@@ -32,6 +33,10 @@ import android.widget.LinearLayout;
 import android.widget.ProgressBar;
 import android.widget.ScrollView;
 import android.widget.TextView;
+
+import com.google.zxing.BarcodeFormat;
+import com.google.zxing.common.BitMatrix;
+import com.google.zxing.qrcode.QRCodeWriter;
 
 import java.util.List;
 import java.util.concurrent.SynchronousQueue;
@@ -75,7 +80,10 @@ public class MainActivity extends Activity {
     private String lastProblem;
 
     private volatile OtgSetup running;
-    private volatile boolean busy;
+    private volatile boolean busy, stopWaiting; // stopWaiting: Back was pressed while waiting for a phone to pair
+    private boolean byCode; // pair with the 6 digits instead of the QR code
+    private LinearLayout qrCard, codeCard;
+    private ImageView qrView;
     private String pendingMode; // "setup", "check" or "restore", while the USB permission question is open
     /** The code typed into the notification reaches the waiting setup through here. */
     private final SynchronousQueue<String> typedCode = new SynchronousQueue<>();
@@ -84,12 +92,9 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         usb = (UsbManager) getSystemService(Context.USB_SERVICE);
-        getWindow().setStatusBarColor(BG);
+        getWindow().setStatusBarColor(ACCENT);
         getWindow().setNavigationBarColor(BG);
-        SelfUpdate.check(this, s -> runOnUiThread(() -> android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()));
-        if (Build.VERSION.SDK_INT >= 26)
-            getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+        if (Build.VERSION.SDK_INT >= 26) getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
         frame = new FrameLayout(this);
         frame.setBackgroundColor(BG);
         setContentView(frame);
@@ -108,6 +113,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         super.onDestroy();
         unregisterReceiver(receiver);
+        stopWaiting = true;
         OtgSetup r = running;
         if (r != null) r.abort();
         cancelNote();
@@ -115,8 +121,9 @@ public class MainActivity extends Activity {
 
     @Override
     public void onBackPressed() {
-        if (method != null && !busy) showHome();
-        else if (method == null) super.onBackPressed();
+        if (busy) stopWaiting = true;
+        else if (method != null) showHome();
+        else super.onBackPressed();
     }
 
     // ---------------- little building blocks ----------------
@@ -323,24 +330,21 @@ public class MainActivity extends Activity {
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
 
-        // Top: big accent banner with shield and name
-        LinearLayout banner = new LinearLayout(this);
-        banner.setOrientation(LinearLayout.VERTICAL);
-        banner.setGravity(Gravity.CENTER);
-        banner.setPadding(dp(32), dp(48), dp(32), dp(32));
-        banner.setBackground(gradient(ACCENT, ACCENT_END, 0));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(dp(20), dp(12), dp(20), dp(12));
+        bar.setBackground(gradient(ACCENT, ACCENT_END, 0));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_shield);
         logo.setImageTintList(ColorStateList.valueOf(Color.WHITE));
-        banner.addView(logo, new LinearLayout.LayoutParams(dp(64), dp(64)));
-        TextView brand = text("LockGuard", 26, Color.WHITE, true);
-        brand.setGravity(Gravity.CENTER);
-        banner.addView(brand, wide(10, 0));
-        TextView tagline = text("Phone setup", 15, 0xBBFFFFFF, false);
-        tagline.setGravity(Gravity.CENTER);
-        banner.addView(tagline, wide(2, 0));
-        root.addView(banner);
-
+        bar.addView(logo, new LinearLayout.LayoutParams(dp(26), dp(26)));
+        TextView brand = text("LockGuard", 19, Color.WHITE, true);
+        brand.setPadding(dp(10), 0, dp(8), 0);
+        bar.addView(brand);
+        bar.addView(text("Phone setup", 14, 0xCCFFFFFF, false));
+        root.addView(bar);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
         // Enrollment code — compact row under the banner
         LinearLayout codeRow = new LinearLayout(this);
         codeRow.setOrientation(LinearLayout.VERTICAL);
@@ -348,7 +352,7 @@ public class MainActivity extends Activity {
         TextView codeLabel = text("Enrollment code", 14, MUTED, true);
         codeRow.addView(codeLabel);
         code = new EditText(this);
-        code.setHint("Optional — paste or type your code");
+        code.setHint("Optional");
         code.setSingleLine(true);
         code.setTextSize(18);
         code.setTextColor(TEXT);
@@ -369,12 +373,12 @@ public class MainActivity extends Activity {
         });
         codeRow.addView(moreLink);
         codeRow.addView(more);
-        root.addView(codeRow);
+        page.addView(codeRow);
 
         // Section title
         TextView how = text("How are you connecting?", 18, TEXT, true);
-        how.setPadding(dp(24), dp(24), dp(24), dp(12));
-        root.addView(how);
+        how.setPadding(dp(24), dp(18), dp(24), dp(10));
+        page.addView(how);
 
         // Three big buttons — each is a tall card, not a row
         LinearLayout buttons = new LinearLayout(this);
@@ -384,12 +388,13 @@ public class MainActivity extends Activity {
         boolean android11 = Build.VERSION.SDK_INT >= 30, host = getPackageManager().hasSystemFeature("android.hardware.usb.host");
         buttons.addView(bigOption(R.drawable.ic_phone, "This phone", "Set up over Wi-Fi debugging",
                 android11 ? null : "Needs Android 11+", SELF), wide(0, 0));
-        buttons.addView(bigOption(R.drawable.ic_wifi, "Wi-Fi", "From another phone on the same network",
+        buttons.addView(bigOption(R.drawable.ic_wifi, "Wi-Fi", "Set up another phone on the same Wi-Fi",
                 null, WIFI), wide(12, 0));
-        buttons.addView(bigOption(R.drawable.ic_usb, "USB cable", "From another phone with a cable",
+        buttons.addView(bigOption(R.drawable.ic_usb, "USB cable", "Set up another phone with a cable",
                 host ? null : "No cable adapter", CABLE), wide(12, 0));
 
-        root.addView(scroller(buttons), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        page.addView(buttons);
+        root.addView(scroller(page), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
     }
 
@@ -398,7 +403,7 @@ public class MainActivity extends Activity {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(dp(20), dp(22), dp(16), dp(22));
+        card.setPadding(dp(16), dp(14), dp(14), dp(14));
         card.setBackground(round(CARD, 16, BORDER));
         card.setElevation(dp(2));
         if (notHere == null) {
@@ -488,9 +493,7 @@ public class MainActivity extends Activity {
                 "Pull down the notification from this app, type the 6-digit code and tap Send. Leave the code window open while you do."};
         else if (WIFI.equals(which)) list = new String[]{
                 "Put both phones on the same Wi-Fi.",
-                "On the other phone, turn on Developer options (tap Build number 7 times) and Wireless debugging.",
-                "On the other phone, tap 'Pair device with pairing code' and type what it shows below.",
-                "Paired once already? Only the address is needed."};
+                "On the other phone, open Developer options and turn on Wireless debugging."};
         else list = new String[]{
                 "On the other phone, turn on Developer options (tap Build number 7 times) and USB debugging.",
                 "Join the phones with a USB cable and an OTG adapter on THIS phone.",
@@ -498,17 +501,61 @@ public class MainActivity extends Activity {
         for (int i = 0; i < list.length; i++) steps.addView(step(i + 1, list[i]), wide(i == 0 ? 14 : 12, 0));
         body.addView(steps, wide(0, 0));
 
+        TextView other = null;
         if (WIFI.equals(which)) {
-            LinearLayout f = card();
-            f.addView(text("The other phone", 16, TEXT, true));
-            pairAt = field("IP address & port", "192.168.1.23:37123", f, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-            pairCode = field("Wi-Fi pairing code", "6 digits", f, InputType.TYPE_CLASS_NUMBER);
-            connectPort = field("Connection port (optional)", "Found by itself", f, InputType.TYPE_CLASS_NUMBER);
-            body.addView(f, wide(12, 0));
-        }
+            byCode = false;
+            qrCard = card();
+            qrCard.setVisibility(View.GONE);
+            qrCard.setKeepScreenOn(true);
+            qrCard.addView(text("Scan this with the other phone", 16, TEXT, true));
+            qrCard.addView(text("On its Wireless debugging screen, tap 'Pair device with QR code' and point it here.", 14, MUTED, false), wide(4, 12));
+            qrView = new ImageView(this);
+            qrView.setAdjustViewBounds(true);
+            LinearLayout.LayoutParams qp = new LinearLayout.LayoutParams(dp(230), dp(230));
+            qp.gravity = Gravity.CENTER_HORIZONTAL;
+            qrCard.addView(qrView, qp);
+            body.addView(qrCard, wide(12, 0));
 
-        primary = primaryButton(SELF.equals(which) ? "Set up this phone" : "Set up the other phone", v -> go("setup"));
+            codeCard = card();
+            codeCard.setVisibility(View.GONE);
+            codeCard.addView(text("Pair with a code", 16, TEXT, true));
+            codeCard.addView(text("On the other phone, tap 'Pair device with pairing code'. Type the 6 digits here and leave that window open.", 14, MUTED, false), wide(4, 0));
+            pairCode = field("6-digit code", "123456", codeCard, InputType.TYPE_CLASS_NUMBER);
+            LinearLayout byHand = new LinearLayout(this);
+            byHand.setOrientation(LinearLayout.VERTICAL);
+            byHand.setVisibility(View.GONE);
+            pairAt = field("Address in the code window", "192.168.1.23:37123", byHand, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+            connectPort = field("Port on the main Wireless debugging screen", "The number after the colon", byHand, InputType.TYPE_CLASS_NUMBER);
+            TextView handLink = text("Phone not found? Type its address", 13, ACCENT, true);
+            handLink.setPadding(0, dp(12), 0, dp(4));
+            handLink.setOnClickListener(v -> {
+                byHand.setVisibility(View.VISIBLE);
+                handLink.setVisibility(View.GONE);
+            });
+            codeCard.addView(handLink);
+            codeCard.addView(byHand);
+            body.addView(codeCard, wide(12, 0));
+
+            TextView swap = text("Use a 6-digit code instead", 14, ACCENT, true);
+            swap.setPadding(dp(4), dp(14), dp(4), dp(4));
+            swap.setOnClickListener(v -> {
+                if (busy) return;
+                byCode = !byCode;
+                codeCard.setVisibility(byCode ? View.VISIBLE : View.GONE);
+                primary.setText(byCode ? "Connect" : "Show QR code");
+                swap.setText(byCode ? "Use a QR code instead" : "Use a 6-digit code instead");
+            });
+            other = swap;
+        }
+        primary = primaryButton(SELF.equals(which) ? "Set up this phone" : WIFI.equals(which) ? "Show QR code" : "Set up the other phone", v -> go("setup"));
         body.addView(primary, wide(18, 0));
+        if (other != null) {
+            other.setGravity(Gravity.CENTER);
+            body.addView(other, wide(0, 0));
+        }
+        LinearLayout extra = new LinearLayout(this);
+        extra.setOrientation(LinearLayout.VERTICAL);
+        extra.setVisibility(View.GONE);
         LinearLayout row = new LinearLayout(this);
         checkBtn = quietButton("Only check", v -> go("check"));
         backBtn = quietButton("Put things back", v -> go("restore"));
@@ -517,9 +564,18 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         half2.leftMargin = dp(10);
         row.addView(backBtn, half2);
-        body.addView(row, wide(8, 0));
+        extra.addView(row, wide(8, 0));
         TextView hint = text("'Only check' changes nothing. 'Put things back' restores anything a setup left off.", 12, MUTED, false);
-        body.addView(hint, wide(8, 0));
+        extra.addView(hint, wide(8, 0));
+        TextView moreLink = text("More", 14, MUTED, true);
+        moreLink.setGravity(Gravity.CENTER);
+        moreLink.setPadding(0, dp(12), 0, dp(12));
+        moreLink.setOnClickListener(v -> {
+            extra.setVisibility(View.VISIBLE);
+            moreLink.setVisibility(View.GONE);
+        });
+        body.addView(moreLink, wide(0, 0));
+        body.addView(extra, wide(0, 0));
 
         statusCard = card();
         statusCard.setVisibility(View.GONE);
@@ -595,6 +651,7 @@ public class MainActivity extends Activity {
 
     /** One line from the steps: goes into the details, and the newest one is shown in plain words. */
     private void log(String line) {
+        android.util.Log.i("PhoneSetup", line);
         runOnUiThread(() -> {
             if (logView == null) return;
             statusCard.setVisibility(View.VISIBLE);
@@ -744,7 +801,7 @@ public class MainActivity extends Activity {
         run(mode, log -> {
             // Already paired and Wireless debugging on: just connect.
             log.line("Looking for this phone's Wireless debugging...");
-            List<WifiLink.Found> conn = WifiLink.discover(app, WifiLink.CONNECT, null, true, 4);
+            List<WifiLink.Found> conn = WifiLink.discover(app, WifiLink.CONNECT, WifiLink.Want.thisPhone(), 4, () -> stopWaiting);
             if (!conn.isEmpty()) {
                 try {
                     return WifiLink.connect(app, conn.get(0).host, conn.get(0).port);
@@ -759,23 +816,26 @@ public class MainActivity extends Activity {
             } catch (Exception ignored) {
             }
             typedCode.clear();
-            String typed = typedCode.poll(5, TimeUnit.MINUTES);
+            String typed = null;
+            for (int i = 0; i < 300 && typed == null && !stopWaiting; i++) typed = typedCode.poll(1, TimeUnit.SECONDS);
+            if (stopWaiting) {
+                cancelNote();
+                throw new java.io.IOException("Stopped. Nothing was changed.");
+            }
             if (typed == null) {
                 cancelNote();
                 throw new java.io.IOException("No pairing code was typed within 5 minutes. Press the button to try again.");
             }
             log.line("Pairing...");
-            List<WifiLink.Found> pair = WifiLink.discover(app, WifiLink.PAIRING, null, true, 15);
+            List<WifiLink.Found> pair = WifiLink.discover(app, WifiLink.PAIRING, WifiLink.Want.thisPhone(), 30, () -> stopWaiting);
             if (pair.isEmpty()) {
                 note("The pairing window was not found. Keep it open and try again.", false);
                 throw new java.io.IOException("The pairing window was not found. Keep 'Pair device with pairing code' open, make sure Wi-Fi is on, and try again.");
             }
             WifiLink.pair(app, pair.get(0).host, pair.get(0).port, typed);
             log.line("OK  Paired.");
-            conn = WifiLink.discover(app, WifiLink.CONNECT, null, true, 15);
-            if (conn.isEmpty()) throw new java.io.IOException("Paired, but Wireless debugging is not answering. Check it is still on and try again.");
             note("Paired. Setting up this phone...", false);
-            return WifiLink.connect(app, conn.get(0).host, conn.get(0).port);
+            return WifiLink.connectPaired(app, WifiLink.Want.thisPhone(), () -> stopWaiting);
         });
     }
 
@@ -814,47 +874,106 @@ public class MainActivity extends Activity {
     // ---------------- another phone over Wi-Fi ----------------
 
     private void startWifi(String mode) {
+        if ("restore".equals(mode)) startWifiAgain(mode);
+        else if (byCode) startWifiCode(mode);
+        else startWifiQr(mode);
+    }
+
+    /** Putting things back happens on a phone that was paired already, so there is nothing to scan or type. */
+    private void startWifiAgain(String mode) {
         final Context app = getApplicationContext();
-        final String at = pairAt.getText().toString().trim(), typed = pairCode.getText().toString().trim(), cp = connectPort.getText().toString().trim();
-        final String host = at.contains(":") ? at.substring(0, at.lastIndexOf(':')) : at;
-        if (!host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
-            say(false, "Type the other phone's address", "It is shown in its 'Pair with code' window, like 192.168.1.23:37123.");
-            return;
-        }
         run(mode, log -> {
-            int port = cp.matches("[0-9]{2,5}") ? Integer.parseInt(cp) : -1;
-            if (port < 0) {
-                log.line("Looking for " + host + " on the Wi-Fi...");
-                List<WifiLink.Found> conn = WifiLink.discover(app, WifiLink.CONNECT, host, false, 6);
-                if (!conn.isEmpty()) port = conn.get(0).port;
-            }
-            if (port > 0) {
-                try {
-                    return WifiLink.connect(app, host, port);
-                } catch (Exception e) {
-                    if (typed.isEmpty()) throw e;
-                    log.line("Not paired yet: pairing first.");
-                }
-            }
-            if (typed.isEmpty() || !at.contains(":")) throw new java.io.IOException("Type the address with its port and the 6-digit code from the other phone's 'Pair with code' window.");
-            int pairPort = Integer.parseInt(at.substring(at.lastIndexOf(':') + 1));
-            log.line("Pairing with " + host + "...");
-            WifiLink.pair(app, host, pairPort, typed);
-            log.line("OK  Paired with " + host + ".");
-            if (port < 0) {
-                List<WifiLink.Found> conn = WifiLink.discover(app, WifiLink.CONNECT, host, false, 15);
-                if (conn.isEmpty()) throw new java.io.IOException("Paired, but the other phone's connection port was not found. Type the port shown under 'IP address & Port' on its Wireless debugging screen and try again.");
-                port = conn.get(0).port;
-            }
-            return WifiLink.connect(app, host, port);
+            log.line("Looking for the other phone on the Wi-Fi...");
+            return WifiLink.connectPaired(app, WifiLink.Want.otherPhone(null), () -> stopWaiting);
         });
     }
 
+    private static String random(int length) {
+        String from = "abcdefghijkmnpqrstuvwxyzABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+        java.security.SecureRandom r = new java.security.SecureRandom();
+        StringBuilder b = new StringBuilder();
+        for (int i = 0; i < length; i++) b.append(from.charAt(r.nextInt(from.length())));
+        return b.toString();
+    }
+
+    private static Bitmap qr(String s) throws com.google.zxing.WriterException {
+        BitMatrix m = new QRCodeWriter().encode(s, BarcodeFormat.QR_CODE, 600, 600);
+        int w = m.getWidth(), h = m.getHeight();
+        int[] px = new int[w * h];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) px[y * w + x] = m.get(x, y) ? Color.BLACK : Color.WHITE;
+        return Bitmap.createBitmap(px, w, h, Bitmap.Config.ARGB_8888);
+    }
+
+    /** The phone that scans the code announces itself on the Wi-Fi under the name in it, so it cannot be mixed up with another one. */
+    private void startWifiQr(String mode) {
+        final Context app = getApplicationContext();
+        final String name = "lockguard-" + random(10), password = random(12);
+        final LinearLayout shown = qrCard;
+        final ScrollView scroll = pageScroll;
+        try {
+            qrView.setImageBitmap(qr("WIFI:T:ADB;S:" + name + ";P:" + password + ";;"));
+        } catch (com.google.zxing.WriterException e) {
+            say(false, "The QR code could not be made", "Use the 6-digit code instead.");
+            return;
+        }
+        shown.setVisibility(View.VISIBLE);
+        run(mode, log -> {
+            List<WifiLink.Found> pair;
+            try {
+                log.line("Waiting for the other phone to scan the QR code...");
+                runOnUiThread(() -> scroll.postDelayed(() -> scroll.smoothScrollTo(0, shown.getTop()), 150));
+                pair = WifiLink.discover(app, WifiLink.PAIRING, WifiLink.Want.named(name), 180, () -> stopWaiting);
+            } finally {
+                runOnUiThread(() -> shown.setVisibility(View.GONE));
+            }
+            if (stopWaiting) throw new java.io.IOException("Stopped. Nothing was changed.");
+            if (pair.isEmpty()) throw new java.io.IOException("No phone scanned the QR code. Check that both phones are on the same Wi-Fi, or use the 6-digit code.");
+            String host = pair.get(0).host;
+            log.line("Pairing with " + host + "...");
+            WifiLink.pair(app, host, pair.get(0).port, password);
+            log.line("OK  Paired. Connecting...");
+            return WifiLink.connectPaired(app, WifiLink.Want.otherPhone(host), () -> stopWaiting);
+        });
+    }
+
+    private void startWifiCode(String mode) {
+        final Context app = getApplicationContext();
+        final String typed = pairCode.getText().toString().replaceAll("\\s", ""), cp = connectPort.getText().toString().trim();
+        final String[] at = pairAt.getText().toString().trim().split("[^0-9.]+");
+        final String host = at[0].isEmpty() ? null : at[0];
+        final int pairPort = at.length > 1 && at[1].matches("[0-9]{2,5}") ? Integer.parseInt(at[1]) : -1;
+        if (host != null && !host.matches("[0-9]{1,3}(\\.[0-9]{1,3}){3}")) {
+            say(false, "Check the address", "It should look like 192.168.1.23:37123. Or leave it empty, and the phone is looked for.");
+            return;
+        }
+        if (!typed.matches("[0-9]{6}")) {
+            say(false, "Type the 6-digit code", "It is in the other phone's 'Pair device with pairing code' window.");
+            return;
+        }
+        run(mode, log -> {
+            List<WifiLink.Found> pair;
+            if (host != null && pairPort > 0) pair = java.util.Collections.singletonList(new WifiLink.Found(host, pairPort));
+            else {
+                log.line("Looking for the other phone on the Wi-Fi...");
+                pair = WifiLink.discover(app, WifiLink.PAIRING, WifiLink.Want.otherPhone(host), 30, () -> stopWaiting);
+            }
+            if (stopWaiting) throw new java.io.IOException("Stopped. Nothing was changed.");
+            if (pair.isEmpty()) throw new java.io.IOException("The other phone was not found. Keep its code window open, check that both phones are on the same Wi-Fi, or type its address.");
+            if (pair.size() > 1) throw new java.io.IOException("More than one phone is showing a pairing code. Close it on the others and try again.");
+            String to = pair.get(0).host;
+            log.line("Pairing with " + to + "...");
+            WifiLink.pair(app, to, pair.get(0).port, typed);
+            log.line("OK  Paired. Connecting...");
+            if (cp.matches("[0-9]{2,5}")) return WifiLink.connect(app, to, Integer.parseInt(cp));
+            return WifiLink.connectPaired(app, WifiLink.Want.otherPhone(to), () -> stopWaiting);
+        });
+    }
     // ---------------- running ----------------
 
     private void run(final String mode, final Link.Opener opener) {
         if (busy) return;
         busy = true;
+        stopWaiting = false;
         final String c = code.getText().toString().trim(), s = server.getText().toString().trim();
         setButtons(false);
         working();
