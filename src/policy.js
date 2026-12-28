@@ -1491,6 +1491,12 @@ export function normalizeConfig(input) {
     blockWaChannels: c.blockWaChannels === true,
     // The AI inside chat apps (Gemini in Google Messages, Meta AI in WhatsApp). Not set: closed when the kind "AI chats" is closed.
     blockChatAi: typeof c.blockChatAi === "boolean" ? c.blockChatAi : null,
+    // Keyboard: block the search / GIF / sticker panels inside Gboard.
+    blockGboardSearch: c.blockGboardSearch === true,
+    // Play Store: "open" (no restriction), "noPaid" (block paid apps), "noInstall" (block all installs).
+    storeControl: ["noPaid", "noInstall"].includes(c.storeControl) ? c.storeControl : "open",
+    // Force SafeSearch on Google in every browser the accessibility service can read.
+    safesearch: c.safesearch === true,
     // WhatsApp for text and calls only: its photo / video / voice-message servers are blocked (see WA_MEDIA_HOSTS).
     waTextOnly: c.waTextOnly === true,
     // Message alerts: worrying words in chats on the screen (and in texts) are sent to the parent. The child is told.
@@ -1941,6 +1947,9 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockWaStatus = cfg.blockWaStatus;
   out.blockWaChannels = cfg.blockWaChannels;
   if (chatAiClosed(cfg)) out.blockChatAi = true;
+  if (cfg.blockGboardSearch) out.blockGboardSearch = true;
+  if (cfg.storeControl !== "open") out.storeControl = cfg.storeControl;
+  if (cfg.safesearch) out.safesearch = true;
   if (cfg.waTextOnly) out.dnsBlocklist = [...new Set([...(out.dnsBlocklist || []), ...WA_MEDIA_HOSTS])];
   out.messageAlerts = cfg.messageAlerts;
   out.blockedParts = cfg.blockedParts;
@@ -2069,6 +2078,9 @@ export function summarizeConfigChange(before, after) {
   if ((before.locationEvery || 0) !== (after.locationEvery || 0)) lines.push("Location history: " + (after.locationEvery ? "every " + after.locationEvery + " minutes" : "off"));
   if (JSON.stringify(before.filterSkipApps || []) !== JSON.stringify(after.filterSkipApps || [])) lines.push("Apps not filtered: " + (after.filterSkipApps || []).length);
   if (!!before.blockWaStatus !== !!after.blockWaStatus) lines.push("WhatsApp Status: " + (after.blockWaStatus ? "closed" : "allowed"));
+  if (!!before.blockGboardSearch !== !!after.blockGboardSearch) lines.push("Keyboard search and GIFs: " + (after.blockGboardSearch ? "blocked" : "allowed"));
+  if ((before.storeControl || "open") !== (after.storeControl || "open")) lines.push("Play Store: " + ({ open: "no restriction", noPaid: "free apps only", noInstall: "no installing" }[after.storeControl || "open"]));
+  if (!!before.safesearch !== !!after.safesearch) lines.push("SafeSearch on Google: " + (after.safesearch ? "forced" : "off"));
   if (JSON.stringify(before.blockedParts || []) !== JSON.stringify(after.blockedParts || [])) lines.push("Blocked parts of apps: " + (after.blockedParts || []).length);
   if (JSON.stringify(before.blockedComponents || []) !== JSON.stringify(after.blockedComponents || [])) lines.push("Blocked app screens (by name of the screen): " + (after.blockedComponents || []).length);
   if (JSON.stringify(before.blockedScreens || []) !== JSON.stringify(after.blockedScreens || [])) lines.push("Blocked whole screens of apps: " + (after.blockedScreens || []).length);

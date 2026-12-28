@@ -12,14 +12,18 @@ public final class ChatAi {
     public static final String MESSAGES = "com.google.android.apps.messaging";
 
     private final boolean google;
+    private final String pkgName;
     private boolean named, writing, sure;
 
     public ChatAi(String pkg) {
         google = MESSAGES.equals(pkg);
+        pkgName = pkg;
     }
 
     public static boolean has(String pkg) {
-        return MESSAGES.equals(pkg) || pkg != null && InAppRules.WHATSAPP.contains(pkg);
+        return MESSAGES.equals(pkg) || pkg != null && (InAppRules.WHATSAPP.contains(pkg)
+                || "com.google.android.googlequicksearchbox".equals(pkg) || "com.google.android.apps.maps".equals(pkg)
+                || "com.sec.android.app.sbrowser".equals(pkg) || "com.samsung.android.app.sbrowser".equals(pkg));
     }
 
     /** A whole screen that is the AI's, by the name of the screen. */
@@ -27,7 +31,10 @@ public final class ChatAi {
         if (cls == null || !has(pkg)) return false;
         if (MESSAGES.equals(pkg)) return cls.endsWith(".GeminiSettingsActivity") || cls.endsWith(".EmotifyActivity");
         String c = cls.toLowerCase(Locale.ROOT);
-        return c.contains("metaai") || c.contains("meta_ai");
+        if (InAppRules.WHATSAPP.contains(pkg)) return c.contains("metaai") || c.contains("meta_ai");
+        if ("com.google.android.apps.maps".equals(pkg)) return c.contains("gemini") || c.contains("assistant");
+        if (c.contains("samsung") && c.contains("sbrowser")) return c.contains("assist") || c.contains("aipage");
+        return c.contains("metaai") || c.contains("meta_ai") || c.contains("gemini");
     }
 
     /** One part of the screen. top: it is in the top fifth of the screen, where a chat shows who it is with. */
@@ -43,11 +50,18 @@ public final class ChatAi {
             if (top && t.equals("gemini")) named = true;
             return NOTHING;
         }
-        if (id.equals("entry")) return t.contains("@meta ai") ? WIPE : NOTHING;
-        boolean ai = t.equals("meta ai") || d.equals("meta ai");
-        if (id.equals("meta_ai_title") || ai && (id.equals("conversation_contact_name") || id.equals("multimodal_composer_toolbar_title"))) sure = true;
-        return ai || t.equals("ask meta ai") || d.equals("ask meta ai") || id.equals("icebreaker_layout_header_alt") && t.contains("meta ai") ? COVER : NOTHING;
+        if (InAppRules.WHATSAPP.contains(pkg())) {
+            if (id.equals("entry")) return t.contains("@meta ai") ? WIPE : NOTHING;
+            boolean ai = t.equals("meta ai") || d.equals("meta ai");
+            if (id.equals("meta_ai_title") || ai && (id.equals("conversation_contact_name") || id.equals("multimodal_composer_toolbar_title"))) sure = true;
+            return ai || t.equals("ask meta ai") || d.equals("ask meta ai") || id.equals("icebreaker_layout_header_alt") && t.contains("meta ai") ? COVER : NOTHING;
+        }
+        if (t.equals("gemini") || t.equals("ask gemini") || d.equals("gemini") || d.equals("ask gemini")) return COVER;
+        if (t.equals("meta ai") || t.equals("ask meta ai") || d.equals("meta ai")) return COVER;
+        return NOTHING;
     }
+
+    private String pkg() { return pkgName != null ? pkgName : ""; }
 
     /** After every part: is this the AI's own chat or page? */
     public boolean closes() {

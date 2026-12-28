@@ -444,6 +444,35 @@ function renderChatAi(m,dv){
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Close Gemini and Meta AI'),h('div',{class:'mute small'},'Gemini inside Google Messages, Meta AI inside WhatsApp. Chats with people keep working.'+(byKind?' On because AI chats are closed.':''))),
    sw(chatAiNow(c),async function(v){c.blockChatAi=v;try{await saveConfigFor(dv,v?'AI inside chat apps is closed.':'AI inside chat apps is allowed.')}catch(e){snack(e.message,1)}render()}))))}
 
+/* ---------- Keyboard: Gboard search and GIFs ---------- */
+function renderGboardBlock(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const c=dv.config;
+ m.append(h('div',{class:'card'},h('h2',null,'Keyboard'),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block search and GIFs in Gboard'),h('div',{class:'mute small'},'The search, GIF and sticker panels inside Gboard are closed as soon as they open. Normal typing is not affected.')),
+   sw(c.blockGboardSearch,async function(v){c.blockGboardSearch=v;try{await saveConfigFor(dv,v?'Gboard search and GIFs are blocked.':'Gboard search and GIFs are allowed.')}catch(e){snack(e.message,1)}render()}))))}
+
+/* ---------- Play Store control ---------- */
+function renderStoreControl(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const c=dv.config,mode=c.storeControl||'open';
+ const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ m.append(h('div',{class:'card'},h('h2',null,'Play Store'),
+  h('div',{class:'mute'},'Control what can be installed or bought from the Play Store.'),
+  h('div',{class:'setting'},h('div',{class:'grow'},
+   h('select',{value:mode,onchange:function(){c.storeControl=this.value;save({open:'Play Store: no restriction.',noPaid:'Play Store: free apps only.',noInstall:'Play Store: no installing.'}[this.value])}},
+    h('option',{value:'open',selected:mode==='open'},'No restriction'),
+    h('option',{value:'noPaid',selected:mode==='noPaid'},'Free apps only'),
+    h('option',{value:'noInstall',selected:mode==='noInstall'},'No installing'))))))}
+
+/* ---------- SafeSearch on Google ---------- */
+function renderSafeSearch(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const c=dv.config;
+ m.append(h('div',{class:'card'},h('h2',null,'SafeSearch on Google'),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Force SafeSearch'),h('div',{class:'mute small'},'Every Google search in Chrome and other browsers is redirected to include SafeSearch. The phone must have its accessibility on.')),
+   sw(c.safesearch,async function(v){c.safesearch=v;try{await saveConfigFor(dv,v?'SafeSearch is forced on Google.':'SafeSearch is no longer forced.')}catch(e){snack(e.message,1)}render()}))))}
+
 /* ---------- Apps: WhatsApp Status and Channels ---------- */
 function renderWhatsApp(m,dv){
  if(dv.isBrowser)return;

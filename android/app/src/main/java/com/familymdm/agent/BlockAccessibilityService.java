@@ -1021,6 +1021,8 @@ public class BlockAccessibilityService extends AccessibilityService {
             FamilyDns.warm(this, null);
             PageLook.glance(this, pkg);
         }
+        if (com.familymdm.agent.sitepolicy.GboardBlock.isGboard(pkg) && gboardSearchOpen(event)) return;
+        if (com.familymdm.agent.sitepolicy.StoreGuard.STORE.equals(pkg) && storeBlocked(event)) return;
         if (feedDragged(pkg)) return;
         if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
@@ -1028,6 +1030,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         // and quick taps got as far as its last button (A16, 2026-12-28).
         if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
                 && PartBlocker.closesByTitle(this, event)) return;
+        if (("com.android.settings".equals(pkg) || pkg.contains("settings.intelligence"))
+                && (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED || event.getEventType() == AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED)
+                && !EmergencyUnlock.isActive(this) && !SelfSetup.released && Agent.isOwner(this)) {
+            checkSettingsSearch(pkg);
+        }
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
             for (CharSequence cs : event.getText()) cl.append(cs).append(' ');
@@ -1276,6 +1283,108 @@ public class BlockAccessibilityService extends AccessibilityService {
             googleHold = false;
             blockNow(Protection.GOOGLE, Protection.GOOGLE, System.currentTimeMillis());
         }, 220);
+    }
+
+    private long lastStoreBack;
+
+    /** The Play Store shows an install or purchase button that the parent blocked. */
+    private boolean storeBlocked(AccessibilityEvent event) {
+        String mode = Agent.prefs(this).getString("storeControl", "open");
+        if ("open".equals(mode) || EmergencyUnlock.isActive(this)) return false;
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getEventType() != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastStoreBack < 1500) return true;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return false;
+            String hit = findStoreButton(root, 0, mode);
+            if (hit != null) {
+                lastStoreBack = now;
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                Agent.addEvent(this, "restriction", "Blocked " + hit + " in the Play Store");
+                new Handler(android.os.Looper.getMainLooper()).post(() ->
+                        Say.it(getApplicationContext(), hit.contains("paid") ? "Paid apps are not allowed on this phone." : "Installing apps is not allowed on this phone.", false));
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static String findStoreButton(AccessibilityNodeInfo n, int depth, String mode) {
+        if (n == null || depth > 15) return null;
+        if (n.isClickable() && n.getText() != null) {
+            String v = com.familymdm.agent.sitepolicy.StoreGuard.verdict(n.getText().toString(), mode);
+            if (v != null) return v;
+        }
+        for (int i = 0; i < n.getChildCount() && i < 30; i++) {
+            String v = findStoreButton(n.getChild(i), depth + 1, mode);
+            if (v != null) return v;
+        }
+        return null;
+    }
+
+    private long lastGboardBack;
+
+    /** Gboard's search or GIF panel is open: press BACK to close it. */
+    private boolean gboardSearchOpen(AccessibilityEvent event) {
+        if (!Agent.prefs(this).getBoolean("blockGboardSearch", false) || EmergencyUnlock.isActive(this)) return false;
+        if (event.getEventType() != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && event.getEventType() != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED) return false;
+        long now = System.currentTimeMillis();
+        if (now - lastGboardBack < 1200) return true;
+        try {
+            if (event.getClassName() != null && com.familymdm.agent.sitepolicy.GboardBlock.isMediaPanel(event.getClassName().toString())) {
+                lastGboardBack = now;
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                return true;
+            }
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root != null && hasGboardSearchMarker(root, 0)) {
+                lastGboardBack = now;
+                performGlobalAction(GLOBAL_ACTION_BACK);
+                return true;
+            }
+        } catch (Exception ignored) {
+        }
+        return false;
+    }
+
+    private static boolean hasGboardSearchMarker(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 20) return false;
+        if (com.familymdm.agent.sitepolicy.GboardBlock.isSearchMarker(n.getViewIdResourceName())) return true;
+        for (int i = 0; i < n.getChildCount() && i < 40; i++) if (hasGboardSearchMarker(n.getChild(i), depth + 1)) return true;
+        return false;
+    }
+
+    private long lastSearchBlockAt;
+
+    /** The Settings search bar has text that would open a dangerous page (accessibility, developer, factory reset...): go home. */
+    private void checkSettingsSearch(String pkg) {
+        long now = System.currentTimeMillis();
+        if (now - lastSearchBlockAt < 2000) return;
+        try {
+            AccessibilityNodeInfo root = getRootInActiveWindow();
+            if (root == null) return;
+            String text = searchBarText(root, 0);
+            if (text == null || text.length() < 3) return;
+            boolean hotspot = com.familymdm.agent.sitepolicy.ClosedSettings.of("hotspot", null, null) != com.familymdm.agent.sitepolicy.ClosedSettings.OTHER;
+            if (com.familymdm.agent.sitepolicy.SettingsKeywords.dangerous(text, hotspot)) {
+                lastSearchBlockAt = now;
+                outOf(pkg);
+                Agent.addEvent(this, "restriction", "Searched Settings for a dangerous keyword");
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static String searchBarText(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 12) return null;
+        if (n.isEditable() && n.getText() != null && n.getText().length() > 0) return n.getText().toString();
+        for (int i = 0; i < n.getChildCount(); i++) {
+            String t = searchBarText(n.getChild(i), depth + 1);
+            if (t != null) return t;
+        }
+        return null;
     }
 
     /**
