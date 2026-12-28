@@ -860,6 +860,9 @@ namespace FamilyMdmSetup
                 }
                 Log("The phone said: " + direct.Trim());
             }
+            // 2. The setup trick (user_setup_complete exploit, Android 12+)
+            if (sdk >= 31 && SetOwnerViaSetupTrick(serial, sdk)) return true;
+
             if (toSwitchOff.Count > 0)
             {
                 Log("Trying the older way: " + (toSwitchOff.Contains("com.osp.app.signin") ? "the Samsung account service usually cannot be switched off from a computer; if Android refuses it, this stops with a message before anything is restarted, and the Samsung account would have to be removed on the phone first." : "the account services are switched off for a moment and back on."));
@@ -909,6 +912,59 @@ namespace FamilyMdmSetup
             }
             Log("PROBLEM: the phone would not make Family MDM its manager. Nothing else was changed, and the account services are being put back. If the message above mentions accounts, remove them in Settings > Accounts and run this again; if it mentions 'already provisioned' or 'users', follow what it says.");
             if (usersAdvice.Length > 0) Log("PROBLEM: the extra users are probably the reason. " + usersAdvice + " Then run this again.");
+            return false;
+        }
+
+        // The helper DEX (owner-helper.dex) that calls forceUpdateUserSetupComplete via reflection on the phone.
+        // Built from android/otgsetup/src/main/java/com/familymdm/otgsetup/OwnerHelper.java, compiled to DEX with d8.
+        static readonly byte[] OwnerHelperDex = Convert.FromBase64String(
+            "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UwAAACcAAAAnAAAABgAAAAIAAABeAAEAZgAAACwAAQCTAAAAFgAEAKwAAAB5AAEAAgClAn8LqgGlAg0ADgASAQAOH5Zq8AERD4fh4ocCEQE0DgJ6OwERD2kteAJ3HQEbD/8Ceh0BGg8CEB0hAnosAmYBFw6FAh6GHvABLhA8AAABAAAADQAAAAEAAAAAAAAAAgAAAAwAFwACAAAADQAWAAEAAAABAAAAAQAAABgAAAABAAAADAAAAAMqPjsAAjogAAY8aW5pdD4AF0FDQ09VTlRfQ0FDSEVfUkVGUkVTSEVEABtBREIgc2hlbGwgdWlkIDIwMDAgcmVxdWlyZWQAAUkAFElOVEVSTkFMX09XTkVSX1JFQURZAAFKAAFMAAJMSQACTEwAA0xMTAAaTGFuZHJvaWQvb3MvQnVpbGQkVkVSU0lPTjsAFExhbmRyb2lkL29zL0lCaW5kZXI7ABRMYW5kcm9pZC9vcy9Qcm9jZXNzOwAkTGNvbS9mYW1pbHltZG0vb3Rnc2V0dXAvT3duZXJIZWxwZXI7AB1MZGFsdmlrL2Fubm90YXRpb24vU2lnbmF0dXJlOwAVTGphdmEvaW8vSU9FeGNlcHRpb247ABVMamF2YS9pby9QcmludFN0cmVhbTsAEUxqYXZhL2xhbmcvQ2xhc3M7ABFMamF2YS9sYW5nL0NsYXNzPAATTGphdmEvbGFuZy9JbnRlZ2VyOwAhTGphdmEvbGFuZy9Ob1N1Y2hNZXRob2RFeGNlcHRpb247ABJMamF2YS9sYW5nL09iamVjdDsAEkxqYXZhL2xhbmcvU3RyaW5nOwAZTGphdmEvbGFuZy9TdHJpbmdCdWlsZGVyOwASTGphdmEvbGFuZy9TeXN0ZW07ABJMamF2YS9sYW5nL1RocmVhZDsAFUxqYXZhL2xhbmcvVGhyb3dhYmxlOwAtTGphdmEvbGFuZy9yZWZsZWN0L0ludm9jYXRpb25UYXJnZXRFeGNlcHRpb247ABpMamF2YS9sYW5nL3JlZmxlY3QvTWV0aG9kOwAUT1dORVJfU0VUVVBfRkFJTEVEOiAAGk9XTkVSX1NFVFVQX1NVUFBPUlRFRCBhcGk9ABBPd25lckhlbHBlci5qYXZhABRSZXF1aXJlcyBBbmRyb2lkIDEyKwAHU0RLX0lOVAAVU0VUVVBfQ0FDSEVfUkVGUkVTSEVEAARUWVBFABFVbmtub3duIGNvbW1hbmQ6IAABVgACVkkAAlZKAAJWTAABWgACWkwAEltMamF2YS9sYW5nL0NsYXNzOwATW0xqYXZhL2xhbmcvT2JqZWN0OwATW0xqYXZhL2xhbmcvU3RyaW5nOwAmYW5kcm9pZC5hcHAuYWRtaW4uSURldmljZVBvbGljeU1hbmFnZXIAK2FuZHJvaWQuYXBwLmFkbWluLklEZXZpY2VQb2xpY3lNYW5hZ2VyJFN0dWIAGWFuZHJvaWQub3MuU2VydmljZU1hbmFnZXIABmFwcGVuZAALYXNJbnRlcmZhY2UAIGNhbGN1bGF0ZUhhc0luY29tcGF0aWJsZUFjY291bnRzAA1jb21wYXRpYmlsaXR5AA1kZXZpY2VfcG9saWN5AAZlcXVhbHMAA2VycgAEZXhpdAAHZm9yTmFtZQAcZm9yY2VVcGRhdGVVc2VyU2V0dXBDb21wbGV0ZQAIZ2V0Q2F1c2UACGdldENsYXNzAApnZXRNZXNzYWdlAAlnZXRNZXRob2QACmdldFNlcnZpY2UADWdldFNpbXBsZU5hbWUACGhhc2hDb2RlAAZpbnZva2UABG1haW4ABW15VWlkAANvdXQABnBvbGljeQALcG9saWN5Q2xhc3MAB3ByZXBhcmUAB3ByaW50bG4ABXByb2JlAAdyZWZyZXNoAAVzbGVlcAAIdG9TdHJpbmcABXZhbHVlAAd2YWx1ZU9mAJsBfn5EOHsiYmFja2VuZCI6ImRleCIsImNvbXBpbGF0aW9uLW1vZGUiOiJkZWJ1ZyIsImhhcy1jaGVja3N1bXMiOmZhbHNlLCJtaW4tYXBpIjoxLCJzaGEtMSI6ImFiYWFiNDY5YjVlYmQ0ZGQyYmI5MWJhMGVkNmY0NTI3N2ZhYWU0Y2EiLCJ2ZXJzaW9uIjoiOC42LjItZGV2In0AAgYBURwCFxUXAQIAAgABCgEKAYGABOQHAQn8BwAAAAAAAQAAAF8NAAB8DQAAAQAAAAAAAAAAAAAAAgAAAIANAAAQAAAAAAAAAAEAAAAAAAAAAQAAAFQAAABwAAAAAgAAABkAAADAAQAAAwAAABAAAAAkAgAABAAAAAYAAADkAgAABQAAABYAAAAUAwAABgAAAAEAAADEAwAAASAAAAIAAADkAwAAAyAAAAIAAABCBwAAARAAAAcAAACIBwAAAiAAAFQAAAC+BwAABCAAAAEAAABfDQAAACAAAAEAAABpDQAAAxAAAAIAAAB8DQAABiAAAAEAAACIDQAAABAAAAEAAACgDQAA");
+
+        bool SetOwnerViaSetupTrick(string serial, int sdk)
+        {
+            Log("Trying the setup bypass (Android 12+)...");
+            string setupBefore = Adb(serial, "shell settings get secure user_setup_complete", 10000).Trim();
+            if (setupBefore != "1") { Log("Setup bypass: phone not in a normal state (user_setup_complete=" + setupBefore + "), skipping."); return false; }
+            // Push helper DEX
+            string tmp = Path.Combine(Path.GetTempPath(), "owner-helper.dex");
+            try
+            {
+                File.WriteAllBytes(tmp, OwnerHelperDex);
+                Adb(serial, "push \"" + tmp + "\" /data/local/tmp/owner-helper.dex", 30000);
+            }
+            finally { try { File.Delete(tmp); } catch (Exception) { } }
+            try
+            {
+                string probe = Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper probe", 30000).Trim();
+                if (probe.IndexOf("OWNER_SETUP_SUPPORTED", StringComparison.Ordinal) < 0)
+                {
+                    Log("Setup bypass not supported on this phone (" + probe + ").");
+                    return false;
+                }
+                Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper prepare", 30000);
+                Adb(serial, "shell settings put secure user_setup_complete 0", 10000);
+                Thread.Sleep(500);
+                Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper refresh", 30000);
+                Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper compatibility", 30000);
+                string r = Adb(serial, "shell dpm set-device-owner " + Admin, 60000);
+                if (r.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Log("OK  Family MDM is now the manager of this phone (setup bypass).");
+                    return true;
+                }
+                Log("Setup bypass: dpm said: " + r.Trim());
+            }
+            finally
+            {
+                Adb(serial, "shell settings put secure user_setup_complete 1", 10000);
+                try
+                {
+                    string check = Adb(serial, "shell settings get secure user_setup_complete", 10000).Trim();
+                    if (check != "1") Adb(serial, "shell settings put secure user_setup_complete 1", 10000);
+                }
+                catch (Exception) { }
+                try { Adb(serial, "shell rm /data/local/tmp/owner-helper.dex", 10000); } catch (Exception) { }
+            }
             return false;
         }
 

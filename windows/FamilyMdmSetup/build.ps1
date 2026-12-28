@@ -8,7 +8,9 @@ if (-not $Out) { $Out = Join-Path $here 'FamilyMdmSetup.exe' }
 $csc = Get-ChildItem 'C:\Windows\Microsoft.NET\Framework64\v4*\csc.exe' | Select-Object -First 1
 if (-not $csc) { throw 'The .NET Framework C# compiler (csc.exe) was not found.' }
 $define = if ($TestHooks) { '/define:TESTHOOKS' } else { '/define:RELEASE' }
-& $csc.FullName /nologo /target:winexe /optimize+ /warn:4 /platform:anycpu $define "/out:$Out" `
+$icon = Join-Path $here 'app.ico'
+$iconArg = if (Test-Path $icon) { "/win32icon:$icon" } else { '' }
+& $csc.FullName /nologo /target:winexe /optimize+ /warn:4 /platform:anycpu $define "/out:$Out" $iconArg `
     /r:System.dll /r:System.Core.dll /r:System.Drawing.dll /r:System.Windows.Forms.dll /r:System.IO.Compression.dll /r:System.IO.Compression.FileSystem.dll `
     (Join-Path $here 'FamilyMdmSetup.cs') (Join-Path $here 'SetupWindow.cs')
 if ($LASTEXITCODE -ne 0) { throw "csc failed ($LASTEXITCODE)" }
