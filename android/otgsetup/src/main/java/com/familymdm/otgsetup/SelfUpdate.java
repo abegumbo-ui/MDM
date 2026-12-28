@@ -51,6 +51,45 @@ final class SelfUpdate {
         }
     }
 
+    /** Result of a blocking version check. */
+    static final class CheckResult {
+        final boolean updateAvailable;
+        final int newest;
+        final boolean offline;
+        CheckResult(boolean ua, int n, boolean off) { updateAvailable = ua; newest = n; offline = off; }
+    }
+
+    /** Blocking check: returns whether an update exists. Never throws. Call from a background thread. */
+    static CheckResult checkBlocking(Context c) {
+        try {
+            byte[] raw = get(BASE + "version.json", 200_000);
+            int newest = new JSONObject(new String(raw, "UTF-8")).getInt("versionCode");
+            return new CheckResult(newest > mine(c), newest, false);
+        } catch (Throwable t) {
+            return new CheckResult(false, 0, true);
+        }
+    }
+
+    /** Downloads and installs the update. Call from a background thread. */
+    static void doUpdate(Context c, Say say) {
+        final Context app = c.getApplicationContext();
+        try {
+            if (Build.VERSION.SDK_INT >= 26 && !app.getPackageManager().canRequestPackageInstalls()) {
+                if (say != null) say.say("Allow this app to install updates, then come back.");
+                Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.getPackageName()))
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                try { app.startActivity(i); } catch (Exception ignored) { }
+                return;
+            }
+            if (say != null) say.say("Downloading update...");
+            File f = new File(app.getCacheDir(), "update.apk");
+            download(BASE + APK, f);
+            install(app, f);
+        } catch (Throwable t) {
+            if (say != null) say.say("Update failed: " + t.getMessage());
+        }
+    }
+
     /** Checks (at most every 20 minutes) in the background and installs a newer build. Never throws. */
     static void check(Context c, Say say) {
         final Context app = c.getApplicationContext();
@@ -60,23 +99,9 @@ final class SelfUpdate {
         busy = true;
         new Thread(() -> {
             try {
-                byte[] raw = get(BASE + "version.json", 200_000);
-                int newest = new JSONObject(new String(raw, "UTF-8")).getInt("versionCode");
-                if (newest <= mine(app)) return;
-                if (Build.VERSION.SDK_INT >= 26 && !app.getPackageManager().canRequestPackageInstalls()) {
-                    if (say != null) say.say("A newer version (build " + newest + ") is out. Allow this app to install updates, then reopen it.");
-                    Intent i = new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:" + app.getPackageName()))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-                    try { app.startActivity(i); } catch (Exception ignored) { }
-                    lastCheck = 0; // ask again next time it opens
-                    return;
-                }
-                if (say != null) say.say("Updating to build " + newest + "…");
-                File f = new File(app.getCacheDir(), "update.apk");
-                download(BASE + APK, f);
-                install(app, f);
-            } catch (Throwable t) {
-                lastCheck = now - 15 * 60 * 1000L; // try again in about 5 minutes
+                CheckResult r = checkBlocking(app);
+                if (!r.updateAvailable) return;
+                doUpdate(app, say);
             } finally {
                 busy = false;
             }

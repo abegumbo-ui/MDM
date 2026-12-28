@@ -52,9 +52,9 @@ public class MainActivity extends Activity {
     private static final String CHANNEL = "pair";
     private static final int NOTE = 7;
 
-    // Colors — based on Kosher Play's professional palette, adapted for LockGuard's indigo.
-    private static final int BG = 0xFFF3F4F8, CARD = 0xFFFFFFFF, TEXT = 0xFF171A2B, MUTED = 0xFF626882, BORDER = 0xFFDFE1EC,
-            ACCENT = 0xFF4338CA, ACCENT_END = 0xFF3B1FD4, ACCENT_SOFT = 0xFFECEBFF,
+    // Colors — SafeGuard's slate neutrals with LockGuard's indigo accent.
+    private static final int BG = 0xFFFAFAFE, CARD = 0xFFFFFFFF, TEXT = 0xFF1A1C20, MUTED = 0xFF5A5F6B, BORDER = 0xFFDEE2EE,
+            ACCENT = 0xFF3B50D4, ACCENT_END = 0xFF2D3FBB, ACCENT_SOFT = 0xFFE8EAFF,
             GOOD = 0xFF16A34A, GOOD_SOFT = 0xFFDCFCE7, BAD = 0xFFDC2626, BAD_SOFT = 0xFFFEE2E2;
     private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
@@ -92,9 +92,8 @@ public class MainActivity extends Activity {
         else getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
         frame = new FrameLayout(this);
         frame.setBackgroundColor(BG);
-        home = buildHome();
-        frame.addView(home);
         setContentView(frame);
+        showUpdateCheck();
         IntentFilter f = new IntentFilter(ACTION_PERMISSION);
         f.addAction(UsbManager.ACTION_USB_DEVICE_DETACHED);
         f.addAction(ACTION_CODE);
@@ -239,63 +238,160 @@ public class MainActivity extends Activity {
         return s;
     }
 
+    // ---------------- update gate ----------------
+
+    private void showUpdateCheck() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(32), dp(60), dp(32), dp(32));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
+        root.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        root.addView(text("LockGuard", 22, TEXT, true), wide(12, 0));
+        TextView checking = text("Checking for updates...", 14, MUTED, false);
+        checking.setGravity(Gravity.CENTER);
+        root.addView(checking, wide(6, 0));
+        ProgressBar spin = new ProgressBar(this);
+        spin.setIndeterminateTintList(ColorStateList.valueOf(ACCENT));
+        root.addView(spin, wide(20, 0));
+
+        frame.removeAllViews();
+        frame.addView(root);
+
+        new Thread(() -> {
+            SelfUpdate.CheckResult r = SelfUpdate.checkBlocking(this);
+            runOnUiThread(() -> {
+                if (r.offline) {
+                    // Can't reach the server — let them in, the setup won't work without internet anyway
+                    showHomePage();
+                } else if (r.updateAvailable) {
+                    showUpdateRequired(r.newest);
+                } else {
+                    showHomePage();
+                }
+            });
+        }, "update-gate").start();
+    }
+
+    private void showUpdateRequired(int newest) {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setGravity(Gravity.CENTER);
+        root.setPadding(dp(32), dp(60), dp(32), dp(32));
+
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
+        root.addView(logo, new LinearLayout.LayoutParams(dp(56), dp(56)));
+        root.addView(text("Update required", 22, TEXT, true), wide(16, 0));
+        TextView msg = text("Build " + newest + " is available. You are on build " + SelfUpdate.mine(this)
+                + ". This app needs the latest version to set up a phone.", 14, MUTED, false);
+        msg.setGravity(Gravity.CENTER);
+        root.addView(msg, wide(8, 0));
+        root.addView(primaryButton("Update now", v -> {
+            v.setEnabled(false);
+            v.setAlpha(0.5f);
+            new Thread(() -> {
+                SelfUpdate.doUpdate(this, s -> runOnUiThread(() ->
+                        android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_LONG).show()));
+            }, "do-update").start();
+        }), wide(24, 0));
+        TextView retry = text("Check again", 14, ACCENT, true);
+        retry.setGravity(Gravity.CENTER);
+        retry.setPadding(0, dp(16), 0, 0);
+        retry.setOnClickListener(v -> showUpdateCheck());
+        root.addView(retry);
+
+        frame.removeAllViews();
+        frame.addView(root);
+        reveal(root);
+    }
+
+    private void showHomePage() {
+        home = buildHome();
+        frame.removeAllViews();
+        frame.addView(home);
+    }
+
     // ---------------- the home page ----------------
 
     private View buildHome() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(20), dp(20), dp(28));
 
-        LinearLayout head = new LinearLayout(this);
-        head.setGravity(Gravity.CENTER_VERTICAL);
-        head.setPadding(dp(4), dp(12), dp(4), dp(16));
-        head.addView(iconTile(R.drawable.ic_shield, ACCENT, Color.WHITE, 52));
-        LinearLayout titles = new LinearLayout(this);
-        titles.setOrientation(LinearLayout.VERTICAL);
-        titles.setPadding(dp(14), 0, 0, 0);
-        titles.addView(text("Phone setup", 24, TEXT, true));
-        TextView sub = text("Put LockGuard on a phone", 14, MUTED, false);
-        sub.setPadding(0, dp(2), 0, 0);
-        titles.addView(sub);
-        head.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        root.addView(head);
+        // Header bar like Kosher Play: title left, logo right
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(20), dp(14), dp(20), dp(14));
+        header.setBackgroundColor(CARD);
+        header.setElevation(dp(1));
+        LinearLayout ht = new LinearLayout(this);
+        ht.setOrientation(LinearLayout.VERTICAL);
+        ht.addView(text("LockGuard", 20, TEXT, true));
+        TextView sub = text("Phone setup", 13, MUTED, false);
+        sub.setPadding(0, dp(1), 0, 0);
+        ht.addView(sub);
+        header.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
+        header.addView(logo, new LinearLayout.LayoutParams(dp(32), dp(32)));
+        root.addView(header);
 
-        LinearLayout codeCard = card();
-        codeCard.addView(text("Enrollment code", 17, TEXT, true));
-        codeCard.addView(text("On the dashboard: Codes > Enrollment code > Generate new code. You can also leave it empty and type it on the phone later.", 14, MUTED, false), wide(4, 0));
-        code = field("Code", "For example 7F3K-92QD", codeCard, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        // Single card: code + connection options
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(16), dp(16), dp(28));
+
+        LinearLayout mainCard = card();
+
+        // Enrollment code section
+        mainCard.addView(text("Enrollment code", 16, TEXT, true));
+        mainCard.addView(text("Generate one on the dashboard under Codes, or leave it empty and type it on the phone later.", 13, MUTED, false), wide(4, 0));
+        code = field("Code", "For example 7F3K-92QD", mainCard, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
         final LinearLayout more = new LinearLayout(this);
         more.setOrientation(LinearLayout.VERTICAL);
         more.setVisibility(View.GONE);
         server = field("Dashboard address", "Only if it is not the usual one", more, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
-        final TextView moreLink = text("Use a different dashboard", 14, ACCENT, true);
-        moreLink.setPadding(0, dp(12), 0, 0);
+        final TextView moreLink = text("Use a different dashboard", 13, ACCENT, true);
+        moreLink.setPadding(0, dp(10), 0, 0);
         moreLink.setOnClickListener(v -> {
             more.setVisibility(View.VISIBLE);
             moreLink.setVisibility(View.GONE);
         });
-        codeCard.addView(moreLink);
-        codeCard.addView(more);
-        root.addView(codeCard, wide(26, 0));
+        mainCard.addView(moreLink);
+        mainCard.addView(more);
 
-        root.addView(text("How do you want to connect?", 17, TEXT, true), wide(28, 12));
+        // Divider
+        View div = new View(this);
+        div.setBackgroundColor(BORDER);
+        mainCard.addView(div, wide(18, 16));
+        div.getLayoutParams().height = dp(1);
+
+        // Connection options inside the same card
+        mainCard.addView(text("Connect to a phone", 16, TEXT, true));
         boolean android11 = Build.VERSION.SDK_INT >= 30, host = getPackageManager().hasSystemFeature("android.hardware.usb.host");
-        root.addView(option(R.drawable.ic_phone, "This phone", "Set up the phone you are holding, over its own Wi-Fi debugging.",
-                android11 ? null : "Needs Android 11 or newer", SELF), wide(0, 10));
-        root.addView(option(R.drawable.ic_wifi, "Another phone, over Wi-Fi", "Both phones on the same Wi-Fi. The other phone needs Android 11 or newer.",
-                null, WIFI), wide(0, 10));
-        root.addView(option(R.drawable.ic_usb, "Another phone, with a cable", "A USB cable and an OTG adapter. Works with Android 7 and newer.",
-                host ? null : "This phone cannot use a cable adapter", CABLE), wide(0, 10));
-        return scroller(root);
+        mainCard.addView(option(R.drawable.ic_phone, "This phone", "Set up over its own Wi-Fi debugging.",
+                android11 ? null : "Needs Android 11 or newer", SELF), wide(12, 0));
+        mainCard.addView(option(R.drawable.ic_wifi, "Another phone, Wi-Fi", "Both phones on the same Wi-Fi network.",
+                null, WIFI), wide(8, 0));
+        mainCard.addView(option(R.drawable.ic_usb, "Another phone, cable", "USB cable and OTG adapter.",
+                host ? null : "This phone cannot use a cable adapter", CABLE), wide(8, 0));
+
+        body.addView(mainCard, wide(0, 0));
+        root.addView(scroller(body), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        return root;
     }
 
     private View option(int icon, String title, String desc, String notHere, String which) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(18), dp(14), dp(18));
-        pressable(row, CARD, 18, BORDER);
-        row.setElevation(dp(1));
-        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 46));
+        row.setPadding(dp(14), dp(14), dp(12), dp(14));
+        pressable(row, BG, 14, BORDER);
+        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 42));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(dp(14), 0, dp(8), 0);
@@ -328,22 +424,32 @@ public class MainActivity extends Activity {
         lastProblem = null;
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(16), dp(20), dp(32));
 
-        LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout back = iconTile(R.drawable.ic_back, CARD, TEXT, 44);
-        pressable(back, CARD, 22, BORDER);
+        // Header bar matching the home page
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(dp(12), dp(14), dp(20), dp(14));
+        header.setBackgroundColor(CARD);
+        header.setElevation(dp(1));
+        FrameLayout back = iconTile(R.drawable.ic_back, 0x00000000, TEXT, 40);
         back.setOnClickListener(v -> onBackPressed());
-        bar.addView(back);
-        String title = SELF.equals(which) ? "This phone" : WIFI.equals(which) ? "Another phone, over Wi-Fi" : "Another phone, with a cable";
-        TextView tt = text(title, 21, TEXT, true);
-        tt.setPadding(dp(14), 0, 0, 0);
-        bar.addView(tt);
-        root.addView(bar);
+        header.addView(back);
+        String title = SELF.equals(which) ? "This phone" : WIFI.equals(which) ? "Another phone, Wi-Fi" : "Another phone, cable";
+        TextView tt = text(title, 18, TEXT, true);
+        tt.setPadding(dp(6), 0, 0, 0);
+        header.addView(tt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        ImageView logo = new ImageView(this);
+        logo.setImageResource(R.drawable.ic_shield);
+        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
+        header.addView(logo, new LinearLayout.LayoutParams(dp(28), dp(28)));
+        root.addView(header);
+
+        LinearLayout body = new LinearLayout(this);
+        body.setOrientation(LinearLayout.VERTICAL);
+        body.setPadding(dp(16), dp(16), dp(16), dp(32));
 
         LinearLayout steps = card();
-        steps.addView(text("Before you start", 17, TEXT, true));
+        steps.addView(text("Before you start", 16, TEXT, true));
         String[] list;
         if (SELF.equals(which)) list = new String[]{
                 "Connect this phone to Wi-Fi.",
@@ -360,19 +466,19 @@ public class MainActivity extends Activity {
                 "Join the phones with a USB cable and an OTG adapter on THIS phone.",
                 "Press the button, then tap Allow on the other phone when it asks."};
         for (int i = 0; i < list.length; i++) steps.addView(step(i + 1, list[i]), wide(i == 0 ? 14 : 12, 0));
-        root.addView(steps, wide(20, 0));
+        body.addView(steps, wide(0, 0));
 
         if (WIFI.equals(which)) {
             LinearLayout f = card();
-            f.addView(text("The other phone", 17, TEXT, true));
+            f.addView(text("The other phone", 16, TEXT, true));
             pairAt = field("IP address & port", "192.168.1.23:37123", f, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
             pairCode = field("Wi-Fi pairing code", "6 digits", f, InputType.TYPE_CLASS_NUMBER);
             connectPort = field("Connection port (optional)", "Found by itself", f, InputType.TYPE_CLASS_NUMBER);
-            root.addView(f, wide(14, 0));
+            body.addView(f, wide(12, 0));
         }
 
         primary = primaryButton(SELF.equals(which) ? "Set up this phone" : "Set up the other phone", v -> go("setup"));
-        root.addView(primary, wide(22, 0));
+        body.addView(primary, wide(18, 0));
         LinearLayout row = new LinearLayout(this);
         checkBtn = quietButton("Only check", v -> go("check"));
         backBtn = quietButton("Put things back", v -> go("restore"));
@@ -381,9 +487,9 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams half2 = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         half2.leftMargin = dp(10);
         row.addView(backBtn, half2);
-        root.addView(row, wide(10, 0));
-        TextView hint = text("'Only check' looks at the phone and changes nothing. 'Put things back' switches on again anything a setup that was cut short left off.", 13, MUTED, false);
-        root.addView(hint, wide(10, 0));
+        body.addView(row, wide(8, 0));
+        TextView hint = text("'Only check' changes nothing. 'Put things back' restores anything a setup left off.", 12, MUTED, false);
+        body.addView(hint, wide(8, 0));
 
         statusCard = card();
         statusCard.setVisibility(View.GONE);
@@ -422,11 +528,12 @@ public class MainActivity extends Activity {
         });
         statusCard.addView(detailsToggle);
         statusCard.addView(logView, wide(10, 0));
-        root.addView(statusCard, wide(20, 0));
+        body.addView(statusCard, wide(14, 0));
 
-        pageScroll = scroller(root);
+        pageScroll = scroller(body);
+        root.addView(pageScroll, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         frame.removeAllViews();
-        frame.addView(pageScroll);
+        frame.addView(root);
         reveal(pageScroll);
         setButtons(!busy);
     }
