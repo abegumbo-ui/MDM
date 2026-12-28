@@ -58,3 +58,16 @@ for OurPact and AirDroid only the parent app was there.
 | Own private details typed into a site (Norton) | Idea |
 | Clock changed (MMGuardian) | Not needed: the clock is locked while there are time rules |
 | Listening through the microphone (AirDroid, FamiSafe) | Not built; the owner decides |
+
+## Round 4: the managed-phone apps (MB Smart, GenTech, Techloq, Offline MDM; read 2026-12-27)
+
+| What they do | Ours |
+|---|---|
+| Switch Google backup on again (all four): Android switches it off on every managed phone | Built: `ManagedPhone.java`, `phoneBackup` |
+| Keep the time zone automatic too (NetSpark); say so when it is changed (MMGuardian) | Built: `ClockGuard.java` |
+| "3 minutes left" for one app (FamiSafe) | Built: 5 minutes for an app, 2 for the phone and for extra time |
+| USB port only charges (Offline MDM) | Built: `usbChargeOnly`, Android 12+ |
+| Warn about private details in chats (Norton) | Built: `PrivateDetails.java` |
+| Take notifications with nude pictures away (Canopy) | Built: `QuietSystem.java`, `noteImages` |
+| Ask for device admin | Not needed on a managed phone: the manager is a device admin already. They use it for phones they do not manage: MB Smart as a weak fallback (locks the screen when someone tries to switch it off), GenTech to use Samsung Knox. For the simpler app |
+| Wipe after wrong PINs, a removed SIM or days without use; a password that wipes (Offline MDM) | Not built; the owner decides |

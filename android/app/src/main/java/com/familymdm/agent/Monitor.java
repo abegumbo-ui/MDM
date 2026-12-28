@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 import com.familymdm.agent.sitepolicy.MessageRules;
+import com.familymdm.agent.sitepolicy.PrivateDetails;
 import com.familymdm.agent.sitepolicy.WhoWrote;
 
 import org.json.JSONArray;
@@ -84,11 +85,32 @@ final class Monitor {
                     "Your parent gets the sentence, who wrote it and in which chat, if worrying words (bullying, sexual, self-harm, drugs) appear in chats on this phone, also in chats with an AI.");
             Agent.prefs(c).edit().putBoolean("msgAlertsWhoTold", true).apply();
         }
-        if (on && !Agent.accessibilityServiceOn(c)) Protection.remindAccessibility(c);
+        boolean details = policy.optBoolean("privateAlerts", false);
+        if (details != privates(c)) {
+            Agent.prefs(c).edit().putBoolean("privateAlerts", details).apply();
+            if (details) tellChild(c, "Private details in chats", "If a card number, a Social Security number, a home address or a password is written in a chat on this phone, your parent is told which kind it was. The number or password itself is not sent.");
+        }
+        if ((on || details) && !Agent.accessibilityServiceOn(c)) Protection.remindAccessibility(c);
     }
 
+    /** Is there anything to look for in chats? (With only private details on, the list of words is empty.) */
     static boolean on(Context c) {
-        return Agent.prefs(c).getBoolean("msgAlerts", false);
+        return Agent.prefs(c).getBoolean("msgAlerts", false) || privates(c);
+    }
+
+    private static boolean privates(Context c) {
+        return Agent.prefs(c).getBoolean("privateAlerts", false);
+    }
+
+    private static String warnedOf;
+    private static long warnedAt;
+
+    /** Said to the child while it is still in the box and not sent yet. */
+    private static void warnBeforeSending(Context c, String kind, long now) {
+        if (kind.equals(warnedOf) && now - warnedAt < 5 * 60_000L) return;
+        warnedOf = kind;
+        warnedAt = now;
+        tellChildBriefly(c, "That looks like " + kind + ". Don't send it to someone you don't know.");
     }
 
     private static List<String> words(Context c) {
@@ -414,14 +436,15 @@ final class Monitor {
         if (now - lastScanAt < 1500) return;
         lastScanAt = now;
         List<String> words = words(c);
-        if (words.isEmpty()) return;
+        boolean details = privates(c);
+        if (words.isEmpty() && !details) return;
         if (browser) { // a browser is read only while it shows a website where one talks to an AI
             BlockAccessibilityService s = BlockAccessibilityService.instance;
             String host = s == null ? null : BrowserSites.siteShown(s);
             if (!MessageRules.aiSite(host)) return;
             pkg = "site:" + host;
         }
-        List<Object[]> hits = new java.util.ArrayList<>();
+        List<Object[]> hits = new java.util.ArrayList<>(), secrets = new java.util.ArrayList<>();
         boolean typing = false;
         ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
         q.add(root);
@@ -433,6 +456,8 @@ final class Monitor {
                 String text = t.toString();
                 String word = MessageRules.match(text, words);
                 if (word != null) hits.add(new Object[]{n, word, text});
+                String kind = details ? PrivateDetails.kind(text) : null;
+                if (kind != null) secrets.add(new Object[]{n, kind, text});
             }
             if (n.isEditable()) typing = true;
             for (int i = 0; i < n.getChildCount(); i++) {
@@ -440,10 +465,16 @@ final class Monitor {
                 if (ch != null) q.add(ch);
             }
         }
-        if (hits.isEmpty() || !typing && MessageRules.CHAT_INSIDE.contains(pkg)) return;
+        if (hits.isEmpty() && secrets.isEmpty() || !typing && MessageRules.CHAT_INSIDE.contains(pkg)) return;
         // Only an open chat has a box to write in. In the list of chats everything is on the left, whoever wrote it.
         String chat = typing ? chatName(pkg, root) : null;
         for (Object[] h : hits) found(c, pkg, (String) h[1], (String) h[2], now, typing ? writer(pkg, root, (AccessibilityNodeInfo) h[0]) : null, chat);
+        // Private details count only when this phone wrote them. While they are still being typed the child is warned, and nobody is told.
+        if (typing) for (Object[] h : secrets) {
+            AccessibilityNodeInfo n = (AccessibilityNodeInfo) h[0];
+            if (n.isEditable()) warnBeforeSending(c, (String) h[1], now);
+            else if (WhoWrote.CHILD.equals(writer(pkg, root, n))) found(c, pkg, (String) h[1], (String) h[2], now, WhoWrote.CHILD, chat, true);
+        }
     }
 
     private static String chatName(String pkg, AccessibilityNodeInfo root) {
@@ -482,7 +513,12 @@ final class Monitor {
         return who;
     }
 
-    private static synchronized void found(Context c, String pkg, String word, String text, long now, String by, String chat) {
+    private static void found(Context c, String pkg, String word, String text, long now, String by, String chat) {
+        found(c, pkg, word, text, now, by, chat, false);
+    }
+
+    /** secret: only which kind of private detail it was is sent, never the message. */
+    private static synchronized void found(Context c, String pkg, String word, String text, long now, String by, String chat, boolean secret) {
         int key = (pkg + "\u0000" + text).hashCode();
         if (recent.contains(key)) return; // the same message, still on the screen
         recent.add(key);
@@ -492,7 +528,8 @@ final class Monitor {
             JSONObject o = new JSONObject();
             o.put("app", pkg);
             o.put("word", word);
-            o.put("text", MessageRules.snippet(text, word, 300));
+            o.put("text", secret ? "" : MessageRules.snippet(text, word, 300));
+            if (secret) o.put("secret", true);
             o.put("at", now);
             if (by != null) o.put("by", by);
             if (chat != null) o.put("chat", chat);
@@ -630,7 +667,7 @@ final class Monitor {
     }
 
     /** A plain notification on the child's phone, so monitoring is never secret. */
-    private static void tellChild(Context c, String title, String text) {
+    static void tellChild(Context c, String title, String text) {
         try {
             NotificationManager nm = c.getSystemService(NotificationManager.class);
             NoBadge.install(nm, "monitor2", "What your parent can see", NotificationManager.IMPORTANCE_DEFAULT, "monitor");

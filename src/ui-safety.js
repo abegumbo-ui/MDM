@@ -179,9 +179,10 @@ function renderNudityAlerts(m,dv){
   h('div',{class:'mute small'},'New photos and videos are checked on the phone itself. If one may show nudity you are told when and which folder. It is never sent to anyone.')),
   sw(c.nudityAlerts,function(on){c.nudityAlerts=on;save(on?'Photo alerts on. The phone tells the child that this is on.':'Photo alerts off.')})));
  card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new ones only, looks at a few moments of each video, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
+ card.append(simpleSwitch('Take away notifications with such pictures','A nude picture sent in a chat doesn’t show at the top of the screen or on the lock screen. The child is told this is on.',!!c.noteImages,function(on){c.noteImages=on;save(on?'Such notifications are taken away from now on.':'Notifications are left alone.')}));
  const list=(dv.nudityAlerts||[]).slice().reverse();
  if(list.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Alerts ('+list.length+')'));
-  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},(x.video?'A video':'A photo')+' that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
+  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},(x.note?'A notification with a picture that may show nudity, taken away'+(x.folder?' ('+x.folder+')':''):(x.video?'A video':'A photo')+' that may show nudity'+(x.folder?' in '+x.folder:''))+' · '+ago(x.at)))}
  else if(c.nudityAlerts)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No alerts.'));
  m.append(card)}
 function renderMsgAlerts(m,dv){
@@ -200,10 +201,11 @@ function renderMsgAlerts(m,dv){
   const own=h('textarea',{rows:3,style:'width:100%;margin-top:8px',placeholder:'Your own words or phrases, separated by commas. For example: a name, a place, a word.'});own.value=(c.messageWords||[]).join(', ');
   card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Your own words'),own,h('div',{style:'margin-top:8px'},btn('Save my words','tonal',function(){c.messageWords=own.value.split(/[,\n]/).map(function(x){return x.trim()}).filter(Boolean);save('Saved. The phone gets them at its next check-in.')})))}
  m.append(card);
+ m.append(h('div',{class:'card'},simpleSwitch('Tell me when they write private details','A card number, a Social Security number, a home address or a password in a chat. You get which kind and in which chat, never the number itself. The phone warns them before they send it. The child is told this is on.',!!c.privateAlerts,function(on){c.privateAlerts=on;save(on?'You will be told when private details are written in a chat.':'Off.')})));
  const list=dv.msgAlerts||[];
  const lc=h('div',{class:'card'},h('h2',null,'Found ('+list.length+')'));
- if(!list.length)lc.append(h('div',{class:'mute'},c.messageAlerts?'Nothing found yet.':'Message alerts are off.'));
- for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who||a.chat?' ('+(a.who||a.chat)+')':'')+' · '+ago(a.at)),a.by?h('div',{class:'small'},a.by==='me'?'Written on this phone':a.by==='them'?'Written to this phone':'Written by '+a.by):null,h('div',{class:'mute small'},a.text)));
+ if(!list.length)lc.append(h('div',{class:'mute'},c.messageAlerts||c.privateAlerts?'Nothing found yet.':'Message alerts are off.'));
+ for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,a.secret?a.word.charAt(0).toUpperCase()+a.word.slice(1):'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who||a.chat?' ('+(a.who||a.chat)+')':'')+' · '+ago(a.at)),a.by?h('div',{class:'small'},a.by==='me'?'Written on this phone':a.by==='them'?'Written to this phone':'Written by '+a.by):null,h('div',{class:'mute small'},a.text)));
  if(list.length)lc.append(h('div',{style:'margin-top:8px'},btn('Clear the list','outline',async function(){if(!confirm('Clear the list of found messages?'))return;await call('DELETE','/api/devices/'+dv.id+'/msg-alerts');load()})));
  m.append(lc)}
 const SEARCH_NAMES={'com.android.chrome':'Chrome','org.mozilla.firefox':'Firefox','com.sec.android.app.sbrowser':'Samsung Internet','com.brave.browser':'Brave','com.microsoft.emmx':'Edge','com.google.android.youtube':'YouTube','com.google.android.googlequicksearchbox':'Google','com.familymdm.browser':'our Browser','com.pinterest':'Pinterest'};

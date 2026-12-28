@@ -2578,8 +2578,16 @@ async function agentApi(request, env, url, ctx) {
       dirty = true;
     }
     // Photo alerts: a new photo on the phone may show nudity (checked on the phone; the photo never comes here).
+    if (config.noteImages && Array.isArray(body.nudity)) {
+      const notes = body.nudity.slice(0, 50).filter((x) => x && x.note).map((x) => ({ folder: String(x.folder || "").slice(0, 80), score: Math.max(0, Math.min(100, Math.round(Number(x.score) || 0))), at: Number(x.at) || now, note: true }));
+      if (notes.length) {
+        d.nudityAlerts = [...(d.nudityAlerts || []), ...notes].slice(-100);
+        toAlert.push({ kind: "messages", text: "A picture in a notification from " + (notes[0].folder || "an app") + " may show nudity. The notification was taken away" + (notes.length > 1 ? " (" + notes.length + " of them)." : ".") });
+        dirty = true;
+      }
+    }
     if (config.nudityAlerts && Array.isArray(body.nudity) && body.nudity.length) {
-      const add = body.nudity.slice(0, 50).filter((x) => x && typeof x === "object")
+      const add = body.nudity.slice(0, 50).filter((x) => x && typeof x === "object" && !x.note)
         .map((x) => ({ folder: String(x.folder || "").slice(0, 80), score: Math.max(0, Math.min(100, Math.round(Number(x.score) || 0))), at: Number(x.at) || now, ...(x.video ? { video: true } : {}) }));
       if (add.length) {
         const kind = add.every((x) => x.video) ? "video" : add.some((x) => x.video) ? "photo or video" : "photo";
@@ -2597,11 +2605,11 @@ async function agentApi(request, env, url, ctx) {
     }
     // Message alerts: worrying words found on the phone (in a chat on the screen), and in texts sent here.
     const newMsgAlerts = [];
-    if (config.messageAlerts && Array.isArray(body.msgAlerts)) {
+    if ((config.messageAlerts || config.privateAlerts) && Array.isArray(body.msgAlerts)) {
       for (const x of body.msgAlerts.slice(0, 40)) {
         if (!x || typeof x !== "object") continue;
         newMsgAlerts.push({ app: String(x.app || "").slice(0, 100), word: String(x.word || "").slice(0, 60), text: String(x.text || "").slice(0, 320), at: Number(x.at) || now,
-          ...(typeof x.by === "string" && x.by ? { by: x.by.slice(0, 80) } : {}), ...(typeof x.chat === "string" && x.chat ? { chat: x.chat.slice(0, 80) } : {}) });
+          ...(typeof x.by === "string" && x.by ? { by: x.by.slice(0, 80) } : {}), ...(typeof x.chat === "string" && x.chat ? { chat: x.chat.slice(0, 80) } : {}), ...(x.secret ? { secret: true, text: "" } : {}) });
       }
     }
     if (config.messageAlerts && Array.isArray(body.texts)) {
@@ -2613,7 +2621,7 @@ async function agentApi(request, env, url, ctx) {
     }
     if (newMsgAlerts.length) {
       d.msgAlerts = [...(d.msgAlerts || []), ...newMsgAlerts].slice(-100);
-      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: `Worrying words ("${m.word}") in ${appName(m.app)}${m.chat ? `, chat "${m.chat}"` : ""}${m.by === "me" ? ", written on this phone" : m.by === "them" ? ", written to this phone" : m.by ? `, written by ${m.by}` : ""}: ${m.text.slice(0, 200)}` });
+      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: m.secret ? `Private details: ${m.word} was written in ${appName(m.app)}${m.chat ? `, chat "${m.chat}"` : ""}` : `Worrying words ("${m.word}") in ${appName(m.app)}${m.chat ? `, chat "${m.chat}"` : ""}${m.by === "me" ? ", written on this phone" : m.by === "them" ? ", written to this phone" : m.by ? `, written by ${m.by}` : ""}: ${m.text.slice(0, 200)}` });
       dirty = true;
     }
     if (Array.isArray(body.locations) && body.locations.length) {

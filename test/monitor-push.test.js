@@ -53,6 +53,9 @@ test("message alerts from the phone and from texts are kept; screenshots are sto
   const d = (await (await req("/api/devices", { headers: { cookie: admin } })).json()).find((x) => x.id === dev.id);
   assert.deepEqual(d.msgAlerts.map((m) => [m.app, m.word]), [["com.whatsapp", "nudes"], ["texts", "get high"]]);
   assert.deepEqual(d.msgAlerts.map((m) => [m.by, m.chat]), [["them", "Dan"], ["them", undefined]], "who wrote it, and in which chat");
+  await sync({ msgAlerts: [{ app: "com.whatsapp", word: "a card number", text: "4242 4242 4242 4242", secret: true, by: "me", at: 5 }] });
+  const secret = (await (await req("/api/devices", { headers: { cookie: admin } })).json()).find((x) => x.id === dev.id).msgAlerts.at(-1);
+  assert.deepEqual([secret.word, secret.text, secret.secret], ["a card number", "", true], "which kind it was, never the number");
   assert.equal((await req(`/api/devices/${dev.id}/msg-alerts`, { method: "DELETE", headers: { cookie: admin } })).status, 200);
 
   // Screenshot: asked for as a command, the phone sends it, the dashboard shows it.

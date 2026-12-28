@@ -25,6 +25,13 @@ final class ClockGuard {
             lastUp = up;
             if (Math.abs(jump) > JUMP_MS)
                 Agent.addEvent(c, "security", "The phone's clock jumped " + (jump > 0 ? "forward " : "back ") + Math.abs(jump) / 60_000 + " minutes");
+            // Bedtime and "today" go by the time zone too.
+            String zone = java.util.TimeZone.getDefault().getID(), had = Agent.prefs(c).getString("timeZone", "");
+            if (!zone.equals(had)) {
+                Agent.prefs(c).edit().putString("timeZone", zone).apply();
+                if (!had.isEmpty() && android.provider.Settings.Global.getInt(c.getContentResolver(), android.provider.Settings.Global.AUTO_TIME_ZONE, 0) == 0)
+                    Agent.addEvent(c, "security", "The time zone was changed by hand: " + had + " to " + zone);
+            }
             if (EmergencyUnlock.isActive(c) || !Agent.getSet(c, "restrictions").contains("no_config_date_time")) return;
             DevicePolicyManager dpm = Agent.dpm(c);
             ComponentName admin = Agent.admin(c);
@@ -33,6 +40,7 @@ final class ClockGuard {
                     dpm.setAutoTimeEnabled(admin, true);
                     Agent.addEvent(c, "security", "Automatic date and time was off: switched back on");
                 }
+                if (!dpm.getAutoTimeZoneEnabled(admin)) dpm.setAutoTimeZoneEnabled(admin, true);
             } else if (!dpm.getAutoTimeRequired()) {
                 dpm.setAutoTimeRequired(admin, true);
             }
