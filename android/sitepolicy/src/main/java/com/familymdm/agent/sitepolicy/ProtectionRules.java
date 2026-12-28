@@ -45,7 +45,7 @@ public final class ProtectionRules {
     public static boolean isImageSearch(String url) {
         if (url == null) return false;
         try {
-            URI u = new URI(url.contains("://") ? url : "https://" + url);
+            URI u = Urls.uri(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
             String path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
             String q = u.getRawQuery() == null ? "" : "&" + u.getRawQuery().toLowerCase(Locale.ROOT) + "&";

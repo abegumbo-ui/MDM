@@ -67,7 +67,7 @@ public final class SitePolicy {
     public static String hostOf(String u) {
         if (u == null) return null;
         try {
-            URI uri = new URI(u.contains("://") ? u : "https://" + u);
+            URI uri = Urls.uri(u);
             String h = uri.getHost();
             if (h == null) return null;
             h = h.toLowerCase(Locale.ROOT);
@@ -106,7 +106,7 @@ public final class SitePolicy {
         // A song on YouTube Music and a video on YouTube are different things even when they share an id: separate keys.
         if (video != null) return (isMusicHost(host) ? "music.youtube.com" : "youtube.com") + "/watch?v=" + video;
         try {
-            URI uri = new URI(u.contains("://") ? u : "https://" + u);
+            URI uri = Urls.uri(u);
             String path = uri.getPath();
             if (path == null || path.isEmpty()) path = "/";
             while (path.length() > 1 && path.endsWith("/")) path = path.substring(0, path.length() - 1);
@@ -184,7 +184,7 @@ public final class SitePolicy {
         if (host.equals("accounts.google.com") || host.equals("accounts.youtube.com") || host.equals("myaccount.google.com")) return true;
         if (!isYoutubeHost(host)) return false;
         try {
-            String p = new URI(u.contains("://") ? u : "https://" + u).getPath();
+            String p = Urls.uri(u).getPath();
             if (p == null) return false;
             String l = p.toLowerCase(Locale.ROOT);
             return l.startsWith("/signin") || l.startsWith("/servicelogin") || l.startsWith("/accounts");
@@ -238,7 +238,7 @@ public final class SitePolicy {
         String host = hostOf(u);
         if (!isYoutubeHost(host)) return null;
         try {
-            URI uri = new URI(u.contains("://") ? u : "https://" + u);
+            URI uri = Urls.uri(u);
             String path = uri.getPath() == null ? "" : uri.getPath();
             String id = null;
             if (host.equals("youtu.be")) {
@@ -261,7 +261,7 @@ public final class SitePolicy {
         String host = hostOf(u);
         if (host == null || !(host.equals("youtube.com") || host.equals("m.youtube.com"))) return null;
         try {
-            URI uri = new URI(u.contains("://") ? u : "https://" + u);
+            URI uri = Urls.uri(u);
             String path = uri.getPath() == null ? "" : uri.getPath();
             java.util.regex.Matcher m = java.util.regex.Pattern.compile("^/(@[A-Za-z0-9._-]{3,30})(?:/|$)").matcher(path);
             return m.find() ? m.group(1).toLowerCase(Locale.ROOT) : null;
@@ -287,7 +287,7 @@ public final class SitePolicy {
         if (youtubeVideoId(u) != null) {
             // Shorts have a video id too, but are not offered in restricted mode.
             try {
-                String p = new URI(u.contains("://") ? u : "https://" + u).getPath();
+                String p = Urls.uri(u).getPath();
                 if (p != null && p.startsWith("/shorts")) return YT_OTHER;
             } catch (URISyntaxException e) {
                 return YT_OTHER;
@@ -295,7 +295,7 @@ public final class SitePolicy {
             return YT_VIDEO;
         }
         try {
-            String path = new URI(u.contains("://") ? u : "https://" + u).getPath();
+            String path = Urls.uri(u).getPath();
             if (path == null || path.isEmpty() || path.equals("/")) return YT_HOME;
             if (path.equals("/results") || (host.equals("music.youtube.com") && path.equals("/search"))) return YT_SEARCH;
             if (path.equals("/playlist")) return YT_CHANNEL;

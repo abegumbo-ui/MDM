@@ -126,7 +126,7 @@ public final class YoutubeInspector implements InspectProxy.Inspector {
 
     private static String pathOf(String url) {
         try {
-            String p = new java.net.URI(url).getPath();
+            String p = com.familymdm.agent.sitepolicy.Urls.uri(url).getPath();
             return p == null ? "" : p;
         } catch (Exception e) {
             return "";

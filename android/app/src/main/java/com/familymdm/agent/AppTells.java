@@ -18,11 +18,13 @@ final class AppTells {
      * first what they are for. Tried on 70 real pages (2026-12-27): every AI chat was found, and of the ordinary apps none.
      */
     private static final Pattern AI = Pattern.compile("\\b(?:AI|artificial intelligence)[\\s-]+(?:powered\\s+)?(?:chat|chat ?bot|assistant|agent|companion|friend|girlfriend|boyfriend|character|tutor|model)s?\\b"
-            + "|\\b(?:chat|talk) (?:with|to) (?:an? |our |your )?AI\\b|\\bpersonal AI\\b|\\bchat ?bots?\\b|\\b(?:ChatGPT|GPT-?\\d|language model|Gemini|Claude|DeepSeek|Llama)\\b", Pattern.CASE_INSENSITIVE);
+            + "|\\b(?:chat|talk) (?:with|to) (?:an? |our |your )?AI\\b|\\bpersonal AI\\b|\\b(?:ChatGPT|GPT-?\\d|language model|Gemini|Claude|DeepSeek|Llama)\\b", Pattern.CASE_INSENSITIVE);
+    private static final Pattern BOT = Pattern.compile("\\bchat ?bots?\\b", Pattern.CASE_INSENSITIVE);
 
     static boolean ai(String name, String description) {
         String s = name + ". " + (description == null ? "" : description).replaceAll("<[^>]+>", " ").replace("&#39;", "'").replace("&amp;", "&");
-        return AI.matcher(s.substring(0, Math.min(500, s.length()))).find();
+        // "Chatbot" only counts right at the start: a phone company's app too has one, for support.
+        return AI.matcher(s.substring(0, Math.min(500, s.length()))).find() || BOT.matcher(s.substring(0, Math.min(name.length() + 100, s.length()))).find();
     }
 
     private static final Map<String, Boolean> VPN = new ConcurrentHashMap<>();
