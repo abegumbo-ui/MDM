@@ -29,10 +29,11 @@ final class ManagedPhone {
             Log.w(TAG, "backup: " + e);
         }
         try {
-            String shortWords = "This is set by your parent. You can ask in LockGuard.";
+            String own = policy.optString("closedWords", "").trim(); // the parent's own words, from the dashboard
+            String shortWords = own.isEmpty() ? "This is set by your parent. You can ask in LockGuard." : own;
             if (!shortWords.contentEquals(String.valueOf(dpm.getShortSupportMessage(admin)))) {
                 dpm.setShortSupportMessage(admin, shortWords);
-                dpm.setLongSupportMessage(admin, "Your parent looks after this phone with LockGuard. To ask for something, open LockGuard and tap Ask.");
+                dpm.setLongSupportMessage(admin, !own.isEmpty() ? own : "Your parent looks after this phone with LockGuard. To ask for something, open LockGuard and tap Ask.");
             }
         } catch (Exception e) {
             Log.w(TAG, "words: " + e);

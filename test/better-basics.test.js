@@ -24,10 +24,18 @@ test("USB only charges, notification pictures and private details are off until 
   }
 });
 
+test("the words on closed settings can be the parent's own, and are LockGuard's when left empty", () => {
+  assert.equal(rules({}).closedWords, undefined);
+  assert.equal(rules({ closedWords: "  Ask \n me first " }).closedWords, "Ask me first");
+  assert.equal(normalizeConfig({ closedWords: "x".repeat(500) }).closedWords.length, 190);
+  assert.equal(normalizeConfig({ closedWords: 5 }).closedWords, "");
+  assert.deepEqual(said({ closedWords: "Ask me" }), ['Words on closed settings: "Ask me"']);
+});
+
 test("a time zone changed by hand is an attempt to get around it", () => {
   assert.equal(attemptOf({ m: "The time zone was changed by hand: America/New_York to Asia/Tokyo" }), "The time zone was changed by hand");
 });
 
 test("the new settings are each in a group of rights, so a helper without it cannot change them", () => {
-  for (const k of ["usbChargeOnly", "noteImages", "privateAlerts", "phoneBackup", "speedAlert", "locationTimes"]) assert.ok(ALL_PERMS.includes(KEY_GROUPS[k]), k);
+  for (const k of ["usbChargeOnly", "noteImages", "privateAlerts", "phoneBackup", "closedWords", "speedAlert", "locationTimes"]) assert.ok(ALL_PERMS.includes(KEY_GROUPS[k]), k);
 });

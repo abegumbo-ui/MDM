@@ -324,6 +324,10 @@ function renderDeviceCard(m,dv,part){
   sw(dv.config.reportWifi,async function(on){dv.config.reportWifi=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}}))));
  if(!dv.isWindows&&!dv.isBrowser)m.append(h('div',{class:'card'},h('h2',null,'Google backup'),simpleSwitch('Let the phone back itself up','Android closes backup on every managed phone. This opens it again. Then turn it on once on the phone: Settings, Google, Backup.',dv.config.phoneBackup!==false,async function(on){
   dv.config.phoneBackup=on;try{await saveConfigFor(dv,on?'The phone can be backed up.':'Google backup is off on this phone.')}catch(e){snack(e.message,1)}render()})));
+ if(!dv.isWindows&&!dv.isBrowser){const cw=h('input',{type:'text',maxlength:'190',placeholder:'This is set by your parent. You can ask in LockGuard.',value:dv.config.closedWords||'',style:'width:100%;margin-top:8px'});
+  const keep=async function(t){dv.config.closedWords=t;try{await saveConfigFor(dv,t?'Saved. The phone shows your words within about a minute.':'Back to LockGuard’s own words.')}catch(e){snack(e.message,1)}render()};
+  m.append(h('div',{class:'card'},h('h2',null,'Words on closed settings'),h('div',{class:'mute'},'What the phone says when someone opens a setting you closed. Android always puts “Action not allowed” above it.'),cw,
+   h('div',{class:'row',style:'margin-top:8px'},btn('Save','',function(){keep(cw.value.trim())}),dv.config.closedWords?btn('Use LockGuard’s words','outline',function(){keep('')}):null)))}
  const notif=h('div',{class:'card'},h('h2',null,'Notification text'),
   h('div',{class:'mute'},'What LockGuard’s own notification says. Android doesn’t let a running filter hide it completely.'));
  const notifTitle=h('input',{type:'text',placeholder:'Title',value:dv.config.dnsFilterNotifTitle||'',style:'width:100%;margin-top:8px'});
