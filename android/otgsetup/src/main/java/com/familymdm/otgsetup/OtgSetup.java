@@ -265,6 +265,13 @@ final class OtgSetup {
             }
 
             if (!retry) {
+                // Android only lets a *test-only* app become device owner while the phone has accounts. Reinstalling the
+                // test-only build over an ordinary copy left from before does not turn on that flag, so any old copy that
+                // is not already the manager is removed first and the test-only build is installed fresh.
+                if (!ownerIsUs && shell("pm list packages " + PACKAGE).contains(PACKAGE)) {
+                    log.line("Removing an old copy of the app first...");
+                    shell("pm uninstall " + PACKAGE);
+                }
                 File apk = getApk();
                 log.line("Installing the app on that phone (" + (apk.length() / 1024 / 1024) + " MB, over " + link.how() + ")...");
                 String res = install(apk);
