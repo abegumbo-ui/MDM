@@ -245,7 +245,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Update this phone by itself","safety","health","Health check. New versions install by themselves within a few hours. Off: the phone changes only when you press Update now."],
 ["Protection","safety","health","12 of 21 checks are fine"],
 ["Cut the internet if the filter stops","safety","health","Protection. No internet at all without the filter, not even in the seconds it restarts. Apps set to Not filtered still connect."],
-["Message alerts","safety","msgalerts","You get the sentence with the worrying words, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with an AI like ChatGPT. No other messages are sent."],
+["Message alerts","safety","msgalerts","You get the sentence with the worrying words, who wrote it when that can be told, and in which chat, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with"],
 ["Found","safety","msgalerts","Message alerts are off."],
 ["Photo and video alerts (nudity)","safety","msgalerts","New photos and videos are checked on the phone itself. If one may show nudity you are told when and which folder. It is never sent to anyone."],
 ["See the phone's screen","safety","screenshots","One picture of what is on the phone’s screen now. The phone shows nothing. Kept for 7 days."],

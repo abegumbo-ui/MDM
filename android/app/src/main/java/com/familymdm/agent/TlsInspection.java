@@ -218,7 +218,8 @@ final class TlsInspection {
 
     /**
      * A page that would not open: was it the filter of the Wi-Fi itself? It sends the browser to its own page with a certificate that is not the
-     * site's, so nothing opens. The network is asked where the site is; only an answer known to be a block page counts (WifiBlock). Null: not that.
+     * site's, so nothing opens. Told by that certificate, or by the name of the block page when the network is asked where the site is (it does not
+     * always give one); only those known to be a filter's count (WifiBlock). Null: not that.
      */
     private static InspectProxy.Response closedByWifi(InspectProxy.Request r) {
         Context c = appContext;
@@ -226,8 +227,9 @@ final class TlsInspection {
         boolean page = dest != null ? dest.equals("document") : accept != null && accept.startsWith("text/html");
         if (c == null || !page || android.os.Build.VERSION.SDK_INT < 29) return null;
         try {
+            boolean wifi = filterCertificate(r.host);
             java.util.concurrent.CompletableFuture<byte[]> said = new java.util.concurrent.CompletableFuture<>();
-            android.net.DnsResolver.getInstance().rawQuery(null, r.host, android.net.DnsResolver.CLASS_IN, android.net.DnsResolver.TYPE_A,
+            if (!wifi) android.net.DnsResolver.getInstance().rawQuery(null, r.host, android.net.DnsResolver.CLASS_IN, android.net.DnsResolver.TYPE_A,
                     android.net.DnsResolver.FLAG_EMPTY, Runnable::run, null, new android.net.DnsResolver.Callback<byte[]>() {
                         @Override
                         public void onAnswer(byte[] answer, int code) {
@@ -239,7 +241,7 @@ final class TlsInspection {
                             said.completeExceptionally(e);
                         }
                     });
-            if (!com.familymdm.agent.sitepolicy.WifiBlock.in(said.get(4, java.util.concurrent.TimeUnit.SECONDS))) return null;
+            if (!wifi && !com.familymdm.agent.sitepolicy.WifiBlock.in(said.get(4, java.util.concurrent.TimeUnit.SECONDS))) return null;
             String pkg = askingApp(r);
             int uid = -1;
             try {
@@ -253,6 +255,42 @@ final class TlsInspection {
         } catch (Exception e) {
             return null;
         }
+    }
+
+    /** Looks at the certificate shown for this site. It is only read: the connection is always given up, nothing is ever sent over it. */
+    private static boolean filterCertificate(String host) {
+        final boolean[] filter = new boolean[1];
+        javax.net.ssl.X509TrustManager look = new javax.net.ssl.X509TrustManager() {
+            @Override
+            public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String type) throws java.security.cert.CertificateException {
+                throw new java.security.cert.CertificateException("only looking");
+            }
+
+            @Override
+            public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String type) throws java.security.cert.CertificateException {
+                for (java.security.cert.X509Certificate x : chain) {
+                    String names = x.getSubjectX500Principal().getName() + " / " + x.getIssuerX500Principal().getName();
+                    android.util.Log.d("MdmInspect", host + " shows " + names);
+                    if (com.familymdm.agent.sitepolicy.WifiBlock.cert(names)) filter[0] = true;
+                }
+                throw new java.security.cert.CertificateException("only looking");
+            }
+
+            @Override
+            public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                return new java.security.cert.X509Certificate[0];
+            }
+        };
+        try (java.net.Socket raw = new java.net.Socket()) {
+            raw.connect(new java.net.InetSocketAddress(host, 443), 4000);
+            raw.setSoTimeout(4000);
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, new javax.net.ssl.TrustManager[]{look}, null);
+            ((javax.net.ssl.SSLSocket) ctx.getSocketFactory().createSocket(raw, host, 443, false)).startHandshake();
+        } catch (Exception always) {
+            // refused by the look above, or the site is really down
+        }
+        return filter[0];
     }
 
     /**

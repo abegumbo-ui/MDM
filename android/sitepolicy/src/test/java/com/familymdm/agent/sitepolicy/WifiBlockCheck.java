@@ -3,7 +3,13 @@ package com.familymdm.agent.sitepolicy;
 import java.io.ByteArrayOutputStream;
 
 public final class WifiBlockCheck {
+    private static void certs() {
+        if (!WifiBlock.cert("CN=WebFilter SSL Hook, C=IT") || !WifiBlock.cert("O=Cisco, CN=Cisco Umbrella Root CA")) throw new AssertionError("a filter's certificate");
+        if (WifiBlock.cert("CN=WE1, O=Google Trust Services, C=US") || WifiBlock.cert("CN=redditmail.com") || WifiBlock.cert(null)) throw new AssertionError("a normal certificate");
+    }
+
     public static void main(String[] a) {
+        certs();
         ok(WifiBlock.in(answer("stop.fsflt.net", null)), "FlashStart's block page");
         ok(WifiBlock.in(answer("STOP.FSFLT.NET", new int[]{104, 255, 173, 243})), "capitals, with an address after it");
         ok(WifiBlock.in(answer(null, new int[]{146, 112, 61, 106})), "OpenDNS's block page");

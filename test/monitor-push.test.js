@@ -47,11 +47,12 @@ test("message alerts from the phone and from texts are kept; screenshots are sto
   await sync({ msgAlerts: [{ app: "com.whatsapp", word: "nudes", text: "send nudes", at: 1 }] });
   assert.equal((((await (await req("/api/devices", { headers: { cookie: admin } })).json()).find((x) => x.id === dev.id)).msgAlerts || []).length, 0);
   await req(`/api/devices/${dev.id}/config`, { method: "PUT", headers: { cookie: admin, ...J }, body: JSON.stringify({ messageAlerts: true, textLog: true, textContent: true }) });
-  const r = await (await sync({ msgAlerts: [{ app: "com.whatsapp", word: "nudes", text: "send nudes", at: 2 }], texts: [{ number: "555", type: "in", text: "lets get high later", at: 3 }, { number: "556", type: "in", text: "hi", at: 4 }] })).json();
+  const r = await (await sync({ msgAlerts: [{ app: "com.whatsapp", word: "nudes", text: "send nudes", at: 2, by: "them", chat: "Dan" }], texts: [{ number: "555", type: "in", text: "lets get high later", at: 3 }, { number: "556", type: "in", text: "hi", at: 4 }] })).json();
   assert.equal(r.policy.messageAlerts, true);
   assert.ok(r.policy.messageWords.includes("nudes"));
   const d = (await (await req("/api/devices", { headers: { cookie: admin } })).json()).find((x) => x.id === dev.id);
   assert.deepEqual(d.msgAlerts.map((m) => [m.app, m.word]), [["com.whatsapp", "nudes"], ["texts", "get high"]]);
+  assert.deepEqual(d.msgAlerts.map((m) => [m.by, m.chat]), [["them", "Dan"], ["them", undefined]], "who wrote it, and in which chat");
   assert.equal((await req(`/api/devices/${dev.id}/msg-alerts`, { method: "DELETE", headers: { cookie: admin } })).status, 200);
 
   // Screenshot: asked for as a command, the phone sends it, the dashboard shows it.

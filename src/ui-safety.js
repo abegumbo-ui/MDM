@@ -181,7 +181,7 @@ function renderMsgAlerts(m,dv){
  if(!Array.isArray(c.messageGroups))c.messageGroups=Object.keys(groups);
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Message alerts'),
-  h('div',{class:'mute small'},'You get the sentence with the worrying words, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with an AI like ChatGPT. No other messages are sent.')),
+  h('div',{class:'mute small'},'You get the sentence with the worrying words, who wrote it when that can be told, and in which chat, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with an AI like ChatGPT. No other messages are sent.')),
   sw(c.messageAlerts,function(on){c.messageAlerts=on;save(on?'Message alerts on. The phone tells the child that this is on.':'Message alerts off.')})));
  card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child sees a notice that this is on. It reads only chats that are opened on the screen, not pictures or voice notes.'));
  if(c.messageAlerts){
@@ -195,7 +195,7 @@ function renderMsgAlerts(m,dv){
  const list=dv.msgAlerts||[];
  const lc=h('div',{class:'card'},h('h2',null,'Found ('+list.length+')'));
  if(!list.length)lc.append(h('div',{class:'mute'},c.messageAlerts?'Nothing found yet.':'Message alerts are off.'));
- for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who?' ('+a.who+')':'')+' · '+ago(a.at)),h('div',{class:'mute small'},a.text)));
+ for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who||a.chat?' ('+(a.who||a.chat)+')':'')+' · '+ago(a.at)),a.by?h('div',{class:'small'},a.by==='me'?'Written on this phone':a.by==='them'?'Written to this phone':'Written by '+a.by):null,h('div',{class:'mute small'},a.text)));
  if(list.length)lc.append(h('div',{style:'margin-top:8px'},btn('Clear the list','outline',async function(){if(!confirm('Clear the list of found messages?'))return;await call('DELETE','/api/devices/'+dv.id+'/msg-alerts');load()})));
  m.append(lc)}
 const SEARCH_NAMES={'com.android.chrome':'Chrome','org.mozilla.firefox':'Firefox','com.sec.android.app.sbrowser':'Samsung Internet','com.brave.browser':'Brave','com.microsoft.emmx':'Edge','com.google.android.youtube':'YouTube','com.google.android.googlequicksearchbox':'Google','com.familymdm.browser':'our Browser','com.pinterest':'Pinterest'};

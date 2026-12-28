@@ -32,6 +32,26 @@ portal docs (sites.google.com/view/mb-smart/android/android-portal); open-source
 
 ## Round 2 (Family Link, Norton, Canopy, Covenant Eyes)
 - School time with lunch breaks (Family Link): we have school time, no breaks yet.
-- Nude-photo detection (Canopy): needs an on-phone image model; not built.
+- Nude-photo detection (Canopy): built, on the phone.
 - Search report (Norton, Covenant Eyes): built (#215).
-- YouTube videos watched report (Norton, Covenant Eyes): not built.
+- YouTube videos watched report (Norton, Covenant Eyes): built.
+
+## Round 3 (2026-12-27: the apps themselves looked at, only to learn what they do; no code taken)
+Google Family Link, Samsung Kids, Norton, Microsoft, FamiSafe, Kidslox, Qustodio, Canopy, MMGuardian, Boomerang, Covenant Eyes,
+AirDroid Kids, Mobicip, OurPact. Not obtained: Bark, Net Nanny, Kaspersky.
+
+| What (who has it) | Us |
+|---|---|
+| Limit for today only, end extra time early (Family Link) | Yes (#699) |
+| Videos checked for nudity (Canopy) | Yes (#699), a few moments of each |
+| Help button texts chosen people (MMGuardian, FamiSafe) | Yes (#699) |
+| Told when an unknown number texts (Boomerang) | Yes (#699) |
+| TikTok videos watched (Kidslox, FamiSafe) | Yes (#699): poster and caption read off the screen |
+| Site closed by the Wi-Fi's own filter shown as that (nobody) | Yes (#699) |
+| Driving speed alert (Microsoft, MMGuardian) | Idea |
+| "Where is the phone at 3:30" on a schedule (Norton) | Idea |
+| Who wrote it, in message alerts (MMGuardian) | Idea |
+| Notification with a bad picture taken away (Canopy) | Idea |
+| Own private details typed into a site (Norton) | Idea |
+| Clock or time zone changed (MMGuardian) | Idea |
+| Listening through the microphone (AirDroid, FamiSafe) | No, on purpose |

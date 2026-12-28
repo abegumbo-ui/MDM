@@ -13,6 +13,16 @@ public final class WifiBlock {
 
     private static final String[] BLOCK_HOSTS = {"fsflt.net"};
 
+    /** Names in the certificates such filters show in place of the site's own. */
+    private static final String[] BLOCK_CERTS = {"webfilter ssl hook", "flashstart", "cisco umbrella", "opendns"};
+
+    /** Is this (subject or issuer of the certificate a site showed) one a network's filter shows for its block page? */
+    public static boolean cert(String name) {
+        String n = name == null ? "" : name.toLowerCase(Locale.ROOT);
+        for (String b : BLOCK_CERTS) if (n.contains(b)) return true;
+        return false;
+    }
+
     public static boolean in(byte[] dns) {
         try {
             if (dns == null || dns.length < 12) return false;

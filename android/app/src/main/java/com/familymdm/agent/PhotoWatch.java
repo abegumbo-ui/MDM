@@ -26,7 +26,7 @@ import java.io.InputStream;
  * WhatsApp and other chat apps, downloads, screenshots) is checked on the phone by NudityCheck. When
  * one looks like nudity, only a line of text goes to the parent: when, which folder, how sure. The
  * photo itself never leaves the phone -- sending it, even to a parent, would mean sending a nude
- * picture of a child. Only photos saved after the switch was turned on are checked; videos are not.
+ * picture of a child. Only what is saved after the switch was turned on is checked. Videos too: a few moments of each.
  */
 final class PhotoWatch {
     private PhotoWatch() {}

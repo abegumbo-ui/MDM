@@ -2591,19 +2591,20 @@ async function agentApi(request, env, url, ctx) {
     if (config.messageAlerts && Array.isArray(body.msgAlerts)) {
       for (const x of body.msgAlerts.slice(0, 40)) {
         if (!x || typeof x !== "object") continue;
-        newMsgAlerts.push({ app: String(x.app || "").slice(0, 100), word: String(x.word || "").slice(0, 60), text: String(x.text || "").slice(0, 320), at: Number(x.at) || now });
+        newMsgAlerts.push({ app: String(x.app || "").slice(0, 100), word: String(x.word || "").slice(0, 60), text: String(x.text || "").slice(0, 320), at: Number(x.at) || now,
+          ...(typeof x.by === "string" && x.by ? { by: x.by.slice(0, 80) } : {}), ...(typeof x.chat === "string" && x.chat ? { chat: x.chat.slice(0, 80) } : {}) });
       }
     }
     if (config.messageAlerts && Array.isArray(body.texts)) {
       const words = messageWordList(config);
       for (const x of body.texts.slice(0, 150)) {
         const word = x && typeof x.text === "string" ? matchMessageWord(x.text, words) : null;
-        if (word) newMsgAlerts.push({ app: "texts", word, text: x.text.slice(0, 320), who: String(x.name || x.number || "").slice(0, 80), at: Number(x.at) || now });
+        if (word) newMsgAlerts.push({ app: "texts", word, text: x.text.slice(0, 320), who: String(x.name || x.number || "").slice(0, 80), ...(x.type === "out" ? { by: "me" } : x.type === "in" ? { by: "them" } : {}), at: Number(x.at) || now });
       }
     }
     if (newMsgAlerts.length) {
       d.msgAlerts = [...(d.msgAlerts || []), ...newMsgAlerts].slice(-100);
-      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: `Worrying words ("${m.word}") in ${appName(m.app)}: ${m.text.slice(0, 200)}` });
+      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: `Worrying words ("${m.word}") in ${appName(m.app)}${m.chat ? `, chat "${m.chat}"` : ""}${m.by === "me" ? ", written on this phone" : m.by === "them" ? ", written to this phone" : m.by ? `, written by ${m.by}` : ""}: ${m.text.slice(0, 200)}` });
       dirty = true;
     }
     if (Array.isArray(body.locations) && body.locations.length) {
