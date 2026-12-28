@@ -37,3 +37,21 @@ test("a phone enrolled now starts with automatic updates on; one enrolled before
   assert.equal(oldSync.policy.autoUpdate, false, "an older phone is left exactly as it was");
   assert.equal((oldSync.commands || []).some((c) => c.type === "updateAgent"), false, "and is never told to update by itself");
 });
+
+test("a build that just came out is told to a phone at once, and the same one not again right away", async () => {
+  const { kv, call } = boot();
+  const id = "fedcba9876543210", secret = "cd".repeat(24);
+  const hash = Buffer.from(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(secret))).toString("hex");
+  const real = globalThis.fetch;
+  globalThis.fetch = async () => new Response(JSON.stringify({ versionCode: 20 }));
+  try {
+    // Told about build 19 a minute ago; 20 is out now.
+    kv.set("device:" + id, JSON.stringify({ id, name: "phone", tokenHash: hash, lastSeen: Date.now(), info: { versionCode: 18 }, packages: [], config: { autoUpdate: true }, autoUpdateAt: Date.now() - 60000, autoUpdateBuild: 19 }));
+    const sync = async () => (await call("/agent/sync", { method: "POST", headers: { ...J, authorization: "Bearer " + id + "." + secret }, body: JSON.stringify({ info: { versionCode: 18 }, packages: [] }) })).json();
+    const told = (r) => (r.commands || []).filter((c) => c.type === "updateAgent").length;
+    assert.equal(told(await sync()), 1, "the new build is told at once");
+    assert.equal(told(await sync()), 0, "and not a second time right after");
+  } finally {
+    globalThis.fetch = real;
+  }
+});

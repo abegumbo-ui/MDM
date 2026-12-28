@@ -825,7 +825,7 @@ async function latestAgentCached(env, now = Date.now()) {
   latestSeen = { at: value ? now : now - 8 * 60 * 1000, value };
   return value;
 }
-const AUTO_UPDATE_EVERY_MS = 3 * 3600 * 1000; // a phone that is behind is told again at most this often
+const AUTO_UPDATE_EVERY_MS = 3 * 3600 * 1000; // a phone that is behind is told about the same build again at most this often
 
 // {package: revision} of the custom icons, so phones in home-screen mode know which to download.
 async function setIconRev(env, pkg, rev) {
@@ -2824,11 +2824,13 @@ async function agentApi(request, env, url, ctx) {
     }
     // Automatic updates, for the phones that have them switched on (new phones do; older ones keep what they have): a phone that is behind
     // the newest build is told to update, so a fix reaches it even when nobody presses Update and its own timer has not fired.
-    if (config.autoUpdate === true && d.info && Number.isInteger(d.info.versionCode) && !(d.queue || []).some((c) => c.type === "updateAgent") && now - (d.autoUpdateAt || 0) > AUTO_UPDATE_EVERY_MS) {
+    if (config.autoUpdate === true && d.info && Number.isInteger(d.info.versionCode) && !(d.queue || []).some((c) => c.type === "updateAgent")) {
       const lv = await latestAgentCached(env, now);
-      if (lv && d.info.versionCode < lv.versionCode) {
+      // A build it was not told about yet: at once. The same one again: only after a while.
+      if (lv && d.info.versionCode < lv.versionCode && (d.autoUpdateBuild !== lv.versionCode || now - (d.autoUpdateAt || 0) > AUTO_UPDATE_EVERY_MS)) {
         d.queue = [...(d.queue || []), { id: randomHex(6), type: "updateAgent", args: {}, auto: true }];
         d.autoUpdateAt = now;
+        d.autoUpdateBuild = lv.versionCode;
         dirty = true;
       }
     }

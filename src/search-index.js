@@ -244,7 +244,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Traffic Log","internet","traffic","Every address the phone’s apps asked for, newest first: which app, and whether it was blocked. It fills in only while the list above has something in it."],
 ["Health check","safety","health","Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how."],
 ["This phone has an older LockGuard that does not report everything the health check looks at.","safety","health","Health check. Tap Update now."],
-["Update this phone by itself","safety","health","Health check. New versions install by themselves within a few hours. Off: the phone changes only when you press Update now."],
+["Update this phone by itself","safety","health","Health check. New versions install by themselves soon after they come out. Off: the phone changes only when you press Update now."],
 ["Protection","safety","health","12 of 21 checks are fine"],
 ["Cut the internet if the filter stops","safety","health","Protection. No internet at all without the filter, not even in the seconds it restarts. Apps set to Not filtered still connect."],
 ["Message alerts","safety","msgalerts","You get the sentence with the worrying words, who wrote it when that can be told, and in which chat, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with"],
