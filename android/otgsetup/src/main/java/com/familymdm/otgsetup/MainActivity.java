@@ -321,94 +321,124 @@ public class MainActivity extends Activity {
     private View buildHome() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
 
-        // Header bar like Kosher Play: title left, logo right
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        header.setPadding(dp(20), dp(14), dp(20), dp(14));
-        header.setBackgroundColor(CARD);
-        header.setElevation(dp(1));
-        LinearLayout ht = new LinearLayout(this);
-        ht.setOrientation(LinearLayout.VERTICAL);
-        ht.addView(text("LockGuard", 20, TEXT, true));
-        TextView sub = text("Phone setup", 13, MUTED, false);
-        sub.setPadding(0, dp(1), 0, 0);
-        ht.addView(sub);
-        header.addView(ht, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        // Top: big accent banner with shield and name
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        banner.setGravity(Gravity.CENTER);
+        banner.setPadding(dp(32), dp(48), dp(32), dp(32));
+        banner.setBackground(gradient(ACCENT, ACCENT_END, 0));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_shield);
-        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
-        header.addView(logo, new LinearLayout.LayoutParams(dp(32), dp(32)));
-        root.addView(header);
+        logo.setImageTintList(ColorStateList.valueOf(Color.WHITE));
+        banner.addView(logo, new LinearLayout.LayoutParams(dp(64), dp(64)));
+        TextView brand = text("LockGuard", 26, Color.WHITE, true);
+        brand.setGravity(Gravity.CENTER);
+        banner.addView(brand, wide(10, 0));
+        TextView tagline = text("Phone setup", 15, 0xBBFFFFFF, false);
+        tagline.setGravity(Gravity.CENTER);
+        banner.addView(tagline, wide(2, 0));
+        root.addView(banner);
 
-        // Single card: code + connection options
-        LinearLayout body = new LinearLayout(this);
-        body.setOrientation(LinearLayout.VERTICAL);
-        body.setPadding(dp(16), dp(16), dp(16), dp(28));
-
-        LinearLayout mainCard = card();
-
-        // Enrollment code section
-        mainCard.addView(text("Enrollment code", 16, TEXT, true));
-        mainCard.addView(text("Generate one on the dashboard under Codes, or leave it empty and type it on the phone later.", 13, MUTED, false), wide(4, 0));
-        code = field("Code", "For example 7F3K-92QD", mainCard, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        // Enrollment code — compact row under the banner
+        LinearLayout codeRow = new LinearLayout(this);
+        codeRow.setOrientation(LinearLayout.VERTICAL);
+        codeRow.setPadding(dp(24), dp(20), dp(24), dp(0));
+        TextView codeLabel = text("Enrollment code", 14, MUTED, true);
+        codeRow.addView(codeLabel);
+        code = new EditText(this);
+        code.setHint("Optional — paste or type your code");
+        code.setSingleLine(true);
+        code.setTextSize(18);
+        code.setTextColor(TEXT);
+        code.setHintTextColor(0xFF9EA2B6);
+        code.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS);
+        code.setPadding(dp(16), dp(14), dp(16), dp(14));
+        code.setBackground(round(CARD, 14, BORDER));
+        codeRow.addView(code, wide(8, 0));
         final LinearLayout more = new LinearLayout(this);
         more.setOrientation(LinearLayout.VERTICAL);
         more.setVisibility(View.GONE);
         server = field("Dashboard address", "Only if it is not the usual one", more, InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         final TextView moreLink = text("Use a different dashboard", 13, ACCENT, true);
-        moreLink.setPadding(0, dp(10), 0, 0);
+        moreLink.setPadding(0, dp(8), 0, 0);
         moreLink.setOnClickListener(v -> {
             more.setVisibility(View.VISIBLE);
             moreLink.setVisibility(View.GONE);
         });
-        mainCard.addView(moreLink);
-        mainCard.addView(more);
+        codeRow.addView(moreLink);
+        codeRow.addView(more);
+        root.addView(codeRow);
 
-        // Divider
-        View div = new View(this);
-        div.setBackgroundColor(BORDER);
-        mainCard.addView(div, wide(18, 16));
-        div.getLayoutParams().height = dp(1);
+        // Section title
+        TextView how = text("How are you connecting?", 18, TEXT, true);
+        how.setPadding(dp(24), dp(24), dp(24), dp(12));
+        root.addView(how);
 
-        // Connection options inside the same card
-        mainCard.addView(text("Connect to a phone", 16, TEXT, true));
+        // Three big buttons — each is a tall card, not a row
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setOrientation(LinearLayout.VERTICAL);
+        buttons.setPadding(dp(20), 0, dp(20), dp(32));
+
         boolean android11 = Build.VERSION.SDK_INT >= 30, host = getPackageManager().hasSystemFeature("android.hardware.usb.host");
-        mainCard.addView(option(R.drawable.ic_phone, "This phone", "Set up over its own Wi-Fi debugging.",
-                android11 ? null : "Needs Android 11 or newer", SELF), wide(12, 0));
-        mainCard.addView(option(R.drawable.ic_wifi, "Another phone, Wi-Fi", "Both phones on the same Wi-Fi network.",
-                null, WIFI), wide(8, 0));
-        mainCard.addView(option(R.drawable.ic_usb, "Another phone, cable", "USB cable and OTG adapter.",
-                host ? null : "This phone cannot use a cable adapter", CABLE), wide(8, 0));
+        buttons.addView(bigOption(R.drawable.ic_phone, "This phone", "Set up over Wi-Fi debugging",
+                android11 ? null : "Needs Android 11+", SELF), wide(0, 0));
+        buttons.addView(bigOption(R.drawable.ic_wifi, "Wi-Fi", "From another phone on the same network",
+                null, WIFI), wide(12, 0));
+        buttons.addView(bigOption(R.drawable.ic_usb, "USB cable", "From another phone with a cable",
+                host ? null : "No cable adapter", CABLE), wide(12, 0));
 
-        body.addView(mainCard, wide(0, 0));
-        root.addView(scroller(body), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(scroller(buttons), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         return root;
     }
 
-    private View option(int icon, String title, String desc, String notHere, String which) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(14), dp(14), dp(12), dp(14));
-        pressable(row, BG, 14, BORDER);
-        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 42));
+    /** A big option card with centered icon, title, and description. */
+    private View bigOption(int icon, String title, String desc, String notHere, String which) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(dp(20), dp(22), dp(16), dp(22));
+        card.setBackground(round(CARD, 16, BORDER));
+        card.setElevation(dp(2));
+        if (notHere == null) {
+            card.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000 | (ACCENT & 0xFFFFFF)),
+                    round(CARD, 16, BORDER), round(Color.WHITE, 16, 0)));
+            card.setClickable(true);
+            card.setFocusable(true);
+        }
+
+        // Icon circle
+        FrameLayout circle = new FrameLayout(this);
+        GradientDrawable circBg = new GradientDrawable();
+        circBg.setShape(GradientDrawable.OVAL);
+        circBg.setColor(notHere != null ? 0xFFE8E9ED : ACCENT_SOFT);
+        circle.setBackground(circBg);
+        ImageView ic = new ImageView(this);
+        ic.setImageResource(icon);
+        ic.setImageTintList(ColorStateList.valueOf(notHere != null ? 0xFFAAADB8 : ACCENT));
+        circle.addView(ic, new FrameLayout.LayoutParams(dp(26), dp(26), Gravity.CENTER));
+        card.addView(circle, new LinearLayout.LayoutParams(dp(52), dp(52)));
+
+        // Text
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
-        t.setPadding(dp(14), 0, dp(8), 0);
-        t.addView(text(title, 16, TEXT, true));
-        TextView d = text(notHere != null ? notHere : desc, 13, notHere != null ? BAD : MUTED, false);
+        t.setPadding(dp(16), 0, dp(8), 0);
+        t.addView(text(title, 18, notHere != null ? 0xFFAAADB8 : TEXT, true));
+        TextView d = text(notHere != null ? notHere : desc, 13, notHere != null ? 0xFFBBBEC8 : MUTED, false);
         d.setPadding(0, dp(3), 0, 0);
         t.addView(d);
-        row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        card.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // Arrow
         ImageView chev = new ImageView(this);
         chev.setImageResource(R.drawable.ic_chevron);
-        chev.setImageTintList(ColorStateList.valueOf(notHere != null ? 0xFFCCCED8 : MUTED));
-        row.addView(chev, new LinearLayout.LayoutParams(dp(22), dp(22)));
-        if (notHere != null) {
-            row.setAlpha(0.45f);
-            row.setEnabled(false);
-        } else row.setOnClickListener(v -> showPage(which));
-        return row;
+        chev.setImageTintList(ColorStateList.valueOf(notHere != null ? 0xFFD0D2DA : ACCENT));
+        card.addView(chev, new LinearLayout.LayoutParams(dp(24), dp(24)));
+
+        if (notHere != null) card.setAlpha(0.6f);
+        else card.setOnClickListener(v -> showPage(which));
+        return card;
     }
 
     private void showHome() {
@@ -425,22 +455,22 @@ public class MainActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
 
-        // Header bar matching the home page
+        // Colored header bar matching the home banner
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
         header.setPadding(dp(12), dp(14), dp(20), dp(14));
-        header.setBackgroundColor(CARD);
-        header.setElevation(dp(1));
-        FrameLayout back = iconTile(R.drawable.ic_back, 0x00000000, TEXT, 40);
+        header.setBackground(gradient(ACCENT, ACCENT_END, 0));
+        header.setElevation(dp(2));
+        FrameLayout back = iconTile(R.drawable.ic_back, 0x22FFFFFF, Color.WHITE, 40);
         back.setOnClickListener(v -> onBackPressed());
         header.addView(back);
-        String title = SELF.equals(which) ? "This phone" : WIFI.equals(which) ? "Another phone, Wi-Fi" : "Another phone, cable";
-        TextView tt = text(title, 18, TEXT, true);
-        tt.setPadding(dp(6), 0, 0, 0);
+        String title = SELF.equals(which) ? "This phone" : WIFI.equals(which) ? "Wi-Fi" : "USB cable";
+        TextView tt = text(title, 18, Color.WHITE, true);
+        tt.setPadding(dp(10), 0, 0, 0);
         header.addView(tt, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView logo = new ImageView(this);
         logo.setImageResource(R.drawable.ic_shield);
-        logo.setImageTintList(ColorStateList.valueOf(ACCENT));
+        logo.setImageTintList(ColorStateList.valueOf(0xBBFFFFFF));
         header.addView(logo, new LinearLayout.LayoutParams(dp(28), dp(28)));
         root.addView(header);
 
