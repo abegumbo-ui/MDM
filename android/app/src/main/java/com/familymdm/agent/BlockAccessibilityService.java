@@ -219,13 +219,21 @@ public class BlockAccessibilityService extends AccessibilityService {
     /**
      * Out of a page that must not be used, for good. Pressing Home alone left the page standing behind the home screen: opened again from the recent
      * apps it was there at once, and quick enough its button could be pressed ("Reset accessibility settings", S25, 2026-12-28). So: a sheet that
-     * takes every tap, one step back out of the page, the app started over at its first page, and then the home screen.
+     * takes every tap, and all windows of the app are thrown away (Android does that with an app that is suspended, the recent apps included; a
+     * page can stand in a second window, so starting one of them over is not enough). Where that is not possible: back, and started over.
      */
     static void outOf(String pkg) {
         final BlockAccessibilityService s = instance;
         if (s == null || now0() - s.outAt < 900) return; // on its way out already
         s.outAt = now0();
         s.coverNow();
+        if (suspendBriefly(s, pkg, 700)) {
+            s.lastHomeAt = now0();
+            s.performGlobalAction(GLOBAL_ACTION_HOME);
+            s.main.removeCallbacks(s.uncover);
+            s.main.postDelayed(s.uncover, 750);
+            return;
+        }
         s.performGlobalAction(GLOBAL_ACTION_BACK);
         s.main.postDelayed(() -> {
             try {
@@ -711,16 +719,23 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     /** Suspends an app for 1.5 s (closes all its screens), remembered so a restart in between lifts it too. */
     static void suspendBriefly(Context c, String pkg) {
+        suspendBriefly(c, pkg, 1500);
+    }
+
+    /** The same for a time of choice. False when Android did not do it (not the device owner, or an app it never suspends). */
+    static boolean suspendBriefly(Context c, String pkg, long ms) {
         final Context app = c.getApplicationContext();
         try {
             android.app.admin.DevicePolicyManager dpm = Agent.dpm(app);
-            if (!dpm.isDeviceOwnerApp(app.getPackageName())) return;
+            if (!dpm.isDeviceOwnerApp(app.getPackageName())) return false;
             java.util.Set<String> held = Agent.getSet(app, "briefSuspend");
             held.add(pkg);
             Agent.putSet(app, "briefSuspend", held);
-            dpm.setPackagesSuspended(Agent.admin(app), new String[]{pkg}, true);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> liftBriefSuspensions(app), 1500);
-        } catch (Exception ignored) {
+            String[] refused = dpm.setPackagesSuspended(Agent.admin(app), new String[]{pkg}, true);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> liftBriefSuspensions(app), ms);
+            return refused == null || refused.length == 0;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -995,6 +1010,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (feedDragged(pkg)) return;
         if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
+        // A protected page of Settings: closed on the tap that opens it, or on its title, before it can be read. Reading it took up to a second,
+        // and quick taps got as far as its last button (A16, 2026-12-28).
+        if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                && PartBlocker.closesByTitle(this, event)) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
             for (CharSequence cs : event.getText()) cl.append(cs).append(' ');

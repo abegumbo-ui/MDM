@@ -488,6 +488,26 @@ final class PartBlocker {
         if (!EmergencyUnlock.isActive(s)) screenBlockedNow(s, "com.android.settings");
     }
 
+    private static void closeProtected(AccessibilityService s, String pkg, List<String> here) {
+        long now = System.currentTimeMillis();
+        if (now - lastSigBack <= 700) return;
+        lastSigBack = now;
+        BlockAccessibilityService.outOf(pkg);
+        Agent.addEvent(s, "restriction", "A protected Settings page opened (" + String.join(" › ", here.subList(0, Math.min(3, here.size()))) + ") -- closed instantly");
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
+                Say.it(s.getApplicationContext(), "This setting is protected on this phone.", false));
+    }
+
+    /** The tap on a row of Settings, or a new page of it by its title: is it a protected page? Then it closes right now. */
+    static boolean closesByTitle(AccessibilityService s, android.view.accessibility.AccessibilityEvent event) {
+        if (EmergencyUnlock.isActive(s) || SelfSetup.released) return false;
+        List<String> words = new ArrayList<>();
+        for (CharSequence t : event.getText()) if (t != null && t.length() > 0) words.add(t.toString().trim());
+        if (words.isEmpty() || !protectedPage(s, words)) return false;
+        closeProtected(s, "com.android.settings", words);
+        return true;
+    }
+
     private static boolean screenBlockedNow(AccessibilityService s, String pkg) {
         java.util.Set<String> all = blockedScreens(s);
         // LockGuard's own Settings pages are always guarded (its rights cannot be taken away); the certificate pages only
@@ -503,13 +523,7 @@ final class PartBlocker {
         if (root == null || root.getPackageName() == null || !pkg.contentEquals(root.getPackageName())) return false;
         List<String> here = topTexts(root, 14);
         if (guard && protectedPage(s, here)) {
-            if (now - lastSigBack > 700) {
-                lastSigBack = now;
-                BlockAccessibilityService.outOf(pkg);
-                Agent.addEvent(s, "restriction", "A protected Settings page opened (" + String.join(" › ", here.subList(0, Math.min(3, here.size()))) + ") -- closed instantly");
-                new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
-                        Say.it(s.getApplicationContext(), "This setting is protected on this phone.", false));
-            }
+            closeProtected(s, pkg, here);
             return true;
         }
         List<String> wide = null; // the whole screen, read only when needed (pages with no words at the top)
