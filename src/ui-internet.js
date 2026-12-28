@@ -435,6 +435,15 @@ function renderAppFilterModes(m,dv){
  if(!apps.length)card.append(h('div',{class:'mute'},'The phone has not reported its apps yet.'));
  m.append(card)}
 
+/* ---------- Apps: Gemini in Google Messages, Meta AI in WhatsApp ---------- */
+function chatAiNow(c){return typeof c.blockChatAi==='boolean'?c.blockChatAi:(c.blockAppGroups||[]).indexOf('ai')>=0}
+function renderChatAi(m,dv){
+ if(dv.isBrowser||dv.isWindows)return;
+ const c=dv.config,byKind=typeof c.blockChatAi!=='boolean'&&chatAiNow(c);
+ m.append(h('div',{class:'card'},h('h2',null,'AI inside chat apps'),
+  h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Close Gemini and Meta AI'),h('div',{class:'mute small'},'Gemini inside Google Messages, Meta AI inside WhatsApp. Chats with people keep working.'+(byKind?' On because AI chats are closed.':''))),
+   sw(chatAiNow(c),async function(v){c.blockChatAi=v;try{await saveConfigFor(dv,v?'AI inside chat apps is closed.':'AI inside chat apps is allowed.')}catch(e){snack(e.message,1)}render()}))))}
+
 /* ---------- Apps: WhatsApp Status and Channels ---------- */
 function renderWhatsApp(m,dv){
  if(dv.isBrowser)return;

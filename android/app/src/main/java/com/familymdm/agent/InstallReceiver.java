@@ -30,6 +30,7 @@ public class InstallReceiver extends BroadcastReceiver {
         String text = (pkg == null ? "" : pkg + ": ") + (ok ? "done" : (message == null ? "failed (status " + status + ")" : message));
         Agent.addResult(context, "pkg-" + System.currentTimeMillis(), uninstall ? "uninstall-result" : "install-result", ok, text);
         if (!ok && !uninstall && pkg != null) UpdateQueue.installFailed(context, pkg, message == null ? "" : message);
+        boolean shown = !uninstall && InstallingActivity.answered(intent.getIntExtra(PackageInstaller.EXTRA_SESSION_ID, -1), ok, status, message);
         // A second copy of an install that's already going (or done): nothing went wrong, so nothing to show or delete.
         if (!ok && !uninstall && message != null && message.contains("DUPLICATE_PACKAGE")) return;
         // Our own update failed to install: drop the saved file, so the next try downloads a fresh copy.
@@ -38,7 +39,7 @@ public class InstallReceiver extends BroadcastReceiver {
             if (fs != null) for (java.io.File f : fs) if (f.getName().startsWith("update-")) f.delete();
         }
         // An app update from the Apps screen shows its own result on its row; no extra pop-up.
-        if (uninstall || pkg == null || UpdateQueue.get(pkg) == null) Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
+        if (!shown && (uninstall || pkg == null || UpdateQueue.get(pkg) == null)) Toast.makeText(context, ok ? (uninstall ? "App uninstalled" : "App installed")
                 : (uninstall ? "Uninstall failed: " : "Install failed: ") + text, Toast.LENGTH_LONG).show();
         // "Unknown sources" stays blocked during the agent's own installs. If Android here refused one as blocked while it
         // was, this phone goes back to lifting every install restriction for the agent's installs (once, noted in the log).

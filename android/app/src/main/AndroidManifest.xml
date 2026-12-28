@@ -108,6 +108,12 @@
         </activity>
 
         <activity
+            android:name=".InstallingActivity"
+            android:exported="false"
+            android:launchMode="singleTop"
+            android:excludeFromRecents="true" />
+
+        <activity
             android:windowSoftInputMode="adjustResize"
             android:name=".UserActivity"
             android:exported="false" />

@@ -1749,7 +1749,7 @@ export function assistantReply(input0, ctx0) {
   // Kinds of apps: "block all his messaging apps", "which of his apps are games". What kind each app is comes from
   // Google Play (the phone looks it up: k), what the app tells Android (c), and well-known names.
   const KINDS = [
-    { id: "messaging", name: "messaging apps", words: /\b(?:messaging|messenger|chat(?:ting)?|texting|message)\s*apps?\b|\bmessengers\b|\bmessaging\b/, play: /^COMMUNICATION$/, pk: /whatsapp|telegram|signal|orca|mlite|messenger|viber|wechat|\.line\.|kik|discord|snapchat|textnow|textfree|threema|session|element|skype|mms|messaging|chomp|textra|wickr|imo\b|botim|groupme|teams/, not: /browser|chrome|firefox|opera|brave|edge|dialer|contacts|\.phone|incallui|gmail|email|mail\b|outlook|meet|duo|tachyon|zoom|vpn/ },
+    { id: "messaging", name: "messaging apps", words: /(?<!\b(?:ai|gemini) (?:in|inside|from) (?:the |his |her |their |my |all )?)(?:\b(?:messaging|messenger|chat(?:ting)?|texting|message)\s*apps?\b|\bmessengers\b|\bmessaging\b)/, play: /^COMMUNICATION$/, pk: /whatsapp|telegram|signal|orca|mlite|messenger|viber|wechat|\.line\.|kik|discord|snapchat|textnow|textfree|threema|session|element|skype|mms|messaging|chomp|textra|wickr|imo\b|botim|groupme|teams/, not: /browser|chrome|firefox|opera|brave|edge|dialer|contacts|\.phone|incallui|gmail|email|mail\b|outlook|meet|duo|tachyon|zoom|vpn/ },
     { id: "social", name: "social media apps", words: /\bsocial(?:\s+media)?(?:\s+apps?)?\b/, play: /^SOCIAL$/, pk: /facebook\.katana|facebook\.lite|instagram|musically|ugc\.trill|snapchat|twitter|reddit|pinterest|tumblr|bereal|barcelona|threads|tiktok|likee|lemon8|yubo|wizz/ },
     { id: "games", name: "games", words: /\bgames?\b|\bgaming\s+apps?\b/, play: /^GAME/, c: 0, pk: /roblox|minecraft|supercell|fortnite|candycrush|pubg|tencent\.ig|freefire|subwaysurf|8ballpool|pokemongo/ },
     { id: "video", name: "video and streaming apps", words: /\b(?:video|streaming|tv|movie)\s*apps?\b|\bstreaming\b/, play: /^(VIDEO_PLAYERS|ENTERTAINMENT)$/, c: 2, pk: /youtube(?!.*music)|netflix|disney|hulu|avod|primevideo|twitch|plex|peacock|paramount|cbs\.app|wbd|crunchyroll|tubi|pluto/ },
@@ -1761,7 +1761,7 @@ export function assistantReply(input0, ctx0) {
     { id: "news", name: "news apps", words: /\bnews(?:\s+apps?)?\b/, play: /^NEWS_AND_MAGAZINES$/, c: 5, pk: /cnn|\.news|nytimes|foxnews|bbc|flipboard|ground\.news/ },
     { id: "email", name: "email apps", words: /\b(?:e-?mail|mail)\s*apps?\b/, pk: /gmail|outlook|mail|yahoo\.mobile\.client\.android\.mail|protonmail|spark/ },
     { id: "education", name: "school and learning apps", words: /\b(?:school|learning|education(?:al)?|study|homework)\s*apps?\b/, play: /^EDUCATION$/, pk: /duolingo|khan|classroom|quizlet|photomath|kahoot|brainly|canvas/ },
-    { id: "ai", name: "AI apps", words: /\bai(?:\s+(?:apps?|chat\w*|assistants?|bots?))?\b|\bchat ?bots?\b|\bartificial intelligence\b/, pk: /openai|chatgpt|gemini|\.bard|anthropic|claude|copilot|perplexity|character\.?ai|replika|deepseek|grok|meta\.ai|chai\.|poe\.|pi\.ai|talkie|janitor/ },
+    { id: "ai", name: "AI apps", words: /\bai(?! (?:in|inside|from) (?:the |his |her |their |my |all )?(?:chat|messaging) apps?\b)(?:\s+(?:apps?|chat\w*|assistants?|bots?))?\b|\bchat ?bots?\b|\bartificial intelligence\b/, pk: /openai|chatgpt|gemini|\.bard|anthropic|claude|copilot|perplexity|character\.?ai|replika|deepseek|grok|meta\.ai|chai\.|poe\.|pi\.ai|talkie|janitor/ },
     { id: "maps", name: "maps and driving apps", words: /\b(?:maps?|navigation|driving|gps)\s*apps?\b/, play: /^(MAPS_AND_NAVIGATION|AUTO_AND_VEHICLES)$/, c: 6, pk: /maps|waze|navigation|gps/ },
   ];
   const kindHas = (K, a) => {
@@ -3638,6 +3638,12 @@ export function assistantReply(input0, ctx0) {
       const bdays = /\bschool ?nights?\b/.test(s) ? [0, 1, 2, 3, 4] : /\bweekend nights?\b/.test(s) ? [5, 6] : (when(pat.rest).days || []);
       return { kind: "bedtime", w, win: pat.win, days: bdays };
     }
+    // The AI inside chat apps (Meta AI in WhatsApp, Gemini in Google Messages): one switch. "Turn off Meta AI" closes it, "turn off Close Gemini and Meta AI" opens it.
+    if (/\bmeta ?ai\b|\bai (?:in|inside|from) (?:the |his |her |their |my |all )?(?:chat|messaging) apps?\b|\bgemini (?:in|inside|from|on) (?:the )?(?:google )?(?:messages|messaging|texts?|texting)\b/.test(s) && !/^(?:does|do|did|is|are|what|why|how|when|which|who)\b/.test(s)) {
+      const named = /\bclose gemini and meta ai\b/.test(s), stop = /\b(?:turn off|switch off|disable|block|close|stop|remove|hide|no|dont|do not|never|cant|cannot|without|get rid)\b/, go = /\b(?:allow|unblock|open|turn on|switch on|enable|let|show|back on)\b/;
+      if (named) return { kind: "waParts", patch: { blockChatAi: !/\b(?:turn off|switch off|disable|stop)\b/.test(s) } };
+      if (stop.test(s) || go.test(s)) return { kind: "waParts", patch: { blockChatAi: stop.test(s) } };
+    }
     // WhatsApp's own parts: Status, Channels, pictures/videos/voice notes. Chats and calls keep working.
     if (/\bwhats ?app\b/.test(s) && /\b(text only|texting only|just (?:chats?|texts?)|only (?:chats?|texts?)|status|statuses|stories|channels?|pictures|photos|videos|media|voice (?:notes|messages))\b/.test(s) && !/\b(is|are)\b.*\?\s*$/.test(s)) {
       // "Don't let him send pictures" closes them: a "let" or "allow" with a no in front of it is a no.
@@ -3874,6 +3880,7 @@ export function assistantReply(input0, ctx0) {
       }
       case "waParts": {
         const p = r.patch, parts = [];
+        if ("blockChatAi" in p) return { say: "Gemini in Google Messages and Meta AI in WhatsApp are " + (p.blockChatAi ? "closed" : "allowed") + ". Chats with people keep working.", actions: [{ type: "config", patch: p }] };
         if ("blockWaStatus" in p) parts.push("Status " + (p.blockWaStatus ? "closed" : "open"));
         if ("blockWaChannels" in p) parts.push("Channels " + (p.blockWaChannels ? "closed" : "open"));
         if ("waTextOnly" in p) parts.push("pictures, videos and voice notes " + (p.waTextOnly ? "blocked" : "allowed"));

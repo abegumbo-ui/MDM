@@ -51,6 +51,7 @@ final class Protection {
                 .putString("inAppExceptions", join(policy.optJSONArray("inAppExceptions")))
                 .putBoolean("waStatus", policy.optBoolean("blockWaStatus", false))
                 .putBoolean("waChannels", policy.optBoolean("blockWaChannels", false))
+                .putBoolean("chatAi", policy.optBoolean("blockChatAi", false))
                 .putLong("internetOffUntil", policy.optLong("internetOffUntil", 0))
                 .putString("adsAllowedApps", join(policy.optJSONArray("adsAllowedApps")))
                 .putString("appInternet", policy.optJSONObject("appInternet") == null ? "{}" : policy.optJSONObject("appInternet").toString())
@@ -59,7 +60,7 @@ final class Protection {
         appInternetCache = null;
         holdSuspended(c);
         VpnFreeze.kick(c);
-        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
+        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || Agent.prefs(c).getBoolean("chatAi", false) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
     }
 
     /**
@@ -343,6 +344,11 @@ final class Protection {
             cachedCrashFrom = s;
         }
         return cachedCrash.contains(pkg);
+    }
+
+    /** Is the AI inside this chat app closed (Gemini in Google Messages, Meta AI in WhatsApp)? */
+    static boolean chatAi(Context c, String pkg) {
+        return com.familymdm.agent.sitepolicy.ChatAi.has(pkg) && Agent.prefs(c).getBoolean("chatAi", false);
     }
 
     static boolean waStatus(Context c) {
