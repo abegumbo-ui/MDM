@@ -1477,6 +1477,10 @@ export function normalizeConfig(input) {
     recordVideos: c.recordVideos === true,
     // Photo alerts: new photos are checked on the phone; only "may show nudity, when, which folder" comes here.
     nudityAlerts: c.nudityAlerts === true,
+    noteImages: c.noteImages === true, // take a notification with a nude picture away (needs notification access, so only when chosen)
+    privateAlerts: c.privateAlerts === true, // a card number, address, password... written in a chat: say which kind
+    phoneBackup: c.phoneBackup !== false, // Android switches Google's backup off on a managed phone; LockGuard switches it on again
+    usbChargeOnly: c.usbChargeOnly === true, // the USB port charges and nothing else (Android 12+)
     // Web pages inside apps: "off", "tabs" (the browser page an app opens over itself), "all" (also pages built into apps).
     inAppBrowsers: ["tabs", "all"].includes(c.inAppBrowsers) ? c.inAppBrowsers : "off",
     // WhatsApp: close Status (watching statuses) and/or Channels; chats and calls keep working.
@@ -1918,6 +1922,10 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.recordSearches = cfg.recordSearches;
   out.recordVideos = cfg.recordVideos;
   out.nudityAlerts = cfg.nudityAlerts;
+  if (cfg.noteImages) out.noteImages = true;
+  if (cfg.privateAlerts) out.privateAlerts = true;
+  if (!cfg.phoneBackup) out.phoneBackup = false;
+  if (cfg.usbChargeOnly) out.usbChargeOnly = true;
   out.inAppBrowsers = cfg.inAppBrowsers;
   out.blockWaStatus = cfg.blockWaStatus;
   out.blockWaChannels = cfg.blockWaChannels;
@@ -2064,6 +2072,10 @@ export function summarizeConfigChange(before, after) {
   if ((before.inAppBrowsers || "off") !== (after.inAppBrowsers || "off")) lines.push("Web pages inside apps: " + ({ off: "allowed", tabs: "browser pages opened by apps closed", all: "all closed" })[after.inAppBrowsers || "off"]);
   if (JSON.stringify(before.inAppExceptions || []) !== JSON.stringify(after.inAppExceptions || [])) lines.push("Apps allowed web pages: " + (after.inAppExceptions || []).length);
   if (!!before.recordSearches !== !!after.recordSearches) lines.push("Searches list: " + (after.recordSearches ? "on" : "off"));
+  if (!!before.noteImages !== !!after.noteImages) lines.push("Notifications with a nude picture: " + (after.noteImages ? "taken away" : "left alone"));
+  if (!!before.privateAlerts !== !!after.privateAlerts) lines.push("Alert when private details are written: " + (after.privateAlerts ? "on" : "off"));
+  if ((before.phoneBackup !== false) !== (after.phoneBackup !== false)) lines.push("Google backup: " + (after.phoneBackup !== false ? "allowed" : "off"));
+  if (!!before.usbChargeOnly !== !!after.usbChargeOnly) lines.push("USB port: " + (after.usbChargeOnly ? "only charges" : "works normally"));
   if (!!before.nudityAlerts !== !!after.nudityAlerts) lines.push("Photo alerts: " + (after.nudityAlerts ? "on" : "off"));
   if (JSON.stringify(normalizeHelpTexts(before.helpTexts)) !== JSON.stringify(normalizeHelpTexts(after.helpTexts))) lines.push("Texted when they ask for help: " + (normalizeHelpTexts(after.helpTexts).length || "nobody"));
   if (!!before.textStrangers !== !!after.textStrangers) lines.push("Alert when an unknown number texts: " + (after.textStrangers ? "on" : "off"));

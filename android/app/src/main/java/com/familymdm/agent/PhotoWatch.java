@@ -149,9 +149,9 @@ final class PhotoWatch {
         return most;
     }
 
-    private static Bitmap load(Context c, Uri uri) {
+    static Bitmap load(Context c, Uri uri) {
         try {
-            if (Build.VERSION.SDK_INT >= 29) return c.getContentResolver().loadThumbnail(uri, new Size(512, 512), null);
+            if (Build.VERSION.SDK_INT >= 29 && MediaStore.AUTHORITY.equals(uri.getAuthority())) return c.getContentResolver().loadThumbnail(uri, new Size(512, 512), null);
             BitmapFactory.Options o = new BitmapFactory.Options();
             o.inJustDecodeBounds = true;
             try (InputStream in = c.getContentResolver().openInputStream(uri)) { BitmapFactory.decodeStream(in, null, o); }
@@ -165,7 +165,22 @@ final class PhotoWatch {
         }
     }
 
-    private static synchronized void keep(Context c, long at, String folder, float score, boolean video) {
+    /** A picture in a notification that was taken away (QuietSystem). */
+    static void keepNote(Context c, String pkg, float score) {
+        String name = pkg;
+        try {
+            name = c.getPackageManager().getApplicationInfo(pkg, 0).loadLabel(c.getPackageManager()).toString();
+        } catch (Exception ignored) {
+        }
+        keep(c, 0, name, score, false, true);
+        AgentService.requestSync();
+    }
+
+    private static void keep(Context c, long at, String folder, float score, boolean video) {
+        keep(c, at, folder, score, video, false);
+    }
+
+    private static synchronized void keep(Context c, long at, String folder, float score, boolean video, boolean note) {
         try {
             JSONArray list = new JSONArray(Agent.prefs(c).getString(PENDING, "[]"));
             JSONObject o = new JSONObject();
@@ -173,6 +188,7 @@ final class PhotoWatch {
             o.put("folder", folder == null ? "" : folder);
             o.put("score", Math.round(score * 100));
             if (video) o.put("video", true);
+            if (note) o.put("note", true);
             list.put(o);
             JSONArray out = new JSONArray();
             for (int i = Math.max(0, list.length() - 50); i < list.length(); i++) out.put(list.get(i));

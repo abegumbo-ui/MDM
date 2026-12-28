@@ -14,7 +14,10 @@ import android.service.notification.StatusBarNotification;
  * installed (Inspection). There is nothing to do about them and no way to switch them off, so they are cleared away as they come. Only those two: what any
  * other app has to say is passed over, not looked at and not kept.
  *
- * Nothing else in LockGuard needs this, so it is the parent's choice (clearSystemNotes, off at first). While it is off, this service is switched off as a
+ * The second use, off unless the parent chooses it (noteImages): a notification with a picture in it that may show nudity is taken away. The picture is looked
+ * at on the phone (NudityCheck) and never kept or sent; the words of a notification are not read.
+ *
+ * Nothing else in LockGuard needs this, so both are the parent's choice (clearSystemNotes, noteImages; off at first). While both are off, this service is switched off as a
  * whole: LockGuard is not even in Android's list of apps that may see notifications.
  */
 public class QuietSystem extends NotificationListenerService {
@@ -22,13 +25,21 @@ public class QuietSystem extends NotificationListenerService {
     private static final int APP_CHANGED = 21, CERTIFICATE = 33;
 
     static boolean wanted(Context c) {
-        return Agent.prefs(c).getBoolean("clearSystemNotes", false);
+        return Agent.prefs(c).getBoolean("clearSystemNotes", false) || images(c);
+    }
+
+    private static boolean images(Context c) {
+        return Agent.prefs(c).getBoolean("noteImages", false);
     }
 
     /** With every policy; costs nothing when nothing changed. */
-    static void apply(final Context c, boolean want) {
+    static void apply(final Context c, boolean clear, boolean images) {
         try {
-            if (want != wanted(c)) Agent.prefs(c).edit().putBoolean("clearSystemNotes", want).apply();
+            boolean want = clear || images;
+            if (clear != Agent.prefs(c).getBoolean("clearSystemNotes", false) || images != images(c)) {
+                if (images && !images(c)) Monitor.tellChild(c, "Pictures in notifications are checked", "A notification with a picture that may show nudity is taken away, and your parent is told. The picture stays on the phone.");
+                Agent.prefs(c).edit().putBoolean("clearSystemNotes", clear).putBoolean("noteImages", images).apply();
+            }
             PackageManager pm = c.getPackageManager();
             boolean there = pm.getComponentEnabledSetting(name(c)) == PackageManager.COMPONENT_ENABLED_STATE_ENABLED;
             if (there == want) return;
@@ -65,10 +76,55 @@ public class QuietSystem extends NotificationListenerService {
     }
 
     private void look(StatusBarNotification n) {
-        if (n == null || !"android".equals(n.getPackageName()) || n.getTag() == null) return;
+        if (n == null) return;
+        if (!"android".equals(n.getPackageName())) {
+            if (n.isClearable() && !getPackageName().equals(n.getPackageName()) && images(this)) picture(n);
+            return;
+        }
+        if (n.getTag() == null || !Agent.prefs(this).getBoolean("clearSystemNotes", false)) return;
         Notification what = n.getNotification();
         boolean ours = n.getId() == CERTIFICATE && "DevicePolicyManager".equals(n.getTag())
                 || n.getId() == APP_CHANGED && what != null && what.getChannelId() != null && what.getChannelId().contains("DEVICE_ADMIN");
         if (ours) cancelNotification(n.getKey());
+    }
+
+    private static final java.util.concurrent.ExecutorService LOOK = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final java.util.Map<String, Long> told = new java.util.concurrent.ConcurrentHashMap<>();
+
+    /** Looks at the picture in it, if there is one, away from the main thread. */
+    private void picture(final StatusBarNotification n) {
+        final android.os.Bundle x = n.getNotification() == null ? null : n.getNotification().extras;
+        if (x == null) return;
+        LOOK.execute(() -> {
+            try {
+                android.graphics.Bitmap b = pictureOf(x);
+                if (b == null || b.getWidth() < 100 || b.getHeight() < 100) return;
+                float score = NudityCheck.score(this, b);
+                if (score < PictureLevel.threshold(this, null)) return;
+                cancelNotification(n.getKey());
+                long now = System.currentTimeMillis();
+                Long last = told.put(n.getKey(), now);
+                if (last == null || now - last > 10 * 60_000L) PhotoWatch.keepNote(this, n.getPackageName(), score);
+            } catch (Exception ignored) {
+            }
+        });
+    }
+
+    /** The big picture of a notification, or the newest picture among a chat's messages. */
+    private android.graphics.Bitmap pictureOf(android.os.Bundle x) throws Exception {
+        Object p = x.get(Notification.EXTRA_PICTURE);
+        if (p instanceof android.graphics.Bitmap) return (android.graphics.Bitmap) p;
+        if (Build.VERSION.SDK_INT >= 31 && x.get(Notification.EXTRA_PICTURE_ICON) instanceof android.graphics.drawable.Icon) {
+            android.graphics.drawable.Drawable d = ((android.graphics.drawable.Icon) x.get(Notification.EXTRA_PICTURE_ICON)).loadDrawable(this);
+            if (d instanceof android.graphics.drawable.BitmapDrawable) return ((android.graphics.drawable.BitmapDrawable) d).getBitmap();
+        }
+        android.os.Parcelable[] messages = x.getParcelableArray(Notification.EXTRA_MESSAGES);
+        for (int i = messages == null ? -1 : messages.length - 1; i >= 0; i--) {
+            if (!(messages[i] instanceof android.os.Bundle)) continue;
+            android.os.Bundle one = (android.os.Bundle) messages[i];
+            if (!String.valueOf(one.getString("type")).startsWith("image/") || !(one.getParcelable("uri") instanceof android.net.Uri)) continue;
+            return PhotoWatch.load(this, one.getParcelable("uri"));
+        }
+        return null;
     }
 }

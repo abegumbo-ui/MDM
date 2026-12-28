@@ -9,6 +9,7 @@ const RULES = [
   [/^Code entry locked/, "5 wrong codes in a row"],
   [/^(Master code locked|User code: too many)/, "Too many wrong codes in a row"],
   [/^Automatic date and time was off/, "The automatic clock was switched off. It is back on"],
+  [/^The time zone was changed by hand/, "The time zone was changed by hand"],
   [/^SIM card (removed|changed)/, (m) => "The SIM card was " + (m[1] === "removed" ? "taken out" : "swapped")],
   [/^The phone's location is made up/, "An app is giving the phone a made-up location"],
 ];

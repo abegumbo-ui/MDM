@@ -359,7 +359,8 @@ final class PolicyApplier {
         // dashboard as a second, remote way back for a non-standalone phone.
         applyHideAppIcon(c, policy.optBoolean("hideAppIcon", false));
         applyDnsFilterNotifText(c, policy.optString("dnsFilterNotifTitle", null), policy.optString("dnsFilterNotifText", null));
-        QuietSystem.apply(c, policy.optBoolean("clearSystemNotes", false)); // "installed by your admin" and the certificate message
+        ManagedPhone.apply(c, dpm, admin, policy); // backup, the words Android shows on closed things, USB
+        QuietSystem.apply(c, policy.optBoolean("clearSystemNotes", false), policy.optBoolean("noteImages", false)); // "installed by your admin" and the certificate message
         // Seed guards: the Browser add-on and the whole-app blocklist both existed as phone-local
         // features for a long time before either became syncable. Without this, the very first
         // sync on an already-updated phone would see the dashboard's brand new, still-empty/false
@@ -1602,6 +1603,7 @@ final class PolicyApplier {
     }
 
     private static void releaseManagedState(Context c, DevicePolicyManager dpm, ComponentName admin, boolean keepSelfProtection) {
+        ManagedPhone.release(c, dpm, admin, keepSelfProtection);
         TlsInspection.release(c, dpm, admin); // first: stop pointing browsers at the proxy and remove its certificate
         Kiosk.clear(c);
         Kiosk.syncPreferredActivities(c, false, false);

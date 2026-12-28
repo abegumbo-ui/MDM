@@ -277,6 +277,12 @@ final class ScreenTime {
         if (dailyLimit > 0 && !free && canCount && total < dailyLimit * 60_000L && total >= (dailyLimit - 10) * 60_000L)
             warnOnce(c, "limit:" + day, "10 minutes of screen time left today", "When it is used up, the phone locks until tomorrow. You can ask for more time.");
 
+        // ...and shortly before it closes, so a game or a call is not cut off without a word.
+        if (dailyLimit > 2 && !free && canCount && total < dailyLimit * 60_000L && total >= (dailyLimit - 2) * 60_000L)
+            warnOnce(c, "limit2:" + day + ":" + dailyLimit, "2 minutes left today", "Finish what you are doing. Then the phone locks until tomorrow.");
+        long freeEnds = Agent.prefs(c).getLong("timeFreeUntil", 0);
+        if (free && freeEnds - now <= 2 * 60_000L) warnOnce(c, "free:" + freeEnds, "Extra time ends in 2 minutes", "Finish what you are doing.");
+
         // ---- the whole phone ----
         int reason = ScreenTimeRules.reason(bedNow, dailyLimit, total, free);
         boolean ours = lockIsOurs(c);
@@ -322,6 +328,12 @@ final class ScreenTime {
             }
         }
         Set<String> timeUp = new java.util.HashSet<>(ScreenTimeRules.overLimit(used, limits, free));
+        if (!free && canCount) for (Map.Entry<String, Integer> l : limits.entrySet()) {
+            Long ms = used.get(l.getKey());
+            int lim = l.getValue();
+            if (ms != null && lim > 5 && ms < lim * 60_000L && ms >= (lim - 5) * 60_000L)
+                warnOnce(c, "app:" + day + ":" + l.getKey() + ":" + lim, "5 minutes left for " + labelOf(c, l.getKey()), "Then it closes until tomorrow. You can ask for more time.");
+        }
         // Apps that share one allowance ("all games together 1 hour"): when the group's time is used up, all of them go.
         Set<String> groupUp = new java.util.HashSet<>();
         JSONArray groups = cfg == null ? null : cfg.optJSONArray("groups");
