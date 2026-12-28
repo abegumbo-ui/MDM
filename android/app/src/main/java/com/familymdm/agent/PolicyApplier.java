@@ -345,6 +345,17 @@ final class PolicyApplier {
         if (Agent.prefs(c).getBoolean("offActiveNoted", false)) {
             Agent.prefs(c).edit().putBoolean("offActiveNoted", false).apply();
             Agent.addEvent(c, "restriction", "Restrictions are back ON");
+            // releaseManagedState unhid every whole-app block while restrictions were off; nothing else
+            // re-asserts that state (WholeAppBlocklist only re-hides on an actual add/remove/pause), so
+            // put every still-wanted one (not paused) back here, now that it is safe to.
+            Set<String> paused = WholeAppBlocklist.pausedList(c);
+            for (String pkg : WholeAppBlocklist.list(c)) {
+                if (paused.contains(pkg)) continue;
+                try {
+                    dpm.setApplicationHidden(admin, pkg, true);
+                } catch (Exception ignored) {
+                }
+            }
         }
         applyFrp(c, dpm, admin, policy.optJSONArray("frpAccounts"));
         SelfSetup.run(c, dpm, admin); // grants itself what it needs, switches its accessibility service on, keeps it on
@@ -1614,6 +1625,14 @@ final class PolicyApplier {
         Kiosk.clear(c);
         Kiosk.syncPreferredActivities(c, false, false);
         for (String pkg : Agent.getSet(c, "hidden")) {
+            try {
+                dpm.setApplicationHidden(admin, pkg, false);
+            } catch (Exception ignored) {
+            }
+        }
+        // Whole-app blocks (WholeAppBlocklist) keep their own hidden-package list and are otherwise never
+        // touched here: without this they stayed hidden right through "all restrictions off".
+        for (String pkg : WholeAppBlocklist.list(c)) {
             try {
                 dpm.setApplicationHidden(admin, pkg, false);
             } catch (Exception ignored) {
