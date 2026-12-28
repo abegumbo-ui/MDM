@@ -229,8 +229,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         s.performGlobalAction(GLOBAL_ACTION_BACK);
         s.main.postDelayed(() -> {
             try {
-                android.content.Intent first = "com.android.settings".equals(pkg) ? new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(pkg)
-                        : s.getPackageManager().getLaunchIntentForPackage(pkg);
+                android.content.Intent first = s.getPackageManager().getLaunchIntentForPackage(pkg); // what its icon opens: the window that is in the recent apps
+                if (first == null && "com.android.settings".equals(pkg)) first = new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(pkg);
                 if (first != null) s.startActivity(first.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
                         | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
             } catch (Exception e) {
