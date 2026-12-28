@@ -223,6 +223,7 @@ final class ScreenTime {
         watchWindows(c);
         Tamper.check(c); // remembers the phone is on (for "was off for ...") and watches the SIM
         Whereabouts.check(c); // location history, when switched on
+        Driving.check(c); // speed alert, when switched on
         JSONObject cfg = config(c);
         if (EmergencyUnlock.isActive(c)) cfg = null; // "all restrictions off": no daily limit, bedtime, school time or app limits (usage is still counted)
         long now = System.currentTimeMillis();

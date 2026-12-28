@@ -1,4 +1,5 @@
 import { freshRequests } from "./requests.js";
+import { attemptsSince } from "./attempts.js";
 // Alerts: the dashboard can send you a message (to a phone notification service such as ntfy, or a
 // Discord / Slack / Teams-style webhook) when something needs attention. It never emails or texts
 // anyone itself, and nothing is sent until an admin pastes a webhook address into Settings.
@@ -219,6 +220,8 @@ export function weeklyReport(devices, now = Date.now()) {
     if (sos) lines.push("Asked for help: " + sos + " time" + (sos === 1 ? "" : "s"));
     const sec = ev.filter((e) => e.k === "security").length;
     if (sec) lines.push("Security notices: " + sec + " (see the phone log)");
+    const tries = attemptsSince(d.attempts, since);
+    if (tries) lines.push("Tried to get around LockGuard: " + tries + " time" + (tries === 1 ? "" : "s"));
     const reqs = waitingRequests(d, now);
     if (reqs) lines.push("Requests waiting for you: " + reqs);
     if (!d.lastSeen || d.lastSeen < since) lines.push("Did not check in this week");

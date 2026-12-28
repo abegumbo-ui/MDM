@@ -6,6 +6,7 @@ import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.j
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
 import { normalizeShares, shareLimit, withShare } from "./time-shares.js";
 import { newTexters } from "./texters.js";
+import { addAttempts } from "./attempts.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
@@ -72,6 +73,11 @@ const MASTER_ITERATIONS = 10000; // 10k, not 100k: cheap flip-phone CPUs took ~5
 const MAX_EVENTS = 60;
 const MAX_TRAFFIC_LOG = 150;
 const MAX_LOCATIONS = 200;
+/** "3:30 PM: at School": where the phone was at a time the parent chose (a map link when it is not at a saved place). */
+export function locationAtText(f, places) {
+  const [h, m] = f.why.slice(3).split(":"), at = placesAt(places, f)[0];
+  return (h % 12 || 12) + ":" + m + (h < 12 ? " AM" : " PM") + ": " + (at ? "at " + at.name : "https://maps.google.com/?q=" + f.lat + "," + f.lon) + (f.old ? " (last known, " + f.old + " minutes before)" : "");
+}
 const MAX_CALLS = 300;
 // Faster check-ins while someone is using the dashboard (see adminActive): every 30 s for 10 minutes.
 const FAST_POLL_SECONDS = 30;
@@ -515,6 +521,7 @@ const publicDevice = (d) => ({
   events: (d.events || []).slice(-40),
   trafficLog: (d.trafficLog || []).slice(-150),
   locations: (d.locations || []).slice(-100),
+  attempts: (d.attempts || addAttempts([], d.events)).slice(-100),
   calls: (d.calls || []).slice(-200),
   contacts: d.contacts || [],
   contactsAt: d.contactsAt || 0,
@@ -2521,8 +2528,10 @@ async function agentApi(request, env, url, ctx) {
       for (const e of body.events.slice(0, 40)) {
         if (e && (e.k === "security" || e.k === "watchdog")) toAlert.push({ kind: "tamper", text: String(e.m || "").slice(0, 200) });
         if (e && e.k === "sos") toAlert.push({ kind: "sos", text: "SOS: " + String(e.m || "").slice(0, 200) });
-      if (e && e.k === "checkin") toAlert.push({ kind: "places", text: String(e.m || "").slice(0, 200) });
+        if (e && (e.k === "checkin" || e.k === "place" || e.k === "speed")) toAlert.push({ kind: "places", text: String(e.m || "").slice(0, 200) });
       }
+      // Before the list existed: start it with what the phone's log still has.
+      d.attempts = addAttempts(d.attempts || addAttempts([], d.events), body.events.slice(0, 40));
       d.events = [...(d.events || []), ...body.events.slice(0, 40).map((e) => ({ k: String(e.k || "info").slice(0, 20), m: String(e.m || "").slice(0, 200), at: Number(e.at) || now }))].slice(-MAX_EVENTS);
       dirty = true;
     }
@@ -2610,10 +2619,11 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.locations) && body.locations.length) {
       // Location history (switched on per phone), and "arrived at / left" a saved place.
       const fixes = body.locations.slice(-30)
-        .map((f) => ({ lat: Number(f && f.lat), lon: Number(f && f.lon), acc: Number(f && f.accuracy) || 0, at: Number(f && f.at) || now, ...(f && f.why === "sos" ? { why: "sos" } : {}) }))
+        .map((f) => ({ lat: Number(f && f.lat), lon: Number(f && f.lon), acc: Number(f && f.accuracy) || 0, at: Number(f && f.at) || now, ...(f && (f.why === "sos" || /^at:\d\d:\d\d$/.test(f.why || "")) ? { why: f.why } : {}), ...(f && Number(f.old) > 0 ? { old: Math.round(Number(f.old)) } : {}) }))
         .filter((f) => Number.isFinite(f.lat) && Number.isFinite(f.lon) && Math.abs(f.lat) <= 90 && Math.abs(f.lon) <= 180);
       if (fixes.length) {
         d.locations = [...(d.locations || []), ...fixes].slice(-MAX_LOCATIONS);
+        for (const f of fixes) if (String(f.why || "").startsWith("at:")) toAlert.push({ kind: "places", text: locationAtText(f, (d.config || {}).places) });
         const latest = fixes[fixes.length - 1];
         if (latest.acc <= 500) { // a rough fix would make up arrivals and departures
           const inside = placesAt((d.config || {}).places, latest).map((p) => p.name);

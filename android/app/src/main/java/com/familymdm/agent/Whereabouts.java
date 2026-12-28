@@ -20,12 +20,18 @@ final class Whereabouts {
     private static volatile boolean busy;
 
     static void apply(Context c, JSONObject policy) {
-        Agent.prefs(c).edit().putInt("locationEvery", Math.max(0, policy.optInt("locationEvery", 0))).apply();
+        Agent.prefs(c).edit().putInt("locationEvery", Math.max(0, policy.optInt("locationEvery", 0)))
+                .putString("locTimes", policy.optJSONArray("locationTimes") == null ? "[]" : policy.optJSONArray("locationTimes").toString()).apply();
     }
 
     /** Called about once a minute (from ScreenTime's tick). */
     static void check(Context c) {
         if (busy) return;
+        String due = timeDue(c);
+        if (due != null) {
+            fixAsync(c.getApplicationContext(), "at:" + due);
+            return;
+        }
         int every = Agent.prefs(c).getInt("locationEvery", 0);
         long now = System.currentTimeMillis();
         if (every > 0) {
@@ -45,6 +51,39 @@ final class Whereabouts {
                 fixAsync(c.getApplicationContext(), "place");
             }
         }
+    }
+
+    /**
+     * A time the parent chose ("where is it at 15:30") that is now, or was up to 20 minutes ago while the phone was off or asleep,
+     * and was not answered yet today. It is marked as answered here.
+     */
+    private static String timeDue(Context c) {
+        try {
+            JSONArray times = new JSONArray(Agent.prefs(c).getString("locTimes", "[]"));
+            if (times.length() == 0) return null;
+            java.util.Calendar cal = java.util.Calendar.getInstance();
+            int dow = cal.get(java.util.Calendar.DAY_OF_WEEK) - 1, mins = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+            String day = cal.get(java.util.Calendar.YEAR) + "-" + cal.get(java.util.Calendar.DAY_OF_YEAR);
+            JSONObject done = new JSONObject(Agent.prefs(c).getString("locTimesDone", "{}"));
+            for (int i = 0; i < times.length(); i++) {
+                JSONObject t = times.getJSONObject(i);
+                String at = t.getString("time");
+                int late = mins - Integer.parseInt(at.substring(0, 2)) * 60 - Integer.parseInt(at.substring(3, 5));
+                if (late < 0 || late > 20 || day.equals(done.optString(at)) || !(" " + t.getJSONArray("days").join(" ") + " ").contains(" " + dow + " ")) continue;
+                Agent.prefs(c).edit().putString("locTimesDone", done.put(at, day).toString()).apply();
+                return at;
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
+    }
+
+    /** A "fake GPS" app answers instead of the phone: said once a day. */
+    private static void noteFake(Context c, JSONObject fix) {
+        long now = System.currentTimeMillis();
+        if (!fix.optBoolean("fake") || now - Agent.prefs(c).getLong("fakeLocTold", 0) < 24 * 3600_000L) return;
+        Agent.prefs(c).edit().putLong("fakeLocTold", now).apply();
+        Agent.addEvent(c, "security", "The phone's location is made up: an app on it gives a false one");
     }
 
     // ---------- where the phone is, for rules by place ----------
@@ -120,6 +159,7 @@ final class Whereabouts {
         new Thread(() -> {
             try {
                 JSONObject fix = new JSONObject(Actions.locate(c));
+                noteFake(c, fix);
                 // Kept with the position's own time: an old "last known" position must not count as where the phone is now.
                 JSONObject keep = new JSONObject(fix.toString());
                 if (!keep.has("at")) keep.put("at", System.currentTimeMillis());
@@ -130,6 +170,8 @@ final class Whereabouts {
                 }
                 if (texts) HelpTexts.where(c, "https://maps.google.com/?q=" + fix.optDouble("lat") + "," + fix.optDouble("lon"));
                 if (why != null) fix.put("why", why);
+                long old = (System.currentTimeMillis() - fix.optLong("at", System.currentTimeMillis())) / 60_000L;
+                if (why != null && why.startsWith("at:") && old > 10) fix.put("old", old);
                 add(c, fix);
                 if ("sos".equals(why)) {
                     Agent.addEvent(c, "sos", "Help request location: https://maps.google.com/?q="
@@ -138,6 +180,10 @@ final class Whereabouts {
                 AgentService.requestSync();
             } catch (Exception e) {
                 if (texts) HelpTexts.where(c, null);
+                if (why != null && why.startsWith("at:")) {
+                    Agent.addEvent(c, "place", why.substring(3) + ": the phone could not find where it is");
+                    AgentService.requestSync();
+                }
                 if ("sos".equals(why)) Agent.addEvent(c, "sos", "Help request: the phone could not find its location (" + e.getMessage() + ")");
             } finally {
                 busy = false;

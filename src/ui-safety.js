@@ -23,7 +23,7 @@ function healthProblems(d){
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);
  // Accessibility is what blocks apps, counts screen time and switches usage access on: always worth a red line when it is off.
  if(i.accessibility===false)add('bad','LockGuard\'s accessibility is off, so blocked apps, screen time, usage access'+(needA11y?', message alerts, screenshots and WhatsApp controls':'')+' cannot work.','LockGuard switches it on by itself on phones set up with the Setup program. If not, the phone asks for it on a full screen. Quickest fix: run the Setup program again.','fix');
- if(c.locationEvery&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so location history cannot work.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
+ if((c.locationEvery||c.speedAlert||(c.locationTimes||[]).length)&&i.locationPerm===false)add('bad','Location is not allowed for LockGuard yet, so it cannot tell where the phone is.','LockGuard gives itself Location and turns Location on by itself. Tap Fix now to make it try right away.','fix');
  const stc=c.screenTime||{};
  // Android has no way for an app to switch usage access on: LockGuard's accessibility presses that switch. With accessibility off, Fix now cannot work, so say why instead of offering it.
  if(i.secureSettings===false&&i.accessibility!==false)add('warn','LockGuard does not hold its special right yet, so if accessibility is switched off it cannot switch it back on by itself.','On Android 11 or newer it gives itself this right: the phone has to be unlocked and on Wi-Fi, and must not be touched for half a minute. Tap Fix now to do it right away.','fix');
@@ -61,6 +61,8 @@ function whatsOnRows(d){
  if(c.recordSearches)add('🔎','Searches are kept (the child is told)','browser','history');
  if(c.recordSites)add('📄','Sites visited are kept','browser','history');
  if(c.locationEvery)add('📍','Location noted every '+c.locationEvery+' minutes','device','location');
+ if((c.locationTimes||[]).length)add('📍','Tells you where it is at '+c.locationTimes.map(function(x){return clock12(x.time)}).join(', '),'device','location');
+ if(c.speedAlert)add('🚗','Tells you when it goes over '+c.speedAlert+' mph','device','location');
  return rows}
 /** The New look's status page: five lines (Web, Apps, Time, Calls, Safety), each opens to what is set there. */
 const STATUS_AREAS=[['web','Web'],['apps','Apps'],['time','Time'],['calls','Calls and texts'],['safety','Safety']];
@@ -164,6 +166,12 @@ function renderHealth(m,d){
  m.append(card)}
 
 /** Photo alerts: new photos are checked on the phone; only a line of text comes here, never the photo. */
+/** What somebody did against LockGuard itself: the phone stopped it, and here is when. */
+function renderAttempts(m,dv){
+ const list=(dv.attempts||[]).slice().reverse(),week=list.filter(function(x){return Date.now()-x.at<7*86400000}).reduce(function(n,x){return n+(x.n||1)},0);
+ const card=h('div',{class:'card'},h('h2',null,'Tried to get around it'),h('div',{class:'mute'},list.length?(week?week+(week===1?' time':' times')+' in the last 7 days. LockGuard stopped it or put it back.':'Nothing in the last 7 days.'):'Nothing so far. Wrong codes, a changed clock and opened protected pages show here.'));
+ for(const x of list.slice(0,40))card.append(h('div',{class:'act noindex'},x.m+(x.n>1?' ('+x.n+' times)':'')+' · '+ago(x.at)));
+ m.append(card)}
 function renderNudityAlerts(m,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
