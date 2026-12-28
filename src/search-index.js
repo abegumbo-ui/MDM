@@ -362,6 +362,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Show which Wi-Fi the phone is on","device","device","Phone info. Shows the Wi-Fi name and signal here. Android gives the name only while Location is on, so this turns Location on. It never shows where the phone is."],
 ["Google backup","device","device","Android closes backup on every managed phone. This opens it again. Then turn it on once on the phone: Settings, Google, Backup."],
 ["Let the phone back itself up","device","device","Google backup. Android closes backup on every managed phone. This opens it again. Then turn it on once on the phone: Settings, Google, Backup."],
+["Words on closed settings","device","device","What the phone says when someone opens a setting you closed. Android always puts “Action not allowed” above it."],
 ["Notification text","device","device","What LockGuard’s own notification says. Android doesn’t let a running filter hide it completely."],
 ["Messages from Android itself","device","device","Hides “Installed by your admin” and the certificate message. LockGuard switches on the notification access it needs."],
 ["Clear Android’s own messages","device","device","Messages from Android itself. Hides “Installed by your admin” and the certificate message. LockGuard switches on the notification access it needs."],
