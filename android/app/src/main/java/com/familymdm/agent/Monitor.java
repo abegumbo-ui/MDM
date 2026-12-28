@@ -294,37 +294,72 @@ final class Monitor {
 
     /** TikTok, its version for other countries, and TikTok Lite. */
     private static final java.util.Set<String> TIKTOK = java.util.Set.of("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go");
-    private static String tikSeen, tikBy, tikKept;
+    private static String tikSeen, tikBy;
+    private static final ArrayDeque<String> tikKept = new ArrayDeque<>(); // the last ones listed: scrolling back does not list them again
     private static long tikSince, lastTikLook;
 
     /**
-     * The video on TikTok's screen: its words (the view "desc") and who posted it ("title"). TikTok keeps the video before and
-     * the one after ready as well, so only what is really on the screen counts.
+     * The video on TikTok's screen: who posted it (the view "title") and its words ("desc"; when TikTok gives those another name, the
+     * text right under the poster). TikTok keeps the video before and the one after ready as well, so only what is really on the
+     * screen counts, and the people in the comments, a list with "title"s of its own, do not.
      */
     private static void trackTikTok(Context c, AccessibilityNodeInfo root, long now) {
         if (root == null || now - lastTikLook < 1500) return;
         lastTikLook = now;
         String pkg = String.valueOf(root.getPackageName());
         if (!TIKTOK.contains(pkg)) return;
-        String words = shown(root, pkg + ":id/desc"), by = shown(root, pkg + ":id/title");
+        AccessibilityNodeInfo poster = shown(root, pkg + ":id/title"), caption = shown(root, pkg + ":id/desc");
+        String by = wordsOf(poster), words = wordsOf(caption);
+        if (words == null && poster != null) words = under(root, poster);
         tikTokNow(c, words == null ? by : words, by, now); // a video without words goes by who posted it
     }
 
-    private static String shown(AccessibilityNodeInfo root, String id) {
+    private static AccessibilityNodeInfo shown(AccessibilityNodeInfo root, String id) {
         List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
         for (int i = 0; found != null && i < found.size(); i++) {
             AccessibilityNodeInfo n = found.get(i);
-            if (n == null || !n.isVisibleToUser() || n.getText() == null) continue;
-            String t = n.getText().toString().replaceAll("\\s+", " ").trim();
-            if (!t.isEmpty()) return t.length() > 200 ? t.substring(0, 200) : t;
+            if (n != null && n.isVisibleToUser() && wordsOf(n) != null && !inComments(n)) return n;
+        }
+        return null;
+    }
+
+    private static boolean inComments(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo p = n.getParent(), g = p == null ? null : p.getParent();
+        return g != null && String.valueOf(g.getClassName()).endsWith("RecyclerView");
+    }
+
+    private static String wordsOf(AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        CharSequence t = n.getText() != null && n.getText().length() > 0 ? n.getText() : n.getContentDescription();
+        String s = t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();
+        return s.isEmpty() || s.equalsIgnoreCase("See translation") ? null : s.length() > 200 ? s.substring(0, 200) : s;
+    }
+
+    /** The text that starts right under the poster's name, at the same left edge. */
+    private static String under(AccessibilityNodeInfo root, AccessibilityNodeInfo poster) {
+        android.graphics.Rect p = new android.graphics.Rect(), r = new android.graphics.Rect();
+        poster.getBoundsInScreen(p);
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        q.add(root);
+        for (int seen = 0; !q.isEmpty() && seen < 600; seen++) {
+            AccessibilityNodeInfo n = q.poll();
+            if (String.valueOf(n.getClassName()).endsWith("TextView") && n.isVisibleToUser() && wordsOf(n) != null) {
+                n.getBoundsInScreen(r);
+                if (r.left == p.left && r.top >= p.bottom && r.top < p.bottom + p.height()) return wordsOf(n);
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                AccessibilityNodeInfo ch = n.getChild(i);
+                if (ch != null) q.add(ch);
+            }
         }
         return null;
     }
 
     /** A video that plays may leave the screen's words as they are for its whole length, so the 10 seconds are also looked at when the next one comes. */
     private static void tikTokNow(Context c, String title, String by, long now) {
-        if (tikSeen != null && now - tikSince >= 10000 && !tikSeen.equals(tikKept)) {
-            tikKept = tikSeen;
+        if (tikSeen != null && now - tikSince >= 10000 && !tikKept.contains(tikSeen)) {
+            tikKept.add(tikSeen);
+            if (tikKept.size() > 10) tikKept.poll();
             keepVideo(c, tikSeen, tikBy == null ? "" : tikBy, tikSince);
         }
         if (title == null || !title.equals(tikSeen)) {
