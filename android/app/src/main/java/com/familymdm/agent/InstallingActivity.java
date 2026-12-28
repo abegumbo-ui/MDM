@@ -182,7 +182,7 @@ public class InstallingActivity extends Screen {
     }
 
     private void further(Job j, int phase) {
-        String now = phase == INSTALLING ? "Almost done" : Math.round(j.part * 100) + "%";
+        String now = phase == INSTALLING ? "Almost done" : j.part <= 0 ? "Getting ready" : Math.round(j.part * 100) + "%";
         if (!now.contentEquals(line.getText())) line.setText(now);
         bar.set(phase == INSTALLING ? -1f : j.part, true);
     }

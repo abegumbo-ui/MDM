@@ -47,15 +47,17 @@ public class InstallCatcherActivity extends Screen {
                 InstallingActivity.file(this, uri, fromPkg);
                 finish();
                 overridePendingTransition(0, 0);
-            } catch (Exception e) {
-                problem = "This file could not be read (" + e.getMessage() + ").";
-                build();
+                return;
+            } catch (Exception ignored) { // the file cannot be passed on: it is read here first
             }
-            return;
         }
         new Thread(() -> {
             try {
                 JSONObject o = HeldInstalls.hold(this, uri, fromPkg);
+                if (AppFiles.SELF.equals(mode)) {
+                    runOnUiThread(() -> showInstall(o.optString("id")));
+                    return;
+                }
                 // An app that may update itself: its new version goes in at once.
                 if (HeldInstalls.selfUpdateAllowed(this, o)) {
                     Agent.addEvent(this, "install", "Updates by itself (allowed): " + HeldInstalls.describe(o));
