@@ -440,7 +440,7 @@ final class Monitor {
                 if (ch != null) q.add(ch);
             }
         }
-        if (hits.isEmpty()) return;
+        if (hits.isEmpty() || !typing && MessageRules.CHAT_INSIDE.contains(pkg)) return;
         // Only an open chat has a box to write in. In the list of chats everything is on the left, whoever wrote it.
         String chat = typing ? chatName(pkg, root) : null;
         for (Object[] h : hits) found(c, pkg, (String) h[1], (String) h[2], now, typing ? writer(pkg, root, (AccessibilityNodeInfo) h[0]) : null, chat);

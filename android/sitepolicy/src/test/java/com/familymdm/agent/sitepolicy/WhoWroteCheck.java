@@ -28,7 +28,7 @@ public final class WhoWroteCheck {
         is("no name", WhoWrote.byName(dc, "  "), null);
         is("WhatsApp goes by side", WhoWrote.byName(wa, "Dan"), null);
         is("title view", WhoWrote.titleViews(wa)[0], "com.whatsapp:id/conversation_contact_name");
-        is("no title view", WhoWrote.titleViews("com.kik.android").length, 0);
+        is("no title view", WhoWrote.titleViews("kik.android").length, 0);
         if (bad > 0) System.exit(1);
         System.out.println("WhoWroteCheck: all right");
     }

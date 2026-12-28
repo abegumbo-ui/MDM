@@ -38,7 +38,8 @@ portal docs (sites.google.com/view/mb-smart/android/android-portal); open-source
 
 ## Round 3 (2026-12-27: the apps themselves looked at, only to learn what they do; no code taken)
 Google Family Link, Samsung Kids, Norton, Microsoft, FamiSafe, Kidslox, Qustodio, Canopy, MMGuardian, Boomerang, Covenant Eyes,
-AirDroid Kids, Mobicip, OurPact. Not obtained: Bark, Net Nanny, Kaspersky.
+AirDroid Kids, Mobicip, OurPact. Not obtained: Bark, Net Nanny, Kaspersky. AirDroid Kids is packed (its code cannot be read);
+for OurPact and AirDroid only the parent app was there.
 
 | What (who has it) | Us |
 |---|---|
@@ -50,8 +51,8 @@ AirDroid Kids, Mobicip, OurPact. Not obtained: Bark, Net Nanny, Kaspersky.
 | Site closed by the Wi-Fi's own filter shown as that (nobody) | Yes (#699) |
 | Driving speed alert (Microsoft, MMGuardian) | Idea |
 | "Where is the phone at 3:30" on a schedule (Norton) | Idea |
-| Who wrote it, in message alerts (MMGuardian) | Idea |
+| Who wrote it and in which chat, in message alerts (MMGuardian) | Yes (#699): by the side of the screen, or the name above it |
 | Notification with a bad picture taken away (Canopy) | Idea |
 | Own private details typed into a site (Norton) | Idea |
-| Clock or time zone changed (MMGuardian) | Idea |
+| Clock changed (MMGuardian) | Not needed: the clock is locked while there are time rules |
 | Listening through the microphone (AirDroid, FamiSafe) | No, on purpose |

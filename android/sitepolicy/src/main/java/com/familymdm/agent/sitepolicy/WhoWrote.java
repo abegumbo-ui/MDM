@@ -16,7 +16,8 @@ public final class WhoWrote {
     /** Apps with the phone's own messages on the right. */
     private static final Set<String> SIDES = Set.of("com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.thunderdog.challegram",
             "com.instagram.android", "com.facebook.orca", "com.facebook.mlite", "org.thoughtcrime.securesms", "com.google.android.apps.messaging",
-            "com.samsung.android.messaging", "com.kik.android", "com.viber.voip", "jp.naver.line.android");
+            "com.samsung.android.messaging", "kik.android", "com.viber.voip", "jp.naver.line.android", "com.facebook.talk", "com.textmeinc.textme",
+            "com.enflick.android.TextNow", "com.google.android.apps.googlevoice", "com.tencent.mm", "com.imo.android.imoim", "com.twitter.android");
 
     /** The view with the writer's name above a message. */
     private static final Map<String, String> NAMED = Map.of("com.snapchat.android", "sender", "com.discord", "author_name");

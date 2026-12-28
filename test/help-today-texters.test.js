@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import { addSiteHistory } from "../src/index.js";
 import { newTexters } from "../src/texters.js";
 import { COMMAND_GROUPS } from "../src/perms.js";
-import { buildAgentPolicy, hasTimeRules, normalizeConfig, normalizeToday, summarizeConfigChange } from "../src/policy.js";
+import { buildAgentPolicy, hasTimeRules, inGroup, normalizeConfig, normalizeToday, summarizeConfigChange } from "../src/policy.js";
 
 const NOW = Date.parse("2026-12-27T20:00:00Z");
 
@@ -54,4 +54,9 @@ test("a site the Wi-Fi's own filter closed is marked as that, also when it was j
   assert.equal(row[1], 0, "not counted as blocked by LockGuard");
   assert.equal(row[4], "click.redditmail.com");
   assert.equal(addSiteHistory({}, [e], at)["2026-12-27"]["redditmail.com"][4], undefined);
+});
+
+test("Kik goes by its real package, and apps to meet strangers in count as social media", () => {
+  for (const p of ["kik.android", "info.wizzapp", "co.yellw.yellowapp", "com.exutech.chacha"]) assert.ok(inGroup("social", p), p);
+  assert.ok(!inGroup("social", "com.whatsapp"), "chats with people one knows are not in the group");
 });

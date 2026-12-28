@@ -938,7 +938,7 @@ export const APP_GROUPS = {
       "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go",
       "com.snapchat.android", "com.twitter.android", "com.twitter.android.lite",
       "com.reddit.frontpage", "com.pinterest", "com.tumblr", "com.discord",
-      "org.telegram.messenger", "tv.twitch.android.app", "com.bereal.ft",
+      "org.telegram.messenger", "tv.twitch.android.app", "com.bereal.ft", "kik.android", "info.wizzapp", "co.yellw.yellowapp", "com.exutech.chacha",
     ],
   },
   // categories: what the app itself tells Android it is (ApplicationInfo.category; 0 = game,
