@@ -61,6 +61,34 @@ public final class ScreenTimeRules {
         m.put(pkg, (had == null ? 0 : had) + ms);
     }
 
+    /**
+     * Time Android left out between two looks at the screen, `gap` milliseconds apart. An app with a window on the screen both
+     * times was there all along; what its own count did not grow by was spent floating or beside another app, and goes into
+     * `extra`. Returns what the whole day grows by (two apps side by side are still one stretch of time), or -1 when nothing did.
+     */
+    public static long floating(long gap, Map<String, Long> before, Map<String, Long> now, Set<String> seenBefore, Set<String> seenNow,
+                                Set<String> excluded, Map<String, Long> extra) {
+        boolean any = false, counts = false;
+        for (String p : seenNow) {
+            if (!seenBefore.contains(p)) continue;
+            if (!excluded.contains(p)) counts = true;
+            long more = gap - grew(p, before, now);
+            if (more < 1000) continue;
+            add(extra, p, more);
+            any = true;
+        }
+        if (!any) return -1;
+        if (!counts) return 0;
+        long counted = 0;
+        for (String p : now.keySet()) if (!excluded.contains(p)) counted += grew(p, before, now);
+        return Math.max(0, gap - counted);
+    }
+
+    private static long grew(String p, Map<String, Long> before, Map<String, Long> now) {
+        Long a = before.get(p), b = now.get(p);
+        return Math.max(0, (b == null ? 0 : b) - (a == null ? 0 : a));
+    }
+
     /** Total time, leaving out the apps that do not count (the home screen, the Agent, apps marked "doesn't count"). */
     public static long total(Map<String, Long> used, Set<String> excluded) {
         long sum = 0;

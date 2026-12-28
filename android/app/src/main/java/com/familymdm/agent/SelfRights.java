@@ -412,7 +412,7 @@ final class SelfRights {
         try {
             AccessibilityServiceInfo info = s.getServiceInfo();
             if (on) info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
-            else info.flags &= ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            else if (!Floating.wanted()) info.flags &= ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             s.setServiceInfo(info);
         } catch (Exception ignored) {
         }

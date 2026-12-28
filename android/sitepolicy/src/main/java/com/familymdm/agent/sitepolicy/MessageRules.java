@@ -15,7 +15,7 @@ import java.util.Set;
 public final class MessageRules {
     private MessageRules() {}
 
-    /** Apps whose screens are read for message alerts (chats only; never browsers or anything else). */
+    /** Apps whose screens are read for message alerts (chats only). */
     public static final Set<String> MESSAGING_APPS = Set.of(
             "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.thunderdog.challegram",
             "com.instagram.android", "com.facebook.orca", "com.facebook.mlite", "com.snapchat.android",
@@ -24,8 +24,25 @@ public final class MessageRules {
             "com.motorola.messaging", "com.verizon.messaging.vzmsgs", "com.textra", "com.kik.android",
             "com.viber.voip", "jp.naver.line.android", "com.google.android.apps.dynamite", "com.skype.raider");
 
+    /** Apps in which a child talks to an AI: what they write there, and what it answers, is read the same way. */
+    public static final Set<String> AI_APPS = Set.of(
+            "com.openai.chatgpt", "com.google.android.apps.bard", "com.anthropic.claude", "ai.character.app", "com.microsoft.copilot",
+            "com.deepseek.chat", "ai.x.grok", "ai.perplexity.app.android", "com.poe.android", "ai.replika.app", "com.facebook.stella",
+            "com.facebook.aura", "com.weaver.app.prod", "com.flow.mobile", "com.scaleup.chatai", "ai.chat.gpt.bot", "com.scatterlab.messenger");
+
+    private static final Set<String> AI_SITES = Set.of("gemini.google.com", "copilot.microsoft.com", "poe.com", "grok.com", "replika.com",
+            "janitorai.com", "chat.deepseek.com", "openai.com", "chat.mistral.ai", "talkie-ai.com", "you.com");
+
     public static boolean watched(String pkg) {
-        return pkg != null && MESSAGING_APPS.contains(pkg);
+        return pkg != null && (MESSAGING_APPS.contains(pkg) || AI_APPS.contains(pkg));
+    }
+
+    /** Is this website one where you talk to an AI? Only then is a page in a browser read. */
+    public static boolean aiSite(String host) {
+        if (host == null) return false;
+        String h = host.trim().toLowerCase(Locale.ROOT);
+        if (h.startsWith("www.")) h = h.substring(4);
+        return AI_SITES.contains(h) || AiSite.says(h);
     }
 
     /** Lowercase, and everything that isn't a letter or digit becomes one space, padded at both ends. */

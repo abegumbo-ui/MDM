@@ -1095,7 +1095,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             lastPkg = pkg;
             lastWindowAt = now;
             if (!off) checkInApp(pkg, clsCs.toString(), now);
-            if (Monitor.on(this)) Monitor.scan(this, pkg, getRootInActiveWindow());
+            if (Monitor.on(this)) Monitor.scan(this, owner, getRootInActiveWindow());
             Monitor.trackSearch(this, pkg, getRootInActiveWindow(), true);
             Monitor.watchBadSearch(this, pkg, getRootInActiveWindow());
             Monitor.trackVideo(this, pkg, getRootInActiveWindow());
@@ -1107,7 +1107,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 Monitor.trackVideo(this, pkg, getRootInActiveWindow());
             }
             if (Monitor.on(this)) {
-                Monitor.scan(this, pkg, getRootInActiveWindow());
+                Monitor.scan(this, owner, getRootInActiveWindow());
                 Monitor.scanSearch(this, pkg, getRootInActiveWindow());
             }
             // A web page often appears a moment after the screen opens: look again for a few

@@ -71,6 +71,17 @@ final class PolicyApplier {
 
     private PolicyApplier() {}
 
+    static final String DUAL_APPS = "com.samsung.android.da.daagent";
+
+    private static boolean onPhone(Context c, String pkg) {
+        try {
+            c.getPackageManager().getPackageInfo(pkg, android.content.pm.PackageManager.MATCH_UNINSTALLED_PACKAGES);
+            return true;
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Packages that must never be hidden, whatever the server says. */
     static Set<String> neverHide(Context c) {
         Set<String> s = new HashSet<>();
@@ -536,6 +547,13 @@ final class PolicyApplier {
         BlockAccessibilityService.shutIfOpen(justLocked); // the one they are in right now closes too
         Protection.holdSuspended(c); // schedule- and limit-locked apps are frozen too (and unfrozen when their time comes)
 
+        // Samsung's Dual Messenger makes a second copy of a chat app, and the copy is outside every rule set here (hours, limits, closed
+        // apps). It has no icon, so the dashboard never lists it: put away as long as anything is closed or limited on this phone.
+        if ((!hideSet.isEmpty() || schedLocked.length() > 0 || policy.optJSONObject("screenTime") != null) && !"allow".equals(overrides.optString(DUAL_APPS)) && onPhone(c, DUAL_APPS)) {
+            hideSet.add(DUAL_APPS);
+            showSet.remove(DUAL_APPS);
+        }
+
         // A Play Store window (see StoreAccess): while it is open the store is not hidden, whatever the lists say.
         StoreAccess.expireIfDue(c);
         if (StoreAccess.open(c)) {
@@ -580,6 +598,7 @@ final class PolicyApplier {
                 errorOnce(c, "hide:" + pkg, "Could not hide " + nameOf(pkg) + ": " + e.getMessage());
             }
         }
+        justClosed.remove(DUAL_APPS); // nothing they ever had open: not mentioned on the phone
         ClosedNote.closed(c, justClosed);
         for (String pkg : showSet) {
             try {

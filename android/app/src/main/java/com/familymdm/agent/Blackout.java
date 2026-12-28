@@ -97,7 +97,7 @@ final class Blackout {
             }
             try {
                 AccessibilityServiceInfo info = s.getServiceInfo();
-                info.flags &= ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+                if (!Floating.wanted()) info.flags &= ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
                 s.setServiceInfo(info);
             } catch (Exception ignored) {
             }
