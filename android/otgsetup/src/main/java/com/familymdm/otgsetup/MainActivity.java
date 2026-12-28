@@ -10,6 +10,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.animation.ValueAnimator;
 import android.content.res.ColorStateList;
 import android.graphics.Color;
 import android.graphics.Typeface;
@@ -51,9 +52,11 @@ public class MainActivity extends Activity {
     private static final String CHANNEL = "pair";
     private static final int NOTE = 7;
 
-    // Colors (LockGuard's indigo shield).
-    private static final int BG = 0xFFF4F5FA, CARD = 0xFFFFFFFF, TEXT = 0xFF14162B, MUTED = 0xFF5D6178, BORDER = 0xFFE3E5EF,
-            ACCENT = 0xFF4F46E5, ACCENT_SOFT = 0xFFEEF0FF, GOOD = 0xFF1F9D55, GOOD_SOFT = 0xFFE6F6EC, BAD = 0xFFD93A3A, BAD_SOFT = 0xFFFDECEC;
+    // Colors — based on Kosher Play's professional palette, adapted for LockGuard's indigo.
+    private static final int BG = 0xFFF3F4F8, CARD = 0xFFFFFFFF, TEXT = 0xFF171A2B, MUTED = 0xFF626882, BORDER = 0xFFDFE1EC,
+            ACCENT = 0xFF4338CA, ACCENT_END = 0xFF3B1FD4, ACCENT_SOFT = 0xFFECEBFF,
+            GOOD = 0xFF16A34A, GOOD_SOFT = 0xFFDCFCE7, BAD = 0xFFDC2626, BAD_SOFT = 0xFFFEE2E2;
+    private static final Typeface MEDIUM = Typeface.create("sans-serif-medium", Typeface.NORMAL);
 
     private static final String SELF = "self", WIFI = "wifi", CABLE = "cable";
 
@@ -131,6 +134,12 @@ public class MainActivity extends Activity {
         return g;
     }
 
+    private GradientDrawable gradient(int from, int to, int radiusDp) {
+        GradientDrawable g = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[]{from, to});
+        g.setCornerRadius(dp(radiusDp));
+        return g;
+    }
+
     private void pressable(View v, int color, int radiusDp, int strokeColor) {
         v.setBackground(new RippleDrawable(ColorStateList.valueOf(0x22000000 | (ACCENT & 0xFFFFFF)), round(color, radiusDp, strokeColor), round(Color.WHITE, radiusDp, 0)));
         v.setClickable(true);
@@ -142,9 +151,17 @@ public class MainActivity extends Activity {
         t.setText(s);
         t.setTextSize(sp);
         t.setTextColor(color);
-        t.setLineSpacing(dp(2), 1f);
-        if (bold) t.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        t.setLineSpacing(dp(3), 1f);
+        if (bold) t.setTypeface(MEDIUM);
         return t;
+    }
+
+    private void reveal(View v) {
+        if (ValueAnimator.areAnimatorsEnabled()) {
+            v.setAlpha(0f);
+            v.setTranslationY(dp(8));
+            v.animate().alpha(1f).translationY(0f).setDuration(250L).start();
+        }
     }
 
     private LinearLayout.LayoutParams wide(int top, int bottom) {
@@ -157,8 +174,9 @@ public class MainActivity extends Activity {
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setPadding(dp(18), dp(18), dp(18), dp(18));
-        c.setBackground(round(CARD, 22, BORDER));
+        c.setPadding(dp(20), dp(20), dp(20), dp(20));
+        c.setBackground(round(CARD, 20, BORDER));
+        c.setElevation(dp(2));
         return c;
     }
 
@@ -193,8 +211,12 @@ public class MainActivity extends Activity {
     private TextView primaryButton(String s, View.OnClickListener l) {
         TextView t = text(s, 17, Color.WHITE, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(16), dp(17), dp(16), dp(17));
-        pressable(t, ACCENT, 18, 0);
+        t.setMinHeight(dp(54));
+        t.setPadding(dp(20), dp(16), dp(20), dp(16));
+        t.setBackground(new RippleDrawable(ColorStateList.valueOf(0x33FFFFFF), gradient(ACCENT, ACCENT_END, 16), round(Color.WHITE, 16, 0)));
+        t.setElevation(dp(3));
+        t.setClickable(true);
+        t.setFocusable(true);
         t.setOnClickListener(l);
         return t;
     }
@@ -202,8 +224,9 @@ public class MainActivity extends Activity {
     private TextView quietButton(String s, View.OnClickListener l) {
         TextView t = text(s, 15, ACCENT, true);
         t.setGravity(Gravity.CENTER);
-        t.setPadding(dp(12), dp(14), dp(12), dp(14));
-        pressable(t, CARD, 16, BORDER);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(16), dp(14), dp(16), dp(14));
+        pressable(t, CARD, 14, BORDER);
         t.setOnClickListener(l);
         return t;
     }
@@ -221,17 +244,20 @@ public class MainActivity extends Activity {
     private View buildHome() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(20), dp(28), dp(20), dp(28));
+        root.setPadding(dp(20), dp(20), dp(20), dp(28));
 
         LinearLayout head = new LinearLayout(this);
         head.setGravity(Gravity.CENTER_VERTICAL);
-        head.addView(iconTile(R.drawable.ic_shield, ACCENT, Color.WHITE, 56));
+        head.setPadding(dp(4), dp(12), dp(4), dp(16));
+        head.addView(iconTile(R.drawable.ic_shield, ACCENT, Color.WHITE, 52));
         LinearLayout titles = new LinearLayout(this);
         titles.setOrientation(LinearLayout.VERTICAL);
         titles.setPadding(dp(14), 0, 0, 0);
-        titles.addView(text("Phone setup", 26, TEXT, true));
-        titles.addView(text("Put LockGuard on a phone", 15, MUTED, false));
-        head.addView(titles);
+        titles.addView(text("Phone setup", 24, TEXT, true));
+        TextView sub = text("Put LockGuard on a phone", 14, MUTED, false);
+        sub.setPadding(0, dp(2), 0, 0);
+        titles.addView(sub);
+        head.addView(titles, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         root.addView(head);
 
         LinearLayout codeCard = card();
@@ -266,21 +292,24 @@ public class MainActivity extends Activity {
     private View option(int icon, String title, String desc, String notHere, String which) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(dp(16), dp(16), dp(12), dp(16));
-        pressable(row, CARD, 22, BORDER);
-        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 48));
+        row.setPadding(dp(16), dp(18), dp(14), dp(18));
+        pressable(row, CARD, 18, BORDER);
+        row.setElevation(dp(1));
+        row.addView(iconTile(icon, ACCENT_SOFT, ACCENT, 46));
         LinearLayout t = new LinearLayout(this);
         t.setOrientation(LinearLayout.VERTICAL);
         t.setPadding(dp(14), 0, dp(8), 0);
-        t.addView(text(title, 17, TEXT, true));
-        t.addView(text(notHere != null ? notHere : desc, 14, notHere != null ? BAD : MUTED, false), wide(2, 0));
+        t.addView(text(title, 16, TEXT, true));
+        TextView d = text(notHere != null ? notHere : desc, 13, notHere != null ? BAD : MUTED, false);
+        d.setPadding(0, dp(3), 0, 0);
+        t.addView(d);
         row.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         ImageView chev = new ImageView(this);
         chev.setImageResource(R.drawable.ic_chevron);
-        chev.setImageTintList(ColorStateList.valueOf(MUTED));
-        row.addView(chev, new LinearLayout.LayoutParams(dp(24), dp(24)));
+        chev.setImageTintList(ColorStateList.valueOf(notHere != null ? 0xFFCCCED8 : MUTED));
+        row.addView(chev, new LinearLayout.LayoutParams(dp(22), dp(22)));
         if (notHere != null) {
-            row.setAlpha(0.5f);
+            row.setAlpha(0.45f);
             row.setEnabled(false);
         } else row.setOnClickListener(v -> showPage(which));
         return row;
@@ -398,18 +427,20 @@ public class MainActivity extends Activity {
         pageScroll = scroller(root);
         frame.removeAllViews();
         frame.addView(pageScroll);
+        reveal(pageScroll);
         setButtons(!busy);
     }
 
     private View step(int n, String s) {
         LinearLayout r = new LinearLayout(this);
-        TextView num = text(String.valueOf(n), 13, ACCENT, true);
+        r.setPadding(0, dp(2), 0, dp(2));
+        TextView num = text(String.valueOf(n), 12, ACCENT, true);
         num.setGravity(Gravity.CENTER);
-        num.setBackground(round(ACCENT_SOFT, 13, 0));
-        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(dp(26), dp(26));
+        num.setBackground(round(ACCENT_SOFT, 14, 0));
+        LinearLayout.LayoutParams np = new LinearLayout.LayoutParams(dp(28), dp(28));
         r.addView(num, np);
-        TextView t = text(s, 15, TEXT, false);
-        t.setPadding(dp(12), dp(2), 0, 0);
+        TextView t = text(s, 14, TEXT, false);
+        t.setPadding(dp(12), dp(4), 0, 0);
         r.addView(t, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         return r;
     }
@@ -419,7 +450,8 @@ public class MainActivity extends Activity {
             for (TextView b : new TextView[]{primary, checkBtn, backBtn}) {
                 if (b == null) continue;
                 b.setEnabled(on);
-                b.setAlpha(on ? 1f : 0.45f);
+                b.setAlpha(on ? 1f : 0.5f);
+                b.setElevation(on ? dp(b == primary ? 3 : 0) : 0);
             }
         });
     }
@@ -461,11 +493,13 @@ public class MainActivity extends Activity {
             statusIcon.setImageResource(ok ? R.drawable.ic_check : R.drawable.ic_alert);
             statusIcon.setImageTintList(ColorStateList.valueOf(Color.WHITE));
             statusIcon.setBackground(round(ok ? GOOD : BAD, 18, 0));
-            statusCard.setBackground(round(ok ? GOOD_SOFT : BAD_SOFT, 22, 0));
+            statusCard.setBackground(round(ok ? GOOD_SOFT : BAD_SOFT, 20, 0));
+            statusCard.setElevation(dp(ok ? 3 : 1));
             statusTitle.setText(ok ? ("check".equals(mode) ? "Checked: nothing was changed" : "restore".equals(mode) ? "Everything is back on" : "Done: LockGuard is set up")
                     : "Did not finish");
             statusTitle.setTextColor(ok ? GOOD : BAD);
             if (!ok && lastProblem != null) statusText.setText(lastProblem);
+            reveal(statusCard);
             pageScroll.post(() -> pageScroll.smoothScrollTo(0, statusCard.getTop()));
         });
     }
