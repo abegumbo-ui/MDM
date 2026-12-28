@@ -25,6 +25,9 @@ public final class MessageRulesCheck {
         check(MessageRules.match("anything", List.of()) == null, "no words");
         check("send pics".equals(MessageRules.match("can u send-pics", words)), "punctuation between phrase words");
         check(MessageRules.watched("com.whatsapp") && !MessageRules.watched("com.android.chrome"), "only messaging apps");
+        check(MessageRules.watched("com.openai.chatgpt") && MessageRules.watched("ai.character.app"), "chats with an AI too");
+        check(MessageRules.aiSite("chatgpt.com") && MessageRules.aiSite("www.character.ai") && MessageRules.aiSite("gemini.google.com"), "and on their websites");
+        check(!MessageRules.aiSite("google.com") && !MessageRules.aiSite("mail.google.com") && !MessageRules.aiSite("chase.com") && !MessageRules.aiSite(null), "no other website is read");
         String longText = "a".repeat(300) + " nudes " + "b".repeat(300);
         String s = MessageRules.snippet(longText, "nudes", 120);
         check(s.contains("nudes") && s.length() <= 124, "snippet keeps the word: " + s.length());

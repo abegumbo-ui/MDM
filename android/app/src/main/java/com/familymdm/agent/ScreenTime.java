@@ -243,7 +243,9 @@ final class ScreenTime {
             JSONArray ex = cfg.optJSONArray("exempt");
             for (int i = 0; ex != null && i < ex.length(); i++) excluded.add(ex.optString(i));
         }
-        long total = ScreenTimeRules.total(used, excluded);
+        long dayTotal = ScreenTimeRules.total(used, excluded);
+        long floated = canCount ? Floating.add(c, cfg, day, now, used, excluded) : 0; // floating windows and split screen
+        long total = dayTotal + floated;
         saveReport(c, day, used, excluded, total, canCount);
 
         boolean free = Agent.prefs(c).getLong("timeFreeUntil", 0) > now;

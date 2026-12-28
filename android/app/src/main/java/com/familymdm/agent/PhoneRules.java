@@ -819,7 +819,7 @@ final class PhoneRules {
         LinearLayout card = Ui.card(a, root);
         card.addView(Ui.titleText(a, "Message alerts"));
         toggle(a, card, c, "messageAlerts", "Alerts about worrying words in chats",
-                "WhatsApp, Instagram, Snapchat, texts and other chat apps: the sentence with the word goes to the dashboard. The child is told this is on.", rebuild);
+                "WhatsApp, Instagram, Snapchat, texts and other chats, also chats with an AI: the sentence with the word goes to the dashboard. The child is told this is on.", rebuild);
         if (c.optBoolean("messageAlerts", false)) {
             String[][] groups = {{"bullying", "Bullying and threats"}, {"selfharm", "Self-harm and suicide"}, {"sexual", "Sexual messages"}, {"drugs", "Drugs and alcohol"}, {"strangers", "Strangers and secrets"}};
             JSONArray cur = c.optJSONArray("messageGroups");

@@ -595,7 +595,7 @@ final class PermissionGrant {
         if (s == null) return;
         try {
             android.accessibilityservice.AccessibilityServiceInfo info = s.getServiceInfo();
-            info.flags &= ~android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            if (!Floating.wanted()) info.flags &= ~android.accessibilityservice.AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
             s.setServiceInfo(info);
         } catch (Exception ignored) {
         }

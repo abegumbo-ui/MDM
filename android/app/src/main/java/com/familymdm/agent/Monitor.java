@@ -27,7 +27,7 @@ import java.util.concurrent.atomic.AtomicReference;
 
 /**
  * Two things a parent switches on from the dashboard, both open to the child, never hidden:
- * 1. Message alerts: while a chat app (WhatsApp, Instagram, texts...) is on the screen, the text
+ * 1. Message alerts: while a chat app (WhatsApp, Instagram, texts...) or a chat with an AI is on the screen, the text
  *    shown is checked against the dashboard's word list; a match is sent to the parent with the
  *    sentence it was in. Nothing else is kept or sent: no other messages, no other apps. When it is
  *    switched on, the phone shows a notice saying so.
@@ -68,8 +68,12 @@ final class Monitor {
                 "New photos on this phone are checked on the phone itself. If one may show nudity, your parent is told when it was saved. The photo is never sent to anyone.");
         boolean was = Agent.prefs(c).getBoolean("msgAlerts", false);
         Agent.prefs(c).edit().putBoolean("msgAlerts", on).putString("msgWords", sb.toString()).apply();
-        if (on && !was) tellChild(c, "Message alerts are on",
-                "Your parent gets an alert if worrying words (bullying, sexual, self-harm, drugs) appear in chats on this phone.");
+        // Told once more on phones where it was on before chats with an AI were looked at too.
+        if (on && (!was || !Agent.prefs(c).getBoolean("msgAlertsAiTold", false))) {
+            tellChild(c, "Message alerts are on",
+                    "Your parent gets an alert if worrying words (bullying, sexual, self-harm, drugs) appear in chats on this phone, also in chats with an AI.");
+            Agent.prefs(c).edit().putBoolean("msgAlertsAiTold", true).apply();
+        }
         if (on && !Agent.accessibilityServiceOn(c)) Protection.remindAccessibility(c);
     }
 
@@ -307,19 +311,27 @@ final class Monitor {
 
     /** Called by the accessibility service when a chat app's screen changes. At most every 1.5 s. */
     static void scan(Context c, String pkg, AccessibilityNodeInfo root) {
-        if (root == null || !on(c) || !MessageRules.watched(pkg)) return;
+        if (root == null || !on(c)) return;
+        boolean browser = BrowserSites.isBrowser(pkg);
+        if (!browser && !MessageRules.watched(pkg)) return;
         long now = System.currentTimeMillis();
         if (now - lastScanAt < 1500) return;
         lastScanAt = now;
         List<String> words = words(c);
         if (words.isEmpty()) return;
+        if (browser) { // a browser is read only while it shows a website where one talks to an AI
+            BlockAccessibilityService s = BlockAccessibilityService.instance;
+            String host = s == null ? null : BrowserSites.siteShown(s);
+            if (!MessageRules.aiSite(host)) return;
+            pkg = "site:" + host;
+        }
         ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
         q.add(root);
         int seen = 0;
         while (!q.isEmpty() && seen++ < 800) {
             AccessibilityNodeInfo n = q.poll();
             CharSequence t = n.getText();
-            if (t != null && t.length() >= 3 && t.length() <= 4000) {
+            if (t != null && t.length() >= 3 && t.length() <= 20000) {
                 String text = t.toString();
                 String word = MessageRules.match(text, words);
                 if (word != null) found(c, pkg, word, text, now);

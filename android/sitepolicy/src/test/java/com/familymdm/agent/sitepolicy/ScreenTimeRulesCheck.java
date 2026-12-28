@@ -47,6 +47,22 @@ public class ScreenTimeRulesCheck {
         Set<String> skip = new HashSet<>(Arrays.asList("maps"));
         check(ScreenTimeRules.total(u, skip) == 25 * MIN && ScreenTimeRules.total(u, new HashSet<String>()) == 45 * MIN, "apps marked \"doesn't count\" are left out of the total");
 
+        // ---- floating windows and split screen ----
+        Set<String> home = new HashSet<>(Arrays.asList("home"));
+        Map<String, Long> was = new HashMap<>(), is = new HashMap<>(), ex = new HashMap<>();
+        was.put("video", 5 * MIN); is.put("video", 5 * MIN); was.put("home", MIN); is.put("home", MIN + 30_000);
+        Set<String> both = new HashSet<>(Arrays.asList("video", "home"));
+        check(ScreenTimeRules.floating(30_000, was, is, both, both, home, ex) == 30_000 && ex.get("video") == 30_000 && !ex.containsKey("home"), "a video floating over the home screen counts, for it and for the day");
+        was.put("game", 0L); is.put("game", 30_000L);
+        Set<String> split = new HashSet<>(Arrays.asList("video", "game"));
+        ex.clear();
+        check(ScreenTimeRules.floating(30_000, was, is, split, split, home, ex) == 0 && ex.get("video") == 30_000 && !ex.containsKey("game"), "side by side: both count, the day only once");
+        Set<String> one = new HashSet<>(Arrays.asList("game"));
+        ex.clear();
+        check(ScreenTimeRules.floating(30_000, was, is, one, one, home, ex) == -1 && ex.isEmpty(), "one app in front: nothing is added");
+        ex.clear();
+        check(ScreenTimeRules.floating(30_000, was, is, one, split, home, ex) == -1 && ex.isEmpty(), "an app that only just came is not counted back");
+
         // ---- bedtime windows (Sunday = 0) ----
         int[] schoolNights = {0, 1, 2, 3, 4};
         int ten = 22 * 60, seven = 7 * 60;
