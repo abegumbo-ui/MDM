@@ -71,8 +71,11 @@ final class OtgSetup {
 
     /** Runs a shell command on the other phone and returns what it printed. */
     private String shell(String cmd) throws Exception {
-        return link.shell(cmd);
+        Link l = link;
+        if (l == null) throw new IOException("Stopped.");
+        return l.shell(cmd);
     }
+
 
     // ---------------- what was switched off ----------------
     private List<String> readState(String key) {
@@ -87,6 +90,122 @@ final class OtgSetup {
         if (pkgs.isEmpty()) e.remove("off:" + key);
         else e.putString("off:" + key, String.join(",", pkgs));
         e.commit();
+    }
+
+    // ---------------- phones set up before (for reconnecting without pairing again) ----------------
+
+    /** Set for another phone reached over Wi-Fi: it is remembered, so it can be connected to again without pairing. */
+    boolean remember;
+
+    private static final String SAMSUNG = "com.osp.app.signin";
+
+    /**
+     * A Samsung account stops the hand-over even for the test-only build (seen on a Galaxy Tab S9 FE, Android 16); Google and other
+     * accounts do not. Only the person can remove it, so the accounts screen is opened there and this waits (up to 10 minutes).
+     */
+    private boolean waitForSamsungAccountGone() throws Exception {
+        log.line("That phone has a Samsung account, and Android will not hand it over while it does. On that phone: Settings > Accounts and backup > Manage accounts > Samsung account > Remove. You sign back in at the end. Waiting...");
+        shell("am start -a android.settings.SYNC_SETTINGS");
+        long end = System.currentTimeMillis() + 10 * 60_000L;
+        while (System.currentTimeMillis() < end) {
+            Thread.sleep(4000);
+            String dump = shell("dumpsys account");
+            // An empty or cut-off answer is not proof that it is gone.
+            if (Parse.accountCount(dump) >= 0 && !Parse.accountTypes(dump).contains(SAMSUNG)) {
+                log.line("OK  The Samsung account is off that phone.");
+                return true;
+            }
+        }
+        log.line("PROBLEM: the Samsung account is still on that phone, so nothing was installed. Remove it there and run this again.");
+        return false;
+    }
+
+    /** True when that phone now has this app as its manager. An answer can get lost on the way, so the phone itself is asked too. */
+    private boolean setOwner() throws Exception {
+        String r = shell("dpm set-device-owner " + ADMIN).trim();
+        if (r.toLowerCase().contains("success") || Parse.deviceOwner(shell("dumpsys device_policy")).equals(PACKAGE)) return true;
+        ownerAnswer = r;
+        log.line("The phone said: " + (r.isEmpty() ? "(nothing)" : r));
+        return false;
+    }
+
+    private String ownerAnswer = "";
+
+    private boolean makeOwner() throws Exception {
+        log.line("Making Family MDM the manager of that phone...");
+        if (setOwner()) return true;
+        if (ownerAnswer.toLowerCase().contains("already an admin")) {
+            // Android noted at an earlier try that this app is not a test-only one and never looks again; only the app can drop that.
+            log.line("An earlier try left the app half registered. Clearing that and trying again...");
+            shell("am start -n " + PACKAGE + "/.MainActivity --ez dropAdmin true");
+            Thread.sleep(4000);
+            if (setOwner()) return true;
+        }
+        String said = ownerAnswer.toLowerCase();
+        log.line(said.contains("account")
+                ? "PROBLEM: that phone will not hand over management because of an account on it. Remove its accounts (Settings > Accounts), run this again, and add them back afterwards."
+                : "PROBLEM: that phone would not make Family MDM its manager. What it answered is in the details.");
+        return false;
+    }
+
+    /** Connects to each phone on the Wi-Fi that was paired before, only to read its name, and remembers it. Changes nothing there. */
+    static int findPaired(Context c, java.util.function.BooleanSupplier stop, Log log) throws Exception {
+        java.util.Set<String> tried = new java.util.HashSet<>();
+        int found = 0;
+        log.line("Looking for phones you paired before...");
+        long end = System.currentTimeMillis() + 15_000L;
+        while (System.currentTimeMillis() < end && !stop.getAsBoolean()) {
+            for (WifiLink.Found f : WifiLink.discover(c, WifiLink.CONNECT, WifiLink.Want.otherPhone(null), 5, stop)) {
+                if (!tried.add(f.host + ":" + f.port)) continue;
+                try {
+                    WifiLink l = WifiLink.connect(c, f.host, f.port);
+                    try {
+                        OtgSetup s = new OtgSetup(c, log);
+                        String model = l.shell("getprop ro.product.model").trim();
+                        s.rememberDevice(l.shell("getprop ro.serialno").trim(), model);
+                        log.line("OK  Found " + model + ".");
+                        found++;
+                    } finally {
+                        l.close();
+                    }
+                } catch (Exception notPaired) {
+                    // another device on the Wi-Fi that this app was never paired with
+                }
+            }
+            Thread.sleep(500);
+        }
+        if (found == 0) log.line("PROBLEM: no phone you paired before was found. On that phone, turn on Wireless debugging and use the same Wi-Fi. Otherwise use the QR code.");
+        return found;
+    }
+
+    /** Remembers a phone that was set up (newest first, at most eight), so it can be reconnected to later. */
+    private void rememberDevice(String serial, String model) {
+        if (serial == null || serial.isEmpty() || !serial.matches("[A-Za-z0-9_.\\-]+")) return;
+        String name = (model == null || model.isEmpty() ? serial : model.replace("\t", " ").replace("\n", " "));
+        List<String> lines = new ArrayList<>();
+        lines.add(serial + "\t" + name);
+        for (String[] d : knownDevices(ctx)) if (!d[0].equals(serial) && lines.size() < 8) lines.add(d[0] + "\t" + d[1]);
+        prefs().edit().putString("known", String.join("\n", lines)).commit();
+    }
+
+    /** The phones set up before: each entry is {serial, friendly name}, newest first. */
+    static List<String[]> knownDevices(Context c) {
+        List<String[]> out = new ArrayList<>();
+        String s = c.getSharedPreferences("otgsetup", Context.MODE_PRIVATE).getString("known", "");
+        if (!s.isEmpty()) for (String line : s.split("\n")) {
+            int tab = line.indexOf('\t');
+            if (tab > 0) out.add(new String[]{line.substring(0, tab), line.substring(tab + 1)});
+        }
+        return out;
+    }
+
+    /** Forgets a remembered phone. */
+    static void forgetDevice(Context c, String serial) {
+        List<String> lines = new ArrayList<>();
+        for (String[] d : knownDevices(c)) if (!d[0].equals(serial)) lines.add(d[0] + "\t" + d[1]);
+        SharedPreferences p = c.getSharedPreferences("otgsetup", Context.MODE_PRIVATE);
+        if (lines.isEmpty()) p.edit().remove("known").commit();
+        else p.edit().putString("known", String.join("\n", lines)).commit();
     }
 
     /** Switches back on what was switched off on that phone. True when nothing is left off. */
@@ -209,12 +328,6 @@ final class OtgSetup {
     }
     // ---------------- the whole thing ----------------
 
-    private static String firstLine(String s) {
-        if (s == null) return "";
-        int nl = s.indexOf('\n');
-        return (nl < 0 ? s : s.substring(0, nl)).trim();
-    }
-
     /** Tries to remove a previous device owner that left its state behind (the app is gone or broken). */
     private boolean clearPreviousOwner(String owner, int sdk) throws Exception {
         // Check if the old owner's app is still installed
@@ -242,12 +355,14 @@ final class OtgSetup {
             key = link.key();
             connected = true;
             String model = shell("getprop ro.product.model").trim(), release = shell("getprop ro.build.version.release").trim();
+            String serial = shell("getprop ro.serialno").trim();
             int sdk = 0;
             try {
                 sdk = Integer.parseInt(shell("getprop ro.build.version.sdk").trim());
             } catch (NumberFormatException ignored) {
             }
             log.line("OK  Phone found: " + model + ", Android " + release);
+            if (remember) rememberDevice(serial, model); // also when the setup stops halfway: then it is needed most
 
             boolean retry = prefs().getBoolean("retry:" + key, false);
             if (!dryRun && !retry && !readState(key).isEmpty()) putBack(key); // from an earlier run
@@ -282,6 +397,13 @@ final class OtgSetup {
                 log.line("OK  That phone has a single user.");
             }
 
+            boolean samsung = !ownerIsUs && Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG), samsungRemoved = false;
+            if (samsung && dryRun) log.line("NOTE: that phone has a Samsung account. It has to be removed during the setup, and can be added back at the end.");
+            if (samsung && !dryRun) {
+                if (!waitForSamsungAccountGone()) return false;
+                samsungRemoved = true;
+            }
+
             if (dryRun) {
                 log.line("Only checking: the app would be installed" + (ownerIsUs ? " (already there)" : "") + ", " + (ownerIsUs ? "" : "made the manager, ") + "and started.");
                 log.line("Nothing was changed on that phone.");
@@ -293,7 +415,8 @@ final class OtgSetup {
                 // on that phone has to be the test-only build. If it already has the newest test-only copy there is nothing
                 // to download; otherwise any old copy is removed first and the test-only build is installed fresh
                 // (reinstalling the test-only build over an ordinary copy does not turn the test-only flag on).
-                boolean needInstall = true;
+                // A phone LockGuard already manages has the full app, which keeps itself up to date.
+                boolean needInstall = !ownerIsUs;
                 if (!ownerIsUs) {
                     String info = shell("dumpsys package " + PACKAGE);
                     boolean installed = info.contains("versionName=");
@@ -325,16 +448,7 @@ final class OtgSetup {
             if (!ownerIsUs) {
                 // The test-only app is allowed to become device owner with accounts still on the phone, so nothing
                 // is switched off or removed first.
-                log.line("Making Family MDM the manager of that phone...");
-                String r = shell("dpm set-device-owner " + ADMIN);
-                if (!r.toLowerCase().contains("success")) {
-                    log.line("The phone said: " + firstLine(r));
-                    if (r.toLowerCase().contains("account"))
-                        log.line("PROBLEM: that phone would not hand over management while it has accounts. Remove the accounts on it (Settings > Accounts) and run this again; you can add them back afterwards.");
-                    else
-                        log.line("PROBLEM: that phone would not make Family MDM its manager. Nothing was changed.");
-                    return false;
-                }
+                if (!makeOwner()) return false;
                 log.line("OK  Family MDM is now the manager of that phone.");
             }
 
@@ -358,6 +472,10 @@ final class OtgSetup {
             shell("am start -n " + PACKAGE + "/.MainActivity" + extras);
             log.line("OK  The app was started on that phone.");
             log.line("DONE. The other phone is set up. If you typed a code it joins the dashboard on its own; otherwise open the app there and enter the code.");
+            if (samsungRemoved) {
+                shell("am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types " + SAMSUNG);
+                log.line("Last step: sign in to the Samsung account again on that phone. Its sign-in screen is open there.");
+            }
             return true;
         } catch (Exception e) {
             log.line("PROBLEM: " + (e.getMessage() == null ? e.toString() : e.getMessage()));

@@ -152,27 +152,35 @@ final class WifiLink implements Link {
         return out;
     }
 
-    /** Which announcement is wanted: `host` only that address, `name` only that announced name (null: any). */
+    /**
+     * Which announcement is wanted: `host` only that address, `name` only that announced name (null: any), `serial` only
+     * the phone with that serial number (its connection is announced as "adb-SERIAL-xxxxxx").
+     */
     static final class Want {
-        final String host, name;
+        final String host, name, serial;
         final boolean self;
 
-        private Want(String host, String name, boolean self) {
+        private Want(String host, String name, String serial, boolean self) {
             this.host = host;
             this.name = name;
+            this.serial = serial;
             this.self = self;
         }
 
         static Want thisPhone() {
-            return new Want(null, null, true);
+            return new Want(null, null, null, true);
         }
 
         static Want otherPhone(String host) {
-            return new Want(host, null, false);
+            return new Want(host, null, null, false);
         }
 
         static Want named(String name) {
-            return new Want(null, name, false);
+            return new Want(null, name, null, false);
+        }
+
+        static Want serial(String serial) {
+            return new Want(null, null, serial, false);
         }
     }
 
@@ -224,6 +232,7 @@ final class WifiLink implements Link {
                 // Every phone still announced is asked again on each round: the first answer often gets lost on the Wi-Fi.
                 for (NsdServiceInfo s : new ArrayList<>(seen.values())) {
                     if (want.name != null && !want.name.equals(s.getServiceName())) continue;
+                    if (want.serial != null && !s.getServiceName().startsWith("adb-" + want.serial + "-")) continue;
                     Found f = resolve(nsd, s);
                     if (f == null) continue;
                     if (want.host != null && !want.host.equals(f.host)) continue;
@@ -338,12 +347,35 @@ final class WifiLink implements Link {
         throw last;
     }
 
+    /** Printed after every command: the news that a command ended sometimes gets lost, and each one then cost 25 seconds. */
+    private static final String END = "LG-END-OF-ANSWER";
+
+    private static String readToEnd(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        String tail = "";
+        int n;
+        try {
+            while (!tail.contains(END) && (n = in.read(buf)) != -1) {
+                if (n <= 0) continue;
+                out.write(buf, 0, n);
+                tail += new String(buf, 0, n, java.nio.charset.StandardCharsets.ISO_8859_1);
+                if (tail.length() > 64) tail = tail.substring(tail.length() - 64);
+            }
+        } catch (IOException closed) {
+            // the command ended
+        }
+        String all = out.toString("UTF-8");
+        int at = all.lastIndexOf(END);
+        return at < 0 ? all : all.substring(0, at);
+    }
+
     @Override
     public String shell(String cmd) throws Exception {
         Exception last = null;
         for (int attempt = 0; attempt < 2; attempt++) {
-            AdbStream s = open("shell:" + cmd);
-            Future<String> f = OPENER.submit(() -> readAll(s.openInputStream()));
+            AdbStream s = open("shell:" + cmd + "; echo " + END);
+            Future<String> f = OPENER.submit(() -> readToEnd(s.openInputStream()));
             try {
                 return f.get(25, TimeUnit.SECONDS);
             } catch (TimeoutException slow) {
@@ -360,8 +392,25 @@ final class WifiLink implements Link {
         throw last;
     }
 
+    /** A transfer the Wi-Fi cut off is started again, up to three times. */
     @Override
     public String install(File apk) throws Exception {
+        IOException last = null;
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            try {
+                String said = installOnce(apk);
+                if (!said.trim().isEmpty()) return said;
+                last = new IOException("That phone did not say whether the app was installed.");
+            } catch (IOException e) {
+                last = e;
+            }
+            Log.w(TAG, "sending the app failed, try " + attempt, last);
+            Thread.sleep(1500);
+        }
+        throw new IOException("The connection dropped while the app was being sent (" + last.getMessage() + "). Keep both phones awake and close to the router, then try again.");
+    }
+
+    private String installOnce(File apk) throws Exception {
         try (AdbStream s = open("exec:cmd package install -S " + apk.length() + " -r -t")) {
             OutputStream out = s.openOutputStream();
             byte[] buf = new byte[16384];
