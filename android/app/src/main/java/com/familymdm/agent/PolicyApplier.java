@@ -1481,8 +1481,12 @@ final class PolicyApplier {
      */
     private static void pushChromeConfig(Context c, DevicePolicyManager dpm, ComponentName admin, JSONObject policy) {
         try {
-            JSONObject cp = policy.optJSONObject("chromePolicy");
             Bundle b = new Bundle();
+            // "All restrictions off": Chrome's managed config (SafeSearch, YouTube Restrict, image blocking...) is built
+            // straight from the dashboard's policy below, not touched by the early return in apply() -- push an empty
+            // bundle instead so Chrome drops every one of those settings too.
+            JSONObject cp = EmergencyUnlock.isActive(c) ? null : policy.optJSONObject("chromePolicy");
+            if (EmergencyUnlock.isActive(c)) policy = new JSONObject();
             if (cp != null && cp.optBoolean("noIncognito", false)) b.putInt("IncognitoModeAvailability", 1); // 1 = incognito off
             if (cp != null && cp.optBoolean("adultFilter", false)) b.putInt("SafeSitesFilterBehavior", 1); // 1 = Google's adult-site filter on
             if (cp != null && cp.optBoolean("noSignin", false)) b.putInt("BrowserSignin", 0); // 0 = no signing in to Chrome
