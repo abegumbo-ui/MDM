@@ -1932,9 +1932,9 @@ export function assistantReply(input0, ctx0) {
       const cur = ctxO.config || {};
       const groupsAll = Array.isArray(ctxO.appGroups) && ctxO.appGroups.length ? ctxO.appGroups : ["social", "games", "video", "dating", "shopping"];
       const P = {
-        verystrict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockWaStatus: true, blockWaChannels: true, inAppBrowsers: "all" },
-        strict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true },
-        balanced: { browserFilter: "strict", safeSearch: true, youtubeDns: "moderate", blockImageSearch: true, blockAppGroups: ["social", "dating"], noIncognito: true, blockAds: true },
+        verystrict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockWaStatus: true, blockWaChannels: true, inAppBrowsers: "all", blockGboardSearch: true, storeControl: "noInstall", safesearch: true },
+        strict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockGboardSearch: true, storeControl: "noPaid", safesearch: true },
+        balanced: { browserFilter: "strict", safeSearch: true, youtubeDns: "moderate", blockImageSearch: true, blockAppGroups: ["social", "dating"], noIncognito: true, blockAds: true, safesearch: true },
         relaxed: { browserFilter: "moderate", safeSearch: true, youtubeDns: "moderate", blockAppGroups: ["dating"] },
       }[s.level];
       const RANK = { custom: 0, moderate: 1, strict: 2, off: 3 }, YRANK = { off: 0, moderate: 1, strict: 2 };

@@ -54,7 +54,7 @@ function fold(box,key,title,fill){
 /* ---------- which cards are on which tab ---------- */
 const PAGES={
  'apps/main':function(m,d){waitLine(m,d);essApps(m,d)},
- 'apps/rules':function(m,d){renderAppsRule(m,d);if(!d.isWindows&&!d.isBrowser){renderAssistKey(m,d);renderFileApps(m,d)}renderAppGroups(m,d);renderChatAi(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
+ 'apps/rules':function(m,d){renderAppsRule(m,d);if(!d.isWindows&&!d.isBrowser){renderAssistKey(m,d);renderFileApps(m,d)}renderAppGroups(m,d);renderChatAi(m,d);renderGboardBlock(m,d);renderStoreControl(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
  'apps/get':function(m,d){renderFileInstalls(m,d);renderPlayInstall(m,d);renderStore(m,d);renderApkInstall(m,d);renderGivePermissions(m,d)},
  'apps/updates':function(m,d){renderUpdatesSection(m,d)},
  'apps/appstore':function(m,d){renderAppStore(m,d)},
@@ -72,7 +72,7 @@ const PAGES={
  'browser/pictures':function(m,d){essPictures(m,d);if(!d.isWindows&&!d.isBrowser)renderAppPictures(m,d)},
  'browser/words':function(m,d){renderBlockedWords(m,d);renderFilterSchedule(m,d)},
  'browser/history':function(m,d){renderSitesVisited(m,d)},
- 'browser/advanced':function(m,d){renderSites(m,d,'apps');renderInAppBrowsers(m,d);renderNetworkFilterOff(m,d);renderInspection(m,d)},
+ 'browser/advanced':function(m,d){renderSites(m,d,'apps');renderInAppBrowsers(m,d);renderSafeSearch(m,d);renderNetworkFilterOff(m,d);renderInspection(m,d)},
  'youtube/yt':function(m,d){waitLine(m,d);renderYoutube(m,d)},
  'youtube/music':function(m,d){waitLine(m,d);renderYoutubeMusic(m,d)},
  'calls/rules':function(m,d){buildCallsGroup(m,d)},'calls/contacts':function(m,d){buildCallsGroup(m,d)},

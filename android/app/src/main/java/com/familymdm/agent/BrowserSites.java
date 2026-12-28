@@ -114,7 +114,9 @@ final class BrowserSites {
                 if (found == null || found.isEmpty()) continue;
                 CharSequence t = found.get(0).getText();
                 if (found.get(0).isFocused()) return; // being typed in: not an address yet
-                String host = hostOf(t == null ? null : t.toString());
+                String url = t == null ? null : t.toString();
+                enforceSafeSearch(s, pkg, url, found.get(0));
+                String host = hostOf(url);
                 if (host != null) {
                     curPkg = pkg;
                     curHost = host;
@@ -122,6 +124,24 @@ final class BrowserSites {
                 }
                 return;
             }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private static long lastSafeRedirect;
+
+    private static void enforceSafeSearch(AccessibilityService s, String pkg, String url, AccessibilityNodeInfo bar) {
+        if (url == null || !Agent.prefs(s).getBoolean("safesearch", false)) return;
+        long now = System.currentTimeMillis();
+        if (now - lastSafeRedirect < 3000) return;
+        String safe = com.familymdm.agent.sitepolicy.ChromeSafe.enforceSafe(url);
+        if (safe == null) return;
+        lastSafeRedirect = now;
+        try {
+            android.os.Bundle args = new android.os.Bundle();
+            args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, safe);
+            bar.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args);
+            bar.performAction(AccessibilityNodeInfo.ACTION_CLICK);
         } catch (Exception ignored) {
         }
     }

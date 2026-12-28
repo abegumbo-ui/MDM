@@ -52,6 +52,9 @@ final class Protection {
                 .putBoolean("waStatus", policy.optBoolean("blockWaStatus", false))
                 .putBoolean("waChannels", policy.optBoolean("blockWaChannels", false))
                 .putBoolean("chatAi", policy.optBoolean("blockChatAi", false))
+                .putBoolean("blockGboardSearch", policy.optBoolean("blockGboardSearch", false))
+                .putString("storeControl", policy.optString("storeControl", "open"))
+                .putBoolean("safesearch", policy.optBoolean("safesearch", false))
                 .putLong("internetOffUntil", policy.optLong("internetOffUntil", 0))
                 .putString("adsAllowedApps", join(policy.optJSONArray("adsAllowedApps")))
                 .putString("appInternet", policy.optJSONObject("appInternet") == null ? "{}" : policy.optJSONObject("appInternet").toString())
@@ -60,7 +63,10 @@ final class Protection {
         appInternetCache = null;
         holdSuspended(c);
         VpnFreeze.kick(c);
-        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || Agent.prefs(c).getBoolean("chatAi", false) || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
+        if ((!"off".equals(inAppMode(c)) || waStatus(c) || waChannels(c) || Agent.prefs(c).getBoolean("chatAi", false)
+                || Agent.prefs(c).getBoolean("blockGboardSearch", false) || !"open".equals(Agent.prefs(c).getString("storeControl", "open"))
+                || Agent.prefs(c).getBoolean("safesearch", false)
+                || !Agent.prefs(c).getString("crashApps", "").isEmpty()) && !Agent.accessibilityServiceOn(c)) remindAccessibility(c);
     }
 
     /**
