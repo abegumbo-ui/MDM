@@ -189,7 +189,10 @@ public class InstallingActivity extends Screen {
             if (start != null) {
                 s.main("Open", v -> {
                     try {
-                        startActivity(start);
+                        BlockAccessibilityService.opening(j.pkg);
+                        // Locked on this phone: straight to its own page, with its icon and name, not to Android's box.
+                        if (Agent.getSet(this, "heldSuspend").contains(j.pkg)) AppBlockedActivity.show(this, j.pkg);
+                        else startActivity(start);
                     } catch (Exception ignored) {
                     }
                     finish();
