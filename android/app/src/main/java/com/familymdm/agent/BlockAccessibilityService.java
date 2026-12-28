@@ -375,7 +375,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 for (String label : names(p)) {
                     boolean only = true;
                     for (CharSequence cs : said) only &= label.contentEquals(cs);
-                    if (only && (label.equals(MyAppsActivity.labelOf(pm, p)) || !otherIcon(label, all))) return p;
+                    if (only && !otherIcon(label, all)) return p; // two apps called "Calculator", one of them open: no page flashes up over that one (A16)
                 }
             }
         } catch (Exception ignored) {
