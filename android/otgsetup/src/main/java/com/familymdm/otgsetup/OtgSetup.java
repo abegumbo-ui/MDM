@@ -134,22 +134,72 @@ final class OtgSetup {
     boolean samsungAccountRemoved;
 
     /**
-     * Tells Android that first-time setup is not finished, sets the owner, then puts the flag back.
-     * On many phones this bypasses the "accounts exist" check entirely, including Samsung accounts.
+     * The same technique the other company uses: push a small helper that calls the hidden
+     * forceUpdateUserSetupComplete(0) on IDevicePolicyManager via app_process, set
+     * user_setup_complete=0, run dpm set-device-owner, then restore user_setup_complete=1.
+     * Requires Android 12+ (API 31).
      */
-    private boolean setOwnerViaSetupTrick() throws Exception {
-        String before = shell("settings get global device_provisioned").trim();
+    private boolean setOwnerViaSetupTrick(int sdk) throws Exception {
+        if (sdk < 31) return false;
+        String setupBefore = shell("settings get secure user_setup_complete").trim();
+        if (!"1".equals(setupBefore)) return false; // phone not set up yet or already in a weird state
         try {
-            shell("settings put global device_provisioned 0");
+            // Push the helper DEX that calls forceUpdateUserSetupComplete via reflection.
+            // The helper is a raw classes.dex bundled as an asset in the setup app, copied to the target
+            // phone's /data/local/tmp and executed with app_process (which runs as shell uid 2000 and has
+            // access to hidden system APIs).
+            pushOwnerHelper();
+            String probe = shell("CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper probe").trim();
+            if (!probe.contains("OWNER_SETUP_SUPPORTED")) {
+                log.line("Setup bypass not supported on this phone (" + probe + ").");
+                return false;
+            }
+            // Prepare: forceUpdateUserSetupComplete(0) to make DPM re-read the setup flag
+            shell("CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper prepare");
+            // Set the flag
+            shell("settings put secure user_setup_complete 0");
             Thread.sleep(500);
+            // Refresh the DPM cache after changing the flag
+            shell("CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper refresh");
+            // Recalculate account compatibility
+            shell("CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper compatibility");
             if (setOwner()) return true;
         } finally {
-            shell("settings put global device_provisioned 1");
+            // Always restore setup complete flag
+            shell("settings put secure user_setup_complete 1");
+            try {
+                String check = shell("settings get secure user_setup_complete").trim();
+                if (!"1".equals(check)) shell("settings put secure user_setup_complete 1");
+            } catch (Exception ignored) {}
+            // Clean up helper
+            try { shell("rm /data/local/tmp/owner-helper.dex"); } catch (Exception ignored) {}
         }
         return false;
     }
 
-    private boolean makeOwner() throws Exception {
+    private void pushOwnerHelper() throws Exception {
+        // Read the helper DEX from assets, base64-encode it, and write it to the target phone
+        // in chunks via shell (the Link interface only has shell and install, no raw file push).
+        ByteArrayOutputStream raw = new ByteArrayOutputStream();
+        try (InputStream in = ctx.getAssets().open("owner-helper.dex")) {
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) raw.write(buf, 0, n);
+        }
+        String b64 = android.util.Base64.encodeToString(raw.toByteArray(), android.util.Base64.NO_WRAP);
+        // Write in chunks to avoid shell line length limits
+        shell("rm -f /data/local/tmp/owner-helper.dex /data/local/tmp/owner-helper.b64");
+        int chunkSize = 4096;
+        for (int i = 0; i < b64.length(); i += chunkSize) {
+            String chunk = b64.substring(i, Math.min(i + chunkSize, b64.length()));
+            String op = i == 0 ? ">" : ">>";
+            shell("echo -n '" + chunk + "' " + op + " /data/local/tmp/owner-helper.b64");
+        }
+        shell("base64 -d /data/local/tmp/owner-helper.b64 > /data/local/tmp/owner-helper.dex");
+        shell("rm /data/local/tmp/owner-helper.b64");
+    }
+
+    private boolean makeOwner(int sdk) throws Exception {
         log.line("Making Family MDM the manager of that phone...");
         if (setOwner()) return true;
         if (ownerAnswer.toLowerCase().contains("already an admin")) {
@@ -160,7 +210,7 @@ final class OtgSetup {
         }
         // The setup trick: tell Android first-time setup isn't done, which bypasses the account check on many phones.
         log.line("Trying the setup bypass...");
-        if (setOwnerViaSetupTrick()) return true;
+        if (setOwnerViaSetupTrick(sdk)) return true;
         // If accounts are still the problem, ask the person to remove Samsung account as a last resort.
         if (ownerAnswer.toLowerCase().contains("account")) {
             if (Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG)) {
@@ -471,7 +521,7 @@ final class OtgSetup {
             if (!ownerIsUs) {
                 // The test-only app is allowed to become device owner with accounts still on the phone, so nothing
                 // is switched off or removed first.
-                if (!makeOwner()) return false;
+                if (!makeOwner(sdk)) return false;
                 log.line("OK  Family MDM is now the manager of that phone.");
             }
 
