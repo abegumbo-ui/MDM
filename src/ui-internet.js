@@ -184,7 +184,7 @@ function renderSharedTime(m,dv){
   card.append(box)});
  if(list.length<20){
   const add=h('div',{class:'row',style:'margin-top:14px;flex-wrap:wrap;gap:6px'},h('span',{class:'mute small'},'Add:'));
-  for(const [k,label] of [['games','Games'],['social','Social media'],['video','Videos']])add.append(btn('+ '+label,'outline',function(){
+  for(const [k,label] of [['games','Games'],['social','Social media'],['messaging','Messaging'],['video','Videos']])add.append(btn('+ '+label,'outline',function(){
    const apps=pkgs.filter(function(x){return GROUP_PRESETS[k].includes(x.p)}).map(function(x){return x.p});
    if(!apps.length){snack('None of the usual '+label.toLowerCase()+' apps is on this phone. Use "+ Your own" and choose them.',1);return}
    save(list.concat([{name:label,apps:apps,minutes:60,days:null}]),label+': '+apps.length+' app'+(apps.length===1?'':'s')+' share 1 hour a day. Change it below.')}));

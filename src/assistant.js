@@ -1844,7 +1844,7 @@ export function assistantReply(input0, ctx0) {
       const out = (() => {
       const LV = {
         verystrict: { label: "Very strict", line: "only the apps you pick, only websites you approve, no pictures on web pages" },
-        strict: { label: "Strict", line: "only websites you approve, no pictures on web pages; social media, games, video, dating and shopping apps blocked" },
+        strict: { label: "Strict", line: "only websites you approve, no pictures on web pages; social media, messaging, games, video, dating and shopping apps blocked" },
         balanced: { label: "Balanced", line: "filtered web (adult, gambling, drugs, scams blocked), SafeSearch, social media and dating apps blocked" },
         relaxed: { label: "Relaxed", line: "filtered web (adult, gambling, drugs, scams blocked), SafeSearch, dating apps blocked, everything else open" },
       };
@@ -1930,12 +1930,12 @@ export function assistantReply(input0, ctx0) {
       }
       // Everything chosen: one change, never looser than what the phone has now (Abe never loosens the protection).
       const cur = ctxO.config || {};
-      const groupsAll = Array.isArray(ctxO.appGroups) && ctxO.appGroups.length ? ctxO.appGroups : ["social", "games", "video", "dating", "shopping"];
+      const groupsAll = Array.isArray(ctxO.appGroups) && ctxO.appGroups.length ? ctxO.appGroups : ["social", "messaging", "games", "video", "dating", "shopping"];
       const P = {
         verystrict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockWaStatus: true, blockWaChannels: true, inAppBrowsers: "all", blockGboardSearch: true, storeControl: "noInstall", safesearch: true },
         strict: { browserFilter: "off", safeSearch: true, youtubeDns: "strict", blockImages: true, blockImageSearch: true, blockAppGroups: groupsAll, noIncognito: true, blockGboardSearch: true, storeControl: "noPaid", safesearch: true },
-        balanced: { browserFilter: "strict", safeSearch: true, youtubeDns: "moderate", blockImageSearch: true, blockAppGroups: ["social", "dating"], noIncognito: true, blockAds: true, safesearch: true },
-        relaxed: { browserFilter: "moderate", safeSearch: true, youtubeDns: "moderate", blockAppGroups: ["dating"] },
+        balanced: { browserFilter: "strict", safeSearch: true, youtubeDns: "moderate", blockImageSearch: true, blockAppGroups: ["social", "messaging", "dating"], noIncognito: true, blockAds: true, safesearch: true },
+        relaxed: { browserFilter: "moderate", safeSearch: true, youtubeDns: "moderate", blockAppGroups: ["dating", "messaging"] },
       }[s.level];
       const RANK = { custom: 0, moderate: 1, strict: 2, off: 3 }, YRANK = { off: 0, moderate: 1, strict: 2 };
       const patch = {}, kept = [];
@@ -2428,7 +2428,10 @@ export function assistantReply(input0, ctx0) {
     }
     // Apps named after a kind ("Browser" is Samsung's browser, "Messages", "Internet"): when that word names a kind of app here, it means the kind.
     const GENERIC_U = /^(?:browser|internet|messages?|messaging|games?|music|video|videos|social|ai|assistant|email|mail|camera|gallery|phone|files?)$/;
-    if (KINDS.some((K) => K.words.test(lowO) || (K.id === "browsers" && /\bbrowsers?\b/.test(lowO)))) for (let i = found.length - 1; i >= 0; i--) if (GENERIC_U.test(String(found[i].l || "").toLowerCase().trim())) found.splice(i, 1);
+    // "apps that are not X", "apps other than X", "apps except X" with kind words: always means the kind, not an app named that.
+    const kindsInSentence = KINDS.some((K) => K.words.test(lowO) || (K.id === "browsers" && /\bbrowsers?\b/.test(lowO)));
+    if (kindsInSentence && /\bapps?\b[^.]{0,20}\b(?:not|other than|except|besides|that (?:are|aren['']?t|isn['']?t))\b|\b(?:not|other than|except|besides)\b[^.]{0,20}\bapps?\b/.test(lowO)) found.length = 0;
+    else if (kindsInSentence) for (let i = found.length - 1; i >= 0; i--) if (GENERIC_U.test(String(found[i].l || "").toLowerCase().trim())) found.splice(i, 1);
     const names = found.map((a) => named(a)).join(" and ");
     const now = /\bnow\b|\bright away\b/.test(lowO) ? found.map((a) => ({ type: "command", cmd: "updateApp", args: { packageName: a.p } })) : [];
     const offWord = /\b(?:don[’']?t|dont|do not|stop|no|never|turn off|disable|not anymore)\b/.test(lowO);

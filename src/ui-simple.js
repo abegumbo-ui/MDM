@@ -33,7 +33,7 @@ function simpleAppsNow(c){return c.blockUnlisted?'pick':(c.blockAppGroups||[]).l
 function setSimpleApps(c,v){
  c.blockUnlisted=v==='pick';
  if(v==='all')c.blockAppGroups=[];
- if(v==='some'&&!(c.blockAppGroups||[]).length)c.blockAppGroups=['around','social','dating']}
+ if(v==='some'&&!(c.blockAppGroups||[]).length)c.blockAppGroups=['around','social','messaging','dating']}
 let simpleFind='',simpleBy='all'; // the search on the Apps page; 'all' (A to Z) or 'kind'
 /** Is it closed, whatever closes it? What the parent chose for this app counts at once, before the phone has picked it up. */
 function appShut(d,p){const r=d.applied||{},own=((d.config||{}).apps||{})[p]||{};if(own.mode==='block'||own.mode==='broken')return true;if(own.mode==='allow'&&!own.schedule&&!own.until)return false;return (r.hide||[]).indexOf(p)>=0||(r.crashApps||[]).indexOf(p)>=0}

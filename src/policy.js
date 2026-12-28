@@ -927,18 +927,27 @@ export function hasTimeRules(cfg) {
 }
 
 // Whole groups of apps that can be blocked with one switch, like other parental-control apps offer.
-// An app you explicitly set to Allow is never blocked by its group, so you can block "all social
-// media" and still leave one in. Messaging apps (WhatsApp, Signal, SMS) are deliberately not here.
+// An app you explicitly set to Allow is never blocked by its group, so you can block "all messaging"
+// and still leave one in. SMS (the phone's own Messages) is never in a group.
 export const APP_GROUPS = {
   social: {
     label: "Social media apps",
     packages: [
-      "com.facebook.katana", "com.facebook.lite", "com.facebook.orca", "com.facebook.mlite",
+      "com.facebook.katana", "com.facebook.lite", "com.facebook.mlite",
       "com.instagram.android", "com.instagram.lite", "com.instagram.barcelona",
       "com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go",
-      "com.snapchat.android", "com.twitter.android", "com.twitter.android.lite",
-      "com.reddit.frontpage", "com.pinterest", "com.tumblr", "com.discord",
-      "org.telegram.messenger", "tv.twitch.android.app", "com.bereal.ft", "kik.android", "info.wizzapp", "co.yellw.yellowapp", "com.exutech.chacha",
+      "com.twitter.android", "com.twitter.android.lite",
+      "com.reddit.frontpage", "com.pinterest", "com.tumblr",
+      "tv.twitch.android.app", "com.bereal.ft",
+      "kik.android", "info.wizzapp", "co.yellw.yellowapp", "com.exutech.chacha",
+    ],
+  },
+  messaging: {
+    label: "Messaging apps",
+    packages: [
+      "com.whatsapp", "com.whatsapp.w4b", "org.telegram.messenger", "org.telegram.messenger.web",
+      "com.snapchat.android", "com.discord", "com.facebook.orca",
+      "org.thoughtcrime.securesms", "com.viber.voip", "com.imo.android.imoim",
     ],
   },
   // categories: what the app itself tells Android it is (ApplicationInfo.category; 0 = game,

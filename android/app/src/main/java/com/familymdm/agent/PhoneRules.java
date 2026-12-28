@@ -295,9 +295,9 @@ final class PhoneRules {
             v.put("blockImageSearch", !which.equals("light"));
             if (!off) {
                 JSONArray groups = new JSONArray();
-                if (approvedOnly) for (String g : new String[]{"social", "games", "video", "dating", "shopping"}) groups.put(g);
-                else if (rec) { groups.put("social"); groups.put("dating"); }
-                else groups.put("dating");
+                if (approvedOnly) for (String g : new String[]{"social", "messaging", "games", "video", "dating", "shopping"}) groups.put(g);
+                else if (rec) { groups.put("social"); groups.put("messaging"); groups.put("dating"); }
+                else { groups.put("dating"); groups.put("messaging"); }
                 v.put("blockAppGroups", groups);
                 v.put("approveNew", !which.equals("light"));
                 JSONObject chrome = new JSONObject();
@@ -784,7 +784,7 @@ final class PhoneRules {
         LinearLayout card = Ui.card(a, root);
         card.addView(Ui.titleText(a, "Apps"));
         if (!off) {
-            String[][] groups = {{"social", "Social media apps"}, {"games", "Games"}, {"video", "Video and streaming apps"}, {"dating", "Dating apps"}, {"shopping", "Shopping apps"}};
+            String[][] groups = {{"social", "Social media apps"}, {"messaging", "Messaging apps"}, {"games", "Games"}, {"video", "Video and streaming apps"}, {"dating", "Dating apps"}, {"shopping", "Shopping apps"}};
             JSONArray cur = c.optJSONArray("blockAppGroups");
             for (String[] g : groups) {
                 boolean on = contains(cur, g[0]);
