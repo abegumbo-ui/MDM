@@ -183,6 +183,30 @@ final class OtgSetup {
     private String install(File apk) throws Exception {
         return link.install(apk);
     }
+
+    /** The newest build number from version.json, or -1 if it cannot be read. */
+    private int latestBuild() {
+        try {
+            File vf = new File(ctx.getCacheDir(), "version.json");
+            download(VERSION_URL, vf);
+            ByteArrayOutputStream text = new ByteArrayOutputStream();
+            try (InputStream in = new FileInputStream(vf)) {
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) text.write(buf, 0, n);
+            }
+            Matcher m = Pattern.compile("\"versionCode\"\\s*:\\s*(\\d+)").matcher(text.toString("UTF-8"));
+            if (m.find()) return Integer.parseInt(m.group(1));
+        } catch (Exception ignored) {
+        }
+        return -1;
+    }
+
+    /** The build number from a "dumpsys package" block's versionName (0.3.1830 -> 1830), or -1. */
+    private static int buildOf(String dumpsysPackage) {
+        Matcher m = Pattern.compile("versionName=\\d+\\.\\d+\\.(\\d+)").matcher(dumpsysPackage);
+        return m.find() ? Integer.parseInt(m.group(1)) : -1;
+    }
     // ---------------- the whole thing ----------------
 
     private static String firstLine(String s) {
@@ -265,23 +289,37 @@ final class OtgSetup {
             }
 
             if (!retry) {
-                // Android only lets a *test-only* app become device owner while the phone has accounts. Reinstalling the
-                // test-only build over an ordinary copy left from before does not turn on that flag, so any old copy that
-                // is not already the manager is removed first and the test-only build is installed fresh.
-                if (!ownerIsUs && shell("pm list packages " + PACKAGE).contains(PACKAGE)) {
-                    log.line("Removing an old copy of the app first...");
-                    shell("pm uninstall " + PACKAGE);
+                // Android only lets a *test-only* app become device owner while the phone still has accounts. So the app
+                // on that phone has to be the test-only build. If it already has the newest test-only copy there is nothing
+                // to download; otherwise any old copy is removed first and the test-only build is installed fresh
+                // (reinstalling the test-only build over an ordinary copy does not turn the test-only flag on).
+                boolean needInstall = true;
+                if (!ownerIsUs) {
+                    String info = shell("dumpsys package " + PACKAGE);
+                    boolean installed = info.contains("versionName=");
+                    boolean testOnly = info.contains("TEST_ONLY");
+                    int have = buildOf(info);
+                    int want = latestBuild();
+                    if (installed && testOnly && have > 0 && have == want) {
+                        log.line("OK  That phone already has the newest app (build " + have + ") - no download needed.");
+                        needInstall = false;
+                    } else if (installed) {
+                        log.line("Removing an old copy of the app first...");
+                        shell("pm uninstall " + PACKAGE);
+                    }
                 }
-                File apk = getApk();
-                log.line("Installing the app on that phone (" + (apk.length() / 1024 / 1024) + " MB, over " + link.how() + ")...");
-                String res = install(apk);
-                if (!res.toLowerCase().contains("success")) {
-                    log.line("PROBLEM: that phone refused the app: " + res.trim());
-                    if (res.contains("USER_RESTRICTED")) log.line("On Samsung: switch off Settings > Security and privacy > Auto Blocker; on Xiaomi switch on 'Install via USB' in Developer options.");
-                    if (res.contains("UPDATE_INCOMPATIBLE")) log.line("A copy of the app signed differently is already on that phone. Uninstall it there first.");
-                    return false;
+                if (needInstall) {
+                    File apk = getApk();
+                    log.line("Installing the app on that phone (" + (apk.length() / 1024 / 1024) + " MB, over " + link.how() + ")...");
+                    String res = install(apk);
+                    if (!res.toLowerCase().contains("success")) {
+                        log.line("PROBLEM: that phone refused the app: " + res.trim());
+                        if (res.contains("USER_RESTRICTED")) log.line("On Samsung: switch off Settings > Security and privacy > Auto Blocker; on Xiaomi switch on 'Install via USB' in Developer options.");
+                        if (res.contains("UPDATE_INCOMPATIBLE")) log.line("A copy of the app signed differently is already on that phone. Uninstall it there first.");
+                        return false;
+                    }
+                    log.line("OK  App installed.");
                 }
-                log.line("OK  App installed.");
             }
 
             if (!ownerIsUs) {
