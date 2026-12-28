@@ -362,7 +362,7 @@ final class WifiLink implements Link {
 
     @Override
     public String install(File apk) throws Exception {
-        try (AdbStream s = open("exec:cmd package install -S " + apk.length() + " -r")) {
+        try (AdbStream s = open("exec:cmd package install -S " + apk.length() + " -r -t")) {
             OutputStream out = s.openOutputStream();
             byte[] buf = new byte[16384];
             try (InputStream in = new FileInputStream(apk)) {

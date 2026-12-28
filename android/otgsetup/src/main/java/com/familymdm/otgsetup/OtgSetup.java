@@ -37,7 +37,10 @@ final class OtgSetup {
 
     static final String PACKAGE = "com.familymdm.agent";
     static final String ADMIN = PACKAGE + "/.AdminReceiver";
-    private static final String APK_URL = "https://github.com/abegumbo-ui/MDM/releases/download/latest/mdm-agent-enroll.apk";
+    // The test-only build. Android lets a test-only app become device owner even when the phone still has accounts
+    // ("Non test-only owner can't be installed with existing accounts"), so nothing has to be switched off or removed.
+    // Installed with "-t". Once it is the owner it updates itself to the normal, every-feature build.
+    private static final String APK_URL = "https://github.com/abegumbo-ui/MDM/releases/download/latest/mdm-agent-enroll-test.apk";
     private static final String VERSION_URL = "https://github.com/abegumbo-ui/MDM/releases/download/latest/version.json";
 
     private final Context ctx;
@@ -129,7 +132,7 @@ final class OtgSetup {
 
     private File getApk() throws Exception {
         log.line("Downloading the newest Family MDM app...");
-        File apk = new File(ctx.getCacheDir(), "mdm-agent-enroll.apk");
+        File apk = new File(ctx.getCacheDir(), "mdm-agent-enroll-test.apk");
         download(APK_URL, apk);
         String want = null;
         try {
@@ -141,7 +144,7 @@ final class OtgSetup {
                 int n;
                 while ((n = in.read(buf)) > 0) text.write(buf, 0, n);
             }
-            Matcher m = Pattern.compile("\"enrollSha256\"\\s*:\\s*\"([^\"]+)\"").matcher(text.toString("UTF-8"));
+            Matcher m = Pattern.compile("\"enrollTestSha256\"\\s*:\\s*\"([^\"]+)\"").matcher(text.toString("UTF-8"));
             if (m.find()) want = m.group(1);
         } catch (IOException ignored) {
         }
@@ -182,29 +185,10 @@ final class OtgSetup {
     }
     // ---------------- the whole thing ----------------
 
-    /**
-     * On Android 12+, setting user_setup_complete to 0 makes Android think the phone is in initial setup.
-     * In that state dpm set-device-owner works regardless of accounts or previous owners.
-     * Afterwards it is set back to 1 so the phone returns to normal.
-     */
-    private boolean setOwnerViaSetupTrick(int sdk) throws Exception {
-        if (sdk < 31) return false; // only Android 12+
-        String before = shell("settings get secure user_setup_complete").trim();
-        if (!"1".equals(before) && !"0".equals(before)) return false; // unexpected value, don't touch it
-        log.line("Putting the phone into setup mode for a moment...");
-        shell("settings put secure user_setup_complete 0");
-        try {
-            String r = shell("dpm set-device-owner " + ADMIN);
-            if (r.toLowerCase().contains("success")) {
-                log.line("OK  Family MDM is now the manager of that phone.");
-                return true;
-            }
-            log.line("Setup mode did not help: " + r.trim());
-            return false;
-        } finally {
-            shell("settings put secure user_setup_complete 1");
-            log.line("OK  Phone is back to normal mode.");
-        }
+    private static String firstLine(String s) {
+        if (s == null) return "";
+        int nl = s.indexOf('\n');
+        return (nl < 0 ? s : s.substring(0, nl)).trim();
     }
 
     /** Tries to remove a previous device owner that left its state behind (the app is gone or broken). */
@@ -229,7 +213,6 @@ final class OtgSetup {
         String key = null;
         log.line("---- Family MDM phone setup " + (dryRun ? "(only checking, nothing will be changed)" : "") + " ----");
         boolean connected = false;
-        boolean keepOff = false;
         try {
             link = opener.open(log);
             key = link.key();
@@ -295,53 +278,19 @@ final class OtgSetup {
             }
 
             if (!ownerIsUs) {
-                // Android 12+: use the setup trick (no account disabling, no reboots)
-                boolean owned = false;
-                if (sdk >= 31 && !retry) {
-                    owned = setOwnerViaSetupTrick(sdk);
+                // The test-only app is allowed to become device owner with accounts still on the phone, so nothing
+                // is switched off or removed first.
+                log.line("Making Family MDM the manager of that phone...");
+                String r = shell("dpm set-device-owner " + ADMIN);
+                if (!r.toLowerCase().contains("success")) {
+                    log.line("The phone said: " + firstLine(r));
+                    if (r.toLowerCase().contains("account"))
+                        log.line("PROBLEM: that phone would not hand over management while it has accounts. Remove the accounts on it (Settings > Accounts) and run this again; you can add them back afterwards.");
+                    else
+                        log.line("PROBLEM: that phone would not make Family MDM its manager. Nothing was changed.");
+                    return false;
                 }
-                if (!owned) {
-                    // Fall back to the old way: disable account services, then set-device-owner
-                    String dump = shell("dumpsys account");
-                    int accounts = Parse.accountCount(dump);
-                    List<String> toSwitchOff = new ArrayList<>();
-                    if (accounts != 0) {
-                        Map<String, String> map = Parse.authenticators(dump);
-                        List<String> wanted = new ArrayList<>();
-                        for (String type : Parse.accountTypes(dump)) {
-                            String pkg = map.get(type);
-                            if (pkg != null && !wanted.contains(pkg)) wanted.add(pkg);
-                        }
-                        if (wanted.isEmpty()) for (String pkg : map.values()) if (!wanted.contains(pkg)) wanted.add(pkg);
-                        List<String> alreadyOff = Parse.packages(shell("pm list packages -d --user 0"));
-                        for (String pkg : wanted) if (!pkg.equals(PACKAGE) && !alreadyOff.contains(pkg)) toSwitchOff.add(pkg);
-                    }
-                    if (retry) toSwitchOff = readState(key);
-                    log.line(accounts == 0 ? "OK  That phone has no accounts." : "That phone has " + (accounts < 0 ? "some" : String.valueOf(accounts)) + " account(s). For a moment these services are switched off and then back on: "
-                            + (toSwitchOff.isEmpty() ? "(none found)" : String.join(", ", toSwitchOff)));
-                    if (!retry && !toSwitchOff.isEmpty()) {
-                        writeState(key, toSwitchOff);
-                        log.line("Switching off the account services for a moment. Do not unplug the phone or switch off Wi-Fi.");
-                        for (String p : toSwitchOff) shell("pm disable-user --user 0 " + p);
-                    }
-                    log.line("Making Family MDM the manager of that phone...");
-                    String r = shell("dpm set-device-owner " + ADMIN);
-                    if (!r.toLowerCase().contains("success")) {
-                        log.line("The phone said: " + r.trim());
-                        if (sdk >= 34 && !retry && !toSwitchOff.isEmpty()) {
-                            keepOff = true;
-                            prefs().edit().putBoolean("retry:" + key, true).commit();
-                            log.line("NEXT: restart the OTHER phone now (hold its power button > Restart), unlock it, connect it again (cable, or Wi-Fi with Wireless debugging on) and press the button once more. The account services stay off until then, and are switched back on at the end.");
-                            return false;
-                        }
-                        prefs().edit().remove("retry:" + key).commit();
-                        log.line("PROBLEM: the phone would not make Family MDM its manager. The account services are being put back. If the message mentions accounts, remove them in that phone's Settings > Accounts and run this again.");
-                        return false;
-                    }
-                    log.line("OK  Family MDM is now the manager of that phone.");
-                    prefs().edit().remove("retry:" + key).commit();
-                    putBack(key);
-                }
+                log.line("OK  Family MDM is now the manager of that phone.");
             }
 
             // The rights Android only gives over this connection: with them LockGuard switches its own accessibility and usage access on (and
@@ -369,7 +318,7 @@ final class OtgSetup {
             log.line("PROBLEM: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
             return false;
         } finally {
-            if (connected && key != null && !dryRun && !keepOff) {
+            if (connected && key != null && !dryRun) {
                 try {
                     putBack(key);
                 } catch (Exception ignored) {

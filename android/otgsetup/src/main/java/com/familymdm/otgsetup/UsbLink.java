@@ -61,7 +61,7 @@ final class UsbLink implements Link {
     @Override
     public String install(File apk) throws Exception {
         long size = apk.length();
-        AdbStream s = adb.open("exec:cmd package install -S " + size + " -r");
+        AdbStream s = adb.open("exec:cmd package install -S " + size + " -r -t");
         int chunk = Math.max(1024, Math.min(16384, adb.getMaxData()));
         byte[] buf = new byte[chunk];
         try (InputStream in = new FileInputStream(apk)) {
