@@ -322,7 +322,7 @@ function renderDeviceCard(m,dv,part){
  m.append(h('div',{class:'card'},h('h2',null,'Phone info'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show which Wi-Fi the phone is on'),
   h('div',{class:'mute'},'Shows the Wi-Fi name and signal here. Android gives the name only while Location is on, so this turns Location on. It never shows where the phone is.')),
   sw(dv.config.reportWifi,async function(on){dv.config.reportWifi=on;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}}))));
- if(!dv.isWindows&&!dv.isBrowser)m.append(h('div',{class:'card'},h('h2',null,'Google backup'),simpleSwitch('Let the phone back itself up','Android switches backup off on every managed phone. LockGuard switches it on again, so photos, contacts and app data can be saved to their Google account.',dv.config.phoneBackup!==false,async function(on){
+ if(!dv.isWindows&&!dv.isBrowser)m.append(h('div',{class:'card'},h('h2',null,'Google backup'),simpleSwitch('Let the phone back itself up','Android closes backup on every managed phone. This opens it again. Then turn it on once on the phone: Settings, Google, Backup.',dv.config.phoneBackup!==false,async function(on){
   dv.config.phoneBackup=on;try{await saveConfigFor(dv,on?'The phone can be backed up.':'Google backup is off on this phone.')}catch(e){snack(e.message,1)}render()})));
  const notif=h('div',{class:'card'},h('h2',null,'Notification text'),
   h('div',{class:'mute'},'What LockGuard’s own notification says. Android doesn’t let a running filter hide it completely.'));
