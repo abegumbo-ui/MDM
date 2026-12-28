@@ -98,7 +98,7 @@ test("each plan does what its card says", () => {
   for (const c of [calls, chosen, apps, filtered]) assert.ok(c.safeSearch && !c.safeSearchOff && !c.openWeb && !c.adultListOff && !c.networkFilterOff, "a new phone starts wide open: every plan ends that");
 });
 
-test("Only porn blocked: nothing else is closed, nothing slows the internet down, and what gets around a filter stays shut", () => {
+test("Only adult sites blocked: nothing else is closed, nothing slows the internet down, and what gets around a filter stays shut", () => {
   const phone = [...PHONE, { p: "ch.protonvpn.android", l: "Proton VPN", k: "TOOLS" }], had = { pictureGuard: "skin", blockImageSearch: true, approveNew: true };
   const cfg = applyPlan(normalizeConfig(had), phone, { id: "porn" });
   assert.deepEqual(planApps(cfg, phone).filter((a) => a.state !== "open" && a.state !== "never").map((a) => a.l), ["Proton VPN"]);
@@ -119,7 +119,7 @@ test("Only porn blocked: nothing else is closed, nothing slows the internet down
   }
 });
 
-test("Only porn blocked: they install app files themselves; leaving that plan locks it again", () => {
+test("Only adult sites blocked: they install app files themselves; leaving that plan locks it again", () => {
   const locked = normalizeConfig(cleanStartConfig());
   assert.equal(locked.restrictions.installUnknownSourcesDisabled, true, "a new phone starts locked");
   const on = applyPlan(locked, [], { id: "porn" });
@@ -395,4 +395,19 @@ test("the dashboard: a dry run changes nothing, using it does, one change goes b
   const no = await post({ id: "filtered" }, pat);
   assert.equal(no.status, 403);
   assert.match((await no.json()).error, /This account may not change/);
+});
+
+test("Strict internet: everyday websites open, and the same kinds are closed as apps and as websites", () => {
+  const strict = PLANS.find((p) => p.id === "strict"), out = buildAgentPolicy(applyPlan({}, PHONE, { id: "strict" }), PHONE.map((a) => a.p), {});
+  for (const k of ["social", "video", "games", "dating", "ai"]) assert.ok(strict.closed.includes(k) && out.filterExtras.includes(k), k);
+  for (const k of ["adult", "gambling", "drugs", "scams", "piracy"]) assert.ok(out.filterExtras.includes(k), k);
+  assert.deepEqual(["news", "shopping"].filter((k) => out.filterExtras.includes(k)), [], "those stay open");
+  assert.equal(out.pictureGuard, "nudity");
+  const mild = applyPlan(applyPlan({}, PHONE, { id: "strict" }), PHONE, { id: "filtered" });
+  assert.equal(mild.pictureGuard, "off", "what only this plan sets goes with it");
+  assert.equal(mild.youtubeMode, "auto");
+  const planList = PLANS.map((p) => ({ id: p.id, name: p.name, text: p.text }));
+  for (const said of ["strict mode", "strict internet", "put him on the strict plan"]) assert.equal(assistantReply(said, { apps: PHONE, plans: [], config: normalizeConfig({}), planList, plan: null, now: Date.now() }).links[0].plan, "strict", said);
+  assert.deepEqual([...PLANS.map((p) => p.name + p.text)].filter((x) => /porn/i.test(x)), [], "the word is not on the screen");
+  assert.equal(applyPlan({ ...applyPlan({}, PHONE, { id: "strict" }), pictureGuard: "skin" }, PHONE, { id: "filtered" }).pictureGuard, "skin", "the parent's own choice stays");
 });

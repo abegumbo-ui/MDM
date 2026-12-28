@@ -423,7 +423,7 @@ function renderAssistKey(m,dv){
   h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Holding the side button opens')),pick)))}
 /** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
 /** May they install apps from a file: alone, after a yes, or not at all. The first is a phone without the "unknown sources" lock. */
-const FILE_INSTALLS=[['self','They install them themselves','Like on any phone. If porn is blocked, LockGuard looks into every new app.'],['ask','They ask, you say yes','You see the app’s name first.'],['off','Not at all','']];
+const FILE_INSTALLS=[['self','They install them themselves','Like on any phone. If adult sites are blocked, LockGuard looks into every new app.'],['ask','They ask, you say yes','You see the app’s name first.'],['off','Not at all','']];
 function fileInstallsNow(c){const r=c.restrictions||{};return !r.installUnknownSourcesDisabled&&!r.unknownSourcesGloballyDisabled?'self':c.fileNoAsk?'off':'ask'}
 function setFileInstalls(c,v){c.restrictions=Object.assign({},c.restrictions,{installUnknownSourcesDisabled:v!=='self'});if(v==='self')c.restrictions.unknownSourcesGloballyDisabled=false;c.fileNoAsk=v==='off'}
 function renderFileInstalls(m,dv){

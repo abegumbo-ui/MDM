@@ -201,20 +201,28 @@ export const PLANS = [
     set: { ...NO_WEB, internetOnlyApps: false, blockUnlisted: false },
   },
   {
+    // Between "no browser" and "a filter": the web is there for school and everyday things. What eats the day, strangers and AI are closed, apps and websites alike.
+    id: "strict", name: "Strict internet", text: "Everyday websites. No social media, videos, games or AI.", unknown: "ask", closed: ["around", "social", "dating", "ai", "video", "games"],
+    set: {
+      ...WEB, browserFilter: "custom", filterKinds: ["adult", "gambling", "drugs", "scams", "piracy", "social", "games", "video", "dating", "ai"], inAppBrowsers: "off", youtubeMode: "restricted", youtubeDns: "strict",
+      internetOnlyApps: false, blockUnlisted: false, pictureGuard: "nudity",
+    },
+  },
+  {
     id: "filtered", name: "Filtered internet", text: "Everything, with a filter.", unknown: "open", closed: ["around", "dating"],
     set: { ...WEB, browserFilter: "custom", filterKinds: ["adult", "gambling", "drugs", "scams", "piracy", "dating"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "moderate", internetOnlyApps: false, blockUnlisted: false },
   },
   {
     // Everything that makes the internet slower or closes anything else is off. Only the names of websites are looked at (filterFast): what an app loads never
     // passes through LockGuard. What gets around a filter (VPN, Tor, app cloners) stays closed, or it would hold nobody.
-    id: "porn", name: "Only porn blocked", text: "Everything else open, full speed.", unknown: "open", closed: ["around"],
+    id: "porn", name: "Only adult sites blocked", text: "Everything else open, full speed.", unknown: "open", closed: ["around"],
     set: {
       ...WEB, blockImageSearch: false, browserFilter: "custom", filterKinds: ["adult"], inAppBrowsers: "off", youtubeMode: "auto", youtubeDns: "off", internetOnlyApps: false, blockUnlisted: false, approveNew: false,
       filterFast: true, tlsInspectionOff: true, tlsInspection: false, inspectionV: 2, pictureGuard: "off", fileAppsOpen: true, blockAds: false,
     },
   },
 ];
-/** Back to how a phone is without a plan, when "Only porn blocked" is left for a plan that needs the whole filter. */
+/** Back to how a phone is without a plan, when "Only adult sites blocked" is left for a plan that needs the whole filter. */
 const NOT_LIGHT = { filterFast: false, tlsInspectionOff: false, tlsInspection: true, fileAppsOpen: false };
 /** The kinds that can't be asked for as the plan has it (no plan: the usual ones): {apps, sites}. */
 export function planNoAsk(plan) {
@@ -302,6 +310,9 @@ export function applyPlan(before, packages, req) {
   next.phonePlan = normalizePhonePlan({ id: plan.id, at: keep ? keep.phonePlan.at : Date.now(), look: req.look || (keep ? keep.phonePlan.look : had.keepPlace ? "page" : "hide") });
   const shut = (next.blockAppGroups = shutOf(KIND_IDS, keep ? keep.blockAppGroups : plan.closed, wanted(req.kinds)));
   if (!keep && plan.id !== "porn" && had.phonePlan && had.phonePlan.id === "porn") Object.assign(next, NOT_LIGHT, { restrictions: { ...next.restrictions, installUnknownSourcesDisabled: true } });
+  // What only the strict plan sets goes with it, unless the parent had chosen something else since.
+  const strict = !keep && plan.id !== "strict" && had.phonePlan && had.phonePlan.id === "strict" ? planOf("strict").set : null;
+  if (strict && !("pictureGuard" in plan.set) && had.pictureGuard === strict.pictureGuard) next.pictureGuard = "off";
   if (!keep && plan.id === "porn") next.restrictions = { ...next.restrictions, installUnknownSourcesDisabled: false }; // a grown-up's phone: they install what they like (the phone looks into it: AppCheck)
   if (!keep) Object.assign(next, { approveNew: true }, clone(plan.set));
   // AI apps and AI websites go together, unless something else was asked for: closing the one and leaving the other open closes nothing.

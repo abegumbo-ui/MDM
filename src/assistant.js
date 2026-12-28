@@ -328,13 +328,14 @@ export function assistantReply(input0, ctx0) {
           chosen: /\bchosen apps?\b|\bonly (?:the )?apps (?:that )?i (?:pick|picked|choose|chose)\b/,
           apps: /\b(?:no|without(?: an?| the)?) (?:web ?)?browsers?\b/,
           porn: ONLY_PORN,
+          strict: /\bstrict(?:er|est)?(?: internet| web| filter)? plan\b|\bplan (?:to |called )?strict\b|\bstrict (?:internet|mode)\b/,
           filtered: /\bfiltered(?: internet| web)?\b/,
         };
         const aPlan = /\bplans?\b/.test(g) && !/\b(?:planned|data plan|payment|price|cost|schedule)\b/.test(g);
         if (list.length && !timed) {
           if (mine && aPlan && /^(?:what|which|show(?: me)?)\b.*\b(?:change|changed|changes|different)\b/.test(g)) return linkTo(mine.changes.length ? "Changed by you: " + mine.changes.map((x) => x.text).join("; ") + "." : "Nothing: this phone is on " + mine.name + " exactly as it is.", place("Plan", "overview", "setup"));
           const id = Object.keys(NAMED_PLAN).find((k) => NAMED_PLAN[k].test(g)), P = id && list.find((x) => x.id === id);
-          if (P && (aPlan || id === "porn" || (id !== "filtered" && /\bphone\b|^(?:make|put|set|switch|change)\b/.test(g))) && !/\b(?:contacts?|numbers?|list)\b/.test(g)) {
+          if (P && (aPlan || id === "porn" || id === "strict" || (id !== "filtered" && /\bphone\b|^(?:make|put|set|switch|change)\b/.test(g))) && !/\b(?:contacts?|numbers?|list)\b/.test(g)) {
             if (mine && mine.id === id) return linkTo("This phone is on " + P.name + " already.", place("Plan", "overview", "setup"));
             return linkTo(P.name + ": " + P.text + " Look over what it closes on this phone, then press Use this plan. Nothing changes before that.", seen(id, "See what it does"));
           }

@@ -56,14 +56,14 @@ final class AppCheck {
         ApplicationInfo ai = pm.getApplicationInfo(pkg, 0);
         if ((ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0) return null;
         String label = String.valueOf(ai.loadLabel(pm)), turned = turned(pkg);
-        if (BadSearch.isPorn(label) || AdultName.says(turned)) return "its name says it is for porn";
+        if (BadSearch.isPorn(label) || AdultName.says(turned)) return "its name says it is for adults only";
         if (STORES.contains(String.valueOf(pm.getInstallerPackageName(pkg)))) return null; // app stores do not take such apps
         Set<String> names = AppHosts.names();
         look(ai.sourceDir, names);
         if (ai.splitSourceDirs != null) for (String s : ai.splitSourceDirs) look(s, names);
         int adult = 0;
         for (String h : names) if ("adult".equals(WebFilter.blockingList(c, h))) adult++;
-        return AppHosts.madeFor(adult, names.size()) ? adult + (adult == 1 ? " porn site is" : " porn sites are") + " written inside it" : null;
+        return AppHosts.madeFor(adult, names.size()) ? adult + (adult == 1 ? " adult site is" : " adult sites are") + " written inside it" : null;
     }
 
     /** com.site.app as a website would be called: app.site.com. */
@@ -105,7 +105,7 @@ final class AppCheck {
         Set<String> s = REFUSED.computeIfAbsent(pkg, k -> ConcurrentHashMap.newKeySet());
         if (s.size() >= 3 || !s.add(host) || s.size() < 3) return;
         String label = MyAppsActivity.labelOf(c.getPackageManager(), pkg);
-        Agent.addEvent(c, "security", (label == null ? pkg : label) + " keeps trying to open porn sites. They were blocked; you may want to close the app itself");
+        Agent.addEvent(c, "security", (label == null ? pkg : label) + " keeps trying to open adult sites. They were blocked; you may want to close the app itself");
         AgentService.requestSync();
     }
 

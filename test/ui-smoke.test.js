@@ -66,9 +66,9 @@ test("every dashboard page, group and tab opens without an error", async () => {
   for (const p of ["ask", "all"]) tryRender("simple look, " + p, "openSimple('" + p + "')");
   // Its first line leads to the plans; with a plan it says which one, and what the parent changed since.
   assert.ok(home.includes("Choose one: it sets the whole phone"), "a phone without a plan: the simple page offers one");
-  assert.ok(tryRender("simple look, choosing a plan", "openSimple('');planOpen(devices[0],'pick')").includes("Only porn blocked"), "and there they all are");
-  const planned = tryRender("simple look, with a plan", "openSimple('');devices[0].plan={id:'porn',name:'Only porn blocked',open:3,closed:1,decide:0,changes:[{k:'a',text:'x'}],more:0};render()");
-  assert.ok(planned.includes("Only porn blocked · 1 change by you"), "the simple page names the plan");
+  assert.ok(tryRender("simple look, choosing a plan", "openSimple('');planOpen(devices[0],'pick')").includes("Only adult sites blocked"), "and there they all are");
+  const planned = tryRender("simple look, with a plan", "openSimple('');devices[0].plan={id:'porn',name:'Only adult sites blocked',open:3,closed:1,decide:0,changes:[{k:'a',text:'x'}],more:0};render()");
+  assert.ok(planned.includes("Only adult sites blocked · 1 change by you"), "the simple page names the plan");
   const page = tryRender("the page of a plan, from the simple page", "goTo('overview','setup')");
   assert.ok(page.includes("Change plan"), "and opens its page");
   // A site the phone closed because of its own words is listed with a button to open it, until it is open.
