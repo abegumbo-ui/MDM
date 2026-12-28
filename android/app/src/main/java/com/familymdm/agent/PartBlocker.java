@@ -140,7 +140,7 @@ final class PartBlocker {
         if (close && now - lastBack > 800) {
             lastBack = now;
             clearCovers(s);
-            s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+            BlockAccessibilityService.stepOut(pkg);
             Agent.addEvent(s, "restriction", "Closed a blocked part of an app: " + closedWhat + " (" + pkg + ")");
             return;
         }
@@ -483,6 +483,11 @@ final class PartBlocker {
         return true;
     }
 
+    /** Settings is open: is it one of the pages that close? Asked again and again for a moment, not only when Android says that something changed. */
+    static void lookAtSettings(AccessibilityService s) {
+        if (!EmergencyUnlock.isActive(s)) screenBlockedNow(s, "com.android.settings");
+    }
+
     private static boolean screenBlockedNow(AccessibilityService s, String pkg) {
         java.util.Set<String> all = blockedScreens(s);
         // LockGuard's own Settings pages are always guarded (its rights cannot be taken away); the certificate pages only
@@ -500,7 +505,7 @@ final class PartBlocker {
         if (guard && protectedPage(s, here)) {
             if (now - lastSigBack > 700) {
                 lastSigBack = now;
-                s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
+                BlockAccessibilityService.outOf(pkg);
                 Agent.addEvent(s, "restriction", "A protected Settings page opened (" + String.join(" › ", here.subList(0, Math.min(3, here.size()))) + ") -- closed instantly");
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                         Say.it(s.getApplicationContext(), "This setting is protected on this phone.", false));
@@ -518,7 +523,7 @@ final class PartBlocker {
             if (!all3) continue;
             if (now - lastSigBack > 700) {
                 lastSigBack = now;
-                s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
+                BlockAccessibilityService.stepOut(pkg);
                 Agent.addEvent(s, "restriction", "Blocked screen opened (" + signatureLabel(sig) + ") -- backed out instantly");
                 new android.os.Handler(android.os.Looper.getMainLooper()).post(() ->
                         Say.it(s.getApplicationContext(), "This screen is not allowed on this phone.", false));

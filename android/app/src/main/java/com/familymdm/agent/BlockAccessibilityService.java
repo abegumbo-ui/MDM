@@ -92,7 +92,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         return c;
     }
 
-    private long a11yPollUntil, a11yBackAt, a11yLoggedAt;
+    private long a11yPollUntil, a11yLoggedAt;
     // ---------- the switch of the Discover panel itself ----------
 
     private static final String HOME_APP = "com.sec.android.app.launcher";
@@ -213,6 +213,48 @@ public class BlockAccessibilityService extends AccessibilityService {
         return l == null || l.isEmpty() ? null : l.get(0);
     }
 
+    private long outAt, leftAt;
+    private String leftPkg = "";
+
+    /**
+     * Out of a page that must not be used, for good. Pressing Home alone left the page standing behind the home screen: opened again from the recent
+     * apps it was there at once, and quick enough its button could be pressed ("Reset accessibility settings", S25, 2026-12-28). So: a sheet that
+     * takes every tap, one step back out of the page, the app started over at its first page, and then the home screen.
+     */
+    static void outOf(String pkg) {
+        final BlockAccessibilityService s = instance;
+        if (s == null || now0() - s.outAt < 900) return; // on its way out already
+        s.outAt = now0();
+        s.coverNow();
+        s.performGlobalAction(GLOBAL_ACTION_BACK);
+        s.main.postDelayed(() -> {
+            try {
+                android.content.Intent first = "com.android.settings".equals(pkg) ? new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(pkg)
+                        : s.getPackageManager().getLaunchIntentForPackage(pkg);
+                if (first != null) s.startActivity(first.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            } catch (Exception e) {
+                android.util.Log.w("LockGuard", "start over " + pkg + ": " + e);
+            }
+            s.lastHomeAt = now0();
+            s.performGlobalAction(GLOBAL_ACTION_HOME);
+            s.main.removeCallbacks(s.uncover);
+            s.main.postDelayed(s.uncover, 600);
+        }, 150);
+    }
+
+    /** One step back out of a closed screen of an app that may be used otherwise. Is it there again right after, the app starts over. */
+    static void stepOut(String pkg) {
+        final BlockAccessibilityService s = instance;
+        if (s == null) return;
+        long n = now0();
+        boolean again = pkg.equals(s.leftPkg) && n - s.leftAt < 4000 && n - s.leftAt > 500;
+        s.leftPkg = pkg;
+        s.leftAt = n;
+        if (again) outOf(pkg);
+        else s.performGlobalAction(GLOBAL_ACTION_BACK);
+    }
+
     private boolean a11yPolling;
 
     /**
@@ -238,9 +280,9 @@ public class BlockAccessibilityService extends AccessibilityService {
                     a11yPolling = false;
                     return;
                 }
+                PartBlocker.lookAtSettings(BlockAccessibilityService.this); // the other protected pages too: their words can come after the last event
                 if (isOwnAccessibilityPage()) {
-                    performGlobalAction(n - a11yBackAt < 1200 ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
-                    a11yBackAt = n;
+                    outOf("com.android.settings");
                     a11yPollUntil = Math.max(a11yPollUntil, n + 1500);
                     if (n - a11yLoggedAt > 5000) {
                         a11yLoggedAt = n;
@@ -1125,7 +1167,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             boolean off = EmergencyUnlock.isActive(this); // "all restrictions off": nothing is closed, searches are still noted
             boolean byTitle = !off && !title.isEmpty() && PartBlocker.blockedTitles(this).contains(pkg + "|" + title);
             if (!off && (byTitle || (AppBlocklist.list(this).contains(component) && !AppBlocklist.isPaused(this, component)))) {
-                performGlobalAction(GLOBAL_ACTION_BACK);
+                stepOut(pkg);
                 Agent.addEvent(this, "restriction", "Blocked screen opened (" + (byTitle ? title : component) + ") -- backed out instantly");
                 if (now - lastNoteAt > 3000) {
                     lastNoteAt = now;
@@ -1135,7 +1177,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 return;
             }
             if (!off && InAppRules.whatsAppBlocks(pkg, clsCs.toString(), Protection.waStatus(this), Protection.waChannels(this))) {
-                performGlobalAction(GLOBAL_ACTION_BACK);
+                stepOut(pkg);
                 if (now - lastNoteAt > 60000) {
                     lastNoteAt = now;
                     Agent.addEvent(this, "restriction", "Closed WhatsApp " + (clsCs.toString().toLowerCase().contains("newsletter") ? "Channels" : "Status"));

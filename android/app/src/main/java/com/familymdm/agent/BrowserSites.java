@@ -171,6 +171,17 @@ final class BrowserSites {
         // Website hours first (closed at this hour), then the day's time for the site.
         String closed = SiteSchedules.closedNow(s, host);
         if (closed == null && !SiteTime.exhausted(s, host)) return;
+        // Another page comes in front in the browser first: with Home alone the closed site was still there the next time the browser opened, so it
+        // could not be used for anything else either. (The same tab each time: a browser keeps one for each app that asks.)
+        String browser = curPkg;
+        if (isBrowser(browser) && !host.equals("google.com") && !host.endsWith(".google.com")) {
+            try {
+                s.startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW, android.net.Uri.parse("https://www.google.com/")).setPackage(browser)
+                        .putExtra(android.provider.Browser.EXTRA_APPLICATION_ID, s.getPackageName())
+                        .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            } catch (Exception ignored) {
+            }
+        }
         s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_HOME);
         long now = System.currentTimeMillis();
         if (now - lastNote > 4000) {
