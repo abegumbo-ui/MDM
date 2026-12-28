@@ -73,6 +73,7 @@ final class Actions {
         out.put("lon", fix.getLongitude());
         out.put("accuracy", fix.getAccuracy());
         out.put("at", fix.getTime());
+        if (fix.isFromMockProvider()) out.put("fake", true); // a "fake GPS" app
         return out.toString();
     }
 

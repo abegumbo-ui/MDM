@@ -108,6 +108,7 @@ const TOPICS=[
  ['alerts','health','shield','Is everything working?','safety','health','A check of the whole phone'],
  ['alerts','words','message','Worrying words in chats','safety','msgalerts',function(c){return c.messageAlerts?'On':'Off'},function(m,d){renderMsgAlerts(m,d)}],
  ['alerts','photos','image','Nude photos','safety','msgalerts',function(c){return c.nudityAlerts?'On':'Off'},function(m,d){renderNudityAlerts(m,d)}],
+ ['alerts','attempts','lock','Tried to get around it','safety','msgalerts','Wrong codes, the clock, protected pages',function(m,d){renderAttempts(m,d)}],
  ['alerts','shots','image','Screenshots','safety','screenshots','See what is on the screen'],
  ['alerts','remote','device','Remote control','safety','remote','Use the phone from here'],
 

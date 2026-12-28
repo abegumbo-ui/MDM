@@ -557,7 +557,7 @@ function renderLocation(m,dv){
  const hc=h('div',{class:'card'},h('h2',null,'Where it was'));
  if(!hist.length)hc.append(h('div',{class:'mute'},c.locationEvery?'Nothing yet. The first location arrives within a few check-ins.':'Switch on location history above to see where the phone has been.'));
  for(const f of hist.slice(0,40)){const p=placeAt(c.places,f);
-  hc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},new Date(f.at).toLocaleString()+(p?' · '+p.name:'')+(f.why==='sos'?' · asked for help':'')),h('span',{class:'mute small'},f.acc?'within '+Math.round(f.acc)+' m':''),mapLink(f.lat,f.lon)))}
+  hc.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},new Date(f.at).toLocaleString()+(p?' · '+p.name:'')+(f.why==='sos'?' · asked for help':String(f.why||'').indexOf('at:')===0?' · your set time':'')),h('span',{class:'mute small'},f.acc?'within '+Math.round(f.acc)+' m':''),mapLink(f.lat,f.lon)))}
  m.append(hc);
  const pc=h('div',{class:'card'},h('h2',null,'Places'),h('div',{class:'mute'},'Get an alert when the phone arrives at or leaves a place. It can be late by as long as the location check takes to come round.'));
  (c.places||[]).forEach(function(p,i){pc.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},p.name+' · within '+p.r+' m'),mapLink(p.lat,p.lon),btn('Remove','danger',function(){c.places.splice(i,1);save('Place removed.')})))});
@@ -571,7 +571,24 @@ function renderLocation(m,dv){
   else if(where.value.trim()){snack('No coordinates found in that. In Google Maps, press and hold the spot and copy the numbers that appear (like 40.6782, -73.9442).',1);return}
   else{if(!hist[0]){snack('No location from the phone yet. Paste coordinates instead.',1);return}lat=hist[0].lat;lon=hist[0].lon}
   c.places=(c.places||[]).concat([{name:name.value.trim(),lat:lat,lon:lon,r:Number(rad.value)}]);save('Place saved.')})));
- m.append(pc)}
+ m.append(pc);renderLocationTimes(m,dv,save);renderSpeed(m,dv,save)}
+/** "Tell me where the phone is at 3:30." */
+function renderLocationTimes(m,dv,save){
+ const c=dv.config,list=c.locationTimes||[];
+ const card=h('div',{class:'card'},h('h2',null,'Where is it at a set time?'),h('div',{class:'mute'},'You get a message with the place, every time. For example 3:30, to see that they left school.'));
+ list.forEach(function(x,i){card.append(h('div',{class:'row',style:'margin:6px 0'},h('span',{class:'grow'},clock12(x.time)+' · '+hoursText({days:x.days,from:'',to:''}).replace(' –','')),btn('Remove','danger',function(){c.locationTimes=list.filter(function(y,j){return j!==i});save('Removed.')})))});
+ if(list.length<6){const days=dayPicker([1,2,3,4,5]),at=h('input',{type:'time',value:'15:30'});
+  card.append(h('div',{style:'margin-top:10px'},days),h('div',{class:'row',style:'margin-top:6px;flex-wrap:wrap'},at,btn('Add time','',function(){
+   const d=days.get();if(!d.length){snack('Pick at least one day.',1);return}if(!at.value){snack('Pick a time.',1);return}
+   if(list.some(function(x){return x.time===at.value})){snack('That time is already on the list.',1);return}
+   c.locationTimes=list.concat([{time:at.value,days:d}]);save('Saved. You get a message at '+clock12(at.value)+'.')})))}
+ m.append(card)}
+/** "Tell me when it goes over 70." */
+function renderSpeed(m,dv,save){
+ const c=dv.config,sel=h('select',null);for(const v of [0,45,55,65,70,75,80,90])sel.append(new Option(v?'Over '+v+' mph':'Off',v));sel.value=String(c.speedAlert||0);
+ sel.onchange=function(){c.speedAlert=Number(sel.value);save(c.speedAlert?'You will be told when the phone goes over '+c.speedAlert+' mph.':'Speed alert is off.')};
+ m.append(h('div',{class:'card'},h('h2',null,'Driving speed'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Tell me when it goes too fast'),
+  h('div',{class:'mute small'},'With the speed and a map. It can’t tell who is driving: a ride in someone else’s car counts too. GPS is only on during a ride, so the battery lasts.')),sel)))}
 
 /** Words that block any site name, page or search containing them. */
 function renderBlockedWords(m,dv){

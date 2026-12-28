@@ -1092,6 +1092,17 @@ export function normalizeToday(t, now = Date.now()) {
   return Number.isFinite(at) && at > now - 2 * 86400000 && at < now + 2 * 86400000 ? { day: t.day, limit: t.limit } : null;
 }
 
+/** Times at which the phone says where it is, {time: "15:30", days: [1,2,3,4,5]} (0 = Sunday), in the phone's own time; each time once, at most 6. */
+export function normalizeLocationTimes(list) {
+  const out = [];
+  for (const x of Array.isArray(list) ? list : []) {
+    if (!x || !/^([01]\d|2[0-3]):[0-5]\d$/.test(x.time || "") || out.some((y) => y.time === x.time)) continue;
+    const days = [...new Set((Array.isArray(x.days) ? x.days : []).filter((d) => Number.isInteger(d) && d >= 0 && d <= 6))].sort();
+    if (days.length) out.push({ time: x.time, days });
+  }
+  return out.slice(0, 6);
+}
+
 /** Saved places for arrive/leave alerts: a name, a point and a radius in metres (50 to 5000); at most 20. */
 export function normalizePlaces(list) {
   return (Array.isArray(list) ? list : [])
@@ -1438,6 +1449,9 @@ export function normalizeConfig(input) {
     // Location history: how often (minutes) the phone notes where it is; 0 = off.
     locationEvery: [15, 30, 60].includes(Number(c.locationEvery)) ? Number(c.locationEvery) : 0,
     places: normalizePlaces(c.places),
+    locationTimes: normalizeLocationTimes(c.locationTimes),
+    // Say so when the phone goes faster than this many miles an hour; 0 = off.
+    speedAlert: [45, 55, 65, 70, 75, 80, 90].includes(c.speedAlert) ? c.speedAlert : 0,
     // Calls: who may call the phone / whom it may call: "all", "contacts" (contacts + callNumbers) or "list" (callNumbers only).
     callsIn: CALL_MODES.includes(c.callsIn) ? c.callsIn : "all",
     callsOut: CALL_MODES.includes(c.callsOut) ? c.callsOut : "all",
@@ -1886,6 +1900,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.internetOnlyApps = cfg.internetOnlyApps;
   out.internetApps = cfg.internetApps;
   out.locationEvery = cfg.locationEvery;
+  if (cfg.locationTimes.length) out.locationTimes = cfg.locationTimes;
+  if (cfg.speedAlert) out.speedAlert = cfg.speedAlert;
   out.filterSkipApps = cfg.filterSkipApps;
   // Which of those the parent chose by hand. The rest are there because most apps are not filtered, and the phone takes a browser off that list
   // itself, whatever it is called: here only the usual names are known.
@@ -2028,6 +2044,8 @@ export function summarizeConfigChange(before, after) {
   if ((before.restrictionsOffUntil || 0) !== (after.restrictionsOffUntil || 0)) lines.push(after.restrictionsOffUntil ? "ALL restrictions turned off for a while" : "Restrictions back on");
   if ((before.pauseUntil || 0) !== (after.pauseUntil || 0)) lines.push(after.pauseUntil ? "Web filtering paused for a while" : "Web filtering back on");
   if (!!before.internetOnlyApps !== !!after.internetOnlyApps || JSON.stringify(before.internetApps || []) !== JSON.stringify(after.internetApps || [])) lines.push("Internet only for chosen apps: " + (after.internetOnlyApps ? "on (" + (after.internetApps || []).length + " apps)" : "off"));
+  if (JSON.stringify(normalizeLocationTimes(before.locationTimes)) !== JSON.stringify(normalizeLocationTimes(after.locationTimes))) lines.push("Location at set times: " + (normalizeLocationTimes(after.locationTimes).map((x) => x.time).join(", ") || "off"));
+  if ((before.speedAlert || 0) !== (after.speedAlert || 0)) lines.push("Speed alert: " + (after.speedAlert ? "over " + after.speedAlert + " mph" : "off"));
   if ((before.locationEvery || 0) !== (after.locationEvery || 0)) lines.push("Location history: " + (after.locationEvery ? "every " + after.locationEvery + " minutes" : "off"));
   if (JSON.stringify(before.filterSkipApps || []) !== JSON.stringify(after.filterSkipApps || [])) lines.push("Apps not filtered: " + (after.filterSkipApps || []).length);
   if (!!before.blockWaStatus !== !!after.blockWaStatus) lines.push("WhatsApp Status: " + (after.blockWaStatus ? "closed" : "allowed"));

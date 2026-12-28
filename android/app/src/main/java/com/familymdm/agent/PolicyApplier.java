@@ -349,7 +349,8 @@ final class PolicyApplier {
         SelfSetup.run(c, dpm, admin); // grants itself what it needs, switches its accessibility service on, keeps it on
         removeOldBrowserApp(c); // the Browser is an add-on of this app now: the separate Browser app goes
         // Location for the agent, granted by itself and Android's Location switched on: for the Wi-Fi name and for location history.
-        if (policy.optBoolean("reportWifi", true) || policy.optInt("locationEvery", 0) > 0) enableWifiName(c, dpm, admin);
+        if (policy.optBoolean("reportWifi", true) || policy.optInt("locationEvery", 0) > 0
+                || policy.optInt("speedAlert", 0) > 0 || policy.optJSONArray("locationTimes") != null) enableWifiName(c, dpm, admin);
         applyUpdateFreeze(c, dpm, admin, policy.optBoolean("freezeUpdates", false));
         applyAccessibilityLock(c, dpm, admin, policy.optBoolean("blockAccessibility", false));
         applyBiometricLock(c, dpm, admin, policy.optBoolean("disableBiometricUnlock", false));
@@ -415,7 +416,8 @@ final class PolicyApplier {
         // The "not allowed" page: the parent's own words and colour (the Browser, YouTube and Chrome all use it).
         SitePages.look(c);
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
-        Whereabouts.apply(c, policy); // location history
+        Whereabouts.apply(c, policy); // location history, and where it is at set times
+        Driving.apply(c, policy); // told when the phone goes too fast
         HelpTexts.apply(c, policy); // who is texted when "I need help" is pressed
         Monitor.apply(c, policy); // message alerts (the child is told)
         Calls.apply(c, policy); // who may call, call log, texts log

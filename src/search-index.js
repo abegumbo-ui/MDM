@@ -248,6 +248,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Message alerts","safety","msgalerts","You get the sentence with the worrying words, who wrote it when that can be told, and in which chat, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with"],
 ["Found","safety","msgalerts","Message alerts are off."],
 ["Photo and video alerts (nudity)","safety","msgalerts","New photos and videos are checked on the phone itself. If one may show nudity you are told when and which folder. It is never sent to anyone."],
+["Tried to get around it","safety","msgalerts","Nothing so far. Wrong codes, a changed clock and opened protected pages show here."],
 ["See the phone's screen","safety","screenshots","One picture of what is on the phone’s screen now. The phone shows nothing. Kept for 7 days."],
 ["Automatic screenshots","safety","screenshots","A picture of the screen at random moments, only while it’s on. The phone shows nothing. Needs the Raspberry Pi. A screen that may show nudity is never sent."],
 ["Watch the screen live","safety","screenshots","As many pictures a second as the phone can take (Android allows a few a second at most), for one minute. The phone shows nothing. Raspberry Pi only; nothing is saved."],
@@ -363,6 +364,9 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Note where the phone is","device","location","Location history. How often the phone notes where it is. Location has to be on. It uses a little battery."],
 ["Where it was","device","location","Nothing yet. The first location arrives within a few check-ins."],
 ["Places","device","location","Get an alert when the phone arrives at or leaves a place. It can be late by as long as the location check takes to come round."],
+["Where is it at a set time?","device","location","You get a message with the place, every time. For example 3:30, to see that they left school."],
+["Driving speed","device","location","With the speed and a map. It can’t tell who is driving: a ride in someone else’s car counts too. GPS is only on during a ride, so the battery lasts."],
+["Tell me when it goes too fast","device","location","Driving speed. With the speed and a map. It can’t tell who is driving: a ride in someone else’s car counts too. GPS is only on during a ride, so the battery lasts."],
 ["Black and white screen","device","screen","A grey screen makes games, videos and feeds much less tempting, while the phone works as usual. Many parents use it at night."],
 ["Sound","device","screen","The loudest music, videos and games may go, in headphones too (protects hearing). Turned straight back down if it goes higher."],
 ["Volume limit","device","screen","Sound. The loudest music, videos and games may go, in headphones too (protects hearing). Turned straight back down if it goes higher."],
@@ -460,4 +464,5 @@ export const SETTINGS_CHOICES = [["Installing an APK","apps","get","Installing a
 ["Outgoing calls","calls","rules","Who can call",[["Anyone",{"callsOut":"all"}],["Only the phone's contacts and the numbers below",{"callsOut":"contacts"}],["Only the numbers below",{"callsOut":"list"}]]],
 ["Automatic screenshots","safety","screenshots","",[["Off",{"autoShotEvery":0}],["About every 15 minutes",{"autoShotEvery":15}],["About every 30 minutes",{"autoShotEvery":30}],["About every hour",{"autoShotEvery":60}],["About every 2 hours",{"autoShotEvery":120}]]],
 ["Note where the phone is","device","location","Location history",[["Off",{"locationEvery":0}],["Every 15 minutes",{"locationEvery":15}],["Every 30 minutes",{"locationEvery":30}],["Every hour",{"locationEvery":60}]]],
+["Tell me when it goes too fast","device","location","Driving speed",[["Off",{"speedAlert":0}],["Over 45 mph",{"speedAlert":45}],["Over 55 mph",{"speedAlert":55}],["Over 65 mph",{"speedAlert":65}],["Over 70 mph",{"speedAlert":70}],["Over 75 mph",{"speedAlert":75}],["Over 80 mph",{"speedAlert":80}],["Over 90 mph",{"speedAlert":90}]]],
 ["Volume limit","device","screen","Sound",[["No limit",{"maxVolume":0}],["Quiet (30%)",{"maxVolume":30}],["Half (50%)",{"maxVolume":50}],["70%",{"maxVolume":70}],["85%",{"maxVolume":85}]]]];

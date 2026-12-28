@@ -82,7 +82,7 @@ const PAGES={
  'internet/dns':function(m,d){renderDnsBlocklist(m,d);renderDnsAllowlist(m,d)},
  'internet/traffic':function(m,d){renderTrafficLog(m,d)},
  'safety/health':function(m,d){renderHealth(m,d);renderProtection(m,d)},
- 'safety/msgalerts':function(m,d){renderMsgAlerts(m,d);renderNudityAlerts(m,d)},
+ 'safety/msgalerts':function(m,d){renderMsgAlerts(m,d);renderNudityAlerts(m,d);renderAttempts(m,d)},
  'safety/screenshots':function(m,d){renderScreenshots(m,d)},
  'safety/remote':function(m,d){renderRemote(m,d)},
  'security/restrictions':function(m,d){renderPermissions(m,d)},

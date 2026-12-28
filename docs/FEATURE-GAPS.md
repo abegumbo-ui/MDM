@@ -49,10 +49,12 @@ for OurPact and AirDroid only the parent app was there.
 | Told when an unknown number texts (Boomerang) | Yes (#699) |
 | TikTok videos watched (Kidslox, FamiSafe) | Yes (#699): poster and caption read off the screen |
 | Site closed by the Wi-Fi's own filter shown as that (nobody) | Yes (#699) |
-| Driving speed alert (Microsoft, MMGuardian) | Idea |
+| Driving speed alert (Microsoft, MMGuardian) | Built: `Driving.java`, `SpeedRules.java` |
+| Where is the phone at a set time (Norton) | Built: `locationTimes`, `Whereabouts.java` |
+| List of attempts to get around it (Covenant Eyes) | Built: `src/attempts.js` |
 | "Where is the phone at 3:30" on a schedule (Norton) | Idea |
 | Who wrote it and in which chat, in message alerts (MMGuardian) | Yes (#699): by the side of the screen, or the name above it |
 | Notification with a bad picture taken away (Canopy) | Idea |
 | Own private details typed into a site (Norton) | Idea |
 | Clock changed (MMGuardian) | Not needed: the clock is locked while there are time rules |
-| Listening through the microphone (AirDroid, FamiSafe) | No, on purpose |
+| Listening through the microphone (AirDroid, FamiSafe) | Not built; the owner decides |
