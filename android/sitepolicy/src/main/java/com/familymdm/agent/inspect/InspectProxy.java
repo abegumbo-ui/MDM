@@ -77,6 +77,11 @@ public final class InspectProxy implements Closeable {
         /** Look at (and optionally edit the headers of) a request; return a Response to answer it yourself, or null to forward it. */
         Response onRequest(Request r);
 
+        /** The site could not be reached. A page that says why, or null for the plain "Could not reach". */
+        default Response unreachable(Request r) {
+            return null;
+        }
+
         /**
          * With which settings a picture answering this request is checked (any text that changes when they change), or null
          * when no filter looks at it. See {@link PictureCache}.
@@ -454,7 +459,9 @@ public final class InspectProxy implements Closeable {
                 up = upstream.open(host, p, tls);
             } catch (IOException e) {
                 if (Boolean.getBoolean("mdm.inspect.debug")) e.printStackTrace(); // java -Dmdm.inspect.debug=true, when a check needs explaining
-                writeSimple(out, 502, "Could not reach " + host, true);
+                Response why = inspector.unreachable(req);
+                if (why != null) writeResponse(out, why, false);
+                else writeSimple(out, 502, "Could not reach " + host, true);
                 return;
             }
             try {

@@ -209,11 +209,51 @@ final class TlsInspection {
             }
             return rules.onRequest(r);
         }
+        public InspectProxy.Response unreachable(InspectProxy.Request r) { return closedByWifi(r); }
         public boolean rewrites(InspectProxy.Request r, String ct) { return rules.rewrites(r, ct); }
         public String pictureSettings(InspectProxy.Request r) { return rules.pictureSettings(r); }
         public boolean wantsIdentity(InspectProxy.Request r) { return rules.wantsIdentity(r); }
         public byte[] rewrite(InspectProxy.Request r, byte[] body) { return rules.rewrite(r, body); }
     };
+
+    /**
+     * A page that would not open: was it the filter of the Wi-Fi itself? It sends the browser to its own page with a certificate that is not the
+     * site's, so nothing opens. The network is asked where the site is; only an answer known to be a block page counts (WifiBlock). Null: not that.
+     */
+    private static InspectProxy.Response closedByWifi(InspectProxy.Request r) {
+        Context c = appContext;
+        String dest = r.headers.get("Sec-Fetch-Dest"), accept = r.headers.get("Accept");
+        boolean page = dest != null ? dest.equals("document") : accept != null && accept.startsWith("text/html");
+        if (c == null || !page || android.os.Build.VERSION.SDK_INT < 29) return null;
+        try {
+            java.util.concurrent.CompletableFuture<byte[]> said = new java.util.concurrent.CompletableFuture<>();
+            android.net.DnsResolver.getInstance().rawQuery(null, r.host, android.net.DnsResolver.CLASS_IN, android.net.DnsResolver.TYPE_A,
+                    android.net.DnsResolver.FLAG_EMPTY, Runnable::run, null, new android.net.DnsResolver.Callback<byte[]>() {
+                        @Override
+                        public void onAnswer(byte[] answer, int code) {
+                            said.complete(answer);
+                        }
+
+                        @Override
+                        public void onError(android.net.DnsResolver.DnsException e) {
+                            said.completeExceptionally(e);
+                        }
+                    });
+            if (!com.familymdm.agent.sitepolicy.WifiBlock.in(said.get(4, java.util.concurrent.TimeUnit.SECONDS))) return null;
+            String pkg = askingApp(r);
+            int uid = -1;
+            try {
+                if (pkg != null) uid = c.getPackageManager().getPackageUid(pkg, 0);
+            } catch (android.content.pm.PackageManager.NameNotFoundException gone) {
+                // listed without the app
+            }
+            TrafficLog.byWifi(c, r.host, uid, uid < 0 ? "" : owners(c).labelFor(uid));
+            return InspectProxy.Response.html(502, com.familymdm.agent.sitepolicy.BlockedPage.html("The Wi-Fi blocked this site",
+                    new String[]{r.host, "This was the Wi-Fi's own filter, not LockGuard."}, "<a class='b o' href='javascript:history.back()'>Back</a>"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
 
     /**
      * The site rules the phone's VPN filter checks by name, checked here too: browsers that go through Inspection connect via this proxy, which
