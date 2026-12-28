@@ -13,6 +13,7 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.widget.Toast;
 
 import com.familymdm.agent.sitepolicy.MessageRules;
+import com.familymdm.agent.sitepolicy.WhoWrote;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -60,19 +61,28 @@ final class Monitor {
         boolean videos = policy.optBoolean("recordVideos", false);
         boolean hadVideos = Agent.prefs(c).getBoolean("recordVideos", false);
         Agent.prefs(c).edit().putBoolean("recordVideos", videos).apply();
-        if (videos && !hadVideos) tellChild(c, "YouTube videos are listed", "Your parent can see the names of the YouTube videos watched on this phone.");
+        // Told once more on phones where it was on before TikTok was looked at too.
+        if (videos && (!hadVideos || !Agent.prefs(c).getBoolean("videosTikTokTold", false))) {
+            tellChild(c, "Videos are listed", "Your parent can see the names of the YouTube and TikTok videos watched on this phone.");
+            Agent.prefs(c).edit().putBoolean("videosTikTokTold", true).apply();
+        }
         boolean nudity = policy.optBoolean("nudityAlerts", false);
         boolean hadNudity = Agent.prefs(c).getBoolean("nudityAlerts", false);
         PhotoWatch.apply(c, nudity);
-        if (nudity && !hadNudity) tellChild(c, "Photo alerts are on",
-                "New photos on this phone are checked on the phone itself. If one may show nudity, your parent is told when it was saved. The photo is never sent to anyone.");
+        // Told once more on phones where it was on before videos were checked too.
+        if (nudity && (!hadNudity || !Agent.prefs(c).getBoolean("nudityVideosTold", false))) {
+            tellChild(c, "Photo alerts are on",
+                    "New photos and videos on this phone are checked on the phone itself. If one may show nudity, your parent is told when it was saved. It is never sent to anyone.");
+            Agent.prefs(c).edit().putBoolean("nudityVideosTold", true).apply();
+        }
         boolean was = Agent.prefs(c).getBoolean("msgAlerts", false);
         Agent.prefs(c).edit().putBoolean("msgAlerts", on).putString("msgWords", sb.toString()).apply();
         // Told once more on phones where it was on before chats with an AI were looked at too.
-        if (on && (!was || !Agent.prefs(c).getBoolean("msgAlertsAiTold", false))) {
+        // ...and before it was said who wrote it.
+        if (on && (!was || !Agent.prefs(c).getBoolean("msgAlertsWhoTold", false))) {
             tellChild(c, "Message alerts are on",
-                    "Your parent gets an alert if worrying words (bullying, sexual, self-harm, drugs) appear in chats on this phone, also in chats with an AI.");
-            Agent.prefs(c).edit().putBoolean("msgAlertsAiTold", true).apply();
+                    "Your parent gets the sentence, who wrote it and in which chat, if worrying words (bullying, sexual, self-harm, drugs) appear in chats on this phone, also in chats with an AI.");
+            Agent.prefs(c).edit().putBoolean("msgAlertsWhoTold", true).apply();
         }
         if (on && !Agent.accessibilityServiceOn(c)) Protection.remindAccessibility(c);
     }
@@ -113,7 +123,7 @@ final class Monitor {
             if (n.isEditable() && n.getText() != null && n.getText().length() >= 3 && !n.isPassword()) {
                 String text = n.getText().toString();
                 String word = MessageRules.match(text, words);
-                if (word != null) found(c, pkg, word, "Searched: " + text, now);
+                if (word != null) found(c, pkg, word, "Searched: " + text, now, null, null);
             }
             for (int i = 0; i < n.getChildCount(); i++) {
                 AccessibilityNodeInfo ch = n.getChild(i);
@@ -246,8 +256,14 @@ final class Monitor {
      * documented, so this looks for views whose id mentions "player" and "title".
      */
     static void trackVideo(Context c, String pkg, AccessibilityNodeInfo root) {
-        if (root == null || !"com.google.android.youtube".equals(pkg) || !Agent.prefs(c).getBoolean("recordVideos", false)) return;
+        if (!Agent.prefs(c).getBoolean("recordVideos", false)) return;
         long now = System.currentTimeMillis();
+        if (TIKTOK.contains(pkg)) {
+            trackTikTok(c, root, now);
+            return;
+        }
+        if (tikSeen != null && !"com.android.systemui".equals(pkg)) tikTokNow(c, null, null, now); // another app is in front
+        if (root == null || !"com.google.android.youtube".equals(pkg)) return;
         if (now - lastVideoLook < 2000) return;
         lastVideoLook = now;
         boolean player = false;
@@ -275,15 +291,95 @@ final class Monitor {
         if (!title.equals(seenTitle)) { seenTitle = title; seenSince = now; return; }
         if (now - seenSince < 10000 || title.equals(keptTitle)) return;
         keptTitle = title;
-        keepVideo(c, title, seenSince);
+        keepVideo(c, title, null, seenSince);
     }
 
-    private static synchronized void keepVideo(Context c, String title, long at) {
+    /** TikTok, its version for other countries, and TikTok Lite. */
+    private static final java.util.Set<String> TIKTOK = java.util.Set.of("com.zhiliaoapp.musically", "com.ss.android.ugc.trill", "com.zhiliaoapp.musically.go");
+    private static String tikSeen, tikBy;
+    private static final ArrayDeque<String> tikKept = new ArrayDeque<>(); // the last ones listed: scrolling back does not list them again
+    private static long tikSince, lastTikLook;
+
+    /**
+     * The video on TikTok's screen: who posted it (the view "title") and its words ("desc"; when TikTok gives those another name, the
+     * text right under the poster). TikTok keeps the video before and the one after ready as well, so only what is really on the
+     * screen counts, and the people in the comments, a list with "title"s of its own, do not.
+     */
+    private static void trackTikTok(Context c, AccessibilityNodeInfo root, long now) {
+        if (root == null || now - lastTikLook < 1500) return;
+        lastTikLook = now;
+        String pkg = String.valueOf(root.getPackageName());
+        if (!TIKTOK.contains(pkg)) return;
+        AccessibilityNodeInfo poster = shown(root, pkg + ":id/title"), caption = shown(root, pkg + ":id/desc");
+        String by = wordsOf(poster), words = wordsOf(caption);
+        if (words == null && poster != null) words = under(root, poster);
+        tikTokNow(c, words == null ? by : words, by, now); // a video without words goes by who posted it
+    }
+
+    private static AccessibilityNodeInfo shown(AccessibilityNodeInfo root, String id) {
+        List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(id);
+        for (int i = 0; found != null && i < found.size(); i++) {
+            AccessibilityNodeInfo n = found.get(i);
+            if (n != null && n.isVisibleToUser() && wordsOf(n) != null && !inComments(n)) return n;
+        }
+        return null;
+    }
+
+    private static boolean inComments(AccessibilityNodeInfo n) {
+        AccessibilityNodeInfo p = n.getParent(), g = p == null ? null : p.getParent();
+        return g != null && String.valueOf(g.getClassName()).endsWith("RecyclerView");
+    }
+
+    private static String wordsOf(AccessibilityNodeInfo n) {
+        if (n == null) return null;
+        CharSequence t = n.getText() != null && n.getText().length() > 0 ? n.getText() : n.getContentDescription();
+        String s = t == null ? "" : t.toString().replaceAll("\\s+", " ").trim();
+        return s.isEmpty() || s.equalsIgnoreCase("See translation") ? null : s.length() > 200 ? s.substring(0, 200) : s;
+    }
+
+    /** The text that starts right under the poster's name, at the same left edge. */
+    private static String under(AccessibilityNodeInfo root, AccessibilityNodeInfo poster) {
+        android.graphics.Rect p = new android.graphics.Rect(), r = new android.graphics.Rect();
+        poster.getBoundsInScreen(p);
+        ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
+        q.add(root);
+        for (int seen = 0; !q.isEmpty() && seen < 600; seen++) {
+            AccessibilityNodeInfo n = q.poll();
+            if (String.valueOf(n.getClassName()).endsWith("TextView") && n.isVisibleToUser() && wordsOf(n) != null) {
+                n.getBoundsInScreen(r);
+                if (r.left == p.left && r.top >= p.bottom && r.top < p.bottom + p.height()) return wordsOf(n);
+            }
+            for (int i = 0; i < n.getChildCount(); i++) {
+                AccessibilityNodeInfo ch = n.getChild(i);
+                if (ch != null) q.add(ch);
+            }
+        }
+        return null;
+    }
+
+    /** A video that plays may leave the screen's words as they are for its whole length, so the 10 seconds are also looked at when the next one comes. */
+    private static void tikTokNow(Context c, String title, String by, long now) {
+        if (tikSeen != null && now - tikSince >= 10000 && !tikKept.contains(tikSeen)) {
+            tikKept.add(tikSeen);
+            if (tikKept.size() > 10) tikKept.poll();
+            keepVideo(c, tikSeen, tikBy == null ? "" : tikBy, tikSince);
+        }
+        if (title == null || !title.equals(tikSeen)) {
+            tikSeen = title;
+            tikBy = by;
+            tikSince = now;
+        }
+    }
+
+    /** by: who posted it, for TikTok ("" when it isn't known); null = a YouTube video. */
+    private static synchronized void keepVideo(Context c, String title, String by, long at) {
         try {
             JSONArray list = new JSONArray(Agent.prefs(c).getString(VIDEOS, "[]"));
             JSONObject o = new JSONObject();
             o.put("title", title);
             o.put("at", at);
+            if (by != null) o.put("app", "tiktok");
+            if (by != null && !by.isEmpty() && !by.equals(title)) o.put("by", by);
             list.put(o);
             JSONArray out = new JSONArray();
             for (int i = Math.max(0, list.length() - 100); i < list.length(); i++) out.put(list.get(i));
@@ -325,6 +421,8 @@ final class Monitor {
             if (!MessageRules.aiSite(host)) return;
             pkg = "site:" + host;
         }
+        List<Object[]> hits = new java.util.ArrayList<>();
+        boolean typing = false;
         ArrayDeque<AccessibilityNodeInfo> q = new ArrayDeque<>();
         q.add(root);
         int seen = 0;
@@ -334,16 +432,57 @@ final class Monitor {
             if (t != null && t.length() >= 3 && t.length() <= 20000) {
                 String text = t.toString();
                 String word = MessageRules.match(text, words);
-                if (word != null) found(c, pkg, word, text, now);
+                if (word != null) hits.add(new Object[]{n, word, text});
             }
+            if (n.isEditable()) typing = true;
             for (int i = 0; i < n.getChildCount(); i++) {
                 AccessibilityNodeInfo ch = n.getChild(i);
                 if (ch != null) q.add(ch);
             }
         }
+        if (hits.isEmpty() || !typing && MessageRules.CHAT_INSIDE.contains(pkg)) return;
+        // Only an open chat has a box to write in. In the list of chats everything is on the left, whoever wrote it.
+        String chat = typing ? chatName(pkg, root) : null;
+        for (Object[] h : hits) found(c, pkg, (String) h[1], (String) h[2], now, typing ? writer(pkg, root, (AccessibilityNodeInfo) h[0]) : null, chat);
     }
 
-    private static synchronized void found(Context c, String pkg, String word, String text, long now) {
+    private static String chatName(String pkg, AccessibilityNodeInfo root) {
+        for (String id : WhoWrote.titleViews(pkg)) {
+            AccessibilityNodeInfo n = shown(root, id);
+            if (n != null) return wordsOf(n);
+        }
+        return null;
+    }
+
+    /** "me", "them" or a name; null when it cannot be told (see WhoWrote). */
+    private static String writer(String pkg, AccessibilityNodeInfo root, AccessibilityNodeInfo n) {
+        if (n.isEditable()) return WhoWrote.CHILD; // still being typed
+        android.graphics.Rect r = new android.graphics.Rect(), w = new android.graphics.Rect();
+        n.getBoundsInScreen(r);
+        String names = WhoWrote.nameView(pkg);
+        if (names == null) {
+            root.getBoundsInScreen(w);
+            return WhoWrote.bySide(pkg, r.left - w.left, r.right - w.left, w.width());
+        }
+        // The nearest name above it: several messages in a row share one.
+        List<AccessibilityNodeInfo> all = root.findAccessibilityNodeInfosByViewId(names);
+        String who = null;
+        int nearest = Integer.MIN_VALUE;
+        for (int i = 0; all != null && i < all.size(); i++) {
+            AccessibilityNodeInfo one = all.get(i);
+            if (one == null) continue;
+            one.getBoundsInScreen(w);
+            if (w.top > r.top || w.top <= nearest) continue;
+            String name = wordsOf(one);
+            if (name == null && one.getChildCount() == 1) name = wordsOf(one.getChild(0));
+            if (name == null) continue;
+            nearest = w.top;
+            who = WhoWrote.byName(pkg, name);
+        }
+        return who;
+    }
+
+    private static synchronized void found(Context c, String pkg, String word, String text, long now, String by, String chat) {
         int key = (pkg + "\u0000" + text).hashCode();
         if (recent.contains(key)) return; // the same message, still on the screen
         recent.add(key);
@@ -355,6 +494,8 @@ final class Monitor {
             o.put("word", word);
             o.put("text", MessageRules.snippet(text, word, 300));
             o.put("at", now);
+            if (by != null) o.put("by", by);
+            if (chat != null) o.put("chat", chat);
             list.put(o);
             JSONArray out = new JSONArray();
             for (int i = Math.max(0, list.length() - MAX_PENDING); i < list.length(); i++) out.put(list.get(i));

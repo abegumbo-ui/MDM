@@ -416,6 +416,7 @@ final class PolicyApplier {
         SitePages.look(c);
         com.familymdm.agent.sitepolicy.BlockedPage.setLook(policy.optString("blockPageMessage", ""), policy.optString("blockPageColor", ""));
         Whereabouts.apply(c, policy); // location history
+        HelpTexts.apply(c, policy); // who is texted when "I need help" is pressed
         Monitor.apply(c, policy); // message alerts (the child is told)
         Calls.apply(c, policy); // who may call, call log, texts log
         ContactSync.apply(c, policy); // contacts shown on the dashboard / allowed numbers in the phone's contacts

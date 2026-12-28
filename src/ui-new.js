@@ -184,6 +184,27 @@ function renderDeviceNew(m,d,body){
 /** "Right now": the four things a parent reaches for in the moment, each asking for a time. In the New look they live only here. */
 /** Today's use as the phone counts it: {total, apps}, or null when it has not reported today. */
 function todayUse(d){const tz=Number((d.info||{}).tz),off=(d.info||{}).tz==null||!Number.isFinite(tz)?-new Date().getTimezoneOffset():tz;return (d.usage||{})[new Date(Date.now()+off*60000).toISOString().slice(0,10)]||null}
+/** The phone's own date and day of the week: {day:'2026-12-27',dow:0}. */
+function phoneDay(d){const tz=Number((d.info||{}).tz),off=(d.info||{}).tz==null||!Number.isFinite(tz)?-new Date().getTimezoneOffset():tz,t=new Date(Date.now()+off*60000);return {day:t.toISOString().slice(0,10),dow:t.getUTCDay()}}
+/** "Only today": {day,limit}, while it is still that day on the phone; null when today is an ordinary day. */
+function onlyToday(d){const t=((d.config||{}).screenTime||{}).today;return t&&t.day===phoneDay(d).day?t:null}
+/** The minutes this phone gets today, as the phone works it out; 0 = no limit. */
+function limitNow(d){
+ const st=(d.config||{}).screenTime||{},t=onlyToday(d),dow=phoneDay(d).dow,v=(st.dayLimits||[])[dow];
+ return t?t.limit:Number.isInteger(v)?v:st.weekendLimit>0&&(st.weekendDays||[]).includes(dow)?st.weekendLimit:st.dailyLimit||0}
+function extraLeft(d){const u=todayUse(d);return u&&u.extraUntil>Date.now()?u.extraUntil:0}
+/** The two buttons about today's time, for every look. after: what to do once it is saved. */
+function todayButtons(d){
+ const out=[],c=d.config,t=onlyToday(d);
+ const save=async function(msg){try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
+ if(extraLeft(d))out.push(btn('End the extra time','tonal',async function(){await call('POST','/api/devices/'+d.id+'/command',{type:'endTime'});snack('The extra time ends at the phone\'s next check-in.');load()}));
+ if(t)out.push(btn('Today back to normal','tonal',async function(){c.screenTime.today=null;await save('Today has the usual limit again.')}));
+ out.push(btn(t?'Change today':'Different limit today','tonal',async function(){
+  const now=limitNow(d);
+  const v=await ask('Only today',[{key:'limit',label:'Screen time today',options:[['0','No limit'],['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['90','1 hour 30 minutes'],['120','2 hours'],['180','3 hours'],['240','4 hours'],['300','5 hours'],['360','6 hours']],value:['0','15','30','60','90','120','180','240','300','360'].includes(String(now))?String(now):'60'}],'Save','For the whole day, more or less than usual. Tomorrow the usual limit is back by itself. Bedtime stays.');
+  if(!v)return;c.screenTime=c.screenTime||{};c.screenTime.today={day:phoneDay(d).day,limit:Number(v.limit)};
+  await save(Number(v.limit)?'Today: '+fmtMin(Number(v.limit))+'.':'No limit today.')}));
+ return out}
 /** few: the everyday buttons only, the others folded under them. */
 function renderRightNow(col,d,few){
  const c=d.config||{},now=Date.now();
@@ -210,6 +231,9 @@ function renderRightNow(col,d,few){
  if(can('time'))row.append(btn('Give more time','tonal',async function(){
   const v=await ask('Give more screen time',[{key:'minutes',label:'How much',options:[['15','15 minutes'],['30','30 minutes'],['60','1 hour'],['120','2 hours']],value:'15'}],'Give time','Added to today, on top of the daily limit and the limits on single apps and sites. It starts at the phone\'s next check-in.');
   if(!v)return;await queue('Extra screen time','addTime',{minutes:Number(v.minutes)})}));
+ if(extraLeft(d))say.push('Extra time until '+hl(extraLeft(d))+'.');
+ if(onlyToday(d))say.push('Only today: '+(onlyToday(d).limit?fmtMin(onlyToday(d).limit):'no limit')+'.');
+ if(can('time')&&!d.isBrowser&&!d.isWindows)for(const b of todayButtons(d))(extraLeft(d)||onlyToday(d)?row:rest).append(b);
  // An app paused for a while.
  const resting=(d.packages||[]).filter(function(a){return pausedUntil(d,a.p)});
  for(const a of resting)say.push((a.l||a.p)+' is paused until '+hl(pausedUntil(d,a.p))+'.');

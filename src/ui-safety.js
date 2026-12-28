@@ -167,13 +167,13 @@ function renderHealth(m,d){
 function renderNudityAlerts(m,dv){
  const c=dv.config;
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
- const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo alerts (nudity)'),
-  h('div',{class:'mute small'},'New photos are checked on the phone itself. If one may show nudity you are told when and which folder. The photo is never sent to anyone.')),
+ const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Photo and video alerts (nudity)'),
+  h('div',{class:'mute small'},'New photos and videos are checked on the phone itself. If one may show nudity you are told when and which folder. It is never sent to anyone.')),
   sw(c.nudityAlerts,function(on){c.nudityAlerts=on;save(on?'Photo alerts on. The phone tells the child that this is on.':'Photo alerts off.')})));
- card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new photos only, not videos, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
+ card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child is told this is on. It checks new ones only, looks at a few moments of each video, and like every checker it is sometimes wrong. A screenshot that may show nudity is never sent.'));
  const list=(dv.nudityAlerts||[]).slice().reverse();
  if(list.length){card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Alerts ('+list.length+')'));
-  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},'A photo that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
+  for(const x of list.slice(0,50))card.append(h('div',{class:'act'},(x.video?'A video':'A photo')+' that may show nudity'+(x.folder?' in '+x.folder:'')+' · '+ago(x.at)))}
  else if(c.nudityAlerts)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'No alerts.'));
  m.append(card)}
 function renderMsgAlerts(m,dv){
@@ -181,7 +181,7 @@ function renderMsgAlerts(m,dv){
  if(!Array.isArray(c.messageGroups))c.messageGroups=Object.keys(groups);
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Message alerts'),
-  h('div',{class:'mute small'},'You get the sentence with the worrying words, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with an AI like ChatGPT. No other messages are sent.')),
+  h('div',{class:'mute small'},'You get the sentence with the worrying words, who wrote it when that can be told, and in which chat, from WhatsApp, Instagram, Snapchat, texts and other chats, and from chats with an AI like ChatGPT. No other messages are sent.')),
   sw(c.messageAlerts,function(on){c.messageAlerts=on;save(on?'Message alerts on. The phone tells the child that this is on.':'Message alerts off.')})));
  card.append(h('div',{class:'mute small',style:'margin-top:6px'},'The child sees a notice that this is on. It reads only chats that are opened on the screen, not pictures or voice notes.'));
  if(c.messageAlerts){
@@ -195,11 +195,11 @@ function renderMsgAlerts(m,dv){
  const list=dv.msgAlerts||[];
  const lc=h('div',{class:'card'},h('h2',null,'Found ('+list.length+')'));
  if(!list.length)lc.append(h('div',{class:'mute'},c.messageAlerts?'Nothing found yet.':'Message alerts are off.'));
- for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who?' ('+a.who+')':'')+' · '+ago(a.at)),h('div',{class:'mute small'},a.text)));
+ for(const a of list.slice().reverse())lc.append(h('div',{class:'act'},h('div',null,h('b',null,'"'+a.word+'"'),' in '+(CHAT_NAMES[a.app]||SEARCH_NAMES[a.app]||String(a.app).replace(/^site:/,''))+(a.who||a.chat?' ('+(a.who||a.chat)+')':'')+' · '+ago(a.at)),a.by?h('div',{class:'small'},a.by==='me'?'Written on this phone':a.by==='them'?'Written to this phone':'Written by '+a.by):null,h('div',{class:'mute small'},a.text)));
  if(list.length)lc.append(h('div',{style:'margin-top:8px'},btn('Clear the list','outline',async function(){if(!confirm('Clear the list of found messages?'))return;await call('DELETE','/api/devices/'+dv.id+'/msg-alerts');load()})));
  m.append(lc)}
 const SEARCH_NAMES={'com.android.chrome':'Chrome','org.mozilla.firefox':'Firefox','com.sec.android.app.sbrowser':'Samsung Internet','com.brave.browser':'Brave','com.microsoft.emmx':'Edge','com.google.android.youtube':'YouTube','com.google.android.googlequicksearchbox':'Google','com.familymdm.browser':'our Browser','com.pinterest':'Pinterest'};
-const CHAT_NAMES={'com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Business','org.telegram.messenger':'Telegram','com.instagram.android':'Instagram','com.facebook.orca':'Messenger','com.snapchat.android':'Snapchat','org.thoughtcrime.securesms':'Signal','com.discord':'Discord','com.zhiliaoapp.musically':'TikTok','com.google.android.apps.messaging':'Messages','com.samsung.android.messaging':'Samsung Messages','com.viber.voip':'Viber','com.openai.chatgpt':'ChatGPT','com.google.android.apps.bard':'Gemini','com.anthropic.claude':'Claude','ai.character.app':'Character.AI','com.microsoft.copilot':'Copilot','com.deepseek.chat':'DeepSeek','ai.x.grok':'Grok','ai.perplexity.app.android':'Perplexity','com.poe.android':'Poe','ai.replika.app':'Replika',texts:'a text message'};
+const CHAT_NAMES={'com.whatsapp':'WhatsApp','com.whatsapp.w4b':'WhatsApp Business','org.telegram.messenger':'Telegram','com.instagram.android':'Instagram','com.facebook.orca':'Messenger','com.snapchat.android':'Snapchat','org.thoughtcrime.securesms':'Signal','com.discord':'Discord','com.zhiliaoapp.musically':'TikTok','com.google.android.apps.messaging':'Messages','com.samsung.android.messaging':'Samsung Messages','com.viber.voip':'Viber','kik.android':'Kik','com.facebook.talk':'Messenger Kids','com.groupme.android':'GroupMe','com.justalk.kids.android':'JusTalk Kids','com.textmeinc.textme':'Text Me','com.enflick.android.TextNow':'TextNow','com.google.android.apps.googlevoice':'Google Voice','com.google.android.apps.tachyon':'Google Meet','com.microsoft.teams':'Teams','com.Slack':'Slack','com.tencent.mm':'WeChat','com.imo.android.imoim':'imo','info.wizzapp':'Wizz','co.yellw.yellowapp':'Yubo','com.exutech.chacha':'HOLLA','com.twitter.android':'X','com.reddit.frontpage':'Reddit','com.roblox.client':'Roblox','com.tumblr':'Tumblr','com.openai.chatgpt':'ChatGPT','com.google.android.apps.bard':'Gemini','com.anthropic.claude':'Claude','ai.character.app':'Character.AI','com.microsoft.copilot':'Copilot','com.deepseek.chat':'DeepSeek','ai.x.grok':'Grok','ai.perplexity.app.android':'Perplexity','com.poe.android':'Poe','ai.replika.app':'Replika',texts:'a text message'};
 
 function renderScreenshots(m,dv){
  const i=dv.info||{};

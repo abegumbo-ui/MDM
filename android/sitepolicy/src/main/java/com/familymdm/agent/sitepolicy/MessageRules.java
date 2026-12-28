@@ -21,8 +21,14 @@ public final class MessageRules {
             "com.instagram.android", "com.facebook.orca", "com.facebook.mlite", "com.snapchat.android",
             "org.thoughtcrime.securesms", "com.discord", "com.zhiliaoapp.musically", "com.ss.android.ugc.trill",
             "com.google.android.apps.messaging", "com.samsung.android.messaging", "com.android.mms",
-            "com.motorola.messaging", "com.verizon.messaging.vzmsgs", "com.textra", "com.kik.android",
-            "com.viber.voip", "jp.naver.line.android", "com.google.android.apps.dynamite", "com.skype.raider");
+            "com.motorola.messaging", "com.verizon.messaging.vzmsgs", "com.textra", "kik.android",
+            "com.viber.voip", "jp.naver.line.android", "com.google.android.apps.dynamite", "com.skype.raider",
+            "com.facebook.talk", "com.groupme.android", "com.justalk.kids.android", "com.textmeinc.textme", "com.enflick.android.TextNow",
+            "com.google.android.apps.googlevoice", "com.google.android.apps.tachyon", "com.microsoft.teams", "com.Slack", "com.tencent.mm",
+            "com.imo.android.imoim", "info.wizzapp", "co.yellw.yellowapp", "com.exutech.chacha");
+
+    /** Apps that are mostly posts of strangers, or a game: read only while there is a box to write in, so not everything scrolled past counts. */
+    public static final Set<String> CHAT_INSIDE = Set.of("com.twitter.android", "com.reddit.frontpage", "com.roblox.client", "com.tumblr", "com.pinterest");
 
     /** Apps in which a child talks to an AI: what they write there, and what it answers, is read the same way. */
     public static final Set<String> AI_APPS = Set.of(
@@ -34,7 +40,7 @@ public final class MessageRules {
             "janitorai.com", "chat.deepseek.com", "openai.com", "chat.mistral.ai", "talkie-ai.com", "you.com");
 
     public static boolean watched(String pkg) {
-        return pkg != null && (MESSAGING_APPS.contains(pkg) || AI_APPS.contains(pkg));
+        return pkg != null && (MESSAGING_APPS.contains(pkg) || AI_APPS.contains(pkg) || CHAT_INSIDE.contains(pkg));
     }
 
     /** Is this website one where you talk to an AI? Only then is a page in a browser read. */

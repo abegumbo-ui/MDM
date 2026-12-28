@@ -5,6 +5,7 @@ import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
 import { normalizeShares, shareLimit, withShare } from "./time-shares.js";
+import { newTexters } from "./texters.js";
 import { clearFailures, clientIp, lockStatus, newTotpSecret, recordFailure, totpUri, totpVerify } from "./security.js";
 import { maybeSendDaily, maybeSendWeekly, auditAdd, auditList, checkDevices, describeChange, getAlerts, mergeAlerts, publicAlerts, sendAlert, ALERTS_KEY, alertsOn, validPushEndpoint, vapidKeys, latestForPush, SERVICE_WORKER } from "./alerts.js";
 import { ICON_192, ICON_512 } from "./icons.js";
@@ -47,7 +48,7 @@ async function cachedLogoRev(env) {
   logoRevCacheAt = now;
   return logoRevCache;
 }
-const COMMANDS = new Set(["letIn", "addTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld", "message", "ring"]);
+const COMMANDS = new Set(["letIn", "addTime", "endTime", "download", "openStore", "closeStore", "lock", "reboot", "wipe", "release", "install", "uninstall", "sync", "setPin", "clearPin", "setAppLockPin", "clearAppLockPin", "clearOverrides", "unlock", "addWifi", "resetAppCode", "updateAgent", "listSystemApps", "locate", "checkUpdates", "updateApp", "installApp", "screenshot", "live", "control", "grantAll", "deleteDownloads", "findScreen", "askPinControl", "installHeld", "dropHeld", "message", "ring"]);
 const MAX_APK_BYTES = 24 * 1024 * 1024; // Workers KV allows 25 MiB per value
 const DEFAULT_REPO = "abegumbo-ui/MDM";
 const MAX_IMAGE_BYTES = 200 * 1024;
@@ -190,6 +191,8 @@ export function addSiteHistory(hist, entries, now = Date.now()) {
     const day = new Date(Number(e.time) || now).toISOString().slice(0, 10);
     const dd = out[day] || (out[day] = {});
     const r = dd[site] || (dd[site] = [0, 0, "", 0]);
+    // Closed by the filter of the Wi-Fi the phone was on, not by LockGuard: the exact name, to be allowed there.
+    if (e.wifi === true) r[4] = String(e.host || "").toLowerCase().slice(0, 120);
     // One visit, not every lookup: a browser asks for a site's name many times per page (and keeps retrying a blocked
     // one), so tries of the same site within a minute of the last counted one count once.
     const t = Number(e.time) || now;
@@ -296,7 +299,7 @@ const B64_RE = /^[A-Za-z0-9+/=]+$/;
 // Settings the phone's own Administrator screen may change (sent up as configPatch).
 const PHONE_EDITABLE = ["browserFilter", "safeSearch", "youtubeDns", "blockImages", "blockImageSearch", "blockedWords", "pauseUntil", "recordSites", "inAppBrowsers", "internetOnlyApps", "screenTime", "callsIn", "callsOut", "callLog", "textLog", "textContent", "reportContacts", "syncContacts", "locationEvery", "blockAppGroups", "approveNew", "blockUnlisted", "blockWaStatus", "blockWaChannels", "messageAlerts", "messageGroups", "messageWords", "freezeUpdates", "disableBiometricUnlock", "autoUpdate", "reportWifi", "chromePolicy", "youtubeMode", "blockedParts", "internetOffUntil", "recordSearches", "blockAds", "waTextOnly", "sites", "callNumbers", "places", "filterSchedule", "internetApps", "recordVideos", "nudityAlerts", "pictureGuard", "pictureRemove", "browserLook", "noPictureSites", "skinWho", "coverWhole", "youtubeAddon", "youtubeMusicAddon", "youtubeOffMessage", "adsCoveredSites", "adsAutoCoverOff", "youtubeSearchOff", "youtubeSearchPictures", "youtubeSignIn", "blockedScreens", "filterKinds", "blockedComponents", "restrictionsOffUntil", "restrictionsOffSince", "musicPictures"];
 // Friendly names for the chat apps message alerts look at.
-const CHAT_APPS = { 'com.android.chrome': 'Chrome', 'org.mozilla.firefox': 'Firefox', 'com.sec.android.app.sbrowser': 'Samsung Internet', 'com.brave.browser': 'Brave', 'com.microsoft.emmx': 'Edge', 'com.google.android.youtube': 'YouTube', 'com.google.android.googlequicksearchbox': 'the Google app', 'com.familymdm.browser': 'our Browser', 'com.pinterest': 'Pinterest', 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp Business', 'org.telegram.messenger': 'Telegram', 'com.instagram.android': 'Instagram', 'com.facebook.orca': 'Messenger', 'com.facebook.mlite': 'Messenger Lite', 'com.snapchat.android': 'Snapchat', 'org.thoughtcrime.securesms': 'Signal', 'com.discord': 'Discord', 'com.zhiliaoapp.musically': 'TikTok', 'com.google.android.apps.messaging': 'Messages', 'com.samsung.android.messaging': 'Samsung Messages', 'com.kik.android': 'Kik', 'com.viber.voip': 'Viber', 'com.google.android.apps.dynamite': 'Google Chat', 'com.openai.chatgpt': 'ChatGPT', 'com.google.android.apps.bard': 'Gemini', 'com.anthropic.claude': 'Claude', 'ai.character.app': 'Character.AI', 'com.microsoft.copilot': 'Copilot', 'com.deepseek.chat': 'DeepSeek', 'ai.x.grok': 'Grok', 'ai.perplexity.app.android': 'Perplexity', 'com.poe.android': 'Poe', 'ai.replika.app': 'Replika', texts: 'a text message' };
+const CHAT_APPS = { 'com.android.chrome': 'Chrome', 'org.mozilla.firefox': 'Firefox', 'com.sec.android.app.sbrowser': 'Samsung Internet', 'com.brave.browser': 'Brave', 'com.microsoft.emmx': 'Edge', 'com.google.android.youtube': 'YouTube', 'com.google.android.googlequicksearchbox': 'the Google app', 'com.familymdm.browser': 'our Browser', 'com.pinterest': 'Pinterest', 'com.whatsapp': 'WhatsApp', 'com.whatsapp.w4b': 'WhatsApp Business', 'org.telegram.messenger': 'Telegram', 'com.instagram.android': 'Instagram', 'com.facebook.orca': 'Messenger', 'com.facebook.mlite': 'Messenger Lite', 'com.snapchat.android': 'Snapchat', 'org.thoughtcrime.securesms': 'Signal', 'com.discord': 'Discord', 'com.zhiliaoapp.musically': 'TikTok', 'com.google.android.apps.messaging': 'Messages', 'com.samsung.android.messaging': 'Samsung Messages', 'kik.android': 'Kik', 'com.facebook.talk': 'Messenger Kids', 'com.groupme.android': 'GroupMe', 'com.justalk.kids.android': 'JusTalk Kids', 'com.textmeinc.textme': 'Text Me', 'com.enflick.android.TextNow': 'TextNow', 'com.google.android.apps.googlevoice': 'Google Voice', 'com.google.android.apps.tachyon': 'Google Meet', 'com.microsoft.teams': 'Teams', 'com.Slack': 'Slack', 'com.tencent.mm': 'WeChat', 'com.imo.android.imoim': 'imo', 'info.wizzapp': 'Wizz', 'co.yellw.yellowapp': 'Yubo', 'com.exutech.chacha': 'HOLLA', 'com.twitter.android': 'X', 'com.reddit.frontpage': 'Reddit', 'com.roblox.client': 'Roblox', 'com.tumblr': 'Tumblr', 'com.viber.voip': 'Viber', 'com.google.android.apps.dynamite': 'Google Chat', 'com.openai.chatgpt': 'ChatGPT', 'com.google.android.apps.bard': 'Gemini', 'com.anthropic.claude': 'Claude', 'ai.character.app': 'Character.AI', 'com.microsoft.copilot': 'Copilot', 'com.deepseek.chat': 'DeepSeek', 'ai.x.grok': 'Grok', 'ai.perplexity.app.android': 'Perplexity', 'com.poe.android': 'Poe', 'ai.replika.app': 'Replika', texts: 'a text message' };
 export const appName = (pkg) => /^site:/.test(pkg || '') ? pkg.slice(5) : CHAT_APPS[pkg] || (pkg ? 'a chat app (' + pkg + ')' : 'a chat app');
 const MAX_ICON_B64 = 30000;
 const MAX_ICONS_PER_SYNC = 12;
@@ -2549,6 +2552,11 @@ async function agentApi(request, env, url, ctx) {
       d.calls = [...(d.calls || []), ...body.calls.slice(0, 150).map((x) => logRow(x, ["in", "out", "missed", "voicemail", "rejected", "blocked"]))].slice(-MAX_CALLS);
       dirty = true;
     }
+    if (config.textStrangers && (config.textLog || config.strictComms)) {
+      if (!d.strangersFrom) { d.strangersFrom = now; dirty = true; } // the past week that arrives first is not news
+      for (const x of newTexters(body.texts, d.texts, config.callNumbers, d.contacts, d.strangersFrom))
+        toAlert.push({ kind: "messages", text: "A number that is not in the contacts texted for the first time: " + x.number + (x.text ? ": " + x.text.slice(0, 160) : "") });
+    } else if (d.strangersFrom) { delete d.strangersFrom; dirty = true; }
     if (Array.isArray(body.texts) && body.texts.length) {
       d.texts = [...(d.texts || []), ...body.texts.slice(0, 150).map((x) => { const r = logRow(x, ["in", "out"]); delete r.secs; return r; })].slice(-MAX_TEXTS);
       dirty = true;
@@ -2563,17 +2571,18 @@ async function agentApi(request, env, url, ctx) {
     // Photo alerts: a new photo on the phone may show nudity (checked on the phone; the photo never comes here).
     if (config.nudityAlerts && Array.isArray(body.nudity) && body.nudity.length) {
       const add = body.nudity.slice(0, 50).filter((x) => x && typeof x === "object")
-        .map((x) => ({ folder: String(x.folder || "").slice(0, 80), score: Math.max(0, Math.min(100, Math.round(Number(x.score) || 0))), at: Number(x.at) || now }));
+        .map((x) => ({ folder: String(x.folder || "").slice(0, 80), score: Math.max(0, Math.min(100, Math.round(Number(x.score) || 0))), at: Number(x.at) || now, ...(x.video ? { video: true } : {}) }));
       if (add.length) {
+        const kind = add.every((x) => x.video) ? "video" : add.some((x) => x.video) ? "photo or video" : "photo";
         d.nudityAlerts = [...(d.nudityAlerts || []), ...add].slice(-100);
-        toAlert.push({ kind: "messages", text: (add.length === 1 ? "A new photo" : add.length + " new photos") + " on the phone may show nudity" + (add[0].folder ? " (" + add[0].folder + ")" : "") + ". The photo stays on the phone." });
+        toAlert.push({ kind: "messages", text: (add.length === 1 ? "A new " + kind : add.length + (kind === "video" ? " new videos" : kind === "photo" ? " new photos" : " new photos and videos")) + " on the phone may show nudity" + (add[0].folder ? " (" + add[0].folder + ")" : "") + (add.length === 1 ? ". It stays on the phone." : ". They stay on the phone.") });
         dirty = true;
       }
     }
     // YouTube videos watched (with "Keep a list of YouTube videos" on).
     if (config.recordVideos && Array.isArray(body.videos) && body.videos.length) {
       const add = body.videos.slice(0, 50).filter((x) => x && typeof x.title === "string" && x.title.trim())
-        .map((x) => ({ title: x.title.trim().slice(0, 200), at: Number(x.at) || now }));
+        .map((x) => ({ title: x.title.trim().slice(0, 200), at: Number(x.at) || now, ...(x.app === "tiktok" ? { app: "tiktok" } : {}), ...(x.by ? { by: String(x.by).slice(0, 80) } : {}) }));
       d.videos = [...(d.videos || []), ...add].slice(-300);
       dirty = true;
     }
@@ -2582,19 +2591,20 @@ async function agentApi(request, env, url, ctx) {
     if (config.messageAlerts && Array.isArray(body.msgAlerts)) {
       for (const x of body.msgAlerts.slice(0, 40)) {
         if (!x || typeof x !== "object") continue;
-        newMsgAlerts.push({ app: String(x.app || "").slice(0, 100), word: String(x.word || "").slice(0, 60), text: String(x.text || "").slice(0, 320), at: Number(x.at) || now });
+        newMsgAlerts.push({ app: String(x.app || "").slice(0, 100), word: String(x.word || "").slice(0, 60), text: String(x.text || "").slice(0, 320), at: Number(x.at) || now,
+          ...(typeof x.by === "string" && x.by ? { by: x.by.slice(0, 80) } : {}), ...(typeof x.chat === "string" && x.chat ? { chat: x.chat.slice(0, 80) } : {}) });
       }
     }
     if (config.messageAlerts && Array.isArray(body.texts)) {
       const words = messageWordList(config);
       for (const x of body.texts.slice(0, 150)) {
         const word = x && typeof x.text === "string" ? matchMessageWord(x.text, words) : null;
-        if (word) newMsgAlerts.push({ app: "texts", word, text: x.text.slice(0, 320), who: String(x.name || x.number || "").slice(0, 80), at: Number(x.at) || now });
+        if (word) newMsgAlerts.push({ app: "texts", word, text: x.text.slice(0, 320), who: String(x.name || x.number || "").slice(0, 80), ...(x.type === "out" ? { by: "me" } : x.type === "in" ? { by: "them" } : {}), at: Number(x.at) || now });
       }
     }
     if (newMsgAlerts.length) {
       d.msgAlerts = [...(d.msgAlerts || []), ...newMsgAlerts].slice(-100);
-      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: `Worrying words ("${m.word}") in ${appName(m.app)}: ${m.text.slice(0, 200)}` });
+      for (const m of newMsgAlerts) toAlert.push({ kind: "messages", text: `Worrying words ("${m.word}") in ${appName(m.app)}${m.chat ? `, chat "${m.chat}"` : ""}${m.by === "me" ? ", written on this phone" : m.by === "them" ? ", written to this phone" : m.by ? `, written by ${m.by}` : ""}: ${m.text.slice(0, 200)}` });
       dirty = true;
     }
     if (Array.isArray(body.locations) && body.locations.length) {
@@ -2629,6 +2639,7 @@ async function agentApi(request, env, url, ctx) {
           uid: Number.isFinite(Number(e.uid)) ? Number(e.uid) : -1,
           app: String(e.app || "").slice(0, 200),
           blocked: !!e.blocked,
+          ...(e.wifi === true ? { wifi: true } : {}),
         })),
       ].slice(-MAX_TRAFFIC_LOG);
       d.siteHistory = addSiteHistory(d.siteHistory, body.trafficLog.slice(0, 60), now);

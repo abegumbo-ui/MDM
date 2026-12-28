@@ -184,7 +184,7 @@ const SIMPLE_ROWS=[
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}
 /** How long the phone was used today and on what, and the buttons for right now. */
 function simpleToday(col,d){
- const u=todayUse(d),limit=(d.config.screenTime||{}).dailyLimit||0,box=h('div');renderRightNow(box,d,true);
+ const u=todayUse(d),limit=limitNow(d),box=h('div');renderRightNow(box,d,true);
  const hero=h('div',{class:'card herocard'}),rest=[...box.children[0].children].slice(1);
  if(!u&&can('time'))hero.append(h('div',{class:'mute'},'No screen time reported yet today'));
  if(u&&can('time')){

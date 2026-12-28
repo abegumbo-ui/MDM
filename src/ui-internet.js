@@ -504,12 +504,12 @@ function renderSitesVisited(m,dv){
    for(const x of srch.slice(0,150))sc.append(h('div',{class:'act'},h('b',null,x.q),' · '+(CHAT_NAMES[x.app]||SEARCH_NAMES[x.app]||x.app)+' · '+ago(x.at)))}
   else if(c.recordSearches)sc.append(h('div',{class:'mute small',style:'margin-top:8px'},'No searches yet.'));
   m.append(sc);
-  const vc=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of YouTube videos watched'),
-   h('div',{class:'mute small'},'The name of each video watched for at least 10 seconds in the YouTube app. The child is told this is on. Uses LockGuard\'s accessibility, which it keeps on by itself.')),
+  const vc=h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Keep a list of videos watched'),
+   h('div',{class:'mute small'},'YouTube and TikTok: the name of each video watched for at least 10 seconds in the app. The child is told this is on. Uses LockGuard\'s accessibility, which it keeps on by itself.')),
    sw(c.recordVideos,async function(on){c.recordVideos=on;try{await saveConfigFor(dv,on?'From the next check-in videos are listed.':'Switched off.')}catch(e){snack(e.message,1)}render()})));
   const vids=(dv.videos||[]).slice().reverse();
   if(vids.length){vc.append(h('div',{style:'margin-top:10px;font-weight:500'},'Videos ('+vids.length+')'));
-   for(const x of vids.slice(0,150))vc.append(h('div',{class:'act'},h('b',null,x.title),' · '+ago(x.at)))}
+   for(const x of vids.slice(0,150))vc.append(h('div',{class:'act'},h('b',null,x.title),(x.app==='tiktok'?' · TikTok':' · YouTube')+(x.by?' · '+x.by:'')+' · '+ago(x.at)))}
   else if(c.recordVideos)vc.append(h('div',{class:'mute small',style:'margin-top:8px'},'No videos yet.'));
   m.append(vc)}
  const card=h('div',{class:'card'},h('h2',null,'Sites visited'));
@@ -519,12 +519,14 @@ function renderSitesVisited(m,dv){
  const q=h('input',{type:'text',placeholder:'Search sites',value:sitesQuery,style:'flex:1;min-width:150px'});q.oninput=function(){sitesQuery=q.value;draw()};
  const bo=h('input',{type:'checkbox'});bo.checked=sitesBlockedOnly;bo.onchange=function(){sitesBlockedOnly=bo.checked;draw()};
  card.append(h('div',{class:'row',style:'flex-wrap:wrap;margin:8px 0'},sel,q,h('label',{class:'row',style:'cursor:pointer'},bo,'Only blocked')));
+ const byWifi=Object.values(hist[sitesDay]).map(function(r){return r[4]}).filter(Boolean);
+ if(byWifi.length)card.append(h('div',{class:'chip warn',style:'display:block;white-space:normal;margin:8px 0;padding:8px 10px;line-height:1.35'},'Your Wi-Fi blocked '+byWifi.slice(0,3).join(', ')+(byWifi.length>3?' and '+(byWifi.length-3)+' more':'')+', not LockGuard. The browser then shows “Privacy error”. To open '+(byWifi.length>1?'them':'it')+', allow '+(byWifi.length>1?'these names':'that name')+' in the filter of your router or internet company.'));
  const list=h('div');card.append(list);
  const draw=function(){list.textContent='';
-  const rows=Object.entries(hist[sitesDay]||{}).filter(function(e){return fuzzyHit(sitesQuery,e[0].split('.').join(' '))&&(!sitesBlockedOnly||e[1][1])});
+  const rows=Object.entries(hist[sitesDay]||{}).filter(function(e){return fuzzyHit(sitesQuery,e[0].split('.').join(' '))&&(!sitesBlockedOnly||e[1][1]||e[1][4])});
   if(!rows.length){list.append(h('div',{class:'mute'},'No sites match.'));return}
   for(const [site,r] of rows)list.append(h('div',{class:'row',style:'margin:4px 0'},h('span',{class:'grow'},site),r[2]?h('span',{class:'mute small'},r[2]):null,
-   r[1]?h('span',{class:'chip bad'},'blocked'+(r[1]<r[0]?' '+r[1]+' of '+r[0]:'')):h('span',{class:'mute small'},r[0]+'×')))};
+   r[1]?h('span',{class:'chip bad'},'blocked'+(r[1]<r[0]?' '+r[1]+' of '+r[0]:'')):r[4]?h('span',{class:'chip warn'},'blocked by the Wi-Fi'):h('span',{class:'mute small'},r[0]+'×')))};
  draw();m.append(card)}
 
 /* ---------- Internet: only chosen apps get internet ---------- */

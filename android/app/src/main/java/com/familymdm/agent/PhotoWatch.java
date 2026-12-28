@@ -14,6 +14,8 @@ import android.util.Size;
 
 import com.familymdm.agent.sitepolicy.NudityPrep;
 
+import com.familymdm.agent.sitepolicy.VideoFrames;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -24,13 +26,13 @@ import java.io.InputStream;
  * WhatsApp and other chat apps, downloads, screenshots) is checked on the phone by NudityCheck. When
  * one looks like nudity, only a line of text goes to the parent: when, which folder, how sure. The
  * photo itself never leaves the phone -- sending it, even to a parent, would mean sending a nude
- * picture of a child. Only photos saved after the switch was turned on are checked; videos are not.
+ * picture of a child. Only what is saved after the switch was turned on is checked. Videos too: a few moments of each.
  */
 final class PhotoWatch {
     private PhotoWatch() {}
 
     private static final String PENDING = "nudityPending";
-    private static final int PER_RUN = 15;
+    private static final int PER_RUN = 15, VIDEOS_PER_RUN = 3;
 
     static void apply(Context c, boolean on) {
         boolean was = Agent.prefs(c).getBoolean("nudityAlerts", false);
@@ -38,12 +40,16 @@ final class PhotoWatch {
         if (on && !was) {
             grant(c);
             // Start from the newest photo now: the old gallery is not gone through.
-            Agent.prefs(c).edit().putLong("nudityLastId", newestId(c)).apply();
+            Agent.prefs(c).edit().putLong("nudityLastId", newestId(c)).putLong("nudityLastVideo", newest(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)).apply();
         }
     }
 
     private static void grant(Context c) {
-        String perm = Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE;
+        grant(c, Build.VERSION.SDK_INT >= 33 ? Manifest.permission.READ_MEDIA_IMAGES : Manifest.permission.READ_EXTERNAL_STORAGE);
+        if (Build.VERSION.SDK_INT >= 33) grant(c, Manifest.permission.READ_MEDIA_VIDEO);
+    }
+
+    private static void grant(Context c, String perm) {
         // Already granted: nothing to do. Granting again on every check-in made Android write its policy file and
         // announce a policy change each time (every ~3 s while a dashboard is open).
         if (c.checkSelfPermission(perm) == android.content.pm.PackageManager.PERMISSION_GRANTED) return;
@@ -54,8 +60,11 @@ final class PhotoWatch {
     }
 
     private static long newestId(Context c) {
-        try (Cursor cur = c.getContentResolver().query(MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
-                new String[]{MediaStore.Images.Media._ID}, null, null, MediaStore.Images.Media._ID + " DESC")) {
+        return newest(c, MediaStore.Images.Media.EXTERNAL_CONTENT_URI);
+    }
+
+    private static long newest(Context c, Uri all) {
+        try (Cursor cur = c.getContentResolver().query(all, new String[]{MediaStore.MediaColumns._ID}, null, null, MediaStore.MediaColumns._ID + " DESC")) {
             if (cur != null && cur.moveToFirst()) return cur.getLong(0);
         } catch (Exception ignored) {
         }
@@ -66,6 +75,7 @@ final class PhotoWatch {
     static void scan(Context c) {
         if (!Agent.prefs(c).getBoolean("nudityAlerts", false) || !NudityCheck.available(c)) return;
         grant(c);
+        scanVideos(c);
         long last = Agent.prefs(c).getLong("nudityLastId", -1);
         if (last < 0) {
             Agent.prefs(c).edit().putLong("nudityLastId", newestId(c)).apply();
@@ -81,13 +91,62 @@ final class PhotoWatch {
                 Uri uri = ContentUris.withAppendedId(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, id);
                 Bitmap b = load(c, uri);
                 float score = b != null ? NudityCheck.score(c, b) : -1;
-                if (score >= PictureLevel.threshold(c, null)) keep(c, cur.getLong(1) * 1000L, cur.getString(2), score);
+                if (score >= PictureLevel.threshold(c, null)) keep(c, cur.getLong(1) * 1000L, cur.getString(2), score, false);
                 Agent.prefs(c).edit().putLong("nudityLastId", id).apply();
             }
         } catch (SecurityException e) {
             // No permission to read photos (not device owner, or refused): nothing can be checked.
         } catch (Exception ignored) {
         }
+    }
+
+    /** New videos: a few still pictures out of each, spread over its length, go through the same check. Up to VIDEOS_PER_RUN at a time. */
+    private static void scanVideos(Context c) {
+        long last = Agent.prefs(c).getLong("nudityLastVideo", -1);
+        if (last < 0) { // on since before videos were checked: from now on
+            Agent.prefs(c).edit().putLong("nudityLastVideo", newest(c, MediaStore.Video.Media.EXTERNAL_CONTENT_URI)).apply();
+            return;
+        }
+        String[] cols = {MediaStore.Video.Media._ID, MediaStore.Video.Media.DATE_ADDED, MediaStore.Video.Media.BUCKET_DISPLAY_NAME};
+        try (Cursor cur = c.getContentResolver().query(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, cols,
+                MediaStore.Video.Media._ID + " > ?", new String[]{String.valueOf(last)}, MediaStore.Video.Media._ID + " ASC")) {
+            int done = 0;
+            while (cur != null && cur.moveToNext() && done++ < VIDEOS_PER_RUN) {
+                long id = cur.getLong(0);
+                // Written down first: a video that stops the reader is not tried forever.
+                Agent.prefs(c).edit().putLong("nudityLastVideo", id).apply();
+                float score = videoScore(c, ContentUris.withAppendedId(MediaStore.Video.Media.EXTERNAL_CONTENT_URI, id));
+                if (score >= PictureLevel.threshold(c, null)) keep(c, cur.getLong(1) * 1000L, cur.getString(2), score, true);
+            }
+        } catch (Exception ignored) { // no permission, or no videos
+        }
+    }
+
+    /** The highest score of the pictures looked at; -1 when none could be read. Stops at the first one that is over the line. */
+    private static float videoScore(Context c, Uri uri) {
+        android.media.MediaMetadataRetriever r = new android.media.MediaMetadataRetriever();
+        float most = -1;
+        try {
+            r.setDataSource(c, uri);
+            String d = r.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_DURATION);
+            long ms = d == null ? 0 : Long.parseLong(d);
+            for (long at : VideoFrames.at(ms)) {
+                Bitmap b = Build.VERSION.SDK_INT >= 27
+                        ? r.getScaledFrameAtTime(at * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC, 512, 512)
+                        : r.getFrameAtTime(at * 1000L, android.media.MediaMetadataRetriever.OPTION_CLOSEST_SYNC);
+                if (b == null) continue;
+                most = Math.max(most, NudityCheck.score(c, b));
+                b.recycle();
+                if (most >= PictureLevel.threshold(c, null)) break;
+            }
+        } catch (Exception ignored) {
+        } finally {
+            try {
+                r.release();
+            } catch (Exception ignored) {
+            }
+        }
+        return most;
     }
 
     private static Bitmap load(Context c, Uri uri) {
@@ -106,13 +165,14 @@ final class PhotoWatch {
         }
     }
 
-    private static synchronized void keep(Context c, long at, String folder, float score) {
+    private static synchronized void keep(Context c, long at, String folder, float score, boolean video) {
         try {
             JSONArray list = new JSONArray(Agent.prefs(c).getString(PENDING, "[]"));
             JSONObject o = new JSONObject();
             o.put("at", at > 0 ? at : System.currentTimeMillis());
             o.put("folder", folder == null ? "" : folder);
             o.put("score", Math.round(score * 100));
+            if (video) o.put("video", true);
             list.put(o);
             JSONArray out = new JSONArray();
             for (int i = Math.max(0, list.length() - 50); i < list.length(); i++) out.put(list.get(i));

@@ -209,11 +209,89 @@ final class TlsInspection {
             }
             return rules.onRequest(r);
         }
+        public InspectProxy.Response unreachable(InspectProxy.Request r) { return closedByWifi(r); }
         public boolean rewrites(InspectProxy.Request r, String ct) { return rules.rewrites(r, ct); }
         public String pictureSettings(InspectProxy.Request r) { return rules.pictureSettings(r); }
         public boolean wantsIdentity(InspectProxy.Request r) { return rules.wantsIdentity(r); }
         public byte[] rewrite(InspectProxy.Request r, byte[] body) { return rules.rewrite(r, body); }
     };
+
+    /**
+     * A page that would not open: was it the filter of the Wi-Fi itself? It sends the browser to its own page with a certificate that is not the
+     * site's, so nothing opens. Told by that certificate, or by the name of the block page when the network is asked where the site is (it does not
+     * always give one); only those known to be a filter's count (WifiBlock). Null: not that.
+     */
+    private static InspectProxy.Response closedByWifi(InspectProxy.Request r) {
+        Context c = appContext;
+        String dest = r.headers.get("Sec-Fetch-Dest"), accept = r.headers.get("Accept");
+        boolean page = dest != null ? dest.equals("document") : accept != null && accept.startsWith("text/html");
+        if (c == null || !page || android.os.Build.VERSION.SDK_INT < 29) return null;
+        try {
+            boolean wifi = filterCertificate(r.host);
+            java.util.concurrent.CompletableFuture<byte[]> said = new java.util.concurrent.CompletableFuture<>();
+            if (!wifi) android.net.DnsResolver.getInstance().rawQuery(null, r.host, android.net.DnsResolver.CLASS_IN, android.net.DnsResolver.TYPE_A,
+                    android.net.DnsResolver.FLAG_EMPTY, Runnable::run, null, new android.net.DnsResolver.Callback<byte[]>() {
+                        @Override
+                        public void onAnswer(byte[] answer, int code) {
+                            said.complete(answer);
+                        }
+
+                        @Override
+                        public void onError(android.net.DnsResolver.DnsException e) {
+                            said.completeExceptionally(e);
+                        }
+                    });
+            if (!wifi && !com.familymdm.agent.sitepolicy.WifiBlock.in(said.get(4, java.util.concurrent.TimeUnit.SECONDS))) return null;
+            String pkg = askingApp(r);
+            int uid = -1;
+            try {
+                if (pkg != null) uid = c.getPackageManager().getPackageUid(pkg, 0);
+            } catch (android.content.pm.PackageManager.NameNotFoundException gone) {
+                // listed without the app
+            }
+            TrafficLog.byWifi(c, r.host, uid, uid < 0 ? "" : owners(c).labelFor(uid));
+            return InspectProxy.Response.html(502, com.familymdm.agent.sitepolicy.BlockedPage.html("The Wi-Fi blocked this site",
+                    new String[]{r.host, "This was the Wi-Fi's own filter, not LockGuard."}, "<a class='b o' href='javascript:history.back()'>Back</a>"));
+        } catch (Exception e) {
+            return null;
+        }
+    }
+
+    /** Looks at the certificate shown for this site. It is only read: the connection is always given up, nothing is ever sent over it. */
+    private static boolean filterCertificate(String host) {
+        final boolean[] filter = new boolean[1];
+        javax.net.ssl.X509TrustManager look = new javax.net.ssl.X509TrustManager() {
+            @Override
+            public void checkClientTrusted(java.security.cert.X509Certificate[] chain, String type) throws java.security.cert.CertificateException {
+                throw new java.security.cert.CertificateException("only looking");
+            }
+
+            @Override
+            public void checkServerTrusted(java.security.cert.X509Certificate[] chain, String type) throws java.security.cert.CertificateException {
+                for (java.security.cert.X509Certificate x : chain) {
+                    String names = x.getSubjectX500Principal().getName() + " / " + x.getIssuerX500Principal().getName();
+                    android.util.Log.d("MdmInspect", host + " shows " + names);
+                    if (com.familymdm.agent.sitepolicy.WifiBlock.cert(names)) filter[0] = true;
+                }
+                throw new java.security.cert.CertificateException("only looking");
+            }
+
+            @Override
+            public java.security.cert.X509Certificate[] getAcceptedIssuers() {
+                return new java.security.cert.X509Certificate[0];
+            }
+        };
+        try (java.net.Socket raw = new java.net.Socket()) {
+            raw.connect(new java.net.InetSocketAddress(host, 443), 4000);
+            raw.setSoTimeout(4000);
+            javax.net.ssl.SSLContext ctx = javax.net.ssl.SSLContext.getInstance("TLS");
+            ctx.init(null, new javax.net.ssl.TrustManager[]{look}, null);
+            ((javax.net.ssl.SSLSocket) ctx.getSocketFactory().createSocket(raw, host, 443, false)).startHandshake();
+        } catch (Exception always) {
+            // refused by the look above, or the site is really down
+        }
+        return filter[0];
+    }
 
     /**
      * The site rules the phone's VPN filter checks by name, checked here too: browsers that go through Inspection connect via this proxy, which
