@@ -1480,6 +1480,8 @@ export function normalizeConfig(input) {
     noteImages: c.noteImages === true, // take a notification with a nude picture away (needs notification access, so only when chosen)
     privateAlerts: c.privateAlerts === true, // a card number, address, password... written in a chat: say which kind
     closedWords: typeof c.closedWords === "string" ? c.closedWords.replace(/\s+/g, " ").trim().slice(0, 190) : "", // what Android's "Action not allowed" box says; empty: LockGuard's own words
+    coreWords: typeof c.coreWords === "string" ? c.coreWords.replace(/\s+/g, " ").trim().slice(0, 190) : "", // the same for the locks that keep LockGuard working (VPN, factory reset...)
+    infoLink: typeof c.infoLink === "string" && /^https:\/\/[^\s/]+\.[^\s]+$/.test(c.infoLink.trim()) ? c.infoLink.trim().slice(0, 300) : "", // "More info" on those pages
     phoneBackup: c.phoneBackup !== false, // Android switches Google's backup off on a managed phone; LockGuard switches it on again
     usbChargeOnly: c.usbChargeOnly === true, // the USB port charges and nothing else (Android 12+)
     // Web pages inside apps: "off", "tabs" (the browser page an app opens over itself), "all" (also pages built into apps).
@@ -1926,7 +1928,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   if (cfg.noteImages) out.noteImages = true;
   if (cfg.privateAlerts) out.privateAlerts = true;
   if (!cfg.phoneBackup) out.phoneBackup = false;
-  if (cfg.closedWords) out.closedWords = cfg.closedWords;
+  for (const k of ["closedWords", "coreWords", "infoLink"]) if (cfg[k]) out[k] = cfg[k];
   if (cfg.usbChargeOnly) out.usbChargeOnly = true;
   out.inAppBrowsers = cfg.inAppBrowsers;
   out.blockWaStatus = cfg.blockWaStatus;
@@ -2077,6 +2079,8 @@ export function summarizeConfigChange(before, after) {
   if (!!before.noteImages !== !!after.noteImages) lines.push("Notifications with a nude picture: " + (after.noteImages ? "taken away" : "left alone"));
   if (!!before.privateAlerts !== !!after.privateAlerts) lines.push("Alert when private details are written: " + (after.privateAlerts ? "on" : "off"));
   if ((before.closedWords || "") !== (after.closedWords || "")) lines.push("Words on closed settings: " + (after.closedWords ? '"' + after.closedWords + '"' : "LockGuard's own"));
+  if ((before.coreWords || "") !== (after.coreWords || "")) lines.push("Words on protection locks: " + (after.coreWords ? '"' + after.coreWords + '"' : "LockGuard's own"));
+  if ((before.infoLink || "") !== (after.infoLink || "")) lines.push("More info link: " + (after.infoLink || "LockGuard's own page"));
   if ((before.phoneBackup !== false) !== (after.phoneBackup !== false)) lines.push("Google backup: " + (after.phoneBackup !== false ? "allowed" : "off"));
   if (!!before.usbChargeOnly !== !!after.usbChargeOnly) lines.push("USB port: " + (after.usbChargeOnly ? "only charges" : "works normally"));
   if (!!before.nudityAlerts !== !!after.nudityAlerts) lines.push("Photo alerts: " + (after.nudityAlerts ? "on" : "off"));

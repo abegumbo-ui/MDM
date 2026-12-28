@@ -92,7 +92,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         return c;
     }
 
-    private long a11yPollUntil, a11yBackAt, a11yLoggedAt;
+    private long a11yPollUntil, a11yLoggedAt;
     // ---------- the switch of the Discover panel itself ----------
 
     private static final String HOME_APP = "com.sec.android.app.launcher";
@@ -213,6 +213,56 @@ public class BlockAccessibilityService extends AccessibilityService {
         return l == null || l.isEmpty() ? null : l.get(0);
     }
 
+    private long outAt, leftAt;
+    private String leftPkg = "";
+
+    /**
+     * Out of a page that must not be used, for good. Pressing Home alone left the page standing behind the home screen: opened again from the recent
+     * apps it was there at once, and quick enough its button could be pressed ("Reset accessibility settings", S25, 2026-12-28). So: a sheet that
+     * takes every tap, and all windows of the app are thrown away (Android does that with an app that is suspended, the recent apps included; a
+     * page can stand in a second window, so starting one of them over is not enough). Where that is not possible: back, and started over.
+     */
+    static void outOf(String pkg) {
+        final BlockAccessibilityService s = instance;
+        if (s == null || now0() - s.outAt < 900) return; // on its way out already
+        s.outAt = now0();
+        s.coverNow();
+        if (suspendBriefly(s, pkg, 700)) {
+            s.lastHomeAt = now0();
+            s.performGlobalAction(GLOBAL_ACTION_HOME);
+            s.main.removeCallbacks(s.uncover);
+            s.main.postDelayed(s.uncover, 750);
+            return;
+        }
+        s.performGlobalAction(GLOBAL_ACTION_BACK);
+        s.main.postDelayed(() -> {
+            try {
+                android.content.Intent first = s.getPackageManager().getLaunchIntentForPackage(pkg); // what its icon opens: the window that is in the recent apps
+                if (first == null && "com.android.settings".equals(pkg)) first = new android.content.Intent(android.provider.Settings.ACTION_SETTINGS).setPackage(pkg);
+                if (first != null) s.startActivity(first.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK | android.content.Intent.FLAG_ACTIVITY_CLEAR_TASK
+                        | android.content.Intent.FLAG_ACTIVITY_NO_ANIMATION));
+            } catch (Exception e) {
+                android.util.Log.w("LockGuard", "start over " + pkg + ": " + e);
+            }
+            s.lastHomeAt = now0();
+            s.performGlobalAction(GLOBAL_ACTION_HOME);
+            s.main.removeCallbacks(s.uncover);
+            s.main.postDelayed(s.uncover, 600);
+        }, 150);
+    }
+
+    /** One step back out of a closed screen of an app that may be used otherwise. Is it there again right after, the app starts over. */
+    static void stepOut(String pkg) {
+        final BlockAccessibilityService s = instance;
+        if (s == null) return;
+        long n = now0();
+        boolean again = pkg.equals(s.leftPkg) && n - s.leftAt < 4000 && n - s.leftAt > 500;
+        s.leftPkg = pkg;
+        s.leftAt = n;
+        if (again) outOf(pkg);
+        else s.performGlobalAction(GLOBAL_ACTION_BACK);
+    }
+
     private boolean a11yPolling;
 
     /**
@@ -238,9 +288,9 @@ public class BlockAccessibilityService extends AccessibilityService {
                     a11yPolling = false;
                     return;
                 }
+                PartBlocker.lookAtSettings(BlockAccessibilityService.this); // the other protected pages too: their words can come after the last event
                 if (isOwnAccessibilityPage()) {
-                    performGlobalAction(n - a11yBackAt < 1200 ? GLOBAL_ACTION_HOME : GLOBAL_ACTION_BACK);
-                    a11yBackAt = n;
+                    outOf("com.android.settings");
                     a11yPollUntil = Math.max(a11yPollUntil, n + 1500);
                     if (n - a11yLoggedAt > 5000) {
                         a11yLoggedAt = n;
@@ -669,16 +719,23 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     /** Suspends an app for 1.5 s (closes all its screens), remembered so a restart in between lifts it too. */
     static void suspendBriefly(Context c, String pkg) {
+        suspendBriefly(c, pkg, 1500);
+    }
+
+    /** The same for a time of choice. False when Android did not do it (not the device owner, or an app it never suspends). */
+    static boolean suspendBriefly(Context c, String pkg, long ms) {
         final Context app = c.getApplicationContext();
         try {
             android.app.admin.DevicePolicyManager dpm = Agent.dpm(app);
-            if (!dpm.isDeviceOwnerApp(app.getPackageName())) return;
+            if (!dpm.isDeviceOwnerApp(app.getPackageName())) return false;
             java.util.Set<String> held = Agent.getSet(app, "briefSuspend");
             held.add(pkg);
             Agent.putSet(app, "briefSuspend", held);
-            dpm.setPackagesSuspended(Agent.admin(app), new String[]{pkg}, true);
-            new Handler(Looper.getMainLooper()).postDelayed(() -> liftBriefSuspensions(app), 1500);
-        } catch (Exception ignored) {
+            String[] refused = dpm.setPackagesSuspended(Agent.admin(app), new String[]{pkg}, true);
+            new Handler(Looper.getMainLooper()).postDelayed(() -> liftBriefSuspensions(app), ms);
+            return refused == null || refused.length == 0;
+        } catch (Exception e) {
+            return false;
         }
     }
 
@@ -818,7 +875,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (root != null) collectText(root, sb, 0);
         } catch (Exception ignored) {
         }
-        String text = sb.toString();
+        String text = sb.toString().replace(ManagedPhone.words(this), " "); // the parent's own words may name an app
         if (now0() - lastClickAt < 3000 && lastLockedTap != null) return lastLockedTap;
         // A press on a widget (Google's search bar) says which app it belongs to, not its name.
         if (now0() - lastClickAt < 3000 && lastClickPkg != null && Agent.getSet(this, "heldSuspend").contains(lastClickPkg)) return lastClickPkg;
@@ -847,6 +904,53 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName)) return true;
         // From the home screen: a locked app's shortcut or widget, unless what was pressed there was "Uninstall" (that is locked too, but no app).
         return now0() - lastClickAt < 3000 && lastClickText != null && !lastClickText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*\\b(uninstall|disable|remove|app info)\\b.*");
+    }
+
+    private long settingBoxAt;
+
+    /** A page of Android's Settings, not the box over it. */
+    private static boolean settingsPage(String cls) {
+        return cls != null && cls.startsWith("com.android.settings") && !cls.contains("ActionDisabled") && !cls.endsWith("Dialog");
+    }
+
+    /**
+     * Android's box about a closed setting: our page over it, which can say what Android can't (ClosedSettingActivity). Known by the words in it, which
+     * are the ones LockGuard gave Android itself (ManagedPhone.words). False when it is something else.
+     */
+    private boolean settingBox(AccessibilityEvent event) {
+        if (EmergencyUnlock.isActive(this) || SelfSetup.released) return false;
+        StringBuilder sb = new StringBuilder();
+        for (CharSequence cs : event.getText()) sb.append(cs).append(' ');
+        String ours = ManagedPhone.words(this);
+        if (sb.indexOf(ours) < 0) {
+            try {
+                AccessibilityNodeInfo root = getRootInActiveWindow();
+                if (root != null) collectText(root, sb, 0);
+            } catch (Exception ignored) {
+            }
+            if (sb.indexOf(ours) < 0) return false;
+        }
+        long now = now0();
+        if (now - ClosedSettingActivity.leftAt < 1500 || now - settingBoxAt < 700) return true; // being put away, or our page is on its way
+        settingBoxAt = now;
+        // Which page: this window's own name, else the one Android says came up last. The box can be there before the page itself was noticed,
+        // so what LockGuard noted last (maybe another page) counts only when neither of the two is a page.
+        String cls = String.valueOf(event.getClassName()), screen = null, title = null;
+        if (settingsPage(cls)) {
+            screen = cls;
+            title = event.getText().isEmpty() ? null : String.valueOf(event.getText().get(0));
+        } else {
+            String last = Protection.lastScreen(this, "com.android.settings");
+            if (settingsPage(last)) screen = last;
+        }
+        if ((screen == null || screen.endsWith("SubSettings")) && title == null && "com.android.settings".equals(PartBlocker.currentScreenPkg)) {
+            if (screen == null) screen = PartBlocker.currentScreen;
+            title = PartBlocker.currentTitle;
+        }
+        com.familymdm.agent.sitepolicy.ClosedSettings.What w = com.familymdm.agent.sitepolicy.ClosedSettings.of(now - lastClickAt < 3000 ? lastClickText : null, screen, title);
+        Agent.addEvent(this, "restriction", "Tried to open a closed setting: " + w.name);
+        ClosedSettingActivity.show(this, w.key);
+        return true;
     }
 
     /** The app that was in front before Android's box, and the one the last press was in. */
@@ -906,6 +1010,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (feedDragged(pkg)) return;
         if (HOME_APP.equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && clsCs != null) watchMediaPage(clsCs.toString());
         // The icon just tapped (the home screen says which): Samsung's "Action not allowed" box may not name the app.
+        // A protected page of Settings: closed on the tap that opens it, or on its title, before it can be read. Reading it took up to a second,
+        // and quick taps got as far as its last button (A16, 2026-12-28).
+        if ("com.android.settings".equals(pkg) && (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED || event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED)
+                && PartBlocker.closesByTitle(this, event)) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED) {
             StringBuilder cl = new StringBuilder();
             for (CharSequence cs : event.getText()) cl.append(cs).append(' ');
@@ -954,7 +1062,10 @@ public class BlockAccessibilityService extends AccessibilityService {
                 return;
             }
             // Opened without a tap on its icon (a link, a notification), and the box does not say which app it is: LockGuard's page for "this app".
-            if (!lockedByUs(event)) return;
+            if (!lockedByUs(event)) {
+                settingBox(event);
+                return;
+            }
             boolean byItself = lastClickAt == 0 || now0() - lastClickAt > 3000;
             if (now0() - lastFrozenEvent > 3000) Agent.addEvent(this, "restriction", byItself
                     ? "Something tried to open a locked app by itself while " + frontBefore + " was open (the assistant is " + AssistKey.owner(this) + "): stopped, nothing shown"
@@ -969,6 +1080,8 @@ public class BlockAccessibilityService extends AccessibilityService {
             pageOverBox(null);
             return;
         }
+        // The same box as part of a page of Settings (the VPN page): no screen of its own.
+        if ("com.android.settings".equals(pkg) && event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && settingBox(event)) return;
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED && !Protection.isOverlayPackage(pkg)) {
             frontBefore = pkg;
             boxInFront = false; // another screen came in its place
@@ -1073,7 +1186,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             boolean off = EmergencyUnlock.isActive(this); // "all restrictions off": nothing is closed, searches are still noted
             boolean byTitle = !off && !title.isEmpty() && PartBlocker.blockedTitles(this).contains(pkg + "|" + title);
             if (!off && (byTitle || (AppBlocklist.list(this).contains(component) && !AppBlocklist.isPaused(this, component)))) {
-                performGlobalAction(GLOBAL_ACTION_BACK);
+                stepOut(pkg);
                 Agent.addEvent(this, "restriction", "Blocked screen opened (" + (byTitle ? title : component) + ") -- backed out instantly");
                 if (now - lastNoteAt > 3000) {
                     lastNoteAt = now;
@@ -1083,7 +1196,7 @@ public class BlockAccessibilityService extends AccessibilityService {
                 return;
             }
             if (!off && InAppRules.whatsAppBlocks(pkg, clsCs.toString(), Protection.waStatus(this), Protection.waChannels(this))) {
-                performGlobalAction(GLOBAL_ACTION_BACK);
+                stepOut(pkg);
                 if (now - lastNoteAt > 60000) {
                     lastNoteAt = now;
                     Agent.addEvent(this, "restriction", "Closed WhatsApp " + (clsCs.toString().toLowerCase().contains("newsletter") ? "Channels" : "Status"));
