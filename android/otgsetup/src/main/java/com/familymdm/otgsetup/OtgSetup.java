@@ -130,21 +130,48 @@ final class OtgSetup {
     }
 
     private String ownerAnswer = "";
+    /** Set by makeOwner() when it asked the person to remove the Samsung account and they did. */
+    boolean samsungAccountRemoved;
+
+    /**
+     * Tells Android that first-time setup is not finished, sets the owner, then puts the flag back.
+     * On many phones this bypasses the "accounts exist" check entirely, including Samsung accounts.
+     */
+    private boolean setOwnerViaSetupTrick() throws Exception {
+        String before = shell("settings get global device_provisioned").trim();
+        try {
+            shell("settings put global device_provisioned 0");
+            Thread.sleep(500);
+            if (setOwner()) return true;
+        } finally {
+            shell("settings put global device_provisioned 1");
+        }
+        return false;
+    }
 
     private boolean makeOwner() throws Exception {
         log.line("Making Family MDM the manager of that phone...");
         if (setOwner()) return true;
         if (ownerAnswer.toLowerCase().contains("already an admin")) {
-            // Android noted at an earlier try that this app is not a test-only one and never looks again; only the app can drop that.
             log.line("An earlier try left the app half registered. Clearing that and trying again...");
             shell("am start -n " + PACKAGE + "/.MainActivity --ez dropAdmin true");
             Thread.sleep(4000);
             if (setOwner()) return true;
         }
-        String said = ownerAnswer.toLowerCase();
-        log.line(said.contains("account")
-                ? "PROBLEM: that phone will not hand over management because of an account on it. Remove its accounts (Settings > Accounts), run this again, and add them back afterwards."
-                : "PROBLEM: that phone would not make Family MDM its manager. What it answered is in the details.");
+        // The setup trick: tell Android first-time setup isn't done, which bypasses the account check on many phones.
+        log.line("Trying the setup bypass...");
+        if (setOwnerViaSetupTrick()) return true;
+        // If accounts are still the problem, ask the person to remove Samsung account as a last resort.
+        if (ownerAnswer.toLowerCase().contains("account")) {
+            if (Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG)) {
+                if (!waitForSamsungAccountGone()) return false;
+                samsungAccountRemoved = true;
+                if (setOwner()) return true;
+            }
+            log.line("PROBLEM: that phone will not hand over management because of an account on it. Remove its accounts (Settings > Accounts), run this again, and add them back afterwards.");
+        } else {
+            log.line("PROBLEM: that phone would not make Family MDM its manager. What it answered is in the details.");
+        }
         return false;
     }
 
@@ -338,8 +365,7 @@ final class OtgSetup {
             String r = shell("dpm remove-active-admin " + owner + "/.AdminReceiver 2>&1; dpm remove-active-admin " + owner + "/.DeviceAdminReceiver 2>&1").trim();
             log.line("  " + (r.isEmpty() ? "(no output)" : r));
         }
-        // On Android 12+, the setup trick can override a stale owner
-        if (sdk >= 31) return true; // let setOwnerViaSetupTrick handle it
+        if (sdk >= 31) return true; // makeOwner's setup trick can override a stale owner
         // On older Android, check if the owner is actually gone now
         String check = Parse.deviceOwner(shell("dumpsys device_policy"));
         if (check.isEmpty() || check.equals(PACKAGE)) return true;
@@ -397,14 +423,11 @@ final class OtgSetup {
                 log.line("OK  That phone has a single user.");
             }
 
-            boolean samsung = !ownerIsUs && Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG), samsungRemoved = false;
-            if (samsung && dryRun) log.line("NOTE: that phone has a Samsung account. It has to be removed during the setup, and can be added back at the end.");
-            if (samsung && !dryRun) {
-                if (!waitForSamsungAccountGone()) return false;
-                samsungRemoved = true;
-            }
+            samsungAccountRemoved = false;
 
             if (dryRun) {
+                boolean samsung = !ownerIsUs && Parse.accountTypes(shell("dumpsys account")).contains(SAMSUNG);
+                if (samsung) log.line("NOTE: that phone has a Samsung account. The setup will try to work around it; if that fails, it asks to remove it temporarily.");
                 log.line("Only checking: the app would be installed" + (ownerIsUs ? " (already there)" : "") + ", " + (ownerIsUs ? "" : "made the manager, ") + "and started.");
                 log.line("Nothing was changed on that phone.");
                 return true;
@@ -472,7 +495,7 @@ final class OtgSetup {
             shell("am start -n " + PACKAGE + "/.MainActivity" + extras);
             log.line("OK  The app was started on that phone.");
             log.line("DONE. The other phone is set up. If you typed a code it joins the dashboard on its own; otherwise open the app there and enter the code.");
-            if (samsungRemoved) {
+            if (samsungAccountRemoved) {
                 shell("am start -a android.settings.ADD_ACCOUNT_SETTINGS --esa account_types " + SAMSUNG);
                 log.line("Last step: sign in to the Samsung account again on that phone. Its sign-in screen is open there.");
             }
