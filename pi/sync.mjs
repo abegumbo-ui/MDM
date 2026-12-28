@@ -73,7 +73,11 @@ export function mergePhoneRecords(piText, cfText, lastCopied) {
   // settings are merged key by key (Cloudflare's changes on top of this Pi's). Seen 2026-12-04: after a Pi restart the old
   // "everything from Cloudflare" rule undid an app allowed on the Pi a minute before, and the phone hid the app again.
   if (lastCopied && typeof lastCopied === 'object' && lastCopied.real) {
-    const base = lastCopied.real;
+    // A copy that was under way when this Pi restarted: Cloudflare may have it although this Pi never noted that it arrived. What Cloudflare holds is
+    // then this Pi's own older change, not a change made there (seen 2026-12-27: a plan chosen right after an update went back to the one before it).
+    const under = lastCopied.sending;
+    const base = under && JSON.stringify(under.config) === JSON.stringify(c.config) ? under : lastCopied.real;
+    const mineNewer = (Number(p.cfgAt) || 0) > (Number(c.cfgAt) || 0);
     const routine = (Number(p.lastSeen) || 0) >= (Number(c.lastSeen) || 0) ? p : c;
     const out = { ...routine };
     for (const f of REAL_FIELDS) {
@@ -81,7 +85,8 @@ export function mergePhoneRecords(piText, cfText, lastCopied) {
       let v;
       if (cv === b || cv === pv) v = p[f]; // Cloudflare did not change it (or both agree)
       else if (pv === b) v = c[f]; // only Cloudflare changed it
-      else if (f === 'config' && p[f] && c[f] && typeof p[f] === 'object' && typeof c[f] === 'object') v = applyMergePatch(p[f], diffPatch(base[f] || {}, c[f]));
+      else if (f === 'config' && p[f] && c[f] && typeof p[f] === 'object' && typeof c[f] === 'object') v = mineNewer ? applyMergePatch(c[f], diffPatch(base[f] || {}, p[f])) : applyMergePatch(p[f], diffPatch(base[f] || {}, c[f])); // the newer change on top
+      else if (f === 'cfgAt') v = Math.max(Number(p[f]) || 0, Number(c[f]) || 0);
       else v = c[f]; // both changed something that cannot be merged: Cloudflare's, as before
       if (v === undefined) delete out[f]; else out[f] = v;
     }
@@ -122,12 +127,12 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
     for (const [k, v] of list) if (v && typeof v === 'object') copied.set(k, v);
   } catch { /* start without it */ }
   let copiedTimer = null;
+  const writeCopied = () => kv.put('repl:copied', JSON.stringify([...copied].filter(([k]) => isPhoneKey(k)))).catch(() => {});
   function saveCopied() {
     if (copiedTimer) return;
     copiedTimer = setTimeout(() => {
       copiedTimer = null;
-      const list = [...copied].filter(([k]) => isPhoneKey(k)).map(([k, v]) => [k, v]);
-      kv.put('repl:copied', JSON.stringify(list)).catch(() => {});
+      writeCopied();
     }, 2000);
     if (copiedTimer.unref) copiedTimer.unref();
   }
@@ -283,6 +288,13 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
         if (rec) { if (worthSending(k, rec)) puts.push({ k, r: rec }); }
         else deletes.push(k);
       }
+      // Noted before it is sent: a restart in the middle must not take this for a change made on Cloudflare (see mergePhoneRecords).
+      let phones = false;
+      for (const p of puts) {
+        if (!isPhoneKey(p.k) || !p.r || p.r.t !== 's') continue;
+        try { copied.set(p.k, { ...(copied.get(p.k) || { at: 0 }), sending: realOf(JSON.parse(p.r.v)) }); phones = true; } catch { /* not a record */ }
+      }
+      if (phones) await writeCopied();
       let sent = 0;
       for (let i = 0; i < puts.length || (i === 0 && deletes.length); i += BATCH) {
         const body = { puts: puts.slice(i, i + BATCH), deletes: i === 0 ? deletes.slice(0, BATCH) : [] };
@@ -353,6 +365,7 @@ export function startReplication({ kv, vars, log = () => {}, intervalMs = 30 * 6
     stop() {
       clearInterval(timer);
       if (soon) clearTimeout(soon);
+      if (copiedTimer) { clearTimeout(copiedTimer); copiedTimer = null; writeCopied(); }
       if (usageTimer) { clearTimeout(usageTimer); usageTimer = null; try { kv.put('repl:usage', JSON.stringify(usage)).catch(() => {}); } catch { /* closing */ } }
     },
     flush, importAll, first, dirty, status,

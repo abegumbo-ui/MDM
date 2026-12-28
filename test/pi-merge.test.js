@@ -34,3 +34,25 @@ test("nothing known about the last copy: the Pi (main server) keeps its settings
   assert.equal(out.config.apps["com.x"].mode, "allow");
   assert.deepEqual(out.events, ["e"]);
 });
+
+test("a copy that was under way when the Pi restarted is not taken for a change made on Cloudflare", async () => {
+  const { startReplication } = await import("../pi/sync.mjs");
+  const before = { id: "1", lastSeen: 1, cfgAt: 1, config: { plan: "apps", store: true } }, calls = { ...before, cfgAt: 2, config: { plan: "calls", store: false } }, strict = { ...before, lastSeen: 9, cfgAt: 3, config: { plan: "strict", store: true } };
+  const last = { real: { ...before }, sending: { ...calls } };
+  assert.deepEqual(JSON.parse(mergePhoneRecords(JSON.stringify(strict), JSON.stringify(calls), last)).config, strict.config, "what the parent chose after the restart stays");
+  assert.equal(JSON.parse(mergePhoneRecords(JSON.stringify(strict), JSON.stringify(calls), { real: before })).config.plan, "strict", "without that note: the newer of two changes wins");
+  const onCf = { ...calls, cfgAt: 5, config: { plan: "calls", store: false, added: 1 } };
+  assert.equal(JSON.parse(mergePhoneRecords(JSON.stringify({ ...strict, config: calls.config, cfgAt: 2 }), JSON.stringify(onCf), last)).config.added, 1, "a real change on Cloudflare still comes back");
+  // The note is on the disk before anything is sent.
+  const map = new Map([["repl:imported", { t: "s", v: "1" }]]);
+  const kv = { map, inflate: (r) => r, async put(k, v) { map.set(k, { t: "s", v }); }, replaceAll() {} };
+  let noted = null;
+  const answer = (data) => ({ status: 200, text: async () => JSON.stringify(data) });
+  const r = startReplication({ kv, vars: { REPLICA_SECRET: "x", BACKUP_URL: "https://b.example" }, fetchFn: async (u) => { if (u.endsWith("/replicate")) noted = JSON.parse(map.get("repl:copied").v); return answer({ ok: true }); } });
+  kv.onChange("device:1", { t: "s", v: JSON.stringify(calls) });
+  await r.flush();
+  r.stop();
+  assert.deepEqual(noted[0][1].sending.config, calls.config);
+  const after = JSON.parse(map.get("repl:copied").v)[0][1];
+  assert.deepEqual([after.real.config, after.sending], [calls.config, undefined], "and closed once it arrived");
+});
