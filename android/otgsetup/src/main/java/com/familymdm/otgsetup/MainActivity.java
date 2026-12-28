@@ -82,7 +82,7 @@ public class MainActivity extends Activity {
     private volatile OtgSetup running;
     private volatile boolean busy, stopWaiting; // stopWaiting: Back was pressed while waiting for a phone to pair
     private boolean byCode; // pair with the 6 digits instead of the QR code
-    private LinearLayout qrCard, codeCard;
+    private LinearLayout qrCard, codeCard, knownCard;
     private ImageView qrView;
     private String pendingMode; // "setup", "check" or "restore", while the USB permission question is open
     /** The code typed into the notification reaches the waiting setup through here. */
@@ -504,6 +504,9 @@ public class MainActivity extends Activity {
         TextView other = null;
         if (WIFI.equals(which)) {
             byCode = false;
+            knownCard = card();
+            fillKnown();
+            body.addView(knownCard, wide(12, 0));
             qrCard = card();
             qrCard.setVisibility(View.GONE);
             qrCard.setKeepScreenOn(true);
@@ -624,6 +627,39 @@ public class MainActivity extends Activity {
         setButtons(!busy);
     }
 
+    /** The phones paired before, each with its own button: one tap connects, with nothing to scan or type. */
+    private void fillKnown() {
+        if (knownCard == null) return;
+        knownCard.removeAllViews();
+        knownCard.addView(text("Phones you connected before", 16, TEXT, true));
+        List<String[]> known = OtgSetup.knownDevices(this);
+        knownCard.addView(text(known.isEmpty() ? "None saved yet. If you already paired one, turn on Wireless debugging on it and tap below."
+                : "Turn on Wireless debugging on that phone, then tap it here to set it up. Hold to remove it from this list.", 14, MUTED, false), wide(4, 0));
+        for (String[] d : known) {
+            final String serial = d[0];
+            TextView b = quietButton(d[1], v -> startKnown(serial, d[1]));
+            b.setOnLongClickListener(v -> {
+                if (busy) return true;
+                OtgSetup.forgetDevice(this, serial);
+                fillKnown();
+                return true;
+            });
+            knownCard.addView(b, wide(10, 0));
+        }
+        TextView find = text("Look for paired phones", 14, ACCENT, true);
+        find.setPadding(0, dp(14), 0, dp(4));
+        find.setOnClickListener(v -> run("find", null));
+        knownCard.addView(find);
+    }
+
+    private void startKnown(String serial, String name) {
+        final Context app = getApplicationContext();
+        run("setup", log -> {
+            log.line("Looking for " + name + " on the Wi-Fi...");
+            return WifiLink.connectPaired(app, WifiLink.Want.serial(serial), () -> stopWaiting);
+        });
+    }
+
     private View step(int n, String s) {
         LinearLayout r = new LinearLayout(this);
         r.setPadding(0, dp(2), 0, dp(2));
@@ -689,10 +725,11 @@ public class MainActivity extends Activity {
             statusIcon.setBackground(round(ok ? GOOD : BAD, 18, 0));
             statusCard.setBackground(round(ok ? GOOD_SOFT : BAD_SOFT, 20, 0));
             statusCard.setElevation(dp(ok ? 3 : 1));
-            statusTitle.setText(ok ? ("check".equals(mode) ? "Checked: nothing was changed" : "restore".equals(mode) ? "Everything is back on" : "Done: LockGuard is set up")
+            statusTitle.setText(ok ? ("check".equals(mode) ? "Checked: nothing was changed" : "restore".equals(mode) ? "Everything is back on" : "find".equals(mode) ? "Added to the list" : "Done: LockGuard is set up")
                     : "Did not finish");
             statusTitle.setTextColor(ok ? GOOD : BAD);
             if (!ok && lastProblem != null) statusText.setText(lastProblem);
+            if (WIFI.equals(method)) fillKnown();
             reveal(statusCard);
             pageScroll.post(() -> pageScroll.smoothScrollTo(0, statusCard.getTop()));
         });
@@ -978,15 +1015,19 @@ public class MainActivity extends Activity {
         setButtons(false);
         working();
         final OtgSetup setup = new OtgSetup(this, this::log);
+        setup.remember = WIFI.equals(method);
         running = setup;
         new Thread(() -> {
             boolean ok = false;
             try {
-                if ("restore".equals(mode)) ok = setup.restore(opener);
+                if ("find".equals(mode)) ok = OtgSetup.findPaired(getApplicationContext(), () -> stopWaiting, this::log) > 0;
+                else if ("restore".equals(mode)) ok = setup.restore(opener);
                 else ok = setup.run(opener, c, s, "check".equals(mode));
+            } catch (Exception e) {
+                log("PROBLEM: " + (e.getMessage() == null ? e.toString() : e.getMessage()));
+            } finally {
                 final boolean done = ok;
                 runOnUiThread(() -> note(done ? "Finished. Open the app to see the result." : "Stopped. Open the app to see why.", false));
-            } finally {
                 running = null;
                 busy = false;
                 finished(ok, mode);

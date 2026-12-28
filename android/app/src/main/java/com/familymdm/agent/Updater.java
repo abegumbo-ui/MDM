@@ -77,21 +77,29 @@ final class Updater {
         return "downloading build " + theirs + " (was " + mine + "); the agent restarts when it is installed";
     }
 
+    /** The small first-install build has no picture checks: it always fetches the full one, whatever "automatic updates" says. */
+    static boolean slim(Context c) {
+        return c.getResources().getBoolean(R.bool.slim_build);
+    }
+
+    private static final long SLIM_CHECK_MS = 5L * 60 * 1000;
+
     /** Automatic updates are on, and this build was not just tried without success: it goes in without anybody pressing Update. */
     static boolean byItself(Context c, int build) {
         try {
-            if (!new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("autoUpdate", false)) return false;
+            if (!slim(c) && !new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("autoUpdate", false)) return false;
         } catch (Exception e) {
             return false;
         }
-        return Agent.prefs(c).getInt("selfUpdateTried", 0) != build || System.currentTimeMillis() - Agent.prefs(c).getLong("selfUpdateTriedAt", 0) > AUTO_CHECK_MS;
+        return Agent.prefs(c).getInt("selfUpdateTried", 0) != build || System.currentTimeMillis() - Agent.prefs(c).getLong("selfUpdateTriedAt", 0) > (slim(c) ? SLIM_CHECK_MS : AUTO_CHECK_MS);
     }
 
     /** With auto-update on, look for a newer build every hour. */
     static void maybeAutoUpdate(Context c, JSONObject policy) {
-        if (!policy.optBoolean("autoUpdate", false)) return;
+        boolean slim = slim(c);
+        if (!slim && !policy.optBoolean("autoUpdate", false)) return;
         long last = Agent.prefs(c).getLong("lastUpdateCheck", 0);
-        if (System.currentTimeMillis() - last < AUTO_CHECK_MS) return;
+        if (System.currentTimeMillis() - last < (slim ? SLIM_CHECK_MS : AUTO_CHECK_MS)) return;
         Agent.prefs(c).edit().putLong("lastUpdateCheck", System.currentTimeMillis()).apply();
         try {
             update(c, false);
