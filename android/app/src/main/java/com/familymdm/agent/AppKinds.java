@@ -32,7 +32,7 @@ final class AppKinds {
 
     /** Looked up before the phone also noted whether it is an AI: once more. */
     private static boolean unknown(Context c, String pkg) {
-        return !prefs(c).contains("a:" + pkg);
+        return !prefs(c).contains("ai2:" + pkg);
     }
 
     /** A new app: looked up right away, so that a closed kind closes it within seconds. */
@@ -57,7 +57,7 @@ final class AppKinds {
         for (String p : part) {
             PlayAnon.StoreApp a = got.get(p);
             e.putString("k:" + p, a == null || a.categoryId == null ? "" : a.categoryId);
-            e.putBoolean("a:" + p, a != null && AppTells.ai(a.name, a.description));
+            e.putBoolean("ai2:" + p, a != null && AppTells.ai(a.name, a.description));
         }
         e.apply();
     }
@@ -96,7 +96,7 @@ final class AppKinds {
             if (k != null && !k.isEmpty()) {
                 try {
                     e.getValue().put("k", k);
-                    if (prefs(c).getBoolean("a:" + e.getKey(), false)) e.getValue().put("a", 1);
+                    if (prefs(c).getBoolean("ai2:" + e.getKey(), prefs(c).getBoolean("a:" + e.getKey(), false))) e.getValue().put("a", 1);
                 } catch (Exception ignored) {
                 }
             }

@@ -26,6 +26,8 @@ jobs:
         with:
           gradle-version: "8.9"
       - name: Check the offline policy rules
+        env:
+          JDK_JAVAC_OPTIONS: "-sourcepath android/sitepolicy/src/main/java" # a class a rule needs is compiled along with it
         run: |
           curl -fsSL --retry 5 --retry-all-errors -o json.jar https://repo.maven.apache.org/maven2/org/json/json/20240303/json-20240303.jar
           # every script the phones inject into pages must at least parse (a stray comment once broke youtube_cover.js and left YouTube unfiltered)
@@ -84,6 +86,8 @@ jobs:
           java -cp out com.familymdm.agent.sitepolicy.AdultNameCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/AiSite.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/AiSiteCheck.java
           java -cp out com.familymdm.agent.sitepolicy.AiSiteCheck
+          javac -cp json.jar:out -d out android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/UrlsCheck.java
+          java -cp json.jar:out com.familymdm.agent.sitepolicy.UrlsCheck
           java -cp out com.familymdm.agent.sitepolicy.NameServersCheck
           javac -d out android/sitepolicy/src/main/java/com/familymdm/agent/sitepolicy/ScreenTimeRules.java android/sitepolicy/src/test/java/com/familymdm/agent/sitepolicy/ScreenTimeRulesCheck.java
           java -cp out com.familymdm.agent.sitepolicy.ScreenTimeRulesCheck

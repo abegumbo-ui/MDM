@@ -402,7 +402,7 @@ public final class InspectProxy implements Closeable {
                     host = m.group(1);
                     p = m.group(2) == null ? 80 : Integer.parseInt(m.group(2));
                 } else {
-                    java.net.URI u = new java.net.URI(target);
+                    java.net.URI u = com.familymdm.agent.sitepolicy.Urls.uri(target);
                     host = u.getHost();
                     p = u.getPort() > 0 ? u.getPort() : 80;
                     path = (u.getRawPath() == null || u.getRawPath().isEmpty() ? "/" : u.getRawPath()) + (u.getRawQuery() != null ? "?" + u.getRawQuery() : "");

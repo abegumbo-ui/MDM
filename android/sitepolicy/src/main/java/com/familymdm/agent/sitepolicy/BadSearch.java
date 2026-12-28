@@ -56,7 +56,7 @@ public final class BadSearch {
     public static String query(String url) {
         if (url == null) return null;
         try {
-            URI u = new URI(url);
+            URI u = Urls.uri(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT);
             String path = u.getPath() == null ? "" : u.getPath();
             String key = null;

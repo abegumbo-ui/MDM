@@ -51,7 +51,7 @@ public final class AiSite {
     /** A front page: only that one says what the site is. An article about ChatGPT does not make a newspaper an AI. */
     public static boolean front(String url) {
         try {
-            String p = new URI(url).getPath();
+            String p = Urls.uri(url).getPath();
             return p == null || p.isEmpty() || p.equals("/") || p.matches("/(?:[a-z]{2}(?:-[a-zA-Z]{2})?|home|index\\.html?)/?");
         } catch (Exception e) {
             return false;
@@ -62,7 +62,7 @@ public final class AiSite {
     public static boolean inside(String url) {
         if (url == null) return false;
         try {
-            URI u = new URI(url.contains("://") ? url : "https://" + url);
+            URI u = Urls.uri(url);
             String host = u.getHost() == null ? "" : u.getHost().toLowerCase(Locale.ROOT), path = u.getPath() == null ? "" : u.getPath().toLowerCase(Locale.ROOT);
             String q = u.getRawQuery() == null ? "" : "&" + u.getRawQuery().toLowerCase(Locale.ROOT) + "&";
             if (host.startsWith("www.") || host.startsWith("m.")) host = host.substring(host.indexOf('.') + 1);
