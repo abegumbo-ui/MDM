@@ -851,6 +851,11 @@ public class BlockAccessibilityService extends AccessibilityService {
 
     private long settingBoxAt;
 
+    /** A page of Android's Settings, not the box over it. */
+    private static boolean settingsPage(String cls) {
+        return cls != null && cls.startsWith("com.android.settings") && !cls.contains("ActionDisabled") && !cls.endsWith("Dialog");
+    }
+
     /**
      * Android's box about a closed setting: our page over it, which can say what Android can't (ClosedSettingActivity). Known by the words in it, which
      * are the ones LockGuard gave Android itself (ManagedPhone.words). False when it is something else.
@@ -871,10 +876,21 @@ public class BlockAccessibilityService extends AccessibilityService {
         long now = now0();
         if (now - ClosedSettingActivity.leftAt < 1500 || now - settingBoxAt < 700) return true; // being put away, or our page is on its way
         settingBoxAt = now;
-        String screen = PartBlocker.currentScreen, title = PartBlocker.currentTitle;
-        boolean here = "com.android.settings".equals(PartBlocker.currentScreenPkg);
-        com.familymdm.agent.sitepolicy.ClosedSettings.What w = com.familymdm.agent.sitepolicy.ClosedSettings.of(
-                now - lastClickAt < 3000 ? lastClickText : null, here ? screen : null, here ? title : null);
+        // Which page: this window's own name, else the one Android says came up last. The box can be there before the page itself was noticed,
+        // so what LockGuard noted last (maybe another page) counts only when neither of the two is a page.
+        String cls = String.valueOf(event.getClassName()), screen = null, title = null;
+        if (settingsPage(cls)) {
+            screen = cls;
+            title = event.getText().isEmpty() ? null : String.valueOf(event.getText().get(0));
+        } else {
+            String last = Protection.lastScreen(this, "com.android.settings");
+            if (settingsPage(last)) screen = last;
+        }
+        if ((screen == null || screen.endsWith("SubSettings")) && title == null && "com.android.settings".equals(PartBlocker.currentScreenPkg)) {
+            if (screen == null) screen = PartBlocker.currentScreen;
+            title = PartBlocker.currentTitle;
+        }
+        com.familymdm.agent.sitepolicy.ClosedSettings.What w = com.familymdm.agent.sitepolicy.ClosedSettings.of(now - lastClickAt < 3000 ? lastClickText : null, screen, title);
         Agent.addEvent(this, "restriction", "Tried to open a closed setting: " + w.name);
         ClosedSettingActivity.show(this, w.key);
         return true;

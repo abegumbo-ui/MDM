@@ -195,7 +195,7 @@ final class AskBox extends LinearLayout {
     /** It goes to the parent as a message: only they can change it, on the dashboard. */
     static AskBox setting(Activity a, String name, java.util.function.Consumer<String> send, Runnable changed) {
         AskBox b = new AskBox(a, changed);
-        b.head(Ui.badge(a, R.drawable.ic_lock_tile, "setting"), "Ask about " + name);
+        b.head(Ui.badge(a, R.drawable.ic_lock_tile, "setting"), "Ask about " + (name.startsWith("This ") ? "this setting" : name));
         final EditText why = b.why();
         b.send("Send", () -> {
             send.accept(why.getText().toString().trim());
