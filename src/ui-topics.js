@@ -56,6 +56,7 @@ const TOPICS=[
  ['apps','play','play','Google Play Store','apps','get','Keep it closed, or open it for a while',function(m,d){renderStore(m,d)}],
  ['apps','store','apps','LockGuard’s app store','apps','appstore','A store with only what you allow'],
  ['apps','files','doc','Apps not from a store','apps','rules',function(c){return c.fileAppsOpen?'They go online by themselves':'No internet until you say so'},function(m,d){renderFileApps(m,d)}],
+ ['apps','chatai','message','AI inside chat apps','apps','rules',function(c){return chatAiNow(c)?'Closed':'Allowed'},function(m,d){renderChatAi(m,d)}],
  ['apps','whatsapp','message','WhatsApp','apps','rules','Status and Channels',function(m,d){renderWhatsApp(m,d)}],
  ['apps','side','device','Side button','apps','rules',function(c){return c.assistKey==='off'?'Does nothing':c.assistKey==='gemini'?'Always Gemini':'The phone’s own assistant'},function(m,d){renderAssistKey(m,d)}],
  ['apps','perms','key','Give an app every permission','apps','get','Nothing to tap on the phone',function(m,d){renderGivePermissions(m,d)}],

@@ -57,6 +57,15 @@ final class HeldInstalls {
 
     /** Copies the file in and notes what it is. Returns the held entry ({id, pkg, label, version, from}). */
     static JSONObject hold(Context c, Uri uri, String fromPkg) throws Exception {
+        return hold(c, uri, fromPkg, null);
+    }
+
+    static JSONObject hold(Context c, Uri uri, String fromPkg, Installer.Progress progress) throws Exception {
+        long size = -1;
+        try (android.content.res.AssetFileDescriptor d = c.getContentResolver().openAssetFileDescriptor(uri, "r")) {
+            if (d != null) size = d.getLength();
+        } catch (Exception ignored) { // only for the bar
+        }
         String id = Long.toString(System.currentTimeMillis(), 36) + Integer.toString((int) (Math.random() * 1296), 36);
         File f = new File(dir(c), id + ".apk");
         long total = 0;
@@ -67,6 +76,7 @@ final class HeldInstalls {
                 total += n;
                 if (total > MAX_BYTES) throw new Exception("the file is too big");
                 out.write(buf, 0, n);
+                if (progress != null) progress.at(total, size);
             }
         } catch (Exception e) {
             f.delete();
@@ -152,13 +162,17 @@ final class HeldInstalls {
 
     /** Installs a held file (approved from the dashboard, or with a one-time code). */
     static String install(Context c, String id) throws Exception {
+        return install(c, id, null, null);
+    }
+
+    static String install(Context c, String id, java.util.function.IntConsumer session, Installer.Progress progress) throws Exception {
         JSONObject o = find(c, id);
         File f = new File(dir(c), id + ".apk");
         if (o == null || !f.exists()) return "that app file is no longer on the phone";
         String msg;
         AppOrigin.held(c, o.optString("pkg")); // a yes to a file somebody opened here does not say where the file came from
         try (InputStream in = new FileInputStream(f)) {
-            msg = Installer.installFromStream(c, in, "held");
+            msg = Installer.installFromStream(c, in, "held", f.length(), session, progress);
         }
         drop(c, id);
         Agent.addEvent(c, "install", "Installing " + describe(o) + (AppFiles.SELF.equals(AppFiles.mode(c)) ? "" : " (approved)"));

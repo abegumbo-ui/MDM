@@ -653,20 +653,7 @@ public class UserActivity extends Screen {
                         toast(err);
                         return;
                     }
-                    toast("Installing...");
-                    new Thread(() -> {
-                        String msg;
-                        try {
-                            msg = HeldInstalls.install(this, id);
-                        } catch (Exception e) {
-                            msg = "Install failed: " + e.getMessage();
-                        }
-                        final String shown = msg;
-                        runOnUiThread(() -> {
-                            toast(shown);
-                            build();
-                        });
-                    }).start();
+                    InstallingActivity.held(this, id);
                 });
             }
             return;

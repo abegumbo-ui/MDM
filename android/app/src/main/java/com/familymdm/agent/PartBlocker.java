@@ -64,7 +64,7 @@ final class PartBlocker {
 
     private static boolean anyFor(Context c, String pkg) {
         for (JSONObject r : rules(c)) if (pkg.equals(r.optString("pkg"))) return true;
-        return false;
+        return Protection.chatAi(c, pkg);
     }
 
     static boolean matches(JSONObject r, AccessibilityNodeInfo n) {
@@ -117,9 +117,23 @@ final class PartBlocker {
         int seen = 0;
         List<JSONObject> mine = new ArrayList<>();
         for (JSONObject r : rules(s)) if (pkg.equals(r.optString("pkg"))) mine.add(r);
+        com.familymdm.agent.sitepolicy.ChatAi ai = Protection.chatAi(s, pkg) ? new com.familymdm.agent.sitepolicy.ChatAi(pkg) : null;
+        int fifth = s.getResources().getDisplayMetrics().heightPixels / 5;
         while (!q.isEmpty() && seen++ < 1500) {
             AccessibilityNodeInfo n = q.poll();
             if (n.isVisibleToUser()) {
+                if (ai != null) {
+                    Rect b = new Rect();
+                    n.getBoundsInScreen(b);
+                    int what = ai.part(n.getViewIdResourceName(), n.getText(), n.getContentDescription(), b.top < fifth);
+                    if (what == com.familymdm.agent.sitepolicy.ChatAi.COVER && b.width() > 0 && b.height() > 0) toCover.add(b);
+                    if (what == com.familymdm.agent.sitepolicy.ChatAi.WIPE) {
+                        android.os.Bundle none = new android.os.Bundle();
+                        none.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, "");
+                        n.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, none);
+                        sayNoAi(s);
+                    }
+                }
                 for (JSONObject r : mine) {
                     if (!matches(r, n)) continue;
                     if ("close".equals(r.optString("mode"))) {
@@ -137,6 +151,11 @@ final class PartBlocker {
                 if (ch != null) q.add(ch);
             }
         }
+        if (ai != null && ai.closes()) {
+            close = true;
+            closedWhat = "its AI chat";
+            sayNoAi(s);
+        }
         if (close && now - lastBack > 800) {
             lastBack = now;
             clearCovers(s);
@@ -145,6 +164,15 @@ final class PartBlocker {
             return;
         }
         showCovers(s, pkg, toCover);
+    }
+
+    private static long saidNoAi;
+
+    static void sayNoAi(AccessibilityService s) {
+        long now = System.currentTimeMillis();
+        if (now - saidNoAi < 4000) return;
+        saidNoAi = now;
+        new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> Say.it(s.getApplicationContext(), "AI chats are closed on this phone.", false));
     }
 
     private static List<Rect> shown = new ArrayList<>();

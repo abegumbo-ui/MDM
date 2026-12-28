@@ -197,11 +197,17 @@ final class Installer {
 
     /** kind: what InstallReceiver is told; "held" for a file somebody opened on the phone. */
     static String installFromStream(Context c, InputStream in, String kind) throws IOException {
+        return installFromStream(c, in, kind, -1, null, null);
+    }
+
+    /** session: told the number of the install, by which InstallReceiver names it too. */
+    static String installFromStream(Context c, InputStream in, String kind, long size, java.util.function.IntConsumer told, Progress progress) throws IOException {
         openWindow(c);
         PackageInstaller pi = c.getPackageManager().getPackageInstaller();
         PackageInstaller.SessionParams params =
                 new PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL);
         int id = pi.createSession(params);
+        if (told != null) told.accept(id);
         PackageInstaller.Session session = pi.openSession(id);
         try {
             try (OutputStream out = session.openWrite("apk", 0, -1)) {
@@ -211,6 +217,7 @@ final class Installer {
                 while ((n = in.read(buf)) > 0) {
                     total += n;
                     out.write(buf, 0, n);
+                    if (progress != null) progress.at(total, size);
                 }
                 session.fsync(out);
             }

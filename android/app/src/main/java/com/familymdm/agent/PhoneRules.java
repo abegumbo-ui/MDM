@@ -171,7 +171,7 @@ final class PhoneRules {
         try {
             JSONObject x = new JSONObject(Agent.prefs(c).getString("localExtras", "{}"));
             String[] pass = {"safeSearch", "youtubeDns", "blockImages", "pictureGuard", "pictureRemove", "blockImageSearch", "blockedWords", "inAppBrowsers", "blockWaStatus",
-                    "blockWaChannels", "screenTime", "callsIn", "callsOut", "pauseUntil", "freezeUpdates", "disableBiometricUnlock", "blockedParts", "blockedScreens", "youtubeSignIn", "protectScreens", "internetOffUntil"};
+                    "blockWaChannels", "blockChatAi", "screenTime", "callsIn", "callsOut", "pauseUntil", "freezeUpdates", "disableBiometricUnlock", "blockedParts", "blockedScreens", "youtubeSignIn", "protectScreens", "internetOffUntil"};
             for (String k : pass) if (x.has(k)) policy.put(k, x.get(k));
             if (x.has("browserFilter")) {
                 policy.put("browserFilter", x.getString("browserFilter"));
@@ -803,6 +803,7 @@ final class PhoneRules {
         }
         toggle(a, card, c, "blockWaStatus", "WhatsApp: close Status", "Watching other people's statuses. Chats and calls keep working.", rebuild);
         toggle(a, card, c, "blockWaChannels", "WhatsApp: close Channels", "Following and reading channels.", rebuild);
+        toggle(a, card, c, "blockChatAi", "Close Gemini and Meta AI", "Gemini inside Google Messages, Meta AI inside WhatsApp.", rebuild);
         if (!off) toggle(a, card, c, "waTextOnly", "WhatsApp: text and calls only", "No photos, videos or voice messages (their servers are blocked).", rebuild);
         card.addView(Ui.body(a, "Single apps: Apps tab above (Allow, Block, Schedule).", true));
     }

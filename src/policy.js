@@ -1489,6 +1489,8 @@ export function normalizeConfig(input) {
     // WhatsApp: close Status (watching statuses) and/or Channels; chats and calls keep working.
     blockWaStatus: c.blockWaStatus === true,
     blockWaChannels: c.blockWaChannels === true,
+    // The AI inside chat apps (Gemini in Google Messages, Meta AI in WhatsApp). Not set: closed when the kind "AI chats" is closed.
+    blockChatAi: typeof c.blockChatAi === "boolean" ? c.blockChatAi : null,
     // WhatsApp for text and calls only: its photo / video / voice-message servers are blocked (see WA_MEDIA_HOSTS).
     waTextOnly: c.waTextOnly === true,
     // Message alerts: worrying words in chats on the screen (and in texts) are sent to the parent. The child is told.
@@ -1703,6 +1705,11 @@ export function normalizeOverrides(o) {
  * opts.known: packages that existed before approval mode (null = unknown, nothing is held)
  * opts.overrides: changes made on the phone with the master code; they win over the dashboard
  */
+/** Is the AI inside chat apps closed? The parent's own choice, else what the kind "AI chats" says. */
+export function chatAiClosed(c) {
+  return typeof c.blockChatAi === "boolean" ? c.blockChatAi : (c.blockAppGroups || []).includes("ai");
+}
+
 export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const cfg = normalizeConfig(config);
   const apps = { ...cfg.apps };
@@ -1933,6 +1940,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.inAppBrowsers = cfg.inAppBrowsers;
   out.blockWaStatus = cfg.blockWaStatus;
   out.blockWaChannels = cfg.blockWaChannels;
+  if (chatAiClosed(cfg)) out.blockChatAi = true;
   if (cfg.waTextOnly) out.dnsBlocklist = [...new Set([...(out.dnsBlocklist || []), ...WA_MEDIA_HOSTS])];
   out.messageAlerts = cfg.messageAlerts;
   out.blockedParts = cfg.blockedParts;
@@ -2070,6 +2078,7 @@ export function summarizeConfigChange(before, after) {
   if (!!before.messageAlerts !== !!after.messageAlerts) lines.push("Message alerts: " + (after.messageAlerts ? "on" : "off"));
   if (JSON.stringify(before.messageWords || []) !== JSON.stringify(after.messageWords || []) || JSON.stringify(before.messageGroups || null) !== JSON.stringify(after.messageGroups || null)) lines.push("Message alert words changed");
   if (!!before.waTextOnly !== !!after.waTextOnly) lines.push("WhatsApp photos, videos and voice messages: " + (after.waTextOnly ? "blocked" : "allowed"));
+  if (chatAiClosed(before) !== chatAiClosed(after)) lines.push("AI inside chat apps: " + (chatAiClosed(after) ? "closed" : "allowed"));
   if (!!before.blockWaChannels !== !!after.blockWaChannels) lines.push("WhatsApp Channels: " + (after.blockWaChannels ? "closed" : "allowed"));
   if (!!before.reportContacts !== !!after.reportContacts) lines.push("Contacts shown on the dashboard: " + (after.reportContacts ? "on" : "off"));
   if (!!before.syncContacts !== !!after.syncContacts) lines.push("Allowed numbers in the phone's contacts: " + (after.syncContacts ? "on" : "off"));

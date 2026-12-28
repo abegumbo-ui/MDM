@@ -42,38 +42,26 @@ public class InstallCatcherActivity extends Screen {
             build();
             return;
         }
+        if (AppFiles.SELF.equals(mode)) { // nobody has to be asked
+            try {
+                InstallingActivity.file(this, uri, fromPkg);
+                finish();
+                overridePendingTransition(0, 0);
+                return;
+            } catch (Exception ignored) { // the file cannot be passed on: it is read here first
+            }
+        }
         new Thread(() -> {
             try {
                 JSONObject o = HeldInstalls.hold(this, uri, fromPkg);
-                if (AppFiles.SELF.equals(mode)) { // nobody has to be asked
-                    String msg;
-                    try {
-                        HeldInstalls.install(this, o.optString("id"));
-                        msg = "Installing " + o.optString("label") + "…";
-                    } catch (Exception e) {
-                        msg = "Install failed: " + e.getMessage();
-                    }
-                    final String shown = msg;
-                    runOnUiThread(() -> {
-                        Say.it(this, shown, true);
-                        finish();
-                    });
+                if (AppFiles.SELF.equals(mode)) {
+                    runOnUiThread(() -> showInstall(o.optString("id")));
                     return;
                 }
                 // An app that may update itself: its new version goes in at once.
                 if (HeldInstalls.selfUpdateAllowed(this, o)) {
-                    String msg;
-                    try {
-                        msg = HeldInstalls.install(this, o.optString("id"));
-                        Agent.addEvent(this, "install", "Updated by itself (allowed): " + HeldInstalls.describe(o));
-                    } catch (Exception e) {
-                        msg = "Update failed: " + e.getMessage();
-                    }
-                    final String shown = msg.startsWith("Update failed") ? msg : "Updating " + o.optString("label") + "…";
-                    runOnUiThread(() -> {
-                        Say.it(this, shown, true);
-                        finish();
-                    });
+                    Agent.addEvent(this, "install", "Updates by itself (allowed): " + HeldInstalls.describe(o));
+                    runOnUiThread(() -> showInstall(o.optString("id")));
                     return;
                 }
                 // Straight to the dashboard: "wants to install ..." with Approve.
@@ -122,20 +110,13 @@ public class InstallCatcherActivity extends Screen {
                 Say.it(this, err, true);
                 return;
             }
-            final String id = held.optString("id");
-            new Thread(() -> {
-                String msg;
-                try {
-                    msg = HeldInstalls.install(this, id);
-                } catch (Exception e) {
-                    msg = "Install failed: " + e.getMessage();
-                }
-                final String shown = msg;
-                runOnUiThread(() -> {
-                    Say.it(this, shown, true);
-                    finish();
-                });
-            }, "install-held").start();
+            showInstall(held.optString("id"));
         });
+    }
+
+    private void showInstall(String id) {
+        InstallingActivity.held(this, id);
+        finish();
+        overridePendingTransition(0, 0);
     }
 }

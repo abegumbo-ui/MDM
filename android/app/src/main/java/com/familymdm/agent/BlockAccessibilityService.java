@@ -1195,6 +1195,12 @@ public class BlockAccessibilityService extends AccessibilityService {
                 }
                 return;
             }
+            if (!off && Protection.chatAi(this, pkg) && com.familymdm.agent.sitepolicy.ChatAi.screen(pkg, clsCs.toString())) {
+                stepOut(pkg);
+                PartBlocker.sayNoAi(this);
+                Agent.addEvent(this, "restriction", "Closed the AI page of " + pkg);
+                return;
+            }
             if (!off && InAppRules.whatsAppBlocks(pkg, clsCs.toString(), Protection.waStatus(this), Protection.waChannels(this))) {
                 stepOut(pkg);
                 if (now - lastNoteAt > 60000) {
