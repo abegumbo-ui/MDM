@@ -404,6 +404,7 @@ function moreSheet(d){
   part('Every phone');
   if(d)row('device','All phones',function(){location.hash='devices'});
   row('apps','Add a device',function(){location.hash='codes'});
+  row('update','Downloads',function(){location.hash='codes';setTimeout(function(){const x=document.getElementById('downloads');if(x)x.scrollIntoView({behavior:'smooth'})},120)});
   row('device','Recently deleted',function(){location.hash='deleted'});
   if(admin){row('message','Activity',function(){location.hash='audit'});row('apps','Templates',function(){location.hash='templates'});row('device','Families',function(){location.hash='clients'});if(d)row('shield','Settings',function(){location.hash='settings'})}
   row('wifi','Server',function(){location.hash='server'})}
