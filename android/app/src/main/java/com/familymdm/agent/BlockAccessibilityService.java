@@ -866,8 +866,18 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
     };
 
+    private static volatile String opening;
+    private static volatile long openingAt;
+
+    /** LockGuard itself opens this app now (the page after an install, the store). Is it locked, the block page knows which one it is. */
+    static void opening(String pkg) {
+        opening = pkg;
+        openingAt = now0();
+    }
+
     /** Which frozen app Android's "not available" box is about: the app named in the box, or the icon tapped just before. */
     private String frozenAppIn(AccessibilityEvent event) {
+        if (opening != null && now0() - openingAt < 3000 && Agent.getSet(this, "heldSuspend").contains(opening)) return opening;
         StringBuilder sb = new StringBuilder();
         for (CharSequence cs : event.getText()) sb.append(cs).append(' ');
         try {

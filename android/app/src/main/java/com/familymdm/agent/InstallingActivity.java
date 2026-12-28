@@ -24,7 +24,8 @@ public class InstallingActivity extends Screen {
     /** The one install this page is about. Kept outside the page: it goes on when the page is closed or drawn again. */
     private static final class Job {
         volatile int phase = COPYING, session = -1;
-        volatile float part;
+        volatile float part, shown;
+        volatile long size, handedAt;
         volatile String label = "", pkg = "", problem = "";
         volatile boolean update;
         volatile Drawable icon;
@@ -102,7 +103,7 @@ public class InstallingActivity extends Screen {
         @Override
         public void run() {
             draw();
-            main.postDelayed(this, 100);
+            main.postDelayed(this, 33);
         }
     };
 
@@ -118,20 +119,39 @@ public class InstallingActivity extends Screen {
                 float start = uri == null ? 0f : 0.5f;
                 JSONObject o = uri == null ? HeldInstalls.find(c, held) : HeldInstalls.hold(c, uri, from, (done, total) -> j.part = total > 0 ? 0.5f * done / total : 0f);
                 if (o == null) throw new Exception("That app file is no longer on the phone.");
+                j.size = o.optLong("size");
                 j.icon = HeldInstalls.icon(c, o);
                 j.update = o.optBoolean("update");
                 j.pkg = o.optString("pkg");
                 j.label = o.optString("label");
                 HeldInstalls.install(c, o.optString("id"), id -> j.session = id, (done, total) -> {
                     j.part = total > 0 ? start + (1f - start) * done / total : start;
-                    if (total > 0 && done >= total && j.phase == COPYING) j.phase = INSTALLING;
+                    if (total > 0 && done >= total && j.phase == COPYING) handed(j);
                 });
-                if (j.phase == COPYING) j.phase = INSTALLING;
+                if (j.phase == COPYING) handed(j);
             } catch (Exception e) {
                 j.problem = e.getMessage() == null ? "The file could not be read." : e.getMessage();
                 j.phase = FAILED;
             }
         }, "installing").start();
+    }
+
+    private static void handed(Job j) {
+        j.handedAt = System.currentTimeMillis();
+        j.phase = INSTALLING;
+    }
+
+    /**
+     * How far it is, 0 to 0.99. The copying is counted (the first 60 of 100). Android does not say how far its own work is, only when it is done, so
+     * that part goes by the time it usually takes for a file this big, slower and slower towards 99; it never goes back and never says 100 too early.
+     */
+    private static float whole(Job j) {
+        float now = 0.6f * Math.min(1f, j.part);
+        if (j.phase == INSTALLING) {
+            double usual = 1500 + j.size / 1048576d * 45, gone = System.currentTimeMillis() - j.handedAt;
+            now = 0.6f + 0.39f * (float) (1 - Math.exp(-1.6 * gone / usual));
+        }
+        return j.shown = Math.max(j.shown, now);
     }
 
     private void draw() {
@@ -141,7 +161,7 @@ public class InstallingActivity extends Screen {
         boolean named = !j.label.isEmpty(), going = phase == COPYING || phase == INSTALLING;
         if (drawn >= 0 && named == drawnNamed && (drawn == phase || going && drawn < DONE)) { // the same page, only further along
             drawn = phase;
-            if (going) further(j, phase);
+            if (going) further(j);
             return;
         }
         drawn = phase;
@@ -156,9 +176,12 @@ public class InstallingActivity extends Screen {
         if (going) {
             s.title((j.update ? "Updating " : "Installing ") + name);
             line = s.text("");
+            line.setTextSize(28);
+            line.setTextColor(s.ink);
+            line.setFontFeatureSettings("tnum"); // the digits stay in place
             bar = new Ui.Bar(this, 8, s.ink, s.soft(0.22f));
             s.middle(bar, 26);
-            further(j, phase);
+            further(j);
             s.quiet("Hide", v -> finish());
         } else if (phase == DONE) {
             s.title(name + (j.update ? " is updated" : " is installed"));
@@ -166,7 +189,10 @@ public class InstallingActivity extends Screen {
             if (start != null) {
                 s.main("Open", v -> {
                     try {
-                        startActivity(start);
+                        BlockAccessibilityService.opening(j.pkg);
+                        // Locked on this phone: straight to its own page, with its icon and name, not to Android's box.
+                        if (Agent.getSet(this, "heldSuspend").contains(j.pkg)) AppBlockedActivity.show(this, j.pkg);
+                        else startActivity(start);
                     } catch (Exception ignored) {
                     }
                     finish();
@@ -181,9 +207,10 @@ public class InstallingActivity extends Screen {
         s.show();
     }
 
-    private void further(Job j, int phase) {
-        String now = phase == INSTALLING ? "Almost done" : j.part <= 0 ? "Getting ready" : Math.round(j.part * 100) + "%";
+    private void further(Job j) {
+        float at = whole(j);
+        String now = (int) (at * 100) + "%";
         if (!now.contentEquals(line.getText())) line.setText(now);
-        bar.set(phase == INSTALLING ? -1f : j.part, true);
+        bar.set(at, false); // looked at often enough to run smoothly by itself
     }
 }

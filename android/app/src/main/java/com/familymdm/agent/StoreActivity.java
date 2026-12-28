@@ -387,6 +387,7 @@ public class StoreActivity extends Screen implements Ui.SubPage {
         }
         if (installed(a.pkg)) {
             Intent i = getPackageManager().getLaunchIntentForPackage(a.pkg);
+            BlockAccessibilityService.opening(a.pkg);
             if (i != null) startActivity(i);
             return;
         }
