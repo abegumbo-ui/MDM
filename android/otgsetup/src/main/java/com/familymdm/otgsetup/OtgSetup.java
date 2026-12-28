@@ -151,7 +151,7 @@ final class OtgSetup {
             pushOwnerHelper();
             String probe = shell("CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper probe").trim();
             if (!probe.contains("OWNER_SETUP_SUPPORTED")) {
-                log.line("Setup bypass not supported on this phone (" + probe + ").");
+                log.line("Setup helper not supported on this phone (" + probe + ").");
                 return false;
             }
             // Prepare: forceUpdateUserSetupComplete(0) to make DPM re-read the setup flag
@@ -211,8 +211,8 @@ final class OtgSetup {
             if (setOwner()) return true;
         }
 
-        // 2. The setup trick (user_setup_complete exploit, Android 12+)
-        log.line("Trying the setup bypass...");
+        // 2. The setup helper (user_setup_complete method, Android 12+)
+        log.line("Trying the setup helper...");
         if (setOwnerViaSetupTrick(sdk)) return true;
 
         if (!ownerAnswer.toLowerCase().contains("account")) {
@@ -468,7 +468,7 @@ final class OtgSetup {
             String r = shell("dpm remove-active-admin " + owner + "/.AdminReceiver 2>&1; dpm remove-active-admin " + owner + "/.DeviceAdminReceiver 2>&1").trim();
             log.line("  " + (r.isEmpty() ? "(no output)" : r));
         }
-        if (sdk >= 31) return true; // makeOwner's setup trick can override a stale owner
+        if (sdk >= 31) return true; // makeOwner's setup helper can override a stale owner
         // On older Android, check if the owner is actually gone now
         String check = Parse.deviceOwner(shell("dumpsys device_policy"));
         if (check.isEmpty() || check.equals(PACKAGE)) return true;

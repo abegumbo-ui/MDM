@@ -860,7 +860,7 @@ namespace FamilyMdmSetup
                 }
                 Log("The phone said: " + direct.Trim());
             }
-            // 2. The setup trick (user_setup_complete exploit, Android 12+)
+            // 2. The setup helper (user_setup_complete method, Android 12+)
             if (sdk >= 31 && SetOwnerViaSetupTrick(serial, sdk)) return true;
 
             if (toSwitchOff.Count > 0)
@@ -922,9 +922,9 @@ namespace FamilyMdmSetup
 
         bool SetOwnerViaSetupTrick(string serial, int sdk)
         {
-            Log("Trying the setup bypass (Android 12+)...");
+            Log("Trying the setup helper (Android 12+)...");
             string setupBefore = Adb(serial, "shell settings get secure user_setup_complete", 10000).Trim();
-            if (setupBefore != "1") { Log("Setup bypass: phone not in a normal state (user_setup_complete=" + setupBefore + "), skipping."); return false; }
+            if (setupBefore != "1") { Log("Setup helper: phone not in a normal state (user_setup_complete=" + setupBefore + "), skipping."); return false; }
             // Push helper DEX
             string tmp = Path.Combine(Path.GetTempPath(), "owner-helper.dex");
             try
@@ -938,7 +938,7 @@ namespace FamilyMdmSetup
                 string probe = Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper probe", 30000).Trim();
                 if (probe.IndexOf("OWNER_SETUP_SUPPORTED", StringComparison.Ordinal) < 0)
                 {
-                    Log("Setup bypass not supported on this phone (" + probe + ").");
+                    Log("Setup helper not supported on this phone (" + probe + ").");
                     return false;
                 }
                 Adb(serial, "shell CLASSPATH=/data/local/tmp/owner-helper.dex app_process /system/bin com.familymdm.otgsetup.OwnerHelper prepare", 30000);
@@ -949,10 +949,10 @@ namespace FamilyMdmSetup
                 string r = Adb(serial, "shell dpm set-device-owner " + Admin, 60000);
                 if (r.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
                 {
-                    Log("OK  Family MDM is now the manager of this phone (setup bypass).");
+                    Log("OK  Family MDM is now the manager of this phone (setup helper).");
                     return true;
                 }
-                Log("Setup bypass: dpm said: " + r.Trim());
+                Log("Setup helper: dpm said: " + r.Trim());
             }
             finally
             {
