@@ -136,7 +136,7 @@ function renderAlerts(m){
   opt('battery','A phone battery is at or below',pct);
   opt('requests','A phone asks to open a site or sends you a message');
   opt('tamper','Something security related: a phone restarted, its SIM card removed or changed, or a blocked attempt');
-  opt('places','Location: arrived or left, a set time, or going too fast');
+  opt('places','A phone arrived at or left a place, a set time came, or it goes too fast');
   opt('messages','Worrying words in a child\'s chats or searches (phones where you switched that on)');
   opt('apps','A new app was installed on a phone');
   if(a.pushCount)body.prepend(h('div',{class:'mute small',style:'margin-bottom:8px'},a.pushCount+(a.pushCount===1?' phone or computer gets':' phones or computers get')+' notifications.'));
