@@ -9,7 +9,10 @@ import org.json.JSONObject;
 final class Updater {
     private static final String TAG = "MdmAgent";
     private static final String REPO = "abegumbo-ui/MDM";
-    private static final long AUTO_CHECK_MS = 6L * 60 * 60 * 1000;
+    private static final long AUTO_CHECK_MS = 60L * 60 * 1000;
+    /** The build being fetched now: the dashboard, the phone's own look and the Updates page can all ask for the same one at once. */
+    private static volatile int fetching;
+    private static volatile long fetchingAt;
 
     private Updater() {}
 
@@ -58,12 +61,33 @@ final class Updater {
         int mine = currentBuild(c);
         int theirs = latest.getInt("versionCode");
         if (theirs <= mine && !force) return "already up to date (build " + mine + ")";
+        synchronized (Updater.class) {
+            if (!force && fetching == theirs && System.currentTimeMillis() - fetchingAt < 3 * 60_000L) return "build " + theirs + " is already on its way";
+            fetching = theirs;
+            fetchingAt = System.currentTimeMillis();
+        }
+        Agent.prefs(c).edit().putInt("selfUpdateTried", theirs).putLong("selfUpdateTriedAt", System.currentTimeMillis()).apply();
         Agent.addEvent(c, "update", "Updating the agent from build " + mine + " to build " + theirs);
-        Installer.installSaved(c, latest.getString("apkUrl"), theirs, progress);
+        try {
+            Installer.installSaved(c, latest.getString("apkUrl"), theirs, progress);
+        } catch (Exception e) {
+            fetching = 0; // it can be tried again at once
+            throw e;
+        }
         return "downloading build " + theirs + " (was " + mine + "); the agent restarts when it is installed";
     }
 
-    /** With auto-update on, look for a newer build every few hours. */
+    /** Automatic updates are on, and this build was not just tried without success: it goes in without anybody pressing Update. */
+    static boolean byItself(Context c, int build) {
+        try {
+            if (!new JSONObject(Agent.prefs(c).getString("policy", "{}")).optBoolean("autoUpdate", false)) return false;
+        } catch (Exception e) {
+            return false;
+        }
+        return Agent.prefs(c).getInt("selfUpdateTried", 0) != build || System.currentTimeMillis() - Agent.prefs(c).getLong("selfUpdateTriedAt", 0) > AUTO_CHECK_MS;
+    }
+
+    /** With auto-update on, look for a newer build every hour. */
     static void maybeAutoUpdate(Context c, JSONObject policy) {
         if (!policy.optBoolean("autoUpdate", false)) return;
         long last = Agent.prefs(c).getLong("lastUpdateCheck", 0);

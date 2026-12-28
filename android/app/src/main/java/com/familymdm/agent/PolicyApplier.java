@@ -71,7 +71,8 @@ final class PolicyApplier {
 
     private PolicyApplier() {}
 
-    static final String DUAL_APPS = "com.samsung.android.da.daagent";
+    /** What makes a second copy of an app: Samsung's Dual Messenger, and the same thing from Oppo, OnePlus, Realme and Vivo. */
+    private static final String[] DUAL_APPS = {"com.samsung.android.da.daagent", "com.oplus.multiapp", "com.coloros.oppomultiapp", "com.vivo.doubleinstance"};
 
     private static boolean onPhone(Context c, String pkg) {
         try {
@@ -553,9 +554,10 @@ final class PolicyApplier {
 
         // Samsung's Dual Messenger makes a second copy of a chat app, and the copy is outside every rule set here (hours, limits, closed
         // apps). It has no icon, so the dashboard never lists it: put away as long as anything is closed or limited on this phone.
-        if ((!hideSet.isEmpty() || schedLocked.length() > 0 || policy.optJSONObject("screenTime") != null) && !"allow".equals(overrides.optString(DUAL_APPS)) && onPhone(c, DUAL_APPS)) {
-            hideSet.add(DUAL_APPS);
-            showSet.remove(DUAL_APPS);
+        if (!hideSet.isEmpty() || schedLocked.length() > 0 || policy.optJSONObject("screenTime") != null) for (String dual : DUAL_APPS) {
+            if ("allow".equals(overrides.optString(dual)) || !onPhone(c, dual)) continue;
+            hideSet.add(dual);
+            showSet.remove(dual);
         }
 
         // A Play Store window (see StoreAccess): while it is open the store is not hidden, whatever the lists say.
@@ -602,7 +604,7 @@ final class PolicyApplier {
                 errorOnce(c, "hide:" + pkg, "Could not hide " + nameOf(pkg) + ": " + e.getMessage());
             }
         }
-        justClosed.remove(DUAL_APPS); // nothing they ever had open: not mentioned on the phone
+        justClosed.removeAll(Arrays.asList(DUAL_APPS)); // nothing they ever had open: not mentioned on the phone
         ClosedNote.closed(c, justClosed);
         for (String pkg : showSet) {
             try {

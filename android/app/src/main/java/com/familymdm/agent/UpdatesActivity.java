@@ -74,6 +74,7 @@ public class UpdatesActivity extends Screen implements Ui.SubPage {
         super.onResume();
         AppUpdates.show(draw);
         UpdateQueue.listen(draw);
+        SelfUpdate.showing(this, UpdatesActivity.class);
         tick.post(watch);
         draw();
         look(false);
@@ -82,6 +83,7 @@ public class UpdatesActivity extends Screen implements Ui.SubPage {
     @Override
     protected void onPause() {
         super.onPause();
+        SelfUpdate.showing(this, null);
         AppUpdates.hide(draw);
         UpdateQueue.unlisten(draw);
         tick.removeCallbacks(watch);

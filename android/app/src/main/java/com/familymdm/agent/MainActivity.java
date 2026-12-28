@@ -179,6 +179,7 @@ public class MainActivity extends Screen {
         super.onResume();
         checkAppLock();
         if (locked) return;
+        SelfUpdate.showing(this, MainActivity.class);
         refreshHandler.removeCallbacks(refreshUpdating);
         refresh();
         explainNotification();
@@ -194,6 +195,7 @@ public class MainActivity extends Screen {
     @Override
     protected void onPause() {
         super.onPause();
+        SelfUpdate.showing(this, null);
         refreshHandler.removeCallbacks(refreshUpdating);
         if (suppressNextLockReset) {
             suppressNextLockReset = false;
@@ -731,7 +733,7 @@ public class MainActivity extends Screen {
 
     /** Checks for a newer build and installs it immediately if one exists -- a single step, not two. */
     private void checkUpdate(final boolean manual) {
-        SelfUpdate.check(this, manual); // only looks; installing is the person's choice on the Updates page (or automatic updates, when they are on)
+        SelfUpdate.check(this, manual); // with automatic updates on it also puts it in; without them that is the person's choice on the Updates page
     }
 
     private void toast(String s) {

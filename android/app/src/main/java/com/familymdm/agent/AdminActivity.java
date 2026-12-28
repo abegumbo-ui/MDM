@@ -1372,6 +1372,7 @@ public class AdminActivity extends Screen {
             });
         }
 
+        buildMakerCard(root);
         LinearLayout batteryCard = Ui.card(this, root);
         batteryCard.addView(Ui.titleText(this, "Battery optimization"));
         android.os.PowerManager powerManager = (android.os.PowerManager) getSystemService(POWER_SERVICE);
@@ -1390,6 +1391,22 @@ public class AdminActivity extends Screen {
                 }
             });
         }
+    }
+
+    /** Phones whose maker has an autostart list of its own (Xiaomi, Oppo, Vivo, OnePlus, Huawei, Asus). */
+    private void buildMakerCard(LinearLayout root) {
+        final Intent page = StayAlive.page(this);
+        if (page == null) return;
+        LinearLayout card = Ui.card(this, root);
+        card.addView(Ui.titleText(this, "Keep LockGuard running"));
+        card.addView(Ui.body(this, "This phone stops apps in the background. Switch LockGuard on in its autostart list.", true));
+        action(card, "Open the list", Ui.OUTLINED, v -> {
+            try {
+                startActivity(page);
+            } catch (Exception e) {
+                toast("Not available on this phone.");
+            }
+        });
     }
 
     /** The full restrictions list, same ones the dashboard's own Permissions card has -- live

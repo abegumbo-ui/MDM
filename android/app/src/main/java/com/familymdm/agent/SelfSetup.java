@@ -52,6 +52,7 @@ final class SelfSetup {
         } catch (Exception ignored) {
         }
         BatteryAllow.ask(c); // "unrestricted battery": asked, and the accessibility service presses Allow
+        StayAlive.run(c); // the list some makers keep of apps that may start by themselves
         healDeadProxy(c, dpm, admin);
         // Everything the agent asks for, given to itself: runtime permissions (call log, contacts, location...) granted and
         // locked, and the special access Android has no call for (usage access, unrestricted battery) switched on by its own

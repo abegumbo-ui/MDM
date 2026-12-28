@@ -12,8 +12,8 @@ import android.widget.TextView;
 import org.json.JSONObject;
 
 /**
- * LockGuard's own update, the first row of the Updates page: it looks by itself, says plainly whether there is a newer version, and updates only
- * when Update is pressed. The state lives here, not on the page, so leaving it and coming back shows the same download.
+ * LockGuard's own update, the first row of the Updates page: it looks by itself, says plainly whether there is a newer version, and with
+ * automatic updates on puts it in at once; without them, when Update is pressed. The state lives here, not on the page, so leaving it and coming back shows the same download.
  */
 final class SelfUpdate {
     private SelfUpdate() {}
@@ -26,6 +26,15 @@ final class SelfUpdate {
     private static volatile String problem = "";
     private static volatile Runnable screen, home;
     private static final android.os.Handler MAIN = new android.os.Handler(android.os.Looper.getMainLooper());
+
+    private static volatile Class<?> showing;
+
+    /** A page of LockGuard that shows the update is in front (null: it was left, so nothing opens over what they do next). */
+    static void showing(Context c, Class<?> page) {
+        showing = page;
+        if (page == null) Agent.prefs(c).edit().remove("reopenUpdatesAt").apply();
+        else if (state == DOWNLOADING || state == INSTALLING) Agent.prefs(c).edit().putLong("reopenUpdatesAt", System.currentTimeMillis()).putBoolean("reopenHome", page == MainActivity.class).apply();
+    }
 
     static boolean ready() {
         return state == READY;
@@ -70,6 +79,10 @@ final class SelfUpdate {
                 theirs = latest == null ? 0 : latest.optInt("versionCode");
                 checkedAt = System.currentTimeMillis();
                 state = theirs > Updater.currentBuild(app) ? READY : CURRENT;
+                if (state == READY && Updater.byItself(app, theirs)) {
+                    start(app);
+                    return;
+                }
             } catch (Exception e) {
                 problem = "Couldn't look for a new version. Check the internet and try again.";
                 state = FAILED;
@@ -86,8 +99,8 @@ final class SelfUpdate {
         changed();
         new Thread(() -> {
             try {
-                // BootReceiver opens this page again once the new version is in place.
-                Agent.prefs(app).edit().putLong("reopenUpdatesAt", System.currentTimeMillis()).apply();
+                // Whoever is looking at it gets the page they were on back.
+                if (showing != null) Agent.prefs(app).edit().putLong("reopenUpdatesAt", System.currentTimeMillis()).putBoolean("reopenHome", showing == MainActivity.class).apply();
                 Updater.update(app, false, (g, t) -> {
                     got = g;
                     total = t;

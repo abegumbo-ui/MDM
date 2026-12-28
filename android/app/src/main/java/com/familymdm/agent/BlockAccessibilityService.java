@@ -95,7 +95,7 @@ public class BlockAccessibilityService extends AccessibilityService {
     private long a11yPollUntil, a11yLoggedAt;
     // ---------- the switch of the Discover panel itself ----------
 
-    private static final String HOME_APP = "com.sec.android.app.launcher";
+    private static final String HOME_APP = "com.sec.android.app.launcher", PIXEL_HOME = "com.google.android.apps.nexuslauncher";
     private static final String MEDIA_PAGE = "com.android.homescreen.settings.MinusOnePageSettingActivity";
     private boolean mediaWorking;
     private long mediaTriedAt;
@@ -369,6 +369,11 @@ public class BlockAccessibilityService extends AccessibilityService {
         return iconIn(event, pkg, all);
     }
 
+    /** Is the home screen in front right now? */
+    boolean atHome() {
+        return isHome(frontPkg());
+    }
+
     private boolean isHome(String pkg) {
         android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
         return home != null && home.activityInfo != null && home.activityInfo.packageName.equals(pkg);
@@ -418,14 +423,13 @@ public class BlockAccessibilityService extends AccessibilityService {
         try {
             android.content.pm.PackageManager pm = getPackageManager();
             if (!isHome(pkg)) return null;
-            java.util.List<CharSequence> said = new java.util.ArrayList<>(event.getText());
-            if (event.getContentDescription() != null) said.add(event.getContentDescription());
-            if (said.isEmpty()) return null;
+            java.util.List<String> texts = new java.util.ArrayList<>();
+            for (CharSequence cs : event.getText()) if (cs != null) texts.add(cs.toString());
+            String said = event.getContentDescription() == null ? null : event.getContentDescription().toString();
+            if (texts.isEmpty() && said == null) return null;
             for (String p : all) {
                 for (String label : names(p)) {
-                    boolean only = true;
-                    for (CharSequence cs : said) only &= label.contentEquals(cs);
-                    if (only && !otherIcon(label, all)) return p; // two apps called "Calculator", one of them open: no page flashes up over that one (A16)
+                    if (com.familymdm.agent.sitepolicy.IconWords.is(label, texts, said) && !otherIcon(label, all)) return p; // two apps called "Calculator", one of them open: no page flashes up over that one (A16)
                 }
             }
         } catch (Exception ignored) {
@@ -977,7 +981,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         return Protection.closedOnly(this, owner) && InCar.now(this) && !inFront(pkg) && !panelOpen();
     }
 
-    private boolean inFront(String pkg) {
+    boolean inFront(String pkg) {
         return pkg.equals(frontPkg());
     }
 
@@ -1313,10 +1317,16 @@ public class BlockAccessibilityService extends AccessibilityService {
      * Android does not list it for accessibility, and the Google app reports nothing until the finger is lifted, so its pictures could be
      * looked at for as long as the finger stayed down. But the home screen itself slides aside by exactly as far as the panel has come in, and
      * it reports changes all the while: with Google blocked, a home screen pushed to the right means the panel is coming.
-     * (Samsung's home screen, where this was measured; on others the panel is still caught when the finger is lifted.)
+     * (Measured on Samsung's home screen. A Pixel's slides the same way, by its own code; not seen on one yet. On others the panel is still
+     * caught when the finger is lifted.)
      */
+    private static String homePartId(CharSequence pkg) {
+        if (pkg == null) return null;
+        return HOME_APP.contentEquals(pkg) ? HOME_APP + ":id/home_screen" : PIXEL_HOME.contentEquals(pkg) ? PIXEL_HOME + ":id/workspace" : null;
+    }
+
     private boolean feedDragged(String pkg) {
-        if (!"com.sec.android.app.launcher".equals(pkg)) return false;
+        if (homePartId(pkg) == null) return false;
         if (!Protection.crashes(this, Protection.GOOGLE) || EmergencyUnlock.isActive(this)) return false;
         // Its switch on the home screen is off: there is no panel to swipe to, so no swipe may ever be taken for one. (Swiping up for the
         // apps with a slanting thumb blacked out the screen.) Switched on again some other way, Google's own report still sends them home.
@@ -1341,7 +1351,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             if (home == null || !home.refresh()) { // refresh: where it is now, not where it was at its last report
                 homePart = home = null;
                 AccessibilityNodeInfo root = getRootInActiveWindow();
-                java.util.List<AccessibilityNodeInfo> found = root == null ? null : root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
+                java.util.List<AccessibilityNodeInfo> found = root == null || homePartId(root.getPackageName()) == null ? null : root.findAccessibilityNodeInfosByViewId(homePartId(root.getPackageName()));
                 if (found != null && !found.isEmpty()) homePart = home = found.get(0);
             }
             if (home != null) {
@@ -1501,11 +1511,12 @@ public class BlockAccessibilityService extends AccessibilityService {
             AccessibilityNodeInfo root = getRootInActiveWindow();
             if (root == null || root.getPackageName() == null) return false;
             if (Protection.GOOGLE.contentEquals(root.getPackageName())) return true;
-            if (!"com.sec.android.app.launcher".contentEquals(root.getPackageName())) return false;
-            java.util.List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId("com.sec.android.app.launcher:id/home_screen");
-            if (found == null || found.isEmpty()) return byId(root, "apps_screen") == null; // the list of all apps hides the home screen too
+            String part = homePartId(root.getPackageName());
+            if (part == null) return false;
+            java.util.List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByViewId(part);
+            if (found == null || found.isEmpty()) return HOME_APP.contentEquals(root.getPackageName()) && byId(root, "apps_screen") == null; // the list of all apps hides the home screen too
             AccessibilityNodeInfo home = found.get(0);
-            if (!home.refresh() || !home.isVisibleToUser()) return true;
+            if (!home.refresh() || !home.isVisibleToUser()) return HOME_APP.contentEquals(root.getPackageName());
             android.graphics.Rect r = new android.graphics.Rect();
             home.getBoundsInScreen(r);
             return r.left > Ui.dp(this, 4);
