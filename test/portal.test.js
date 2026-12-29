@@ -221,7 +221,7 @@ test("the administrator's own pages are closed to every client and every helper"
   await admin("/api/helpers", "POST", { loginName: "aliceshelper", name: "Helper", password: "helper-password" });
   const adminOnly = [
     ["GET", "/api/alerts"], ["PUT", "/api/alerts"], ["POST", "/api/alerts/test"], ["GET", "/api/audit"], ["GET", "/api/2fa"], ["POST", "/api/2fa/start"],
-    ["POST", "/api/2fa/enable"], ["POST", "/api/2fa/disable"], ["GET", "/api/clients"], ["POST", "/api/clients"], ["DELETE", "/api/clients/alice"], ["DELETE", "/api/clients/bob"],
+    ["POST", "/api/2fa/enable"], ["POST", "/api/2fa/disable"], ["GET", "/api/reset-account"], ["PUT", "/api/reset-account"], ["GET", "/api/clients"], ["POST", "/api/clients"], ["DELETE", "/api/clients/alice"], ["DELETE", "/api/clients/bob"],
     ["PUT", "/api/apk"], ["PUT", "/api/logo"], ["DELETE", "/api/logo"], ["PUT", "/api/icon/com.example.app"], ["DELETE", "/api/icon/com.example.app"], ["GET", "/api/signups"], ["PUT", "/api/signups/settings"],
   ];
   for (const who of [A, B]) {

@@ -1,6 +1,6 @@
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
@@ -1246,6 +1246,17 @@ async function adminApiInner(request, env, url, session) {
     for (const s of list) sharesRunOut.delete(s.id);
     return json({ ok: true, shares: list });
   }
+  // The Google account every newly set up phone gets for reset protection. Kept here, never in the code: the code is public.
+  if (path === "/api/reset-account") {
+    if (!isAdmin(session)) return json({ error: "Administrator only" }, 403);
+    if (method === "GET") return json({ accounts: await getJSON(env, "resetAccounts", []) });
+    if (method === "PUT") {
+      const b = await request.json().catch(() => null), given = b && Array.isArray(b.accounts) ? b.accounts : null, accounts = normalizeFrpAccounts(given);
+      if (!given || accounts.length !== given.length) return json({ error: "That is not a Google account ID. It is a number of about 21 digits." }, 400);
+      await putJSON(env, "resetAccounts", accounts);
+      return json({ ok: true, accounts });
+    }
+  }
   // The picture that goes with a phone's name: kept apart from the phone, so the list of phones stays small.
   const facePic = /^\/api\/devices\/([0-9a-f]+)\/photo$/.exec(path);
   if (facePic) {
@@ -2151,6 +2162,10 @@ async function agentApi(request, env, url, ctx) {
       await putJSON(env, `code:enrolled:${code}`, { name: old.name }, { expirationTtl: 3600 });
       return json({ token: `${old.id}.${sec}`, pollSeconds: POLL_SECONDS, reconnected: true });
     }
+    // The administrator's Google account for reset protection, for a phone that brings none of its own (see /api/reset-account).
+    const brought = body.config && typeof body.config === "object" && !Array.isArray(body.config) ? normalizeConfig(body.config) : null;
+    const usual = await getJSON(env, "resetAccounts", []);
+    const startConfig = usual.length && !(brought && brought.frpAccounts.length) ? normalizeConfig({ ...(brought || cleanStartConfig()), frpAccounts: usual }) : brought;
     const id = randomHex(8);
     const secret = randomHex(24);
     // So the setup program on the PC can tell the phone joined (see /agent/enroll-check).
@@ -2168,7 +2183,7 @@ async function agentApi(request, env, url, ctx) {
       results: [],
       ownerId: codeRec.ownerId || null,
       // A phone that was used offline brings its own settings (cleaned like any dashboard save).
-      ...(body.config && typeof body.config === "object" && !Array.isArray(body.config) ? { config: normalizeConfig(body.config) } : {}),
+      ...(startConfig ? { config: startConfig } : {}),
       ...(Array.isArray(body.known) ? { known: body.known.filter((p) => typeof p === "string" && /^[A-Za-z0-9_.]{1,200}$/.test(p)).slice(0, 2000) } : {}),
     });
     return json({ token: `${id}.${secret}`, pollSeconds: POLL_SECONDS });

@@ -369,6 +369,15 @@ function renderExtraLocks(m,dv){
    h('li',null,h('div',null,'Press Execute and sign in with your own Google account.')),
    h('li',null,h('div',null,'Copy the long number next to "id" (about 21 digits) and paste it above.'))))});
  frp.append(h('div',{class:'mute small',style:'margin-top:8px'},'Keep that Google account safe: whoever can sign in to it can set the phone up again after a reset.'));
+ if(state.session.role==='admin'&&!state.session.helper){
+  const usual=h('div',{style:'margin-top:12px'});frp.append(usual);
+  const draw=function(list){usual.textContent='';usual.append(h('div',{style:'font-weight:500'},'For every new phone'),
+   h('div',{class:'mute small'},list.length?'Each phone you set up from now on starts with '+list.join(', ')+'.':'Off. New phones start without reset protection.'),
+   h('div',{class:'row',style:'margin-top:8px'},btn('Use the number above for every new phone','tonal',function(){
+     const l=ids.value.split(/[ ,\n]+/).filter(Boolean);if(!l.length){snack('Type the Google account ID above first.',1);return}return put(l)}),
+    list.length?btn('Stop doing that','outline',function(){return put([])}):null))};
+  const put=async function(l){try{draw((await call('PUT','/api/reset-account',{accounts:l})).accounts);snack(l.length?'Every new phone starts with it.':'New phones start without it.')}catch(e){snack(e.message,1)}};
+  call('GET','/api/reset-account').then(function(r){draw(r.accounts)}).catch(function(){})}
  m.append(frp);
  m.append(h('div',{class:'card'},h('h2',null,'Accessibility'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Block accessibility services'),
   h('div',{class:'mute'},'Stops apps that read the screen and tap by themselves, a known way around. It also stops accessibility apps someone needs, unless you gave that app every permission.')),

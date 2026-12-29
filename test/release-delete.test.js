@@ -82,6 +82,24 @@ test("a phone that is set up only takes its own reconnect code, and a wrong try 
   assert.equal((await enroll(forB, { reconnect: b.id })).status, 200);
 });
 
+test("every new phone starts with the administrator's reset-protection account", async () => {
+  const mine = "118273645564738291027", other = "118273645564738291028";
+  const put = async (accounts) => req("/api/reset-account", { method: "PUT", headers: { cookie: await admin(), ...J }, body: JSON.stringify({ accounts }) });
+  assert.notEqual((await req("/api/reset-account")).status, 200, "not without signing in");
+  assert.equal((await put(["me@example.com"])).status, 400);
+  const before = await newPhone();
+  await sync(before.token);
+  assert.equal((await put([mine])).status, 200);
+  const p = await newPhone(), policy = (await (await sync(p.token)).json()).policy;
+  assert.deepEqual(policy.frpAccounts, [mine]);
+  const cfg = async (id) => ({ ...(await seen(id)).config, frpAccounts: null });
+  assert.deepEqual(await cfg(p.id), await cfg(before.id), "nothing else about a new phone changes");
+  const own = (await (await enroll(await code(), { config: { frpAccounts: [other] } })).json()).token;
+  assert.deepEqual((await seen(own.split(".")[0])).config.frpAccounts, [other], "a phone that brings its own keeps it");
+  assert.deepEqual((await seen(before.id)).config.frpAccounts, [], "phones that were there already are left alone");
+  await put([]);
+});
+
 test("the phone never signs itself out", () => {
   const java = fs.readFileSync(new URL("../android/app/src/main/java/com/familymdm/agent/AgentService.java", import.meta.url), "utf8");
   assert.ok(!/remove\("token"\)/.test(java));
