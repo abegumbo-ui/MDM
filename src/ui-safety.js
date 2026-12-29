@@ -14,6 +14,7 @@ const GROUP_HELP={
 /** What is not working on the phone, in plain words with how to fix it. level: bad (must fix) / warn (should fix). */
 function healthProblems(d){
  const out=[],i=d.info||{},c=d.config||{};
+ if(d.released)return out;
  const add=function(level,what,fix,act){out.push({level:level,what:what,fix:fix,act:act||null})};
  if(d.syncPaused)add('bad','The phone is not connected to the dashboard (turned off on the phone itself).','On the phone: open LockGuard → Administrator, and turn the connection back on.');
  else if(!isOnline(d)&&!withPi(d))add(d.lastSeen&&Date.now()-d.lastSeen<6*3600000?'warn':'bad','The phone has not checked in for '+ago(d.lastSeen).replace(' ago','')+'.','Make sure the phone is on and has Wi-Fi or mobile data. Everything you set keeps working on the phone meanwhile.');
@@ -145,7 +146,23 @@ function renderConfigHistory(m,d){
     btn('Go back to before this','outline',async function(){if(!confirm('Put every setting of '+d.name+' back to how it was before this change ('+ago(x.at)+')?'))return;const res=await call('PUT','/api/devices/'+d.id+'/config-history',{at:x.at});snack(res.changes.length?'Went back: '+res.changes.length+' settings changed.':'Nothing was different.');load()})))
   }catch(e){box.replaceChildren(h('div',{class:'mute small'},e.message))}};
  card.append(btn('Show','tonal',show),box);m.append(card)}
+/** A code that puts a phone back on its own record: the same settings and history. */
+function reconnectButton(d,out){
+ return btn(d.released?'Get a reconnect code':'Reconnect this phone','tonal',async function(){
+  try{const r=await call('POST','/api/codes',{type:'enroll',reconnect:true,deviceId:d.id});
+   out.textContent='';out.append(h('div',null,d.released?'Set the phone up with LockGuard like a new phone. When it asks for a code, type this one:':'On the phone, open LockGuard (dial *#*#636#*#* if its icon is hidden), press “Reconnect to the dashboard” if it shows it, and type this code:'),
+    h('div',{style:'font-size:28px;font-weight:700;letter-spacing:3px;margin:6px 0'},r.code),h('div',null,'It works once, for 1 hour. The phone comes back to this same page, with its settings and history.'))}catch(e){snack(e.message,1)}})}
+function deletePhoneButton(d){
+ return btn(d.released?'Delete device':'I no longer have this phone','outline',async function(){
+  if(!confirm(d.released?'Delete this phone from the dashboard? Its settings go with it. You can undo this for 30 days under Devices → Recently deleted.'
+   :'Only for a phone that is lost or broken. Deleting does NOT free it: LockGuard stays on it and keeps its rules. If you still have the phone, press Cancel and use Release device. Delete it anyway? You can undo this for 30 days under Devices → Recently deleted.'))return;
+  try{await call('DELETE','/api/devices/'+d.id+(d.released?'':'?lost=1'));location.hash='devices'}catch(e){snack(e.message,1)}})}
+function releasedCard(box,d){
+ const out=h('div',{class:'mute',style:'margin-top:8px'});
+ box.append(h('div',{class:'card'},h('h2',null,'This phone was released'),h('div',{class:'mute'},'LockGuard let it go '+ago(d.released)+'. Nothing is blocked on it now. Its settings are kept here in case you want it back.'),
+  can('dangerous')?h('div',{class:'row',style:'margin-top:12px;justify-content:flex-start'},reconnectButton(d,out),deletePhoneButton(d)):null,out))}
 function renderHealthSummary(box,d){
+ if(d.released){releasedCard(box,d);return}
  const p=healthProblems(d);if(!p.length)return;
  const bad=p.filter(function(x){return x.level==='bad'}).length;
  box.append(h('div',{class:'card',style:'border-color:var(--'+(bad?'error':'warn')+')'},h('h2',null,bad?bad+(bad===1?' thing needs fixing':' things need fixing'):'Something to look at'),

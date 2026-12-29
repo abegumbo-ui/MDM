@@ -506,8 +506,15 @@ const publicClient = (c) => ({ id: c.id, name: c.name, createdAt: c.createdAt, e
 const canSee = (session, ownerId, deviceId) =>
   session.role === "admin" || (session.phoneDevice ? deviceId === session.phoneDevice : ownerId === session.id);
 
+/** When this phone was let go (it says so as its very last word), or 0. A check-in after that, or a reconnect code, means it is managed again. */
+export function releasedAt(d) {
+  const r = (d.results || []).filter((x) => x.type === "release" && x.ok).pop();
+  return r && r.at >= Math.max(d.lastSeen || 0, liveSeen.get(d.id) || 0) ? r.at : 0;
+}
+
 const publicDevice = (d) => ({
   id: d.id,
+  released: releasedAt(d),
   name: d.name,
   lastSeen: Math.max(d.lastSeen || 0, liveSeen.get(d.id) || 0),
   via: d.via || "",
@@ -1826,6 +1833,8 @@ async function adminApiInner(request, env, url, session) {
     const d = await getJSON(env, key, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     if (method === "DELETE" && !dev[2]) {
+      // Deleting never lets a phone go: it would stay locked with nobody to unlock it. So it is released first; "lost" is for a phone that is gone.
+      if (!releasedAt(d) && url.searchParams.get("lost") !== "1") return json({ error: "Release this phone first. After that it can be deleted." }, 409);
       invalidateListCache(key);
       // Kept for 30 days under deleted:device:<id> so a mistake can be undone (Devices -> Recently deleted -> Restore).
       await putJSON(env, `deleted:device:${dev[1]}`, { ...d, deletedAt: Date.now() }, { expirationTtl: 30 * 86400 });
@@ -1864,6 +1873,7 @@ async function adminApiInner(request, env, url, session) {
     }
     if (method === "POST" && dev[2]) {
       if (!COMMANDS.has(body.type)) return json({ error: "Unknown command" }, 400);
+      if (releasedAt(d)) return json({ error: "This phone was released. Reconnect it first." }, 409);
       const limCmd = limitsOf(session);
       if (limCmd && !commandAllowed(body.type, limCmd)) return json({ error: "This account may not do that." }, 403);
       const args = {};
@@ -2124,6 +2134,8 @@ async function agentApi(request, env, url, ctx) {
     const code = String(body.code || "").toUpperCase();
     const codeRec = /^[0-9A-F]{8}$/.test(code) ? await getJSON(env, `code:enroll:${code}`, null) : null;
     if (!codeRec) return json({ error: "Invalid or expired enrollment code" }, 403);
+    // A phone that is set up already only takes a reconnect code made for itself: a child cannot move it to another record.
+    if (body.reconnect && codeRec.deviceId !== body.reconnect) return json({ error: "This phone needs its own reconnect code (its page on the dashboard, Reconnect this phone)." }, 403);
     await env.STATE.delete(`code:enroll:${code}`);
     const info = body.info || {};
     // "Reconnect this phone": the phone lost its sign-in; it goes back to its own record (settings, history kept) with a new one.
@@ -2134,7 +2146,7 @@ async function agentApi(request, env, url, ctx) {
       old.tokenHash = await sha256(sec);
       old.lastSeen = Date.now();
       old.info = { ...(old.info || {}), ...info };
-      old.events = [...(old.events || []), { at: Date.now(), k: "security", m: "Reconnected to the dashboard with a reconnect code (its old sign-in was lost)" }].slice(-500);
+      old.events = [...(old.events || []), { at: Date.now(), k: "security", m: "Reconnected to the dashboard with a reconnect code" }].slice(-500);
       await putJSON(env, `device:${old.id}`, old);
       await putJSON(env, `code:enrolled:${code}`, { name: old.name }, { expirationTtl: 3600 });
       return json({ token: `${old.id}.${sec}`, pollSeconds: POLL_SECONDS, reconnected: true });
@@ -2325,6 +2337,9 @@ async function agentApi(request, env, url, ctx) {
       if (stable(body.info) !== stable(d.info || {})) dirty = true;
       d.info = body.info;
     }
+    // Its last word: it is being let go. What still waited for it is dropped, or a reconnect weeks later would run it (a wipe, say).
+    const letGo = Array.isArray(body.results) && body.results.some((r) => r && r.type === "release" && r.ok);
+    if (letGo) d.queue = [];
     if (Array.isArray(body.results) && body.results.length) {
       const done = new Set(body.results.map((r) => r.id));
       d.inflight = (d.inflight || []).filter((c) => !done.has(c.id));
@@ -2845,7 +2860,7 @@ async function agentApi(request, env, url, ctx) {
     }
     // Automatic updates, for the phones that have them switched on (new phones do; older ones keep what they have): a phone that is behind
     // the newest build is told to update, so a fix reaches it even when nobody presses Update and its own timer has not fired.
-    if (config.autoUpdate === true && d.info && Number.isInteger(d.info.versionCode) && !(d.queue || []).some((c) => c.type === "updateAgent")) {
+    if (!letGo && config.autoUpdate === true && d.info && Number.isInteger(d.info.versionCode) && !(d.queue || []).some((c) => c.type === "updateAgent")) {
       const lv = await latestAgentCached(env, now);
       // A build it was not told about yet: at once. The same one again: only after a while.
       if (lv && d.info.versionCode < lv.versionCode && (d.autoUpdateBuild !== lv.versionCode || now - (d.autoUpdateAt || 0) > AUTO_UPDATE_EVERY_MS)) {

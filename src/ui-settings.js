@@ -294,6 +294,7 @@ function renderUpdatesSection(m,dv){
 }
 /** part 'phone': restart, update, how it reports. part 'extra': what keeps LockGuard on the phone. */
 function renderDeviceCard(m,dv,part){
+ if(dv.released&&part!=='extra'){releasedCard(m,dv);return}
  if(part==='extra'){renderExtraLocks(m,dv);return}
  const nOv=Object.keys(dv.overrides||{}).length;
  const dr=h('div',{class:'row'});
@@ -303,9 +304,7 @@ function renderDeviceCard(m,dv,part){
  const devBox=h('div',{class:'card'},h('h2',null,'Phone'));
  cmdHere('Sync now','sync');cmdHere('Reboot','reboot');
  const reOut=h('div',{class:'mute',style:'margin-top:8px'});
- dr.append(btn('Reconnect this phone','tonal',async function(){
-  try{const r=await call('POST','/api/codes',{type:'enroll',reconnect:true,deviceId:dv.id});
-   reOut.textContent='';reOut.append(h('div',null,'On the phone, open LockGuard (dial *#*#636#*#* if its icon is hidden), and under “Connect to the dashboard” type this code:'),h('div',{style:'font-size:28px;font-weight:700;letter-spacing:3px;margin:6px 0'},r.code),h('div',null,'It works once, for 1 hour, and puts the phone back on this same record: its settings and history stay. Use it when the phone lost its connection to the dashboard (it shows “Connect to the dashboard” again).'))}catch(e){snack(e.message,1)}}));
+ dr.append(reconnectButton(dv,reOut));
  if(needsUpdate(dv))cmdHere('Update LockGuard to '+latest.versionCode,'updateAgent',{});else cmdHere('Update LockGuard','updateAgent',{},null,'outline');
  if(nOv)cmdHere('Clear phone-side changes','clearOverrides',{},'Forget the app changes made on the phone with the master code?','outline');
  devBox.append(dr,reOut);
@@ -313,11 +312,11 @@ function renderDeviceCard(m,dv,part){
  const cmdDd=function(label,type,args,confirmMsg,cls){dd.append(btn(label,cls||'tonal',async function(){
   if(confirmMsg&&!confirm(confirmMsg))return;let a=args;if(typeof args==='function'){a=args();if(!a)return}
   await call('POST','/api/devices/'+dv.id+'/command',{type:type,args:a||{}});snack(label+' queued. The phone runs it '+pickupNext()+'.');load()}))};
- cmdDd('Release device','release',{uninstall:false},'Release this device? It stops being managed and every restriction is removed.','outline');
+ cmdDd('Release device','release',{uninstall:false},'Release this device? It stops being managed and every restriction is removed. It stays on the dashboard with its settings, so you can reconnect it with a code.','outline');
  cmdDd('Release & remove app','release',{uninstall:true},'Free this phone and remove LockGuard from it? The phone asks to confirm.','outline');
  cmdDd('Wipe','wipe',null,'ERASE this device completely?','danger');
- dd.append(btn('Delete device','outline',async function(){if(!confirm('Delete this device from the dashboard? Its settings go with it. The phone stays managed; use Release first if you want to actually free the phone. You can undo this for 30 days under Devices → Recently deleted.'))return;await call('DELETE','/api/devices/'+dv.id);location.hash='devices'}));
- devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'These cannot be undone from here, except Delete device (30 days).'),dd));m.append(devBox);
+ dd.append(deletePhoneButton(dv));
+ devBox.append(h('details',{class:'more',style:'margin-top:14px'},h('summary',null,'Release, erase or delete this phone'),h('div',{class:'mute small',style:'margin-top:8px'},'Release first: the phone is freed and stays on the dashboard. Then you can delete it, or bring it back with a reconnect code. Wipe cannot be undone.'),dd));m.append(devBox);
 
  m.append(h('div',{class:'card'},h('h2',null,'Phone info'),h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Show which Wi-Fi the phone is on'),
   h('div',{class:'mute'},'Shows the Wi-Fi name and signal here. Android gives the name only while Location is on, so this turns Location on. It never shows where the phone is.')),

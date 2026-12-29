@@ -114,7 +114,7 @@ test("a phone has a color and a picture, and an old one can be put away until it
   const g = await req(p + "/photo", { headers: { cookie } });
   assert.equal(g.headers.get("content-type"), "image/jpeg"); assert.equal((await g.arrayBuffer()).byteLength, 400);
   assert.equal((await req(p + "/photo")).status, 401, "not for a stranger");
-  await api("DELETE", p); await api("POST", "/api/deleted-devices/" + id + "/restore");
+  await api("DELETE", p + "?lost=1"); await api("POST", "/api/deleted-devices/" + id + "/restore");
   assert.equal((await req(p + "/photo", { headers: { cookie } })).status, 200, "back with the phone");
   assert.equal((await api("DELETE", p + "/photo")).status, 200);
   assert.ok(!(await dev()).look.photo); assert.equal(env.STATE.m.has("devphoto:" + id), false);

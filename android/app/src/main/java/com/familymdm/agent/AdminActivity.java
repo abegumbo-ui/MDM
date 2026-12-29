@@ -2203,8 +2203,9 @@ public class AdminActivity extends Screen {
 
     private void release(boolean uninstall) {
         Agent.addEvent(this, "local", "Master code on phone: " + (uninstall ? "released and removing the agent" : "released"));
+        stopService(new Intent(this, AgentService.class)); // first: a check-in after the release would look like a phone that is still managed
+        AgentService.tellReleased(this);
         PolicyApplier.release(this);
-        stopService(new Intent(this, AgentService.class));
         toast("Management removed.");
         if (uninstall) {
             try {

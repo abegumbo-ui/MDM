@@ -42,7 +42,7 @@ test("a deleted phone can be restored for 30 days, with the same login and setti
   const { token } = await enroll(cookie, { model: "Oops1", body: {} });
   const dev = (await (await req("/api/devices", { headers: { cookie } })).json()).find((d) => d.name.endsWith("Oops1"));
   await req(`/api/devices/${dev.id}/config`, { method: "PUT", headers: { cookie, ...J }, body: JSON.stringify({ blockUnlisted: true }) });
-  assert.equal((await req(`/api/devices/${dev.id}`, { method: "DELETE", headers: { cookie } })).status, 200);
+  assert.equal((await req(`/api/devices/${dev.id}?lost=1`, { method: "DELETE", headers: { cookie } })).status, 200);
   assert.equal(kv.has(`device:${dev.id}`), false);
   const sync = () => req("/agent/sync", { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: "{}" });
   assert.equal((await sync()).status, 401, "while deleted the phone is not let in");

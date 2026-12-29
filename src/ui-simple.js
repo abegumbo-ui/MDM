@@ -209,6 +209,7 @@ function renderSimple(m,d){
   col.append(h('div',{class:'card'},h('h2',null,'This page is simpler now'),h('div',{class:'mute'},'Everything from before is still here, under All settings.'),
    h('div',{class:'row',style:'margin-top:12px;justify-content:flex-start'},btn('OK','',function(){done();render()}),btn('Go back to the old page','tonal',function(){done();let old='legacy';try{old=localStorage.getItem('uiMode2')==='new'?'new':'legacy'}catch(e){}setUiMode(old)}))))}
  renderSos(col,d);
+ if(d.released)releasedCard(col,d);
  // Things that wait for the parent: one line each.
  const wait=h('div'),line=function(cls,title,text,go){const b=h('button',{type:'button',class:'ctl wait '+cls},h('span',{class:'grow'},h('span',{class:'ct'},title),h('span',{class:'mute'},text)),h('span',{class:'mute'},'›'));b.onclick=function(){go();window.scrollTo(0,0)};wait.append(b)};
  const asks=simpleAsks(d);

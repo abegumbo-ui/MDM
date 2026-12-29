@@ -387,9 +387,15 @@ public class MainActivity extends Screen {
         boolean owner = Agent.isOwner(this);
         boolean pastStep1 = owner || Agent.prefs(this).getBoolean("previewSkip", false);
         boolean enrolled = Agent.enrolled(this), standalone = Agent.standalone(this);
-        if (enrolled) showEnroll = false;
+        if (enrolled && !lostByDashboard()) showEnroll = false;
         if ((enrolled || standalone) && !showEnroll) home(owner, pastStep1, enrolled);
         else setup(pastStep1, standalone);
+    }
+
+    /** The dashboard has said for ten minutes that it does not know this phone: a reconnect code can be typed. Every rule stays on meanwhile. */
+    private boolean lostByDashboard() {
+        long since = Agent.prefs(this).getLong("unauthorizedSince", 0);
+        return since > 0 && System.currentTimeMillis() - since > 10 * 60_000L;
     }
 
     private void home(boolean owner, boolean pastStep1, boolean enrolled) {
@@ -406,6 +412,10 @@ public class MainActivity extends Screen {
         DayView.hero(this, page, st, v -> moreMenu());
         page.put(statusRow(st), 0);
         page.put(Ui.rule(this), 0);
+        if (enrolled && lostByDashboard()) page.put(Ui.button(this, "Reconnect to the dashboard", Ui.TONAL, v -> {
+            showEnroll = true;
+            refresh();
+        }), 16);
         android.widget.ImageView logo = Ui.logoView(this);
         if (logo != null) page.put(logo, 16);
         newsBox = new Ui.Col(this);
@@ -487,12 +497,14 @@ public class MainActivity extends Screen {
                     })
                     .show()), 20);
         } else {
-            page.put(Ui.note(this, "Make a code on the dashboard with \"Add a phone\" and type it here."), 0);
+            boolean again = Agent.enrolled(this);
+            page.put(Ui.note(this, again ? "On the dashboard, open this phone's page, press \"Reconnect this phone\" and type the code here."
+                    : "Make a code on the dashboard with \"Add a phone\" and type it here."), 0);
             serverField = Ui.field(this, "Dashboard address (https://...)");
             serverField.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
             String defaultServer = getString(R.string.default_server);
             serverField.setText(typedServer != null ? typedServer : defaultServer);
-            boolean hideServer = !defaultServer.isEmpty() && (typedServer == null || typedServer.equals(defaultServer));
+            boolean hideServer = again || !defaultServer.isEmpty() && (typedServer == null || typedServer.equals(defaultServer));
             serverField.setVisibility(hideServer ? View.GONE : View.VISIBLE);
             page.put(serverField, 16);
             codeField = Ui.field(this, "Code");
@@ -502,7 +514,7 @@ public class MainActivity extends Screen {
             page.put(enrollButton, 16);
             enrollNote = Ui.note(this, "");
             page.put(enrollNote, 12);
-            if (hideServer) page.put(Ui.button(this, "Use a different dashboard", Ui.OUTLINED, v -> {
+            if (hideServer && !again) page.put(Ui.button(this, "Use a different dashboard", Ui.OUTLINED, v -> {
                 serverField.setVisibility(View.VISIBLE);
                 v.setVisibility(View.GONE);
             }), 10);
@@ -512,8 +524,8 @@ public class MainActivity extends Screen {
     }
 
     /**
-     * Has this phone never had a dashboard or a master code? Not the same as "not connected now": a phone the dashboard has not known for three days
-     * loses its sign-in and shows the setup screen again (AgentService), and a child must not be able to remove LockGuard then.
+     * Has this phone never had a dashboard or a master code? Not the same as "not connected now": older versions dropped their
+     * sign-in after three days of a dashboard that did not know them and showed the setup screen again; a child must not be able to remove LockGuard then.
      */
     private boolean neverSetUp() {
         android.content.SharedPreferences p = Agent.prefs(this);
@@ -525,7 +537,7 @@ public class MainActivity extends Screen {
     private void askRemove() {
         Ui.alertDialog(this)
                 .setTitle("Remove LockGuard?")
-                .setMessage("LockGuard gives back everything it changed and stops managing this phone. Android then asks if you want to uninstall it: press OK. "
+                .setMessage("LockGuard gives back everything it changed and stops managing this phone. Android then asks if you want to uninstall it: press Uninstall. "
                         + "After that the phone can be set up again, with LockGuard or with something else.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Remove", (d, w) -> new Thread(() -> {
@@ -557,7 +569,7 @@ public class MainActivity extends Screen {
 
     @Override
     public void onBackPressed() {
-        if (showEnroll && !Agent.enrolled(this)) {
+        if (showEnroll) {
             showEnroll = false;
             refresh();
             return;

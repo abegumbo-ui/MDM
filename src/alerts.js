@@ -158,7 +158,7 @@ export async function checkDevices(env, devices, now = Date.now()) {
     const prev = (await env.STATE.get(key, "json")) || {};
     const next = { ...prev };
     const quietFor = d.lastSeen ? now - d.lastSeen : 0;
-    const offline = !!d.lastSeen && !d.syncPaused && quietFor > a.offlineHours * 3600 * 1000;
+    const offline = !!d.lastSeen && !d.syncPaused && !(d.results || []).some((r) => r.type === "release" && r.ok && r.at >= d.lastSeen) && quietFor > a.offlineHours * 3600 * 1000;
     if (a.offline) {
       if (offline && !prev.offline) {
         next.offline = true;

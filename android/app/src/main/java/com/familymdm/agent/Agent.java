@@ -199,9 +199,20 @@ final class Agent {
             } catch (Exception ignored) {
             }
         }
+        // Set up already, but the dashboard lost it: only its own servers, and only a reconnect code made for this very phone.
+        String own = enrolled(c) ? prefs(c).getString("token", "").split("\\.")[0] : null;
+        java.util.List<String> servers = enrollServers(c, server);
+        if (own != null) {
+            body.put("reconnect", own);
+            servers = new java.util.ArrayList<>();
+            for (String k : new String[] {"server", "serverPrimary", "serverBackup"}) {
+                String s = prefs(c).getString(k, null);
+                if (s != null && !servers.contains(s)) servers.add(s);
+            }
+        }
         JSONObject reply = null;
         Exception first = null;
-        for (String candidate : enrollServers(c, server)) {
+        for (String candidate : servers) {
             try {
                 reply = Api.post(candidate + "/agent/enroll", body, null);
                 server = candidate; // the phone keeps the address that knew the code
@@ -211,7 +222,9 @@ final class Agent {
             }
         }
         if (reply == null) throw first;
+        if (own != null && !reply.getString("token").startsWith(own + ".")) throw new Exception("That code is not for this phone.");
         prefs(c).edit()
+                .remove("unauthorizedSince")
                 .putString("server", server)
                 .putString("token", reply.getString("token"))
                 .putBoolean("standalone", false)

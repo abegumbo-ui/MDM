@@ -7,6 +7,7 @@ function isOnline(d){return d.lastSeen&&Date.now()-d.lastSeen<12*60000}
 /** On the Cloudflare page: a phone checks in there only when it cannot reach the Raspberry Pi. Not hearing from it does not mean it is offline. */
 function withPi(d){const s=(state&&state.server)||{};return s.runtime==='cloudflare'&&!!s.primary&&!isOnline(d)}
 function onlineChip(d){
+ if(d.released)return h('span',{class:'chip',title:'LockGuard no longer manages this phone. Its settings are kept here.'},'Released');
  if(withPi(d)){const up=state.server.primaryUp!==false;return h('span',{class:'chip',title:'This is the backup page. The phone checks in with the Raspberry Pi and only comes here when the Pi does not answer it, so this page cannot tell whether the phone is online. The Raspberry Pi\'s own page can.'},up?'With the Raspberry Pi':'With the Raspberry Pi (slow or off)')}
  return h('span',{class:'chip '+(isOnline(d)?'ok':'bad')},h('span',{class:'dot'}),isOnline(d)?'Online':'Offline')}
 function lockedNow(d){const lk=d.info.lock;return lk&&lk.until>Date.now()}

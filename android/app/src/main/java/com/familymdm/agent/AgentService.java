@@ -286,16 +286,9 @@ public class AgentService extends Service {
             } catch (Api.HttpException e) {
                 Log.w(TAG, "sync failed: " + e.getMessage());
                 if (e.code == 401) {
-                    // The dashboard says it doesn't know this phone. Removed for real only if that keeps up for 3 days: a server restoring
-                    // a copy, or one that is behind, must never cut a phone off for good (the S25 was, 2026-12-15, after an update).
-                    long first = Agent.prefs(this).getLong("unauthorizedSince", 0);
-                    long now = System.currentTimeMillis();
-                    if (first == 0) Agent.prefs(this).edit().putLong("unauthorizedSince", now).apply();
-                    else if (now - first > 3L * 24 * 3600_000L) {
-                        Agent.prefs(this).edit().remove("token").remove("unauthorizedSince").apply();
-                        stopSelf();
-                        return;
-                    }
+                    // The dashboard says it doesn't know this phone (it was deleted there, or the server lost its data). The phone never lets
+                    // itself go for that: every rule stays on and it keeps asking. Only a release, the parent code or a reconnect code ends it.
+                    if (!Agent.prefs(this).contains("unauthorizedSince")) Agent.prefs(this).edit().putLong("unauthorizedSince", System.currentTimeMillis()).apply();
                     sleepSeconds = Math.max(sleepSeconds, 600); // try again every 10 minutes meanwhile
                 } else Agent.prefs(this).edit().remove("unauthorizedSince").apply();
             } catch (Exception e) {
@@ -1047,6 +1040,20 @@ public class AgentService extends Service {
             startActivity(del);
         } catch (Exception ignored) {
         }
+    }
+
+    /** Let go on the phone itself, with the parent code: tells the dashboard, so it shows "Released". Read the sign-in before it is wiped. */
+    static void tellReleased(Context c) {
+        final String server = Agent.prefs(c).getString("server", null), token = Agent.prefs(c).getString("token", null);
+        if (server == null || token == null) return;
+        new Thread(() -> {
+            try {
+                JSONObject r = new JSONObject().put("id", "phone-release").put("type", "release").put("ok", true).put("msg", "released on the phone, with the parent code");
+                Api.post(server + "/agent/sync", new JSONObject().put("results", new JSONArray().put(r)), token);
+            } catch (Exception e) {
+                Log.w(TAG, "the dashboard was not told about the release: " + e);
+            }
+        }, "mdm-released").start();
     }
 
     /** Best-effort immediate report, used before actions that interrupt the app (reboot, wipe, release). */
