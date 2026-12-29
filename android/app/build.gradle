@@ -106,9 +106,9 @@ android {
         }
     }
 
-    // The dashboard and its server code (../../src, the same files Cloudflare and the Raspberry Pi run), plus the small
-    // pages in src/main/web that start them, go into the app: the Administrator screen and the phone's own rules run
-    // them on the phone when there is no dashboard, or no internet (LocalServer, PanelActivity).
+    // Only the small pages in src/main/web that start the dashboard go into the app. The dashboard and its server code
+    // (../../src) do not: anybody could take them out of the APK. The Raspberry Pi gives them to phones that prove they
+    // run our app (Dash.java, pi/attest.mjs).
     sourceSets {
         main.assets.srcDirs += "$buildDir/generated/webassets"
     }
@@ -138,7 +138,6 @@ tasks.configureEach { t ->
 }
 
 tasks.register('copyWebAssets', Sync) {
-    from("$rootDir/../src") { include '*.js'; into 'web/src' }
     from("src/main/web") { into 'web' }
     into "$buildDir/generated/webassets"
 }

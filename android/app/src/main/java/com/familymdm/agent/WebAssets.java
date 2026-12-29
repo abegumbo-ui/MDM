@@ -11,8 +11,8 @@ import java.util.HashMap;
 import java.util.Map;
 
 /**
- * Serves the app's own copy of the dashboard and its server code (assets/web, copied in at build time from ../src and
- * src/main/web) at https://lockguard.local/web/..., a made-up address that never goes to the internet. A real https
+ * Serves the dashboard and its server code (fetched from the Raspberry Pi, see Dash) and the small pages that start them
+ * (assets/web, from src/main/web) at https://lockguard.local/web/..., a made-up address that never goes to the internet. A real https
  * address is needed so the page counts as secure (the server code uses the browser's crypto) and its modules load.
  */
 final class WebAssets {
@@ -45,7 +45,7 @@ final class WebAssets {
         }
         if (!path.startsWith("/web/") || path.contains("..")) return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));
         try {
-            InputStream in = c.getAssets().open(path.substring(1));
+            InputStream in = path.startsWith("/web/src/") ? Dash.open(c, path.substring(9)) : c.getAssets().open(path.substring(1));
             return new WebResourceResponse(mime(path), "UTF-8", 200, "OK", headers, in);
         } catch (Exception e) {
             return new WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", headers, new ByteArrayInputStream(new byte[0]));

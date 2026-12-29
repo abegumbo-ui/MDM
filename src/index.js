@@ -1682,6 +1682,7 @@ async function adminApiInner(request, env, url, session) {
         const applied = buildAgentPolicy(cfg, (d.packages || []).map((p) => p.p), rulesOpts(d));
         return {
           ...publicDevice(d),
+          genuine: env.APP_DASH ? await getJSON(env, `genuine:${d.id}`, null) : null, // only the Pi checks this; Cloudflare counts every read
           config: cfg,
           masterSet: !!d.master,
           masterCode: showCodes && d.master ? d.masterCode || null : null,
@@ -2185,6 +2186,8 @@ async function agentApi(request, env, url, ctx) {
     url.pathname === "/agent/redeem" ||
     url.pathname === "/agent/update" ||
     url.pathname === "/agent/play-token" ||
+    url.pathname === "/agent/dashboard-challenge" ||
+    url.pathname === "/agent/dashboard" ||
     url.pathname === "/agent/screenshot" ||
     url.pathname === "/agent/live" ||
     url.pathname === "/agent/control"
@@ -2196,6 +2199,24 @@ async function agentApi(request, env, url, ctx) {
     if (url.pathname === "/agent/sync") await noteBackupUse(env, body);
 
     if (url.pathname === "/agent/update") return json({ latest: await latestAgent(env) });
+    // The dashboard for the phone app's own Administrator screen, only for a phone whose security chip vouches for our app (pi/attest.mjs). Answered
+    // normally when refused: an error here would make the phone think the Pi is down and ask the backup.
+    if (url.pathname === "/agent/dashboard-challenge") {
+      if (!env.APP_DASH) return json({ unsupported: true });
+      const challenge = randomHex(32);
+      await env.STATE.put(`proof:${d.id}`, challenge, { expirationTtl: 300 });
+      return json({ challenge });
+    }
+    if (url.pathname === "/agent/dashboard") {
+      if (!env.APP_DASH) return json({ unsupported: true });
+      const challenge = await env.STATE.get(`proof:${d.id}`);
+      if (!challenge) return json({ error: "Ask for a challenge first" });
+      await env.STATE.delete(`proof:${d.id}`); // good for one try
+      const r = await env.APP_DASH.check(body.chain, challenge);
+      // Kept beside the phone's record, not in it: a check-in at the same moment would write over it.
+      await putJSON(env, `genuine:${d.id}`, { kind: r.kind, why: r.why, at: Date.now() });
+      return json(r.ok ? { version: env.APP_DASH.version, files: env.APP_DASH.files } : { refused: r.why });
+    }
     if (url.pathname === "/agent/live") {
       // Live view: only the newest picture is kept, in memory, on the Raspberry Pi (Cloudflare has no room for it).
       if (env.RUNTIME !== "pi") return json({ error: "Live view needs the Raspberry Pi" }, 409);
@@ -2879,7 +2900,7 @@ async function agentApi(request, env, url, ctx) {
     if (config.homeScreen) policy.customIcons = (await env.STATE.get("iconIndex", "json")) || {};
     const master = d.master || null;
     const logoRev = await cachedLogoRev(env);
-    return json({ policy, config, cfgAt: d.cfgAt || 0, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], askNotes: true, unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env) });
+    return json({ policy, config, cfgAt: d.cfgAt || 0, deviceName: d.name, configPatchRev: d.configPatchRev || 0, requestAnswers: d.requestAnswers || [], askNotes: true, unlockCode: d.unlockCode || null, commands, pollSeconds: await pollFor(env, now), overrides: d.overrides || {}, overridesRev: d.overridesRev || 0, restrictionOverrides: d.restrictionOverrides || {}, restrictionOverridesRev: d.restrictionOverridesRev || 0, master, logoRev, servers: serversFor(env), ...(env.APP_DASH ? { dash: env.APP_DASH.version } : {}) });
   }
   return json({ error: "Not found" }, 404);
 }

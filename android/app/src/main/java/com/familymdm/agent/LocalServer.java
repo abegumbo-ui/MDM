@@ -70,6 +70,7 @@ final class LocalServer {
     }
 
     private static void ensure(Context c) throws Exception {
+        if (!Dash.ready(c)) throw new Exception("the dashboard is not on this phone yet");
         CountDownLatch latch;
         synchronized (LocalServer.class) {
             if (readyLatch == null) {

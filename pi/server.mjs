@@ -15,6 +15,7 @@ import { startReplication } from './sync.mjs';
 import { createOutageLog } from './outages.mjs';
 import { createSystem } from './system.mjs';
 import { createAdmin } from './admin.mjs';
+import { createAppDash } from './app-dash.mjs';
 
 const MAX_BODY = 40 * 1024 * 1024;
 // Uploaded apps (Apps -> Install an APK) are Pi-only and can be any size: they are written straight to the SD card while they
@@ -78,7 +79,7 @@ export function configProblems(vars) {
   return out;
 }
 
-export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {}, apkKeepFree = KEEP_FREE }) {
+export async function createApp({ dataDir, vars, publicUrl = '', log = () => {}, replication = true, fetchFn, scheduleMs = 15 * 60 * 1000, piAdminOptions, replicationOptions = {}, outageOptions = {}, apkKeepFree = KEEP_FREE, appDash = createAppDash() }) {
   const kv = new KvStore(dataDir);
   await kv.init();
   const apkDir = path.join(dataDir, 'apks');
@@ -107,7 +108,7 @@ export async function createApp({ dataDir, vars, publicUrl = '', log = () => {},
   sweepApks();
   const apkSweep = setInterval(sweepApks, 3600 * 1000);
   apkSweep.unref();
-  const env = { ...vars, STATE: kv, RUNTIME: 'pi', PI_APKS: piApks };
+  const env = { ...vars, STATE: kv, RUNTIME: 'pi', PI_APKS: piApks, APP_DASH: appDash };
   const pending = new Set();
   const ctx = {
     waitUntil(p) {

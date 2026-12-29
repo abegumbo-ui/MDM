@@ -1592,6 +1592,7 @@ final class PolicyApplier {
             releaseManagedState(c, dpm, Agent.admin(c));
         }
         Agent.prefs(c).edit().clear().apply();
+        Dash.clear(c);
         if (dpm.isDeviceOwnerApp(c.getPackageName())) {
             dpm.clearDeviceOwnerApp(c.getPackageName());
         }
@@ -1664,6 +1665,7 @@ final class PolicyApplier {
             Agent.prefs(c).edit().putBoolean("dnsFilterApplied", false).putString("filterLockdownKey", "").apply();
         }
         if (keepSelfProtection) return;
+        sweep(c, dpm, admin);
         try {
             dpm.setUninstallBlocked(admin, c.getPackageName(), false);
             if (Build.VERSION.SDK_INT >= 30) {
@@ -1671,6 +1673,52 @@ final class PolicyApplier {
             }
         } catch (Exception ignored) {
         }
+    }
+
+    private interface Step {
+        void run() throws Exception;
+    }
+
+    private static void step(String what, Step s) {
+        try {
+            s.run();
+        } catch (Throwable t) {
+            Log.w(TAG, "letting go, " + what + ": " + t);
+        }
+    }
+
+    /**
+     * Letting the phone go for good: asks Android itself what is still set, instead of trusting LockGuard's own lists, and takes back everything it can
+     * set. Each step on its own, so one that this phone does not know never stops the rest. The next manager app, ours or not, finds a clean phone.
+     */
+    private static void sweep(Context c, DevicePolicyManager dpm, ComponentName admin) {
+        PackageManager pm = c.getPackageManager();
+        step("restrictions", () -> {
+            for (String r : dpm.getUserRestrictions(admin).keySet()) step(r, () -> dpm.clearUserRestriction(admin, r));
+        });
+        step("apps", () -> {
+            for (android.content.pm.PackageInfo p : pm.getInstalledPackages(PackageManager.MATCH_UNINSTALLED_PACKAGES)) {
+                final String pkg = p.packageName;
+                step(pkg, () -> {
+                    if (dpm.isApplicationHidden(admin, pkg)) dpm.setApplicationHidden(admin, pkg, false);
+                });
+                step(pkg, () -> {
+                    if (dpm.isPackageSuspended(admin, pkg)) dpm.setPackagesSuspended(admin, new String[] {pkg}, false);
+                });
+            }
+        });
+        step("filter", () -> dpm.setAlwaysOnVpnPackage(admin, null, false));
+        step("filter service", () -> c.stopService(new Intent(c, DnsFilterVpnService.class)));
+        step("proxy", () -> dpm.setRecommendedGlobalProxy(admin, null));
+        step("lock screen", () -> dpm.setKeyguardDisabledFeatures(admin, DevicePolicyManager.KEYGUARD_DISABLE_FEATURES_NONE));
+        step("lock screen words", () -> dpm.setDeviceOwnerLockScreenInfo(admin, null));
+        step("PIN control", () -> dpm.clearResetPasswordToken(admin));
+        step("system updates", () -> dpm.setSystemUpdatePolicy(admin, null));
+        step("accessibility", () -> dpm.setPermittedAccessibilityServices(admin, null));
+        step("clock", () -> dpm.setAutoTimeRequired(admin, false));
+        if (Build.VERSION.SDK_INT >= 30) step("reset protection", () -> dpm.setFactoryResetProtectionPolicy(admin, null));
+        for (String pkg : CHROMES) step(pkg, () -> dpm.setApplicationRestrictions(admin, pkg, new Bundle()));
+        step("browser", () -> dpm.setApplicationRestrictions(admin, "com.familymdm.browser", new Bundle()));
     }
 
     private static List<String> strings(JSONArray arr) {

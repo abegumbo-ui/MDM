@@ -18,6 +18,8 @@ function healthProblems(d){
  if(d.syncPaused)add('bad','The phone is not connected to the dashboard (turned off on the phone itself).','On the phone: open LockGuard → Administrator, and turn the connection back on.');
  else if(!isOnline(d)&&!withPi(d))add(d.lastSeen&&Date.now()-d.lastSeen<6*3600000?'warn':'bad','The phone has not checked in for '+ago(d.lastSeen).replace(' ago','')+'.','Make sure the phone is on and has Wi-Fi or mobile data. Everything you set keeps working on the phone meanwhile.');
  if(i.deviceOwner===false)add('bad','LockGuard is not in full control of the phone, so most settings cannot work.','Set the phone up again with the QR code (Add device → step by step).');
+ if(d.genuine&&d.genuine.kind==='changed')add('bad','The LockGuard on this phone is not the real one.',d.genuine.why+' Remove it and install LockGuard again from Add device.');
+ else if(d.genuine&&d.genuine.kind==='unproven')add('warn','This phone could not prove that its LockGuard is the real one, so the dashboard inside the phone stays off.',d.genuine.why+' Your settings keep working. Some older phones can never prove it.');
  const needFilter=(c.browserFilter&&c.browserFilter!=='off')||c.safeSearch||(c.youtubeDns&&c.youtubeDns!=='off')||c.internetOnlyApps;
  if(needFilter&&!c.networkFilterOff&&i.filterRunning===false)add('bad','The website filter is not running on the phone.','Restart the phone. If this stays red, update LockGuard (Apps → Updates).');
  const needA11y=c.messageAlerts||(c.inAppBrowsers&&c.inAppBrowsers!=='off')||c.blockWaStatus||c.blockWaChannels||(d.shots&&d.shots.length)||(d.config&&d.config.wholeAppBlocklist&&d.config.wholeAppBlocklist.length);

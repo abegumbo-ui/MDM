@@ -421,7 +421,8 @@ public class AgentService extends Service {
      * usable WebView) does the phone's own smaller copy of the rules (LocalConfig / LocalPolicy) do it instead.
      */
     private long standaloneOnce() throws Exception {
-        try {
+        // A phone with no dashboard has nobody to fetch the server code from (Dash): its own smaller rules do it.
+        if (Dash.ready(this)) try {
             long s = syncOnce(LOCAL);
             Agent.prefs(this).edit().putBoolean("localServerOk", true).apply();
             return s;
@@ -685,6 +686,7 @@ public class AgentService extends Service {
         }
 
         syncLogo(server, token, reply.optLong("logoRev", 0));
+        Dash.heard(this, reply.optString("dash", ""));
 
         JSONArray commands = reply.optJSONArray("commands");
         ranCommands = commands != null && commands.length() > 0;

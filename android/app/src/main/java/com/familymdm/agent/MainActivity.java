@@ -39,7 +39,6 @@ public class MainActivity extends Screen {
     private boolean locked;
 
     private boolean showEnroll;
-    private boolean reshowFrp;
     private EditText serverField;
     private EditText codeField;
     private android.widget.Button enrollButton;
@@ -186,10 +185,6 @@ public class MainActivity extends Screen {
         refreshHandler.post(refreshUpdating);
         Agent.startServiceIfEnrolled(this);
         if (Agent.enrolled(this) || Agent.standalone(this)) checkUpdate(false);
-        if (reshowFrp) {
-            reshowFrp = false;
-            askFrp();
-        }
     }
 
     @Override
@@ -466,9 +461,10 @@ public class MainActivity extends Screen {
         String typedServer = serverField == null ? null : serverField.getText().toString(), typedCode = codeField == null ? null : codeField.getText().toString();
         serverField = codeField = null;
         newsBox = updatingBox = null;
+        boolean enroll = showEnroll || pastStep1; // once LockGuard manages the phone, the dashboard is the only way on
         Page page = new Page(this);
         if (showEnroll) page.back();
-        page.title(showEnroll ? "Connect to the dashboard" : "Set up LockGuard");
+        page.title(enroll ? "Connect to the dashboard" : "Set up LockGuard");
         if (!pastStep1) {
             page.put(Ui.section(this, "Let LockGuard manage this phone"), 6);
             page.put(Ui.note(this, "Connect the phone to a computer with USB debugging on and no accounts on the phone, then run this on the computer:"), 2);
@@ -490,14 +486,6 @@ public class MainActivity extends Screen {
                         refresh();
                     })
                     .show()), 20);
-        } else if (!showEnroll) {
-            page.put(Ui.section(this, "Where do you want to control it from?"), 6);
-            page.put(Ui.note(this, "A dashboard is a website you open on your own phone or computer. Without one, everything is set on this phone."), 2);
-            page.put(Ui.button(this, "From a dashboard", Ui.FILLED, v -> {
-                showEnroll = true;
-                refresh();
-            }), 18);
-            page.put(Ui.button(this, "On this phone only", Ui.TONAL, v -> startStandaloneSetup()), 10);
         } else {
             page.put(Ui.note(this, "Make a code on the dashboard with \"Add a phone\" and type it here."), 0);
             serverField = Ui.field(this, "Dashboard address (https://...)");
@@ -519,7 +507,52 @@ public class MainActivity extends Screen {
                 v.setVisibility(View.GONE);
             }), 10);
         }
+        if (neverSetUp()) page.put(Ui.button(this, "Remove LockGuard", Ui.OUTLINED, v -> askRemove()), 24);
         page.show();
+    }
+
+    /**
+     * Has this phone never had a dashboard or a master code? Not the same as "not connected now": a phone the dashboard has not known for three days
+     * loses its sign-in and shows the setup screen again (AgentService), and a child must not be able to remove LockGuard then.
+     */
+    private boolean neverSetUp() {
+        android.content.SharedPreferences p = Agent.prefs(this);
+        return !Agent.enrolled(this) && !Agent.standalone(this) && !Master.isSet(this)
+                && !p.contains("server") && !p.contains("lastSync") && !p.contains("policy");
+    }
+
+    /** Set up by mistake, or on the wrong phone: everything is given back and LockGuard goes. */
+    private void askRemove() {
+        Ui.alertDialog(this)
+                .setTitle("Remove LockGuard?")
+                .setMessage("LockGuard gives back everything it changed and stops managing this phone. Android then asks if you want to uninstall it: press OK. "
+                        + "After that the phone can be set up again, with LockGuard or with something else.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Remove", (d, w) -> new Thread(() -> {
+                    if (!neverSetUp()) return; // it was connected while this question was open
+                    String error = null;
+                    try {
+                        if (Agent.isOwner(this)) PolicyApplier.release(this);
+                        else dropLeftoverAdmin();
+                    } catch (Exception e) {
+                        error = e.getMessage();
+                    }
+                    final String err = error;
+                    runOnUiThread(() -> {
+                        if (err != null || Agent.isOwner(this)) {
+                            toast("LockGuard could not be removed" + (err == null ? "." : ": " + err));
+                            refresh();
+                            return;
+                        }
+                        try {
+                            startActivity(new Intent(Intent.ACTION_DELETE, Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) {
+                            toast("LockGuard let go of this phone. You can now uninstall it in Settings.");
+                        }
+                        finish();
+                    });
+                }, "remove").start())
+                .show();
     }
 
     @Override
@@ -620,112 +653,6 @@ public class MainActivity extends Screen {
     private void openAsk(String what) {
         startActivity(new Intent(this, UserActivity.class).putExtra(UserActivity.EXTRA_DO, what));
     }
-    // ---------- offline mode setup ----------
-    private void startStandaloneSetup() {
-        if (!Agent.isOwner(this) && !Agent.prefs(this).getBoolean("previewSkip", false)) {
-            toast("First make this app the device owner (step 1).");
-            return;
-        }
-        final EditText one = Ui.field(this, "Master code (6 or more characters)");
-        final EditText two = Ui.field(this, "Repeat it");
-        one.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        two.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
-        Ui.add(box, one, 8);
-        Ui.add(box, two, 8);
-        Ui.alertDialog(this)
-                .setTitle("Choose a master code")
-                .setMessage("This code opens every setting and every code prompt on this phone, even with no internet. "
-                        + "There is no dashboard to reset it, so write it down. If you lose it while reset protection is on, wiping the phone will not get you out either.")
-                .setView(box)
-                .setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", (d, w) -> {
-                    final String a = one.getText().toString();
-                    if (a.length() < 6 || !a.equals(two.getText().toString())) {
-                        toast("Use at least 6 characters, typed the same twice.");
-                        return;
-                    }
-                    new Thread(() -> {
-                        String error = null;
-                        try {
-                            Master.setLocal(this, a);
-                            LocalConfig.save(this, LocalConfig.load(this));
-                            Agent.prefs(this).edit().putBoolean("standalone", true).apply();
-                            Agent.startServiceIfEnrolled(this);
-                        } catch (Exception e) {
-                            error = e.getMessage();
-                        }
-                        final String err = error;
-                        runOnUiThread(() -> {
-                            refresh();
-                            if (err != null) toast("Could not set up: " + err);
-                            else askFrp();
-                        });
-                    }).start();
-                })
-                .show();
-    }
-
-    /** Step 3 of offline setup: the Google account that may set the phone up again after a reset. */
-    private void askFrp() {
-        final EditText id = Ui.field(this, "Google account ID (about 21 digits)");
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(Ui.dp(this, 20), Ui.dp(this, 8), Ui.dp(this, 20), 0);
-        Ui.add(box, id, 8);
-        Ui.alertDialog(this)
-                .setTitle("Factory Reset Protection")
-                .setMessage("After a factory reset from recovery mode, setup will demand this Google account, so the phone is useless to anyone else. "
-                        + "No account has to be signed in on the phone (Android 11 or newer; keep the bootloader locked).\n\n"
-                        + "To get the ID: open the Google People API page, tap \"Try it\", set resourceName to people/me and personFields to metadata, "
-                        + "tap Execute, sign in with the account YOU control, and copy the long number next to \"id\".\n\n"
-                        + "You can also do this later in Phone settings.")
-                .setView(box)
-                .setNegativeButton("Skip for now", (d, w) -> openLocalSettings())
-                .setNeutralButton("Open People API page", (d, w) -> {
-                    reshowFrp = true;
-                    try {
-                        startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse("https://developers.google.com/people/api/rest/v1/people/get")));
-                    } catch (Exception e) {
-                        reshowFrp = false;
-                        toast("No browser available. Open developers.google.com/people/api/rest/v1/people/get on another device.");
-                        askFrp();
-                    }
-                })
-                .setPositiveButton("Save", (d, w) -> {
-                    String text = id.getText().toString().trim();
-                    org.json.JSONArray entered = new org.json.JSONArray();
-                    for (String part : text.split("[ ,\\n]+")) if (!part.isEmpty()) entered.put(part);
-                    java.util.List<String> clean = LocalPolicy.normalizeAccounts(entered);
-                    if (entered.length() > 0 && clean.size() != entered.length()) {
-                        toast("That is not a Google account ID. It is a number of about 21 digits, not an email address.");
-                        askFrp();
-                        return;
-                    }
-                    try {
-                        JSONObject cfg = LocalConfig.load(this);
-                        cfg.put("frpAccounts", new org.json.JSONArray(clean));
-                        LocalConfig.save(this, cfg);
-                    } catch (Exception ignored) {
-                    }
-                    new Thread(() -> {
-                        try {
-                            LocalConfig.refresh(this);
-                        } catch (Exception ignored) {
-                        }
-                    }).start();
-                    openLocalSettings();
-                })
-                .show();
-    }
-
-    private void openLocalSettings() {
-        Agent.prefs(this).edit().putLong("adminUntil", System.currentTimeMillis() + 10 * 60 * 1000).apply();
-        startActivity(new Intent(this, LocalSettingsActivity.class));
-    }
-
     // A fresh install/update check on literally every onResume would hit GitHub or the dashboard
     // far more than needed -- once every 10 minutes in the foreground is still effectively
     // "automatic" from the person's point of view, without hammering the update endpoint.

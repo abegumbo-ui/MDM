@@ -43,7 +43,7 @@ public class PanelActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         if (!unlocked()) return;
-        // Always the copy built into the app, on the phone: it opens at once and needs no internet. What is changed here
+        // Always the copy kept on the phone (Dash): it opens at once and needs no internet. What is changed here
         // is on the phone straight away and goes up to the dashboard (Raspberry Pi or Cloudflare) when it can.
         // (It used to ask the dashboard for a page first, so a slow or restarting server showed "couldn't load web page".)
         openLocal(null);
@@ -142,7 +142,7 @@ public class PanelActivity extends Activity {
     /** Abe (assistant.js) as this app carries it, ready to replace the page's copy: null if it can't be read. */
     private String ownAssistant() {
         if (ownAbe != null) return ownAbe;
-        try (java.io.InputStream in = getAssets().open("web/src/assistant.js")) {
+        try (java.io.InputStream in = Dash.open(this, "assistant.js")) {
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             byte[] b = new byte[8192];
             for (int n; (n = in.read(b)) > 0; ) out.write(b, 0, n);
@@ -152,14 +152,14 @@ public class PanelActivity extends Activity {
             if (!js.contains("function assistantReply(")) return null;
             // Every switch Abe knows, from this app's own copy, for pages from a server that doesn't have the list yet.
             String idx = "";
-            try (java.io.InputStream in2 = getAssets().open("web/src/search-index.js")) {
+            try (java.io.InputStream in2 = Dash.open(this, "search-index.js")) {
                 java.io.ByteArrayOutputStream o2 = new java.io.ByteArrayOutputStream();
                 for (int n; (n = in2.read(b)) > 0; ) o2.write(b, 0, n);
                 idx = o2.toString("UTF-8").replaceAll("(?m)^export\\s+", "");
             } catch (Exception ignored) { }
             // How Abe weighs what was said against each setting (trained; scripts/train-abe.mjs).
             String model = "var ABE_MODEL={};";
-            try (java.io.InputStream in3 = getAssets().open("web/src/abe-model.js")) {
+            try (java.io.InputStream in3 = Dash.open(this, "abe-model.js")) {
                 java.io.ByteArrayOutputStream o3 = new java.io.ByteArrayOutputStream();
                 for (int n; (n = in3.read(b)) > 0; ) o3.write(b, 0, n);
                 model = o3.toString("UTF-8").replaceAll("(?m)^export\\s+", "");
@@ -181,6 +181,10 @@ public class PanelActivity extends Activity {
     @SuppressLint({"SetJavaScriptEnabled", "AddJavascriptInterface"})
     private void openLocal(String why) {
         if (isFinishing()) return;
+        if (!Dash.ready(this)) { // not fetched yet, or this phone could not prove that its LockGuard is ours
+            classic(null);
+            return;
+        }
         if (why != null) Say.it(this, why, true);
         if (web != null) {
             web.destroy();
