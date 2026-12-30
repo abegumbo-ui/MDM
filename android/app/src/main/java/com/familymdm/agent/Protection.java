@@ -211,14 +211,11 @@ final class Protection {
     /**
      * The apps left out of the filter altogether, so nothing they do passes through it. An app with any rule of its own has to pass through: a site or
      * its pictures closed in it, no internet, only on Wi-Fi or at set hours, a limit on its data.
-     *
-     * Android Auto is always left out: it talks to the car over the car's own Wi-Fi, and inside the filter it says "Turn off VPN" and does not connect.
-     * It opens no websites; the apps shown on the car's screen (Waze, music) are apps of their own and stay filtered.
      */
     static Set<String> outside(Context c) {
         Set<String> out = new java.util.TreeSet<>();
-        for (String p : (Agent.prefs(c).getString("filterSkipApps", "") + "," + SettingsMenu.ANDROID_AUTO_PKG).split(",")) {
-            if (p.isEmpty() || p.equals(c.getPackageName()) || (!p.equals(SettingsMenu.ANDROID_AUTO_PKG) && mustFilter(c, p)) || NetworkBlocklist.listed(c, p) || AppOrigin.closed(c, p)
+        for (String p : Agent.prefs(c).getString("filterSkipApps", "").split(",")) {
+            if (p.isEmpty() || p.equals(c.getPackageName()) || mustFilter(c, p) || NetworkBlocklist.listed(c, p) || AppOrigin.closed(c, p)
                     || AppSiteBlocks.has(c, p) || appInternet(c).has(p) || DataLimits.has(c, p)) continue;
             out.add(p);
         }
