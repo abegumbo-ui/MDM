@@ -15,7 +15,6 @@ import android.widget.Toast;
 
 import org.mozilla.geckoview.AllowOrDeny;
 import org.mozilla.geckoview.GeckoResult;
-import org.mozilla.geckoview.GeckoRuntime;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoView;
 
@@ -27,6 +26,8 @@ import java.util.concurrent.Executors;
 public class MainActivity extends Activity {
     private static final String HOME = "https://www.google.com/";
     private static final ExecutorService asking = Executors.newFixedThreadPool(4);
+
+    static MainActivity live;
 
     private GeckoSession session;
     private EditText bar;
@@ -89,12 +90,14 @@ public class MainActivity extends Activity {
             }
 
             private void back() {
-                session.open(GeckoRuntime.getDefault(MainActivity.this));
+                session.open(Engine.get(MainActivity.this));
                 open(shown.isEmpty() ? HOME : shown);
             }
         });
-        session.open(GeckoRuntime.getDefault(this));
+        session.setPermissionDelegate(permissions);
+        session.open(Engine.get(this));
         view.setSession(session);
+        live = this;
         fromOutside(getIntent());
     }
 
@@ -105,6 +108,15 @@ public class MainActivity extends Activity {
     }
 
     private void fromOutside(Intent i) {
+        if (Engine.TAP.equals(i.getAction())) {
+            if (Engine.tapped(i.getStringExtra("key"))) {
+                if (shown.isEmpty()) open(HOME); // the website opens its own page over this
+                return;
+            }
+            String site = i.getStringExtra("site");
+            open(site != null && site.startsWith("https://") ? site : HOME);
+            return;
+        }
         String u = i.getDataString();
         open(u != null && (u.startsWith("http://") || u.startsWith("https://")) ? u : HOME);
     }
@@ -122,6 +134,43 @@ public class MainActivity extends Activity {
                 else open(u);
             });
         });
+    }
+
+    /** The page a tapped notification wants. */
+    GeckoSession forNotification(String url) {
+        open(url);
+        return session;
+    }
+
+    private Runnable afterAsking;
+    private final GeckoSession.PermissionDelegate permissions = new GeckoSession.PermissionDelegate() {
+        @Override
+        public GeckoResult<Integer> onContentPermissionRequest(GeckoSession s, ContentPermission p) {
+            if (p.permission == PERMISSION_AUTOPLAY_INAUDIBLE || p.permission == PERMISSION_AUTOPLAY_AUDIBLE) return GeckoResult.fromValue(ContentPermission.VALUE_ALLOW);
+            if (p.permission != PERMISSION_DESKTOP_NOTIFICATION) return GeckoResult.fromValue(ContentPermission.VALUE_DENY);
+            GeckoResult<Integer> out = new GeckoResult<>();
+            String host = android.net.Uri.parse(p.uri).getHost();
+            new android.app.AlertDialog.Builder(MainActivity.this).setMessage("Let " + host + " send you notifications?")
+                    .setPositiveButton("Allow", (d, w) -> {
+                        if (Engine.mayNotify(MainActivity.this)) {
+                            out.complete(ContentPermission.VALUE_ALLOW);
+                            return;
+                        }
+                        afterAsking = () -> out.complete(Engine.mayNotify(MainActivity.this) ? ContentPermission.VALUE_ALLOW : ContentPermission.VALUE_DENY);
+                        requestPermissions(new String[]{"android.permission.POST_NOTIFICATIONS"}, 7);
+                    })
+                    .setNegativeButton("Don’t allow", (d, w) -> out.complete(ContentPermission.VALUE_DENY))
+                    .setOnCancelListener(d -> out.complete(ContentPermission.VALUE_PROMPT)).show();
+            return out;
+        }
+    };
+
+    @Override
+    public void onRequestPermissionsResult(int request, String[] names, int[] results) {
+        super.onRequestPermissionsResult(request, names, results);
+        Runnable next = afterAsking;
+        afterAsking = null;
+        if (request == 7 && next != null) next.run();
     }
 
     private void open(String url) {
@@ -213,6 +262,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        if (live == this) live = null;
         session.close();
     }
 }

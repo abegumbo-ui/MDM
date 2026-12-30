@@ -8,7 +8,7 @@ import android.os.Bundle;
 final class Rules {
     private Rules() {}
 
-    private static final Uri DOOR = Uri.parse("content://com.familymdm.agent.provider");
+    static final Uri DOOR = Uri.parse("content://com.familymdm.agent.provider");
     private static final String NO_ANSWER = "<!doctype html><meta name=viewport content='width=device-width'><body style='font:18px sans-serif;padding:32px'>"
             + "<h2>LockGuard did not answer</h2><p>Pages open here only when LockGuard is running.</p>";
 

@@ -19,13 +19,18 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: "17"
+          java-version: "21"
       - name: Restore the release signing key
         env:
           RELEASE_KEYSTORE_B64: ${{ secrets.RELEASE_KEYSTORE_B64 }}
         run: |
           if [ -z "$RELEASE_KEYSTORE_B64" ]; then echo "::error::RELEASE_KEYSTORE_B64 is not set"; exit 1; fi
           echo "$RELEASE_KEYSTORE_B64" | base64 -d > android/app/release.keystore
+      - name: Check how notifications are unlocked (the example of RFC 8291)
+        run: |
+          mkdir -p out
+          javac -d out android-web/app/src/main/java/com/familymdm/web/PushLock.java android-web/app/src/test/java/com/familymdm/web/PushLockCheck.java
+          java -cp out com.familymdm.web.PushLockCheck
       - name: Build
         working-directory: android-web
         env:

@@ -135,6 +135,7 @@ public class AgentService extends Service {
                     if (r.optBoolean("unsupported")) {
                         unsupportedFor = origin;
                     } else if (r.optBoolean("wake")) {
+                        WebPush.take(this);
                         requestSync();
                         Thread.sleep(3000);
                     }
@@ -316,6 +317,7 @@ public class AgentService extends Service {
                 if (StoreAccess.open(this) && storeLeft >= 0) sleepSeconds = Math.min(sleepSeconds, storeLeft * 60L + 2);
                 long offLeft = Agent.prefs(this).getLong("restrictionsOffUntil", 0) - System.currentTimeMillis();
                 if (offLeft > 0) sleepSeconds = Math.min(sleepSeconds, offLeft / 1000 + 2); // wake right when "all off" ends, to put everything back
+                WebPush.take(this);
                 lastSleepSeconds = Math.max(3, sleepSeconds);
                 rest(Math.max(3, sleepSeconds) * 1000L); // or until there is a reason to check in now
             } catch (InterruptedException e) {

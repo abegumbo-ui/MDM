@@ -49,6 +49,11 @@ public class BrowserBridgeProvider extends ContentProvider {
             b.putString("url", com.familymdm.browser.Guard.searchUrl(getContext(), arg));
             return b;
         }
+        if ("webPushNew".equals(method) && extras != null) return WebPush.start(getContext(), extras.getString("scope", ""), extras.getString("key", ""));
+        if ("webPushEnd".equals(method) && arg != null) {
+            WebPush.end(getContext(), arg);
+            return new Bundle();
+        }
         if ("webAsk".equals(method) && arg != null) {
             com.familymdm.browser.Guard.sendRequest(getContext(), arg, "");
             Bundle b = new Bundle();
