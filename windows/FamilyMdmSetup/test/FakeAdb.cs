@@ -9,6 +9,7 @@
 //   FAKE_STALE=1 (an earlier failed hand-over left a non-test admin: set-device-owner is refused until "am start ... dropAdmin" is sent),
 //   FAKE_NO_JOIN=1 (the app is started with the code but never joins the dashboard),
 //   FAKE_PROTECT=ask (Google Play Protect asks during the install, then lets it through) or block (it refuses the app),
+//   FAKE_SAMSUNG_BLOCKS=1 (the Samsung account stops the hand-over even for a test build), FAKE_TRICK=1 (the setup helper works around that),
 //   FAKE_TESTONLY=1 (like Android 16: an app installed with "install -t" may become the device owner even with accounts present).
 using System;
 using System.Collections.Generic;
@@ -53,6 +54,10 @@ public static class FakeAdb
         if (rest == "getprop ro.product.model") Console.WriteLine("FakePhone");
         else if (rest == "getprop ro.build.version.release") Console.WriteLine("15");
         else if (rest == "getprop ro.build.version.sdk") Console.WriteLine(sdk);
+        else if (rest.Contains("OwnerHelper probe")) Console.WriteLine(Environment.GetEnvironmentVariable("FAKE_TRICK") == "1" ? "OWNER_SETUP_SUPPORTED api=36" : "not here");
+        else if (rest == "settings get secure user_setup_complete") Console.WriteLine(File.Exists(Path.Combine(dir, "fake-setup0.txt")) ? "0" : "1");
+        else if (rest == "settings put secure user_setup_complete 0") File.WriteAllText(Path.Combine(dir, "fake-setup0.txt"), "0");
+        else if (rest == "settings put secure user_setup_complete 1") File.Delete(Path.Combine(dir, "fake-setup0.txt"));
         else if (rest.StartsWith("dumpsys window")) Console.WriteLine("  mCurrentFocus=Window{1a u0 " + (File.Exists(Path.Combine(dir, "fake-asking.txt")) ? "com.android.vending/com.google.android.finsky.protect.Dialog}" : "com.android.launcher/.Home}"));
         else if (rest == "getprop sys.boot_completed") Console.WriteLine("1");
         else if (rest == "dumpsys device_policy")
@@ -110,7 +115,13 @@ public static class FakeAdb
             bool services = off.Contains("com.google.android.gms") && off.Contains("com.osp.app.signin");
             bool testOnly = Environment.GetEnvironmentVariable("FAKE_TESTONLY") == "1" && File.Exists(Path.Combine(dir, "fake-testonly.txt"))
                 && !(Environment.GetEnvironmentVariable("FAKE_STALE") == "1" && !File.Exists(Path.Combine(dir, "fake-dropped.txt")));
-            if (Environment.GetEnvironmentVariable("FAKE_STALE") == "1" && !File.Exists(Path.Combine(dir, "fake-dropped.txt")) && !services)
+            int asked = 0, after;
+            string askedFile = Path.Combine(dir, "fake-acc-calls.txt");
+            if (File.Exists(askedFile)) int.TryParse(File.ReadAllText(askedFile), out asked);
+            bool samsungGone = int.TryParse(Environment.GetEnvironmentVariable("FAKE_SAMSUNG_GONE_AFTER"), out after) && asked > after;
+            if (Environment.GetEnvironmentVariable("FAKE_SAMSUNG_BLOCKS") == "1" && !samsungGone && !File.Exists(Path.Combine(dir, "fake-setup0.txt")))
+                Console.WriteLine("java.lang.IllegalStateException: Not allowed to set the device owner because there are already some accounts on the device");
+            else if (Environment.GetEnvironmentVariable("FAKE_STALE") == "1" && !File.Exists(Path.Combine(dir, "fake-dropped.txt")) && !services)
                 Console.WriteLine("com.familymdm.agent/.AdminReceiver was already an admin for user 0. No need to set it again.\n\nException occurred while executing 'set-device-owner':\njava.lang.RuntimeException: Can't set package as device owner.");
             else if (users > 1 && Environment.GetEnvironmentVariable("FAKE_USERS_OK") != "1")
                 Console.WriteLine("java.lang.IllegalStateException: Not allowed to set the device owner because there are already several users on the device");

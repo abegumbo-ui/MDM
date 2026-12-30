@@ -22,7 +22,7 @@ function Check($ok, $what) { if ($ok) { "PASS  $what" } else { "FAIL  $what"; $s
 
 function RunExe([string[]]$exeArgs, [hashtable]$envv) {
     Remove-Item (Join-Path $work 'fake-state.txt'), (Join-Path $work 'fake-adb.log'), (Join-Path $work 'fake-testonly.txt'), (Join-Path $work 'fake-dropped.txt'), (Join-Path $work 'fake-acc-calls.txt'), (Join-Path $work 'fake-enrolled.txt'), (Join-Path $work 'fake-removed.txt') -ErrorAction SilentlyContinue
-    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES', 'FAKE_NO_JOIN', 'FAKE_PROTECT', 'FMS_FOCUS_MS') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES', 'FAKE_NO_JOIN', 'FAKE_PROTECT', 'FMS_FOCUS_MS', 'FAKE_SAMSUNG_BLOCKS', 'FAKE_TRICK') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $envv.Keys) { Set-Item "Env:$k" $envv[$k] }
     Remove-Item (Join-Path $logDir 'setup.log') -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath (Join-Path $work 'FamilyMdmSetup.exe') -ArgumentList $exeArgs -Wait -PassThru -WorkingDirectory $work
@@ -95,16 +95,21 @@ Check ($r.Exit -eq 0) 'leftover admin: exits 0'
 Check ($own1 -ge 0 -and $drop -gt $own1 -and $own2 -gt $drop -and (Count $r.Calls 'set-device-owner') -eq 2) 'leftover admin: owner is tried, the app is asked to drop its admin record, owner is tried again'
 Check ((Idx $r.Calls 'disable-user') -lt 0) 'leftover admin: still no account service is touched'
 
-# 5d. A Samsung account is on the phone: the accounts screen is opened, the program waits while the person removes it, goes on, and opens the sign-in screen again at the end.
-$r = RunExe $samsung @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_SAMSUNG_GONE_AFTER = '4' }
-$open = Idx $r.Calls 'SYNC_SETTINGS'; $inst = Idx $r.Calls '^(-s FAKE )?install'; $own = IdxLast $r.Calls 'set-device-owner'; $signin = Idx $r.Calls 'ADD_ACCOUNT_SETTINGS'
+# 5d. A Samsung account is on the phone: the setup helper goes first, and nobody is asked to remove anything when it works.
+$r = RunExe $samsung @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_SAMSUNG_BLOCKS = '1'; FAKE_TRICK = '1' }
+Check ($r.Exit -eq 0 -and (Idx $r.Calls 'SYNC_SETTINGS') -lt 0 -and (Idx $r.Calls 'ADD_ACCOUNT_SETTINGS') -lt 0) 'Samsung account, the helper works: set up without removing the account'
+Check ((IdxLast $r.Calls 'put secure user_setup_complete 1') -gt (IdxLast $r.Calls 'put secure user_setup_complete 0')) 'Samsung account, the helper works: the phone is put back as "set up"'
+Check (-not ($r.Calls -match 'disable-user')) 'Samsung account, the helper works: no account service is switched off'
+# The helper does not work: only then the person is asked, the program waits, goes on, and opens the sign-in screen again at the end.
+$r = RunExe $samsung @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_SAMSUNG_BLOCKS = '1'; FAKE_SAMSUNG_GONE_AFTER = '4' }
+$open = Idx $r.Calls 'SYNC_SETTINGS'; $probe = Idx $r.Calls 'OwnerHelper probe'; $own = IdxLast $r.Calls 'set-device-owner'; $signin = Idx $r.Calls 'ADD_ACCOUNT_SETTINGS'
 Check ($r.Exit -eq 0) 'Samsung account: removed by the person, the hand-over goes through (exit 0)'
-Check ($open -ge 0 -and $inst -gt $open -and $own -gt $inst -and $signin -gt $own) 'Samsung account: accounts screen first, nothing installed until it is gone, owner after that, sign-in screen at the end'
+Check ($probe -ge 0 -and $open -gt $probe -and $own -gt $open -and $signin -gt $own) 'Samsung account: the helper first, then the accounts screen, owner after that, sign-in screen at the end'
 Check ($r.Log -match 'Waiting here until the Samsung account is gone' -and $r.Log -match 'Sign in to your Samsung account again') 'Samsung account: the log says what to tap and when to sign in again'
-# 5e. It is never removed: stops before anything is installed or changed.
-$r = RunExe $samsung @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
-Check ($r.Exit -eq 1 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $r.Calls 'set-device-owner') -lt 0) 'Samsung account never removed: exits 1 and nothing is installed or changed'
+$r = RunExe $samsung @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_SAMSUNG_BLOCKS = '1' }
+Check ($r.Exit -eq 1 -and -not ($r.Calls -match 'disable-user') -and (Idx $r.Calls 'am start .*--es code') -lt 0) 'Samsung account never removed: exits 1, no service switched off, the code is not used'
 Check ($r.Log -match 'still on the phone') 'Samsung account never removed: the log says so'
+
 
 # 5f. Two phones plugged in: without a choice nothing is changed and both are named; with --serial the chosen one is set up.
 $noSerial = @('--cli', '--apk', (Join-Path $work 'fake.apk'), '--code', 'ABCD1234', '--skip-samsung-wait')
@@ -141,6 +146,9 @@ Check ((Idx $r.Calls 'pm grant') -lt (Idx $r.Calls 'am start .*--es code')) 'the
 Check ($r.Exit -eq 0 -and $r.Log -match 'joined the dashboard as FakePhone') 'setup only says done once the phone is on the dashboard'
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_NO_JOIN = '1' }
 Check ($r.Exit -eq 1 -and $r.Log -match 'has not joined the dashboard yet') 'a phone that never joins: exits 1 and says so'
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+$rough = Idx $r.Calls 'pm grant .*COARSE_LOCATION'; $exact = Idx $r.Calls 'pm grant .*FINE_LOCATION'; $back = Idx $r.Calls 'pm grant .*BACKGROUND_LOCATION'
+Check ($rough -ge 0 -and $exact -gt $rough -and $back -gt $exact) 'location is allowed over the cable: rough, exact, background'
 # Google Play Protect: noticed while it asks, and explained when it refuses.
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_PROTECT = 'ask'; FMS_FOCUS_MS = '300' }
 Check ($r.Exit -eq 0 -and $r.Log -match 'Google Play Protect is asking') 'Play Protect asks: the log says what to tap, and the setup goes on'
