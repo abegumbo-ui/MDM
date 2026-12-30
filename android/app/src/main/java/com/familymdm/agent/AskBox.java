@@ -67,15 +67,46 @@ final class AskBox extends LinearLayout {
             final long end = AskRules.askEnd(a, pkg); // "open till 1:00": the one choice there is
             final int one = end > 0 ? (int) Math.max(1, (end - System.currentTimeMillis() + 59_999) / 60_000) : more;
             final int[] minutes = {one > 0 ? one : 60};
-            Ui.add(this, one > 0 ? Requests.chips(a, new String[]{end > 0 ? "Open till " + Ui.time(a, end) : more + " more min"}, new int[]{one}, minutes) : Requests.chips(a, LABELS, MINUTES, minutes), 14);
-            send("Send", () -> {
-                int m = Requests.minutesOf(minutes[0]);
+            if (one > 0) only(more, end);
+            else Ui.add(this, Requests.chips(a, LABELS, MINUTES, minutes), 14);
+            final boolean atOnce = one > 0 && AskRules.opensAtOnce(a, pkg);
+            send(atOnce ? "Open it" : "Send", () -> {
+                if (end > 0 && System.currentTimeMillis() >= end) { // it stood here until the time to ask was over
+                    Say.it(a, "The time to ask is over.", false);
+                    if (changed != null) changed.run();
+                    return;
+                }
+                int m = end > 0 ? left(end) : Requests.minutesOf(minutes[0]);
                 MyAppsActivity.request(a, pkg, label, m, why.getText().toString().trim());
                 MyAppsActivity.noteAsked(a, pkg);
-                sent(() -> app(pkg, label, true, opened, false));
+                if (atOnce) {
+                    AgentService.requestSync();
+                    Say.it(a, label + " opens in a moment.", true);
+                    done(() -> app(pkg, label, true, opened, false));
+                } else sent(() -> app(pkg, label, true, opened, false));
             });
         }
         if (opened != null) code(() -> MyAppsActivity.code(a, pkg, label, opened), !canAsk);
+    }
+
+    private static int left(long end) {
+        return (int) Math.max(1, (end - System.currentTimeMillis() + 59_999) / 60_000);
+    }
+
+    /** The one choice a group gives: its minutes, or what is left until its set time, which gets less while it is on the screen. */
+    private void only(int more, long end) {
+        final TextView chip = Ui.chip(a, "", true, v -> {});
+        final Runnable[] tick = {null};
+        tick[0] = () -> {
+            chip.setText(end > 0 ? Ui.span(left(end)) + ", till " + Ui.time(a, end) : Ui.span(more));
+            if (end > System.currentTimeMillis()) chip.postDelayed(() -> {
+                if (chip.isAttachedToWindow()) tick[0].run();
+            }, 1000);
+        };
+        tick[0].run();
+        List<TextView> one = new ArrayList<>();
+        one.add(chip);
+        Ui.add(this, Ui.wrapRow(a, one), 14);
     }
 
     /** An app that is not on the phone yet, shared from the Play Store. */

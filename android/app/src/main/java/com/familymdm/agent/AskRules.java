@@ -59,6 +59,11 @@ final class AskRules {
         return t - t % 60_000L + ((to - now + 1440) % 1440) * 60_000L;
     }
 
+    /** The parent said: they get it as soon as they ask (policy askNow; once a night). */
+    static boolean opensAtOnce(Context c, String pkg) {
+        return has(DayView.policy(c).optJSONArray("askNow") == null ? new JSONArray() : DayView.policy(c).optJSONArray("askNow"), pkg);
+    }
+
     /** What the button on its page says. */
     static String word(Context c, String pkg) {
         return byGroup(c, pkg) ? "Ask for more time" : "Ask to open it";

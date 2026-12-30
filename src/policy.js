@@ -1944,7 +1944,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own keeps those, a closed one
   // stays closed, and "stay" is left open. Allow only says that it opens at all. New apps of the kind are in it by themselves.
   // A group of apps the parent made comes first. More time tonight only moves the moment it closes, so the phone keeps to it offline too.
-  const EVERY = [0, 1, 2, 3, 4, 5, 6], grouped = new Set(), askMinutes = {}, groupHours = {}, noAskApps = [], labels = opts.labels || {}, inGroups = new Set((cfg.appHours || []).flatMap((g) => g.apps));
+  const EVERY = [0, 1, 2, 3, 4, 5, 6], grouped = new Set(), askMinutes = {}, groupHours = {}, askNow = [], noAskApps = [], labels = opts.labels || {}, inGroups = new Set((cfg.appHours || []).flatMap((g) => g.apps));
   for (const g of cfg.appHours || []) {
     const more = (cfg.appHoursMore || {})[g.id] || 0;
     let to = g.from;
@@ -1959,6 +1959,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       grouped.add(pkg);
       groupHours[pkg] = g.askTo ? { from: g.from, to: g.askTo } : {};
       if (g.ask) askMinutes[pkg] = g.ask; else noAskApps.push(pkg);
+      if (g.auto && g.ask && !(Number.isFinite(opts.tz) && more > groupNight(g, now, opts.tz).start)) askNow.push(pkg);
       if (to && to !== g.to && !appsUntil[pkg]) schedules[pkg] = { days: EVERY, from: g.to, to };
     }
   }
@@ -1988,6 +1989,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const noAsk = noAskOf(cfg);
   out.askOff = { apps: [...hide, ...crash].filter((p) => kinds[p] && noAsk.apps.includes(kinds[p])).concat(noAskApps), sites: noAsk.sites };
   if (Object.keys(askMinutes).length) out.askMinutes = askMinutes; // closed by its group's hours: this many minutes is what they can ask for
+  if (askNow.length) out.askNow = askNow; // it opens as soon as they ask: the phone says so
   if (grouped.size) out.groupHours = groupHours; // the page says "Your time is up for the day"; from/to: the only time they can ask for more
   if (crashClose.size) out.crashClose = [...crashClose];
   out.userMenu = cfg.userMenu;
