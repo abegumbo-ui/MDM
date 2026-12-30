@@ -31,6 +31,30 @@ public class BrowserBridgeProvider extends ContentProvider {
             b.putString("server", Agent.prefs(getContext()).getString("server", ""));
             return b;
         }
+        // LockGuard Browser (the app on Firefox's engine, android-web/) keeps no rules itself: it asks here about every page.
+        if ("webPage".equals(method) && extras != null) {
+            String page = extras.getString("url", "");
+            com.familymdm.browser.Guard.applyPolicy(getContext());
+            com.familymdm.browser.Guard.Decision d = com.familymdm.browser.Guard.check(getContext(), page, null);
+            boolean late = d.allow && !d.trusted && com.familymdm.browser.Guard.refusedOnTheWay(getContext(), page);
+            Bundle b = new Bundle();
+            b.putBoolean("allow", d.allow && !late);
+            b.putString("url", com.familymdm.browser.Guard.safeUrl(getContext(), page));
+            if (!d.allow) b.putString("html", d.html);
+            else if (late) b.putString("html", com.familymdm.agent.sitepolicy.BlockedPage.notAllowed(page, null, ""));
+            return b;
+        }
+        if ("webSearch".equals(method) && arg != null) {
+            Bundle b = new Bundle();
+            b.putString("url", com.familymdm.browser.Guard.searchUrl(getContext(), arg));
+            return b;
+        }
+        if ("webAsk".equals(method) && arg != null) {
+            com.familymdm.browser.Guard.sendRequest(getContext(), arg, "");
+            Bundle b = new Bundle();
+            b.putBoolean("sent", true);
+            return b;
+        }
         if (!"approveSite".equals(method) || extras == null) return errorBundle("Unknown request");
         String url = extras.getString("url");
         String type = extras.getString("type");

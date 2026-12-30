@@ -1,0 +1,218 @@
+package com.familymdm.web;
+
+import android.app.Activity;
+import android.content.Intent;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.View;
+import android.view.inputmethod.EditorInfo;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.EditText;
+import android.widget.ImageButton;
+import android.widget.LinearLayout;
+import android.widget.ProgressBar;
+import android.widget.Toast;
+
+import org.mozilla.geckoview.AllowOrDeny;
+import org.mozilla.geckoview.GeckoResult;
+import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoSession;
+import org.mozilla.geckoview.GeckoView;
+
+import java.util.List;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/** One page with an address bar. Every address, also one inside a frame, goes past LockGuard first (Rules). */
+public class MainActivity extends Activity {
+    private static final String HOME = "https://www.google.com/";
+    private static final ExecutorService asking = Executors.newFixedThreadPool(4);
+
+    private GeckoSession session;
+    private EditText bar;
+    private ProgressBar progress;
+    private boolean canGoBack;
+    /** The page that was refused last: what "Ask" on the page that says so is about. */
+    private String refused;
+    private String shown = "";
+
+    @Override
+    protected void onCreate(Bundle saved) {
+        super.onCreate(saved);
+        LinearLayout all = new LinearLayout(this);
+        all.setOrientation(LinearLayout.VERTICAL);
+        all.setFitsSystemWindows(true);
+        LinearLayout top = new LinearLayout(this);
+        bar = new EditText(this);
+        bar.setSingleLine(true);
+        bar.setHint("Search or type an address");
+        bar.setSelectAllOnFocus(true);
+        bar.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        bar.setImeOptions(EditorInfo.IME_ACTION_GO);
+        bar.setOnEditorActionListener((v, action, event) -> {
+            go(bar.getText().toString().trim());
+            return true;
+        });
+        ImageButton again = new ImageButton(this);
+        again.setImageResource(android.R.drawable.ic_popup_sync);
+        again.setContentDescription("Load again");
+        again.setBackground(null);
+        again.setOnClickListener(v -> open(shown.isEmpty() ? HOME : shown));
+        top.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
+        top.addView(again);
+        progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+        progress.setVisibility(View.INVISIBLE);
+        GeckoView view = new GeckoView(this);
+        all.addView(top);
+        all.addView(progress, new LinearLayout.LayoutParams(-1, (int) (3 * getResources().getDisplayMetrics().density)));
+        all.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
+        setContentView(all);
+
+        session = new GeckoSession();
+        session.setNavigationDelegate(navigation);
+        session.setProgressDelegate(new GeckoSession.ProgressDelegate() {
+            @Override
+            public void onProgressChange(GeckoSession s, int percent) {
+                progress.setProgress(percent);
+                progress.setVisibility(percent < 100 ? View.VISIBLE : View.INVISIBLE);
+            }
+        });
+        session.setContentDelegate(new GeckoSession.ContentDelegate() {
+            @Override
+            public void onCrash(GeckoSession s) {
+                back();
+            }
+
+            @Override
+            public void onKill(GeckoSession s) {
+                back();
+            }
+
+            private void back() {
+                session.open(GeckoRuntime.getDefault(MainActivity.this));
+                open(shown.isEmpty() ? HOME : shown);
+            }
+        });
+        session.open(GeckoRuntime.getDefault(this));
+        view.setSession(session);
+        fromOutside(getIntent());
+    }
+
+    @Override
+    protected void onNewIntent(Intent i) {
+        super.onNewIntent(i);
+        if (i.getData() != null) fromOutside(i);
+    }
+
+    private void fromOutside(Intent i) {
+        String u = i.getDataString();
+        open(u != null && (u.startsWith("http://") || u.startsWith("https://")) ? u : HOME);
+    }
+
+    private void go(String typed) {
+        if (typed.isEmpty()) return;
+        bar.clearFocus();
+        getSystemService(InputMethodManager.class).hideSoftInputFromWindow(bar.getWindowToken(), 0);
+        if (typed.matches("(?i)https?://.+")) open(typed);
+        else if (!typed.contains(" ") && typed.matches("(?i)[a-z0-9-]+(\\.[a-z0-9-]+)*\\.[a-z]{2,}([:/?#].*)?")) open("https://" + typed);
+        else asking.execute(() -> {
+            String u = Rules.search(getApplicationContext(), typed);
+            runOnUiThread(() -> {
+                if (u == null) Toast.makeText(this, "Searching is turned off. Type a full address, like example.com.", Toast.LENGTH_LONG).show();
+                else open(u);
+            });
+        });
+    }
+
+    private void open(String url) {
+        session.loadUri(url);
+    }
+
+    private void refuse(String url, String html) {
+        runOnUiThread(() -> {
+            refused = url;
+            shown = url;
+            bar.setText(url);
+            session.load(new GeckoSession.Loader().data(html, "text/html"));
+        });
+    }
+
+    private GeckoResult<AllowOrDeny> judge(String url, boolean wholePage) {
+        if (url.startsWith("mdmguard:")) {
+            if (wholePage) button(url);
+            return GeckoResult.deny();
+        }
+        if (url.startsWith("about:blank") || url.startsWith("about:srcdoc") || url.startsWith("data:") || url.startsWith("blob:")) return GeckoResult.allow();
+        if (!url.startsWith("http://") && !url.startsWith("https://")) return GeckoResult.deny();
+        GeckoResult<AllowOrDeny> out = new GeckoResult<>();
+        asking.execute(() -> {
+            Rules.Answer a = Rules.page(getApplicationContext(), url);
+            boolean same = a.url.equals(url);
+            out.complete(a.allow && same ? AllowOrDeny.ALLOW : AllowOrDeny.DENY);
+            if (!wholePage) return;
+            if (!a.allow) refuse(url, a.html);
+            else if (!same) runOnUiThread(() -> open(a.url)); // SafeSearch put in
+        });
+        return out;
+    }
+
+    private final GeckoSession.NavigationDelegate navigation = new GeckoSession.NavigationDelegate() {
+        @Override
+        public GeckoResult<AllowOrDeny> onLoadRequest(GeckoSession s, LoadRequest r) {
+            return judge(r.uri, true);
+        }
+
+        @Override
+        public GeckoResult<AllowOrDeny> onSubframeLoadRequest(GeckoSession s, LoadRequest r) {
+            return judge(r.uri, false);
+        }
+
+        @Override
+        public GeckoResult<GeckoSession> onNewSession(GeckoSession s, String url) {
+            open(url); // a link that wants a window of its own opens here
+            return null;
+        }
+
+        @Override
+        public void onCanGoBack(GeckoSession s, boolean can) {
+            canGoBack = can;
+        }
+
+        @Override
+        public void onLocationChange(GeckoSession s, String url, List<GeckoSession.PermissionDelegate.ContentPermission> perms, Boolean byHand) {
+            if (url == null || !url.startsWith("http")) return;
+            boolean moved = !url.equals(shown);
+            shown = url;
+            if (!bar.hasFocus()) bar.setText(url);
+            // Some sites (YouTube) change the page without loading one: those are asked about here.
+            if (moved) asking.execute(() -> {
+                Rules.Answer a = Rules.page(getApplicationContext(), url);
+                if (!a.allow) refuse(url, a.html);
+            });
+        }
+    };
+
+    /** The buttons on LockGuard's own pages. */
+    private void button(String url) {
+        String what = url.replaceFirst("^mdmguard:/*", "").replaceFirst("[/?#].*$", "");
+        String about = refused;
+        if (what.equals("request") && about != null) asking.execute(() -> {
+            boolean sent = Rules.ask(getApplicationContext(), about);
+            runOnUiThread(() -> Toast.makeText(this, sent ? "Asked." : "It could not be sent.", Toast.LENGTH_LONG).show());
+        });
+        else if (what.equals("back") && canGoBack) session.goBack();
+        else open(HOME);
+    }
+
+    @Override
+    public void onBackPressed() {
+        if (canGoBack) session.goBack();
+        else moveTaskToBack(true);
+    }
+
+    @Override
+    protected void onDestroy() {
+        super.onDestroy();
+        session.close();
+    }
+}
