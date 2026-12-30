@@ -729,23 +729,10 @@ namespace FamilyMdmSetup
                 string accountDump = Adb(serial, "shell dumpsys account", 30000);
                 int accounts = Parse.AccountCount(accountDump);
                 List<string> toSwitchOff = ownerIsUs ? new List<string>() : ServicesToSwitchOff(serial, accountDump, accounts);
-                // A SAMSUNG account stops the hand-over even for the test build (checked on a Galaxy Tab S9 FE with Android 16: "Not allowed to set the device owner
-                // because there are already some accounts on the device"), while Google and every other kind of account do not. Samsung does not let a computer
-                // remove it (it asks the person for their verification), so the phone opens its accounts screen and this waits until the person has removed it.
-                bool samsungRemoved = false;
-                if (!ownerIsUs && !o.SkipSamsungWait && Parse.AccountTypes(accountDump).Contains("com.osp.app.signin"))
-                {
-                    if (o.DryRun) Log("NOTE: the Samsung account is on this phone. Android does not hand a Samsung phone over while it is. The real run opens the accounts screen on the phone, waits while you remove the Samsung account there, and opens its sign-in screen again at the end.");
-                    else if (!WaitForSamsungAccountGone(serial)) return false;
-                    else
-                    {
-                        samsungRemoved = true;
-                        accountDump = Adb(serial, "shell dumpsys account", 30000);
-                        accounts = Parse.AccountCount(accountDump);
-                        toSwitchOff = ServicesToSwitchOff(serial, accountDump, accounts);
-                    }
-                }
-                Log(accounts == 0 ? "OK  The phone has no accounts." : "The phone has " + (accounts < 0 ? "some" : accounts.ToString()) + " account(s). That is fine: Google and the other kinds do not stop the hand-over, and nothing is removed from the phone. The app goes on as a test build.");
+                bool samsung = !ownerIsUs && Parse.AccountTypes(accountDump).Contains(Samsung);
+                samsungRemoved = false;
+                if (samsung) Log("NOTE: a Samsung account is on this phone. It can stay there for now: the setup first tries to work around it, and only asks to remove it if this phone insists.");
+                else Log(accounts == 0 ? "OK  The phone has no accounts." : "The phone has " + (accounts < 0 ? "some" : accounts.ToString()) + " account(s). That is fine: Google and the other kinds do not stop the hand-over, and nothing is removed from the phone. The app goes on as a test build.");
 
                 if (o.DryRun)
                 {
@@ -780,7 +767,7 @@ namespace FamilyMdmSetup
                 Mark(StepInstall, Done, "Installed");
 
                 Mark(StepOwner, Working, ownerIsUs ? "Already the manager" : "Making LockGuard the manager...");
-                if (!ownerIsUs && !MakeOwner(serial, sdk, toSwitchOff)) return false;
+                if (!ownerIsUs && !MakeOwner(serial, sdk, toSwitchOff, !o.SkipSamsungWait)) return false;
                 Mark(StepOwner, Done, "LockGuard manages the phone");
 
                 // Keep the app out of battery optimisation: the one thing Android otherwise asks the person on the phone about. Over the cable it can be done without asking.
@@ -829,7 +816,7 @@ namespace FamilyMdmSetup
             int pollMs, waitMs;
             if (!int.TryParse(Environment.GetEnvironmentVariable("FMS_POLL_MS"), out pollMs) || pollMs < 10) pollMs = 3000;
             if (!int.TryParse(Environment.GetEnvironmentVariable("FMS_WAIT_MS"), out waitMs) || waitMs < pollMs) waitMs = 10 * 60 * 1000;
-            Log("The Samsung account is on this phone, and Android will not hand the phone over while it is. Samsung does not let a computer remove it, so it needs one tap on the phone:");
+            Log("This phone does not let LockGuard manage it while the Samsung account is on it. Samsung does not let a computer remove it, so it needs one tap on the phone:");
             Log("  On the phone: Settings > Accounts and backup > Manage accounts > Samsung account > Remove account. Samsung will ask for your verification. Nothing else is touched, and you sign back in at the end.");
             Adb(serial, "shell am start -a android.settings.SYNC_SETTINGS", 15000);
             Log("The accounts screen is open on the phone now. Waiting here until the Samsung account is gone (up to " + (waitMs / 60000 > 0 ? (waitMs / 60000) + " minutes" : (waitMs / 1000) + " seconds") + ")...");
@@ -845,7 +832,7 @@ namespace FamilyMdmSetup
                     return true;
                 }
             }
-            Log("PROBLEM: the Samsung account is still on the phone, so nothing was installed or changed. Remove it (Settings > Accounts and backup > Manage accounts > Samsung account) and run this again.");
+            Log("PROBLEM: the Samsung account is still on the phone, so LockGuard is installed but does not manage the phone yet. Remove it (Settings > Accounts and backup > Manage accounts > Samsung account) and run this again.");
             return false;
         }
 
@@ -862,7 +849,10 @@ namespace FamilyMdmSetup
             return result;
         }
 
-        bool MakeOwner(string serial, int sdk, List<string> toSwitchOff)
+        const string Samsung = "com.osp.app.signin";
+        bool samsungRemoved; // the person was asked to remove the Samsung account and did: its sign-in screen opens again at the end
+
+        bool MakeOwner(string serial, int sdk, List<string> toSwitchOff, bool askSamsung)
         {
             // First the direct way: the app was just installed as a test build, which Android lets manage a phone that has accounts.
             Log("Making Family MDM the manager of the phone...");
@@ -890,6 +880,23 @@ namespace FamilyMdmSetup
             }
             // 2. The setup helper (user_setup_complete method, Android 12+)
             if (sdk >= 31 && SetOwnerViaSetupTrick(serial, sdk)) return true;
+
+            // 3. A Samsung account can stop the hand-over even for the test build (seen on a Galaxy Tab S9 FE with Android 16), and Samsung lets no
+            // computer remove it or switch it off. So only now, when everything else was refused, the person is asked to remove it.
+            if (askSamsung && Parse.AccountTypes(Adb(serial, "shell dumpsys account", 30000)).Contains(Samsung))
+            {
+                if (!WaitForSamsungAccountGone(serial)) return false;
+                samsungRemoved = true;
+                direct = Adb(serial, "shell dpm set-device-owner " + Admin, 60000);
+                if (direct.IndexOf("Success", StringComparison.OrdinalIgnoreCase) >= 0)
+                {
+                    Log("OK  Family MDM is now the manager of this phone.");
+                    return true;
+                }
+                Log("The phone said: " + direct.Trim());
+                string dump = Adb(serial, "shell dumpsys account", 30000);
+                toSwitchOff = ServicesToSwitchOff(serial, dump, Parse.AccountCount(dump));
+            }
 
             if (toSwitchOff.Count > 0)
             {

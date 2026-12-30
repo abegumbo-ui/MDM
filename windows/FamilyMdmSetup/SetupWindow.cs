@@ -916,12 +916,8 @@ namespace FamilyMdmSetup
                 }
                 if (!r.OwnerIsUs && r.SamsungAccount)
                 {
-                    var open = new RoundButton("Open on phone", RoundButton.Plain);
-                    open.Size = new Size(Look.S(134), Look.S(36));
-                    string serial = r.Serial;
-                    open.Click += (o, e) => Background(() => setup.OpenAccounts(serial));
-                    AddFinding(ref y, "⚠", Look.AmberText, "A Samsung account is signed in",
-                        "Remove it on the phone during setup: Settings → Accounts and backup → Manage accounts. You sign back in at the end.", open);
+                    AddFinding(ref y, "✔", Look.Green, "A Samsung account is signed in",
+                        "Leave it for now. The setup tries to work around it, and tells you if this phone needs it removed.", null);
                 }
                 else if (!r.OwnerIsUs && r.Accounts > 0)
                     AddFinding(ref y, "✔", Look.Green, r.Accounts == 1 ? "1 account on the phone" : r.Accounts + " accounts on the phone", "That is fine. Nothing is removed from the phone.", null);
