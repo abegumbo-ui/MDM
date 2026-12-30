@@ -4093,6 +4093,8 @@ export function assistantReply(input0, ctx0) {
           const label = "Give " + fmtDur(mins * 60) + " extra screen time, " + fmtWhen(w);
           return { say: "Planned: " + label + ".", actions: [{ type: "plan", plan: planOf("addTime", w, { minutes: mins }, label) }] };
         }
+        // "give them only till 1 am" was once 23 hours: that much is asked first. (The phone takes at most 4 hours at a time.)
+        if (mins > 240) return { say: "", ask: { question: "That comes to " + fmtDur(mins * 60) + " of extra screen time, for the whole phone. How much should I give?", options: [["15 minutes", "15 minutes"], ["1 hour", "1 hour"], ["4 hours", "4 hours"]].map(([label, x]) => ({ label, text: "give " + x + " of extra screen time" })).concat({ label: "Nothing", text: "never mind" }) }, actions: [] };
         return { say: "Gave " + fmtDur(mins * 60) + " of extra screen time.", actions: [{ type: "command", cmd: "addTime", args: { minutes: mins } }] };
       }
       case "internet":

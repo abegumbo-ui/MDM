@@ -13,7 +13,10 @@ export function abeGroups(input, ctx, guess) {
   const cfg = (ctx && ctx.config) || {}, groups = Array.isArray(cfg.appHours) ? cfg.appHours : [], raw = String(input || "");
   const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
   const plain = (s) => String(s || "").toLowerCase().replace(/[’'“”"]/g, "").replace(/\b([ap])\.\s?m\b\.?/g, "$1m").replace(/(\d|[ap]m)\s*[-–]\s*(?=\d)/g, "$1 to ").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ")
-    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?= ?(?:o ?clock|am\b|pm\b))/g, (x) => NUM[x]).replace(/\b(1[0-2]|[1-9]) ([0-5]\d)(?= (?:am|pm|to|till|until|and)\b)/g, "$1:$2").replace(/ ?\bo ?clock\b/g, " oclock").trim();
+    .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?= ?(?:o ?clock|am\b|pm\b))/g, (x) => NUM[x]).replace(/\b((?:from|to|til|till|until|at|between|past|after) )(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?! (?:apps?|games?|of|more|hours?|min|minutes?|times?))/g, (x, a, n) => a + NUM[n])
+    .replace(/\b(1[0-2]|[1-9]) ?([0-5]\d)(?= ?(?:am|pm|to|till|til|until|and)\b)/g, "$1:$2").replace(/\b(to|till|til|until) (1[0-2]|[1-9])(?: )?([0-5]\d)(?= |$)(?! ?(?:min|more|apps?|games?))/g, "$1 $2:$3")
+    .replace(/\b(?:a )?quarter to (\d{1,2})\b/g, (x, n) => ((+n + 10) % 12 + 1) + ":45").replace(/\b(?:a )?quarter (?:past|after) (\d{1,2})\b/g, "$1:15").replace(/\bhalf past (\d{1,2})\b/g, "$1:30")
+    .replace(/(\d) ?in the morning\b/g, "$1 am").replace(/(\d) ?(?:at night|in the evening)\b/g, (x, n, i, all) => { const h = +(/(\d{1,2})(?::\d\d)?$/.exec(all.slice(0, i + 1)) || [0, 9])[1]; return n + (h === 12 || h < 5 ? " am" : " pm"); }).replace(/(\d) ?in the afternoon\b/g, "$1 pm").replace(/ ?\bo ?clock\b/g, " oclock").trim();
   const own = /group-apps:([A-Za-z0-9_.|]+)/.exec(raw);
   const g = plain(raw.replace(/group-apps:\S+/g, " ")).replace(/\b(?:and )?do a (?:deep |full |real )?search(?: with google| on google| online)?\b/g, " ").replace(/\s+/g, " ").trim();
   const seen = new Set(), apps = ((ctx && ctx.apps) || []).filter((a) => a && a.p && a.l && a.p !== "com.familymdm.agent" && !seen.has(a.p) && seen.add(a.p));
@@ -61,23 +64,23 @@ export function abeGroups(input, ctx, guess) {
       r.from = one(a, r.t.length > 1 && b.half === "pm" && r.t.length === 2 && a.h % 12 < b.h % 12 ? "pm" : a.h >= 6 && a.h < 12 ? "pm" : "am");
       r.to = one(b, a.half === "pm" && r.t.length === 2 && b.h % 12 >= (a.h % 12) + 2 ? "pm" : "am");
       r.short = b.half || b.word ? r.to : [clock(b.h, b.m, "am"), clock(b.h, b.m, "pm")].sort((x, y) => gap(r.from, x) - gap(r.from, y))[0]; // "ask from 11 to 11:30"
-      r.loose = !b.half && !b.word; r.two = r.t.length > 1 && (r.from !== r.to || r.t.length > 2); r.len = gap(r.from, r.to); r.pre = s.slice(Math.max(0, r.at - 60), r.at);
+      r.loose = !b.half && !b.word; r.two = r.t.length > 1 && (r.from !== r.to || r.t.length > 2); r.len = gap(r.from, r.to); r.pre = s.slice(Math.max(0, r.at - 60), r.at); r.post = s.slice(b.end, b.end + 60);
     }
     return out;
   };
-  const ASKS = /\b(?:asks?|asking|opens?|opening|option|try|tries|trying|request|more time|extra)\b/, LOCKS = /\b(?:lock\w*|clos\w*|shut\w*|(?:go|goes|be|turn\w*|stay\w*) off|off|block\w*)\b/, MEANT = /\b(?:i (?:really |actually )?meant|i mean|really mean|no wait|i was wrong|my mistake|scratch that|correction)\b/g;
+  const ASKS = /\b(?:asks?|asking|asked|opens?|opening|option|try|tries|trying|requests?|requested|more time|extra|give|let|allow|wants?|begs?)\b/, LOCKS = /\b(?:lock\w*|clos\w*|shut\w*|(?:go|goes|be|turn\w*|stay\w*) off|off|block\w*|disabl\w*|restrict\w*|freeze|frozen|stop\w*|cut|(?:not|cant|cannot|dont|doesnt|shouldnt|wont|never|no) \w+)\b/, MEANT = /\b(?:i (?:really |actually )?meant|i mean|really mean|no wait|i was wrong|my mistake|scratch that|correction)\b/g;
   /** What the times of a sentence say: {from, to} closed, askTo: until when they may still ask; two: two different closed times were said, and it does not say which. */
   const times = (s) => {
     const rs = runs(s); let fix = -1, m; MEANT.lastIndex = 0;
     while ((m = MEANT.exec(s))) fix = m.index;
     const two = rs.filter((r) => r.two), after = fix < 0 ? [] : two.filter((r) => r.at > fix && r.len > 60);
-    const nearAsk = (r) => { const w = r.pre.split(" "), i = w.map((x) => ASKS.test(x)).lastIndexOf(true), j = w.map((x) => LOCKS.test(x)).lastIndexOf(true); return i >= 0 && i >= j; };
+    const nearAsk = (r) => { if (/^ (?:then )?(?:he|she|they|the user) (?:can |could |may |is allowed to |are allowed to |should be able to |will be able to )?(?:ask|request)/.test(r.post)) return true; const w = r.pre.split(" "), i = w.map((x) => ASKS.test(x)).lastIndexOf(true), j = w.map((x) => LOCKS.test(x)).lastIndexOf(true); return i >= 0 && i >= j; };
     const isWin = (r) => nearAsk(r) && r.loose && gap(r.from, r.short) <= 180 && rs.some((y) => y !== r && y.two && y.len > 180);
     const long = two.filter((r) => r.len > 180 && !isWin(r)), locks = long.filter((r) => LOCKS.test(r.pre));
     const shut = after[after.length - 1] || (locks.length ? locks : long)[(locks.length ? locks : long).length - 1] || two.find((r) => !nearAsk(r) && !isWin(r)) || null;
     const others = after.length ? [] : long.filter((r) => shut && (r.from !== shut.from || r.to !== shut.to) && !nearAsk(r));
     const out = { from: shut && shut.from !== shut.to ? shut.from : "", to: shut && shut.from !== shut.to ? shut.to : "", askTo: "", two: others.length && !/\b(?:before|earlier) i said\b/.test(s) ? [{ from: others[0].from, to: others[0].to }, { from: shut.from, to: shut.to }] : null, askFrom: "" };
-    const win = two.filter((r) => r !== shut && gap(r.from, r.short) <= 180 && nearAsk(r)).pop(), till = rs.filter((r) => !r.two && /\b(?:till|til|until|to) $/.test(r.pre + "") && /\b(?:open|opens|ask|asking|only|it|he|they)\b/.test(r.pre)).pop();
+    const win = two.filter((r) => r !== shut && gap(r.from, r.short) <= 180 && nearAsk(r)).pop(), till = rs.filter((r) => !r.two && /\b(?:till|til|until|to) $/.test(r.pre + "") && /\b(?:open|opens|asks?|asking|asked|only|it|he|she|they|them|him|her|give|let|allow|requests?|extra|more)\b/.test(r.pre)).pop();
     if (win) { out.askTo = win.short; out.askFrom = win.from; }
     else if (till) out.askTo = till.from, out.loose = till.loose;
     const first = /\b(?:first|only (?:for|in|during)(?: the first)?) (\d{1,3}) ?min/.exec(s);
@@ -95,6 +98,8 @@ export function abeGroups(input, ctx, guess) {
     if (e.ask && e.ask.groupList) { list = e.ask.groupList; listKind = e.ask.groupKind || ""; break; }
     if (e.list && e.list.length) break; // another list is newer: not ours
     const numbered = [...String(e.text || "").matchAll(/(?:^|[\s(])(\d{1,3})\. ([^\n,]+?)(?= ✓|[,\n]|\.?$)/gm)].map((x) => apps.find((a) => a.l === x[2].replace(/ \(in .*\)$/, "").replace(/\.$/, "").trim())); // after the page was loaded again
+    const old = !numbered.length && /^[^\n:(]+ \(\d+\): (.+)$/m.exec(String(e.text || "")); // "Games (31): Chess, Hole.io": how lists were said before
+    if (old) { const l = old[1].replace(/\.$/, "").split(", ").map((x) => apps.find((a) => a.l === x.trim())).filter(Boolean); if (l.length > 1) { list = l.map((a) => a.p); break; } }
     if (numbered.length > 1 && numbered.filter(Boolean).length === numbered.length) { list = numbered.map((a) => a.p); break; }
   }
   for (const e of past.slice(0, 5)) if (e.ask && e.ask.groupPick) { pickP = e.ask.groupPick; break; }
@@ -202,19 +207,25 @@ export function abeGroups(input, ctx, guess) {
   // ---- a new group: which apps, when, and whether they may ask for more ----
   const before = past[0] && !past[0].me ? past[0] : past.find((e) => !e.me), waits = !own && !MAKES.test(g) && !meant.length && before && before.ask && before.ask.groupHeld && before.ask.groupWants === "hours" ? before.ask.groupHeld : "";
   const text = waits && span ? waits + " from " + say12(span.from) + " to " + say12(span.to) : "", full = text ? plain(text.replace(/group-apps:\S+/g, " ")) : g, pick = text ? /group-apps:([A-Za-z0-9_.|]+)/.exec(text) : own;
+  // "block all games from 12:45 am to 7 am and when they ask for more give them only till 1 am", in any order and wording: apps + hours + (asking).
+  const VERB = /\b(?:block|lock|close|shut|turn|disable|restrict|freeze|stop|cut|limit|put|keep|make|set)\w*\b|\b(?:closed|locked|blocked|off|unavailable|frozen)\b|\b(?:no|not|cant|cannot|dont|doesnt|shouldnt|wont|never)\b/;
+  const DAYS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays?|weekends?|today|tonight|tomorrow|this week|next week|shabb\w*|school|bedtime|for (?:an?|\d+|the next) (?:hours?|days?|weeks?|min\w*))\b/, ASKED = /\b(?:asks?|asking|asked|requests?|requested|more time|extra time|wants? more|(?:give|let|allow) (?:him|her|them|it)|\d+ more)\b/;
+  const main = g.split(/\b(?:and |but |then )?(?:if|when|whenever|once|in case|unless) (?:he|she|they|the user|somebody|someone)\b/), ASKPART = /\b(?:and |but |then )*(?:(?:only |just )?(?:give|let|allow) (?:him|her|them) (?:only |just )?(?:(?:to )?(?:ask|request)|till|til|until|an? |another |\d+).*|(?:he|she|they)s? (?:(?:is|are|can|could|may|be|should|only|also|still|able|allowed|to) )*(?:ask|request).*)$/, subject = main[0].replace(ASKPART, " ");
+  const closeKinds = kindIn(subject.replace(/\b(?:at|every) night\b/g, "")), closeApps = appsIn(subject), few = closeApps.length ? closeApps.length : closeKinds.length ? 2 : 0;
+  const closes = !own && !waits && !meant.length && span && few && !named && VERB.test(g) && !DAYS.test(subject) && !/\b(?:bedtime|school|set ?up|filter)\b/.test(g) && !/\b(?:websites?|sites?|pages?|internet|wi ?fi|notifications?|videos? of|pictures?|sound|volume|updates?|calls?|the (?:whole )?(?:phone|screen|device))\b/.test(subject.replace(/\bon (?:the|his|her|their|this) (?:phone|device)\b/g, " ")) && (few > 1 || ASKED.test(g));
   const byRefs = !pick && meant.length && (span || T.askTo || LOCKS.test(g) || MAKES.test(g) || /\bgroups?\b/.test(g)) && !/^(?:please )?(?:block|allow|open|hide|remove|delete)\b/.test(g);
-  if (pick || byRefs || (MAKES.test(full) && !/\b(?:whatsapp|chats?|text|contacts?|phones?|status|videos?|songs?|websites?|sites?)\b/.test(full.replace(/\b(?:on|from|of) (?:the|his|her|this|their|my) phones?\b/g, "")))) {
-    const F = text ? times(full) : T, hrs = F.from ? { from: F.from, to: F.to } : null, base = text || raw, mark = pick ? "group-apps:" + pick[1] : "";
+  if (pick || byRefs || closes || (MAKES.test(full) && !/\b(?:whatsapp|chats?|text|contacts?|phones?|status|videos?|songs?|websites?|sites?)\b/.test(full.replace(/\b(?:on|from|of) (?:the|his|her|this|their|my) phones?\b/g, "")))) {
+    const F = text ? times(full) : T, openOnly = !pick && /\b(?:only (?:be )?(?:open|opens|use|used|play|work|works|available|allowed|allow)|(?:open|use|play|work|works|available|allowed|allow|used)\b[a-z ]{0,30}\bonly) (?:it |them |\w+ ){0,3}(?:from|between)\b/.test(full) && !/\bask/.test(full), hrs = F.from ? (openOnly ? { from: F.to, to: F.from } : { from: F.from, to: F.to }) : null, base = text || raw, mark = pick ? "group-apps:" + pick[1] : "";
     const but = /\b(?:except|besides|other than|but not|not including)(?: for)? (.+)$/.exec(full), not = but ? appsIn(but[1]).map((a) => a.p) : [], half = but ? full.slice(0, but.index) : full;
-    const kinds = pick || byRefs ? [] : kindIn(half.replace(/\b(?:at|every) night\b/g, "")).filter((k) => new RegExp("\\b(?:all|every|with|of|for)\\b[a-z ]*\\b" + WORDS[k] + "\\b").test(half));
-    let found = pick ? apps.filter((a) => pick[1].split("|").includes(a.p)) : byRefs ? meant : [...new Set(appsIn(half).concat(kinds.length ? mine.filter((a) => kinds.includes(a.kind)) : []))].filter((a) => !not.includes(a.p));
+    const kinds = pick || byRefs ? [] : closes ? (closeApps.length && !closeKinds.some((k) => new RegExp("\\b(?:all|every|and|the) (?:the |his |her |their )?" + WORDS[k] + "\\b").test(subject)) ? [] : closeKinds) : kindIn(half.replace(/\b(?:at|every) night\b/g, "")).filter((k) => new RegExp("\\b(?:all|every|with|of|for)\\b[a-z ]*\\b" + WORDS[k] + "\\b").test(half));
+    let found = pick ? apps.filter((a) => pick[1].split("|").includes(a.p)) : byRefs ? meant : [...new Set((closes ? closeApps.filter((a) => half.includes(plain(a.l))) : appsIn(half)).concat(kinds.length ? mine.filter((a) => kinds.includes(a.kind)) : []))].filter((a) => !not.includes(a.p));
     // Names in the sentence that are not on the phone: a typing mistake, or an app that comes later.
-    const coming = []; { const w = /\bwith (.+?)(?= (?:from|between|that|which|to|and (?:he|she|they)|closed|every)\b|$)/.exec(plain(base.replace(/group-apps:\S+/g, " ").replace(/,/g, " qqq "))); if (w && !kinds.length && !byRefs) for (const n of w[1].split(/ (?:qqq|and|or|plus) |qqq/).map((x) => x.replace(/qqq/g, "").trim()).filter(Boolean)) {
+    const coming = []; { const w = /\bwith (.+?)(?= (?:from|between|that|which|to|and (?:he|she|they)|closed|every)\b|$)/.exec(plain(base.replace(/group-apps:\S+/g, " ").replace(/,/g, " qqq "))); if (w && !kinds.length && !byRefs && !closes) for (const n of w[1].split(/ (?:qqq|and|or|plus) |qqq/).map((x) => x.replace(/qqq/g, "").trim()).filter(Boolean)) {
       if (n.split(" ").length > 3 || appsIn(n).length || kindIn(n).length || /^(?:\d+|all|some|the|these|those|them|a few|apps?|\w+ apps?|hours?|times?)$/.test(n) || /\b(?:app|apps|min|minutes|option|hours?|time|times|name|button)\b/.test(n)) continue;
       const near = nearest(n); if (near) { if (!found.includes(near)) found.push(near); } else if (n.length > 2) coming.push(n.replace(/\b[a-z]/g, (x) => x.toUpperCase())); } }
     if (!mine.length) return none("The phone hasn’t sent its list of apps yet.");
     if (F.two && !pick) return { say: "", actions: [], ask: { question: "You said two different times. Which one did you mean?", options: F.two.map((x) => ({ label: "Closed " + say12(x.from) + " to " + say12(x.to), text: base + " i meant from " + say12(x.from) + " to " + say12(x.to) })), ...remember({}) } };
-    const no = /\b(?:cant|cannot|can not|not allowed to|dont let (?:him|her|them)|no) ask/.test(full), more = /\b(\d{1,3}) ?(?:more |extra )?(?:min|mins|minutes?)\b/.exec(full), auto = /\b(?:by itself|automatic(?:ally)?|without (?:asking )?me|on its own|no need to ask me)\b/.test(full);
+    const no = /\b(?:cant|cannot|can not|not (?:be )?(?:allowed|able) to|dont let (?:him|her|them)|shouldnt(?: be able to)?|should not(?: be able to)?|never|no|without) (?:even )?(?:ask(?!ing me)|requests?|more time|extra time|extensions?)/.test(full), more = /\b(\d{1,3}) ?(?:more |extra )?(?:min|mins|minutes?)\b/.exec(full), auto = /\b(?:by itself|automatic(?:ally)?|without (?:asking )?me|on its own|no need to ask me)\b/.test(full);
     const askTo = hrs && !no ? fits(F.askTo, hrs) : "", ask = no ? 0 : askTo ? gap(hrs.from, askTo) : more ? Math.min(120, Math.max(5, +more[1])) : 15, rules = (x) => (!no && !askTo && !more && !auto) || (x.ask === ask && (x.askTo || "") === askTo && !!x.auto === (auto && !no));
     const said = /\b(?:called|named|name it|call it) ([a-z0-9 ]+?)(?= (?:with|of|from|that|and|for|at|which|between)\b|$)/.exec(full);
     const twin = hrs && !said && !/\b(?:another|separate|different) (?:group|one|list)\b/.test(full) ? groups.find((x) => x.from === hrs.from && x.to === hrs.to && rules(x)) : null;
@@ -257,10 +268,14 @@ export function abeGroups(input, ctx, guess) {
     const l = kinds.flatMap((k) => mine.filter((a) => a.kind === k)), sure = heldPicks.length && l.some((a) => heldPicks.includes(a.p));
     return listed((l.length ? title(kinds[0]) + " on this phone:\n" + l.map((a, i) => (i + 1) + ". " + mark(a)).join("\n") : "No " + title(kinds[0]).toLowerCase() + " apps on this phone.") + (sure ? "\n(✓ = you picked it for the group.)" : "") + (held ? "\nThe group is on hold. Nothing is lost." : ""), l, kinds[0]);
   }
+  if (/\b(?:logos?|icons?|pictures? of (?:them|the apps)|what (?:do )?they look like)\b/.test(g) && /\b(?:show|see|what|give|with|add|put)\b/.test(g) && !/\b(?:block|allow|hide|change|remove|home screen|lockguard)\b/.test(g) && mine.length) {
+    const l = kinds.length ? mine.filter((a) => kinds.includes(a.kind)) : list && list.length ? list.map(byP).filter(Boolean) : mine;
+    return listed((kinds.length ? title(kinds[0]) : l === mine ? "All the apps" : "Here they are") + ", with their icons:\n" + l.map((a, i) => (i + 1) + ". " + mark(a)).join("\n"), l, kinds[0] || listKind);
+  }
   if (!guess && mine.length && kindsKnown && !/\b(?:block\w*|allow\w*|unblock\w*|install\w*|new|used?|using|most|time|limit\w*|should|safe|good|bad|recommend\w*|suggest\w*|best|update\w*|online|websites?|sites?|pages?|channels?|closed?|open(?:ed)?|hidden|locked|today|yesterday|week|search\w*|watch\w*|played|playing)\b/.test(g)) {
     const asksList = /^(?:please |can you |could you |abe |ok |okay |so |and )*(?:list|show|tell|give|what|which|whats|what are|do|does|how many)\b/.test(g), onPhone = /\b(?:on (?:the|this|his|her|their|my) (?:phone|device|tablet)|on (?:it|there)|(?:does|do|did) (?:he|she|they|it)|(?:he|she|they) (?:has|have|got)|have|installed|apps?)\b/.test(g);
     if (asksList && onPhone && kinds.length && !appsIn(g).length) {
-      const all = kinds.flatMap((k) => mine.filter((a) => a.kind === k)); let n = 0;
+      const all = kinds.flatMap((k) => mine.filter((a) => a.kind === k)); let n = 0; // (the page puts each app's icon next to its number)
       return listed(kinds.map((k) => { const l = mine.filter((a) => a.kind === k); return l.length ? title(k) + " (" + l.length + "):\n" + l.map((a) => ++n + ". " + mark(a)).join("\n") : "No " + title(k).toLowerCase() + " apps on this phone."; }).join("\n") + (held ? "\nThe group is on hold. Nothing is lost." : ""), all, kinds[0]);
     }
     if (/^(?:please |can you |could you |abe |ok |okay |so )*(?:list|show|tell|give|what|which|whats|what are)\b/.test(g) && /\b(?:all|every|list|what|which|whats)\b.*\bapps\b/.test(g) && !kinds.length && !appsIn(g).length && /\b(?:all|every|on (?:the|this|his|her|their|my) (?:phone|device|tablet)|(?:he|she|they) (?:has|have|got)|does (?:he|she) have|are there|installed|list)\b/.test(g)) {

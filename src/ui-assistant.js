@@ -106,7 +106,7 @@ async function runAssistant(d,actions){
  if(save)await saveConfigFor(d,'Saved. The phone gets it '+pickup()+'.');
  return done.length||save}
 /** Undo for what Abe sent straight to the phone. */
-const ABE_OPPOSITE={openStore:'closeStore',closeStore:'openStore',lock:'unlock',unlock:'lock'};
+const ABE_OPPOSITE={addTime:'endTime',openStore:'closeStore',closeStore:'openStore',lock:'unlock',unlock:'lock'};
 /** One line per change Abe made, for the "Done" box. */
 function abeDescribe(a){
  const m={allow:'allowed',block:'blocked',broken:'locked',soft:'shows "not allowed, ask a parent"'};
@@ -170,7 +170,10 @@ function assistantCard(d){
   log.textContent='';
   for(const x of mem.log.slice(-14)){
    const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
-   if(x.text)b.append(h('div',null,x.text));
+   const icons=x.ask&&x.ask.groupList;
+   if(x.text&&icons&&icons.length)for(const l of x.text.split('\n')){const m=/^(\d+)\. /.exec(l),p=m&&icons[m[1]-1];if(!p){b.append(h('div',null,l));continue}
+    const im=h('img',{src:'/api/icon/'+p,alt:'',loading:'lazy',style:'width:24px;height:24px;border-radius:6px'});im.onerror=function(){im.style.visibility='hidden'};b.append(h('div',{style:'display:flex;align-items:center;gap:8px;margin:3px 0'},im,h('span',null,l)))}
+   else if(x.text)b.append(h('div',null,x.text));
    if(x.why)b.append(h('div',{class:'mute small',style:'margin-top:4px;font-style:italic'},'How I got there: '+x.why));
    if(x.did&&x.did.length){const box=h('div',{class:'adid'},h('div',{style:'font-weight:600;margin-bottom:2px'},x.undone?'Undone':'Done'));
     for(const t of x.did)box.append(h('div',{class:'it'},h('span',{class:'ok'},x.undone?'↺':'✓'),h('span',{style:x.undone?'text-decoration:line-through;opacity:.6':''},t)));
@@ -225,6 +228,8 @@ function assistantCard(d){
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   // Never just "I don't understand": the closest things it can do, to pick from.
   if(abeCtx&&!(r.actions||[]).length&&!(r.ask&&r.ask.options&&r.ask.options.length)&&!abeAiBridge()&&/I’m not sure what you mean|I didn’t understand|say it another way/.test(r.say||''))try{const q=abeGroups(text,abeCtx,true);if(q)r=q}catch(e){}
+  // Half a sentence understood is not enough to send something to the phone: first the question.
+  if((r.actions||[]).length&&r.actions.every(function(a){return a.type==='command'&&a.cmd==='addTime'})&&r.ask&&r.ask.question&&!r.ask.optional){r.actions=[];r.say=(r.say||'').split('\n').filter(function(l){return l.indexOf('Gave ')!==0}).join('\n')+'\nI changed nothing yet.'}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
   // The phone is off or out of reach: say so, and that it happens the moment it's back.

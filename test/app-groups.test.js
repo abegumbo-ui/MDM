@@ -5,6 +5,7 @@ import { kindOf } from "../src/plans.js";
 import { quickAnswer } from "../src/push-answer.js";
 import { assistantReply } from "../src/assistant.js";
 import { abeGroups } from "../src/abe-groups.js";
+import { apps as WAYS_APPS, kindNames as WAYS_KINDS, count, sentence, wrong } from "./abe-ways.js";
 
 const IG = "com.instagram.android", FB = "com.facebook.katana", CH = "com.android.chrome", tz = -300;
 const at = (h, m = 0) => Date.UTC(2026, 11, 30, h + 5, m); // that time on the phone's clock (5 hours behind UTC)
@@ -153,4 +154,22 @@ test("Abe keeps the thread, with everything said the messy way", () => {
   assert.deepEqual([c.appHours[0].from, c.appHours[0].to, c.appHours[0].askTo], ["23:00", "07:00", "23:30"]);
   const lost = say("blorp the zork");
   assert.ok(abeGroups("blorp the zork", { apps, kindNames, config: c, history: [] }, true).ask.options.length > 1, "not understood: something to pick from (" + lost.say.slice(0, 20) + ")");
+});
+
+test("Abe: thousands of ways to say which apps close, when, and until when they may ask", () => {
+  const ctx = { apps: WAYS_APPS, kindNames: WAYS_KINDS, config: { appHours: [] }, history: [], now: 1 }, bad = [];
+  for (let k = 0, i = 0; k < 8000; k++, i += 7919 * 197) { const x = sentence(i % count), w = wrong(x, abeGroups(x.text, ctx)); if (w) bad.push(x.text + " => " + w); }
+  for (let k = 0, i = 5; k < 250; k++, i += 104729 * 13) { const x = sentence(i % count), w = wrong(x, assistantReply(x.text, ctx)); if (w) bad.push("(whole Abe) " + x.text + " => " + w); }
+  assert.deepEqual(bad.slice(0, 5), []);
+});
+
+test("Abe never gives a day of screen time by mistake, and shows the icons of a list", () => {
+  const ctx = { apps: WAYS_APPS, kindNames: WAYS_KINDS, config: { appHours: [] }, now: at(2), history: [] };
+  const r = assistantReply("block all games from 1245 am to 7am and when they ask for more give them only till 1 am", ctx);
+  assert.deepEqual([r.actions.length, r.actions[0].patch.appHours[0].askTo], [1, "01:00"]);
+  assert.deepEqual(assistantReply("give 23 hours of extra screen time", ctx).actions, []);
+  const l = assistantReply("can you show me their logos", { ...ctx, history: [{ me: 1, text: "what are the games on this phone" }, { text: "Games (3): Angry Birds, Chess, Hole.io." }] });
+  assert.deepEqual(l.ask.groupList, ["g.a", "g.b", "g.c"]);
+  const only = assistantReply("he can play games only from 7 am to 10 pm", ctx).actions;
+  assert.ok(!only.length || (only[0].patch && only[0].patch.appHours[0].from === "22:00"), "only open from 7 to 10 is closed from 10 to 7");
 });
