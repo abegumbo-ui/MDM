@@ -320,6 +320,16 @@ final class PermissionGrant {
         main.post(() -> next(app));
     }
 
+    /** May LockGuard open a system question by itself now: it can answer it, the phone is unlocked, and nobody is in an app. */
+    static boolean quiet(Context c) {
+        try {
+            return BlockAccessibilityService.instance != null && !busy() && c.getSystemService(PowerManager.class).isInteractive()
+                    && !c.getSystemService(KeyguardManager.class).isKeyguardLocked() && !inUse(c);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     /** Is somebody in an app right now? What LockGuard wants by itself waits for the home screen (Settings opened over Instagram, 2026-12-29). */
     private static boolean inUse(Context c) {
         BlockAccessibilityService s = BlockAccessibilityService.instance;

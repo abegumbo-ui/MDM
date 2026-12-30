@@ -58,6 +58,7 @@ final class BatteryAllow {
         if (unrestricted(c)) return;
         long now = System.currentTimeMillis();
         if (now - Agent.prefs(c).getLong(ASKED, 0) < 6L * 3600 * 1000) return;
+        if (!PermissionGrant.quiet(c)) return; // never over an app somebody is using: looked at again with the next check-in
         try {
             Intent i = new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:" + c.getPackageName()))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
