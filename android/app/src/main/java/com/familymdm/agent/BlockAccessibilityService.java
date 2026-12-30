@@ -920,6 +920,8 @@ public class BlockAccessibilityService extends AccessibilityService {
         if (frontBefore == null || frontBefore.contains("settings") || frontBefore.contains("permissioncontroller") || frontBefore.contains("packageinstaller") || frontBefore.equals(getPackageName())) return false;
         android.content.pm.ResolveInfo home = getPackageManager().resolveActivity(new android.content.Intent(android.content.Intent.ACTION_MAIN).addCategory(android.content.Intent.CATEGORY_HOME), 0);
         if (home == null || home.activityInfo == null || !frontBefore.equals(home.activityInfo.packageName)) return true;
+        // From the home screen, and nobody pressed anything: something tried to open a locked app by itself. Not "This setting is locked".
+        if (now0() - lastClickAt >= 3000) return true;
         // From the home screen: a locked app's shortcut or widget, unless what was pressed there was "Uninstall" (that is locked too, but no app).
         return now0() - lastClickAt < 3000 && lastClickText != null && !lastClickText.toLowerCase(java.util.Locale.ROOT).matches("(?s).*\\b(uninstall|disable|remove|app info)\\b.*");
     }

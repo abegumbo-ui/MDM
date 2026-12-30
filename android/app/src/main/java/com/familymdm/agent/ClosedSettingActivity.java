@@ -77,7 +77,8 @@ public class ClosedSettingActivity extends Screen {
             ask = s.mainOrClose("Ask to change it", v -> page.pull(), v -> leave());
             paint(w.key);
         } else s.main("OK", v -> leave());
-        s.quiet("More info", v -> more(p.optString("infoLink", "")));
+        // Only when it says something: the parent's own link, or why a lock of LockGuard itself stays on.
+        if (w.core || p.optString("infoLink", "").startsWith("https://")) s.quiet("More info", v -> more(p.optString("infoLink", "")));
         s.show();
     }
 
