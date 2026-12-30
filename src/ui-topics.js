@@ -52,6 +52,7 @@ const TOPICS=[
  ['apps','look','image','The page on a closed app','apps','blocking','Its words, picture and color',function(m,d){renderBlockMessages(m,d)}],
  ['apps','parts','unlock','Close a part of an app','apps','blocking',function(c){return manyOf((c.blockedScreens||[]).length+(c.blockedComponents||[]).length,'screen closed','screens closed','Shorts, Reels, a button or a screen')},function(m,d){renderBlockedParts(m,d);renderBlockedScreens(m,d,true)}],
  ['apps','install','resume','Install an app','apps','get','From Google Play, a link or a file',function(m,d){renderPlayInstall(m,d);renderApkInstall(m,d);renderFileInstalls(m,d)}],
+ ['apps','siteapps','globe','Websites as apps','apps','get',function(c){return manyOf((c.siteApps||[]).length,'website','websites','Give a website its own icon')},function(m,d){renderSiteApps(m,d)}],
  ['apps','updates','update','App updates','apps','updates','Who may update, and what is waiting'],
  ['apps','play','play','Google Play Store','apps','get','Keep it closed, or open it for a while',function(m,d){renderStore(m,d)}],
  ['apps','store','apps','LockGuard’s app store','apps','appstore','A store with only what you allow'],
@@ -144,6 +145,26 @@ function topicWith(d,g,s,title){
  for(const t of same){if(!t[7])continue;const x=h('div');try{t[7](x,d)}catch(e){continue}if(String(x.textContent||'').indexOf(title)>=0)return topicId(t)}
  return ''}
 function colorIcon(icon,color){return h('span',{class:'cic',style:'background:'+color},svgIcon(icon,'#fff'))}
+/** A website with its own icon on the phone: opens by itself, only that website, also while Chrome is closed. */
+function renderSiteApps(m,d){
+ if(d.isBrowser||d.isWindows)return;
+ const c=d.config,list=c.siteApps||[],there=(d.info&&d.info.siteApps)||null;
+ const save=async function(next,msg){c.siteApps=next;try{await saveConfigFor(d,msg)}catch(e){snack(e.message,1)}render()};
+ const card=h('div',{class:'card'},h('h2',null,'Websites as apps'),h('div',{class:'mute'},'The website gets its own icon on the phone and opens without a browser. It keeps working while Chrome is closed.'));
+ for(const x of list){
+  const on=there&&there.indexOf(x.id)>=0;
+  card.append(h('div',{class:'setting',style:'align-items:center;gap:12px'},colorIcon('globe','#1b5fc1'),h('div',{class:'grow'},h('div',{style:'font-weight:500'},x.name),h('div',{class:'mute small',style:'word-break:break-all'},hostOfUrl(x.url)+' · '+(on?'on the phone':'goes on when the phone is at its home screen'))),
+   h('div',{class:'row',style:'gap:8px'},on?null:btn('Try again','tonal',function(){return save(list.map(function(y){return y.id===x.id?Object.assign({},y,{at:Date.now()}):y}),x.name+' goes on at the next check-in.')}),
+    btn('Remove','outline',function(){return save(list.filter(function(y){return y.id!==x.id}),x.name+' is taken off. The icon stops opening; hold it to remove it.')}))))}
+ const url=h('input',{type:'text',class:'grow',placeholder:'Website, like app.example.com'}),name=h('input',{type:'text',placeholder:'Name under the icon',maxlength:30});
+ card.append(h('div',{class:'row',style:'margin-top:12px;gap:8px;flex-wrap:wrap'},url,name,btn('Install','',function(){
+  let u;try{const t=url.value.trim();u=new URL(/^https?:/i.test(t)?t:'https://'+t);u.protocol='https:'}catch(e){u=null}
+  if(!u||u.hostname.indexOf('.')<0){snack('Type the website, like app.example.com.',1);return}
+  const n=name.value.trim();if(!n){snack('Give it a name.',1);return}
+  if(list.length>=20){snack('At most 20 websites.',1);return}
+  return save(list.concat({id:'s'+Date.now().toString(36),url:u.href,name:n,at:Date.now()}),n+' goes on the phone.')})),
+  h('div',{class:'mute small',style:'margin-top:8px'},'Signing in with a Google account does not work inside it, and it cannot send notifications.'));
+ m.append(card)}
 /** only: just these topics (one tab's), with no headings. */
 function topicRows(box,d,cat,only){
  const C=catOf(cat);let list=null;

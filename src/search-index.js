@@ -69,6 +69,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Block Whole Apps","apps","rules","The whole app disappears and can’t run. Careful with system apps: the phone may need them."],
 ["Installing an APK (app file)","apps","get","Like on any phone. If adult sites are blocked, LockGuard looks into every new app."],
 ["Install from Google Play","apps","get","Paste a Google Play link and the phone installs it by itself. Free apps only. It waits for your OK unless you tick Approve."],
+["Websites as apps","apps","get","The website gets its own icon on the phone and opens without a browser. It keeps working while Chrome is closed."],
 ["Google Play Store","apps","get","Keep the Play Store closed, and open it only when you choose: for a set time from here, when they ask from the phone, or with a one-time code you give them."],
 ["Keep the Play Store closed","apps","get","Google Play Store. Hides the Play Store on this phone. App updates you send from here still work."],
 ["Keep it working in the background","apps","get","Google Play Store. For apps that say “Something went wrong” without the Play Store, like some bank apps. The store itself stays closed."],

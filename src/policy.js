@@ -751,6 +751,21 @@ export function normalizeAppSiteBlocks(v) {
   return out;
 }
 
+export function normalizeSiteApps(v) {
+  const out = [], had = new Set();
+  for (const x of Array.isArray(v) ? v : []) {
+    if (!x || !/^[a-z0-9]{4,20}$/.test(x.id) || had.has(x.id)) continue;
+    let u;
+    try { u = new URL(String(x.url)); } catch { continue; }
+    if (u.protocol !== "https:" || !u.hostname.includes(".") || u.username || u.password || u.href.length > 500) continue;
+    const name = String(x.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 30) || u.hostname.replace(/^www\./, "");
+    had.add(x.id);
+    out.push({ id: x.id, url: u.href, name, at: Number.isFinite(x.at) ? Math.floor(x.at) : 0 });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
 export function normalizeSiteSchedules(v) {
   const out = [];
   for (const s of Array.isArray(v) ? v : []) {
@@ -1364,6 +1379,8 @@ export function normalizeConfig(input) {
     pictureRemove: Object.hasOwn(PICTURE_REMOVE, c.pictureRemove) ? c.pictureRemove : "nudity",
     pictureLevel: PICTURE_LEVELS.includes(c.pictureLevel) ? c.pictureLevel : "normal",
     pictureLevelApps: normalizePictureLevelApps(c.pictureLevelApps),
+    // Websites with an icon of their own on the phone: [{id, url, name, at}] (at: when it was last asked for, so it is put on again).
+    siteApps: normalizeSiteApps(c.siteApps),
     siteSchedules: normalizeSiteSchedules(c.siteSchedules),
     appSiteBlocks: normalizeAppSiteBlocks(c.appSiteBlocks),
     chores: normalizeChores(c.chores),
@@ -1903,6 +1920,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.pictureLevel = cfg.pictureLevel || "normal";
   out.pictureLevelApps = cfg.pictureLevelApps || {};
   out.siteSchedules = cfg.siteSchedules || [];
+  if (cfg.siteApps.length) out.siteApps = cfg.siteApps;
   out.appSiteBlocks = cfg.appSiteBlocks || {};
   out.picturesOffIn = [...(cfg.mapsNoPictures ? ["com.google.android.apps.maps"] : []), ...(cfg.wazeNoPictures ? ["com.waze"] : [])];
   out.fileApps = { open: cfg.fileAppsOpen, let: cfg.fileAppsLet };
@@ -2097,6 +2115,7 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
     lines.push("Websites blocked in single apps: " + (Object.entries(after.appSiteBlocks || {}).map(([p, l]) => p + " (" + l.length + ")").join(", ") || "none"));
+  if (JSON.stringify(before.siteApps || []) !== JSON.stringify(after.siteApps || [])) lines.push("Websites as apps: " + ((after.siteApps || []).map((s) => s.name).join(", ") || "none"));
   if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));
   if ((before.pictureLevel || "normal") !== (after.pictureLevel || "normal") || JSON.stringify(before.pictureLevelApps || {}) !== JSON.stringify(after.pictureLevelApps || {}))
     lines.push("Picture check: " + (after.pictureLevel || "normal") + (Object.keys(after.pictureLevelApps || {}).length ? " (" + Object.keys(after.pictureLevelApps).length + " app(s) set differently)" : ""));

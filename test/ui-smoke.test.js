@@ -80,6 +80,9 @@ test("every dashboard page, group and tab opens without an error", async () => {
   // Some kinds of apps closed at night: one row on the Time page, with the apps it closes.
   const nights = run("(function(){const d=Object.assign({},devices[0],{packages:[{p:'com.pinterest',l:'Pinterest',kind:'social'}],config:Object.assign({},devices[0].config,{screenTime:{appLimits:{},exempt:[],kindHours:{kinds:['browsers','social'],from:'01:00',to:'07:00'}}})});open['tr-kinds']=true;const a=h('div',null);timeRows(a,d,function(){});return a.textContent})()");
   for (const w of ["Close some apps at night", "Social media", "Pinterest", "1:00 AM to 7:00 AM"]) assert.ok(nights.includes(w), "the night row has " + w);
+  // A website with its own icon: listed, with whether the phone has it.
+  const webapps = run("(function(){const d=Object.assign({},devices[0],{info:Object.assign({},devices[0].info,{siteApps:['s1aa']}),config:Object.assign({},devices[0].config,{siteApps:[{id:'s1aa',url:'https://app.example.org/',name:'First Aid',at:1},{id:'s2aa',url:'https://b.example.org/',name:'Other',at:1}]})});const a=h('div',null);renderSiteApps(a,d);return a.textContent})()");
+  for (const w of ["First Aid", "app.example.org · on the phone", "b.example.org · goes on when", "Install"]) assert.ok(webapps.includes(w), "Websites as apps has " + w);
   const page = tryRender("the page of a plan, from the simple page", "goTo('overview','setup')");
   assert.ok(page.includes("Change plan"), "and opens its page");
   // A site the phone closed because of its own words is listed with a button to open it, until it is open.
