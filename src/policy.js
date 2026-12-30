@@ -849,11 +849,12 @@ export function normalizeAppGroups(v) {
   return out;
 }
 
-/** Kinds of apps closed every night between two times: {kinds, from, to} (closed from, open again at), or null. */
+/** Kinds of apps closed every night between two times: {kinds, from, to, stay} (closed from, open again at, single apps that stay open), or null. */
 export function normalizeKindHours(v) {
   if (!v || typeof v !== "object" || !HHMM.test(v.from) || !HHMM.test(v.to) || v.from === v.to) return null;
   const kinds = KIND_IDS.filter((k) => Array.isArray(v.kinds) && v.kinds.includes(k));
-  return kinds.length ? { kinds, from: v.from, to: v.to } : null;
+  const stay = pkgList(v.stay, 100);
+  return kinds.length ? { kinds, from: v.from, to: v.to, ...(stay.length ? { stay } : {}) } : null;
 }
 
 export function normalizeScreenTime(raw) {
@@ -1845,11 +1846,11 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // The phone checks these against its own clock, so apps open and close on time even offline.
   const schedules = {};
   for (const [pkg, a] of Object.entries(apps)) if (a.schedule) schedules[pkg] = a.schedule;
-  // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own, or one the parent set to
-  // Allow, keeps its own rule; new apps of the kind are in it by themselves.
+  // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own keeps those, a closed one
+  // stays closed, and "stay" is left open. Allow only says that it opens at all. New apps of the kind are in it by themselves.
   const night = cfg.screenTime && cfg.screenTime.kindHours;
   if (night) for (const pkg of reportedPackages) {
-    if (night.kinds.includes(kinds[pkg]) && !isProtected(pkg) && !apps[pkg] && !hide.has(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
+    if (night.kinds.includes(kinds[pkg]) && !isProtected(pkg) && !schedules[pkg] && !hide.has(pkg) && !crash.has(pkg) && !(night.stay || []).includes(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
   }
   // With approval mode on, the phone also gets the approved baseline so it can hold a new app
   // right away, even when it has no connection to the dashboard.

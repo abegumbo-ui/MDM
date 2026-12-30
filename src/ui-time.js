@@ -218,13 +218,17 @@ function timeRows(m,dv,save){
   const f=h('input',{type:'time',value:nh.from,'aria-label':'Closed from'}),t=h('input',{type:'time',value:nh.to,'aria-label':'Open again at'});
   f.onchange=t.onchange=function(){if(!f.value||!t.value||(f.value===nh.from&&t.value===nh.to))return;if(f.value===t.value){snack('The two times have to be different.',1);return}nh.from=f.value;nh.to=t.value;save('Closed every night '+clock12(nh.from)+' to '+clock12(nh.to)+'.')};
   x.append(h('div',{class:'row',style:'justify-content:flex-start'},h('span',null,'Closed from'),f,h('span',{class:'mute'},'to'),t));
-  const mine=function(k){return (dv.packages||[]).filter(function(a){return a.kind===k&&a.p!==SELF_PACKAGE&&!a.prot&&!appShut(dv,a.p)&&!(c.apps||{})[a.p]})};
+  const mine=function(k){return (dv.packages||[]).filter(function(a){return a.kind===k&&a.p!==SELF_PACKAGE&&!a.prot&&!appShut(dv,a.p)&&!((c.apps||{})[a.p]||{}).schedule})},stays=nh.stay||[];
   x.append(h('h3',null,'Which apps'));
   const kinds=((state&&state.appKinds)||[]).map(function(k){return [k,mine(k[0])]}).filter(function(k){return k[1].length||nh.kinds.indexOf(k[0][0])>=0});
-  for(const k of kinds){const id=k[0][0],list=k[1],on=nh.kinds.indexOf(id)>=0,icons=h('span',{class:'kicons'});for(const a of list.slice(0,4))icons.append(appIconEl(a,26));
-   x.append(h('div',{class:'setting',style:'align-items:center;gap:12px'},icons,h('div',{class:'grow'},h('div',{style:'font-weight:500'},k[0][1]),h('div',{class:'mute small'},list.length?list.slice(0,3).map(function(a){return a.l||a.p}).join(', ')+(list.length>3?' and '+(list.length-3)+' more':''):'None on this phone')),
-    sw(on,function(v){const now=v?nh.kinds.concat(id):nh.kinds.filter(function(y){return y!==id});if(!now.length){snack('Keep at least one kind, or switch the whole rule off.',1);render();return}nh.kinds=now;save(k[0][1]+(v?' close at night.':' stay open at night.'))})))}
-  x.append(h('div',{class:'mute small',style:'margin-top:8px'},'New apps of these kinds are included. An app with its own rule (Allow, Block or set hours) keeps that. Websites on the home screen that run in a browser close with it.'))},
+  for(const k of kinds){const id=k[0][0],list=k[1],on=nh.kinds.indexOf(id)>=0,icons=h('span',{class:'kicons',style:'min-width:44px'});for(const a of list.slice(0,4))icons.append(appIconEl(a,26));
+   x.append(h('div',{class:'setting',style:'align-items:center;gap:12px'+(on&&list.length?';border-bottom:0':'')},icons,h('div',{class:'grow'},h('div',{style:'font-weight:500'},k[0][1]),h('div',{class:'mute small'},list.length?list.slice(0,3).map(function(a){return a.l||a.p}).join(', ')+(list.length>3?' and '+(list.length-3)+' more':''):'None on this phone')),
+    sw(on,function(v){const now=v?nh.kinds.concat(id):nh.kinds.filter(function(y){return y!==id});if(!now.length){snack('Keep at least one kind, or switch the whole rule off.',1);render();return}nh.kinds=now;save(k[0][1]+(v?' close at night.':' stay open at night.'))})));
+   if(on&&list.length){const chips=h('div',{class:'kchips',style:'margin:0 0 10px 56px'});
+    for(const a of list){const stay=stays.indexOf(a.p)>=0,b=h('button',{type:'button',class:stay?'':'shut','aria-pressed':stay?'false':'true',title:stay?'Stays open at night':'Closes at night'},appIconEl(a,20),h('span',null,a.l||a.p),h('span',{class:'n'},stay?'stays open':'closes'));
+     b.onclick=function(){const now=stay?stays.filter(function(y){return y!==a.p}):stays.concat(a.p);if(now.length)nh.stay=now;else delete nh.stay;save((a.l||a.p)+(stay?' closes at night.':' stays open at night.'))};chips.append(b)}
+    x.append(chips)}}
+  x.append(h('div',{class:'mute small',style:'margin-top:8px'},'Tap an app to leave it open at night. New apps of these kinds are included. An app with set hours of its own keeps those. Websites on the home screen that run in a browser close with it.'))},
   function(yes){if(yes){st.kindHours=nhl||{kinds:['browsers','social'],from:'01:00',to:'07:00'};open['tr-kinds']=true}else{st.kindHoursLast=nh;delete st.kindHours}
    save('Close some apps at night'+(yes?': '+nhText(st.kindHours)+'.':' is off. Its hours are kept.'))});
  // ---- time each day: the whole phone, then every app
