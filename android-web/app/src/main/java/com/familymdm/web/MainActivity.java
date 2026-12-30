@@ -190,16 +190,28 @@ public class MainActivity extends Activity {
         if (request == 7 && next != null) next.run();
     }
 
+    private int asked;
+
+    /** The engine does not ask about addresses the app itself opens: LockGuard is asked here, before anything of the page is fetched. */
     private void open(String url) {
-        session.loadUri(url);
+        int mine = ++asked;
+        asking.execute(() -> {
+            Rules.Answer a = Rules.page(getApplicationContext(), url);
+            runOnUiThread(() -> {
+                if (mine != asked || isDestroyed()) return; // something else was opened meanwhile
+                if (a.allow) session.load(new GeckoSession.Loader().uri(a.url));
+                else refuse(url, a.html);
+            });
+        });
     }
 
     private void refuse(String url, String html) {
+        android.util.Log.i("LockGuardWeb", "refused " + android.net.Uri.parse(url).getHost());
         runOnUiThread(() -> {
             refused = url;
             shown = url;
             bar.setText(url);
-            session.load(new GeckoSession.Loader().data(html, "text/html"));
+            session.load(new GeckoSession.Loader().data(html.getBytes(java.nio.charset.StandardCharsets.UTF_8), "text/html;charset=utf-8"));
         });
     }
 
