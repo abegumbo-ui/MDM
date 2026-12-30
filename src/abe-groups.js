@@ -17,7 +17,7 @@ export function abeGroups(input, ctx) {
   const kindsKnown = mine.some((a) => a.kind);
   const kindIn = (s) => Object.keys(WORDS).filter((k) => new RegExp("\\b" + WORDS[k] + "\\b").test(s));
   const appsIn = (s) => { // the longest name first, and its words are used up ("YouTube Music" is not YouTube too)
-    const out = []; let left = " " + s + " ";
+    const out = []; let left = " " + s.replace(/\b(?:the|this|his|her|their|my|that|a) phones?\b/g, " ") + " "; // "on the phone" is not the app called Phone
     for (const [name, a] of apps.map((a) => [plain(a.l), a]).filter((x) => x[0].length > 1).sort((x, y) => y[0].length - x[0].length)) {
       if (left.includes(" " + name + " ") || out.some((x) => x.name === name)) { out.push({ name, a }); if (!out.some((x) => x.name === name && x.a !== a)) left = left.replace(" " + name + " ", "  "); }
     }

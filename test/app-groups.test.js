@@ -71,7 +71,7 @@ test("gambling is a kind of its own, and closed with the games as before", () =>
 });
 
 test("Abe: what is on the phone, and a group in one go", () => {
-  const apps = [{ p: IG, l: "Instagram", kind: "social" }, { p: "yt", l: "YouTube", kind: "video", s: true }, { p: "g.g", l: "Subway Surf", kind: "games" }], kindNames = [["social", "Social media"], ["video", "Video and TV"], ["games", "Games"], ["gambling", "Gambling and casino"]];
+  const apps = [{ p: IG, l: "Instagram", kind: "social" }, { p: "yt", l: "YouTube", kind: "video", s: true }, { p: "g.g", l: "Subway Surf", kind: "games" }, { p: "d.d", l: "Phone", kind: "basic", s: true }], kindNames = [["social", "Social media"], ["video", "Video and TV"], ["games", "Games"], ["gambling", "Gambling and casino"]];
   const say = (t, more) => assistantReply(t, { apps, kindNames, config: { appHours: [] }, now: at(12), history: [], ...more });
   assert.equal(say("what gemes does he ave on the device").say, "Games (1): Subway Surf.");
   assert.ok(say("is youtube social media").say.includes("under Video and TV, not Social media"));
@@ -79,6 +79,7 @@ test("Abe: what is on the phone, and a group in one go", () => {
   const ask = say("make a group that should go off from 12:45 a.m. to 7:00 a.m., and he is allowed to ask for 15 minutes more every night").ask;
   const g = say(ask.multi.text.replace("{list}", IG + "|yt")).actions[0].patch.appHours[0];
   assert.deepEqual([g.apps, g.from, g.to, g.ask, g.auto], [[IG, "yt"], "00:45", "07:00", 15, false]);
+  assert.deepEqual(say("make a group with instagram on his phone from 1 am to 6 am").actions[0].patch.appHours[0].apps, [IG], "not the app called Phone");
   const when = say("make a group called Night with Instagram and YouTube");
   const later = say("12:45 am to 7 am", { history: [{ ask: when.ask }] }).actions[0].patch.appHours[0];
   assert.deepEqual([later.name, later.apps.length, later.from, later.to], ["Night", 2, "00:45", "07:00"]);
