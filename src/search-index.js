@@ -107,6 +107,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["YouTube","apps","addons","A YouTube icon on the phone, built into the LockGuard app. Choose what is allowed in the YouTube tab (left menu): only what you allow, restricted, or off."],
 ["YouTube Music","apps","addons","Our YouTube Music, with the same rules as YouTube. Allow songs under YouTube Music."],
 ["Browser","apps","addons","Our Browser, with tabs, favorites and history, as its own icon on the phone. It follows every rule here."],
+["LockGuard Browser","apps","addons","A full browser of its own, new. Websites can send notifications in it, also when it is closed. It follows the rules here, and updates by itself. Covering pictures in it needs Inspe"],
 ["Tuesday, Nov 10","time","main","of 3 h allowed today"],
 ["Give extra time","time","main","Lifts bedtime and every time limit for that long, starting when the phone next checks in. Afterwards the limits apply again."],
 ["Only today","time","main","More or less screen time than usual, just for today."],

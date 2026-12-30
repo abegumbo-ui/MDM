@@ -1,6 +1,6 @@
 name: Build LockGuard Browser
 
-# Our own browser on Firefox's engine (android-web/). It only makes a file to test: no phone gets it from here.
+# Our own browser on Firefox's engine (android-web/). On main it is published for the phones that have it switched on (WebBrowserApp).
 on:
   push:
     paths:
@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -44,3 +44,12 @@ jobs:
         with:
           name: lockguard-browser
           path: lockguard-browser.apk
+      - name: Publish (main only)
+        if: github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          echo "{\"versionCode\": $GITHUB_RUN_NUMBER}" > web-version.json
+          # The app first, then the number that tells the phones about it.
+          gh release upload latest lockguard-browser.apk --clobber
+          gh release upload latest web-version.json --clobber

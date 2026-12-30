@@ -272,6 +272,7 @@ const SETTING = {
   networkFilterOff: ["The web filter", offOn],
   adultListOff: ["The web filter", offOn],
   browserAddonEnabled: ["Our own browser", onOff],
+  webBrowser: ["LockGuard Browser", onOff],
   inAppBrowsers: ["Web pages inside apps", (v) => ({ off: "open", tabs: "browser pages closed", all: "closed" })[v]],
   safeSearch: ["SafeSearch", onOff],
   safeSearchOff: ["SafeSearch", offOn],

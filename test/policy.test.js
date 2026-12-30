@@ -40,6 +40,12 @@ test("hideAppIcon defaults off and passes through when set", () => {
   assert.equal(buildAgentPolicy({ hideAppIcon: true }, []).hideAppIcon, true);
 });
 
+test("LockGuard Browser is off until it is switched on", () => {
+  assert.equal(buildAgentPolicy({}, []).webBrowser, false);
+  assert.equal(buildAgentPolicy({ webBrowser: "yes" }, []).webBrowser, false);
+  assert.equal(buildAgentPolicy({ webBrowser: true }, []).webBrowser, true);
+});
+
 test("browserAddonEnabled defaults off and passes through when set", () => {
   assert.equal(buildAgentPolicy({}, []).browserAddonEnabled, false);
   assert.equal(buildAgentPolicy({ browserAddonEnabled: true }, []).browserAddonEnabled, true);

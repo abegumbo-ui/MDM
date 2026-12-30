@@ -719,6 +719,9 @@ function renderAddons(m,dv){const c=dv.config;
  m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Browser'),
   h('div',{class:'mute small'},'Our Browser, with tabs, favorites and history, as its own icon on the phone. It follows every rule here.')),
   sw(c.browserAddonEnabled,function(on){c.browserAddonEnabled=on;save(on?'Browser add-on goes on at the next check-in.':'Browser add-on comes off at the next check-in.')}))));
+ m.append(h('div',{class:'card'},h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'LockGuard Browser'),
+  h('div',{class:'mute small'},'A full browser of its own, new. Websites can send notifications in it, also when it is closed. It follows the rules here, and updates by itself. Covering pictures in it needs Inspection on. About 95 MB.')),
+  sw(c.webBrowser===true,function(on){const P='com.familymdm.web';c.webBrowser=on;c.apps=c.apps||{};if(on&&!c.apps[P])c.apps[P]={mode:'allow',label:'LockGuard Browser'};if(!on)delete c.apps[P];save(on?'LockGuard Browser goes on the phone in a few minutes.':'LockGuard Browser comes off the phone at its next check-in.')}))));
 }
 function renderSearchPictures(m,dv){
  const c=dv.config;

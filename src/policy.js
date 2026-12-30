@@ -1478,6 +1478,7 @@ export function normalizeConfig(input) {
     youtubeAddon: c.youtubeAddon === true,
     // The YouTube Music icon on the phone (same rules as YouTube).
     youtubeMusicAddon: c.youtubeMusicAddon === true,
+    webBrowser: c.webBrowser === true,
     // Pictures in the YouTube Music icon (album art, thumbnails, video frames): "allowed" = only for songs the parent approved (the default),
     // "show" = everywhere, "hide" = nowhere.
     musicPictures: c.musicPictures === "show" ? "show" : c.musicPictures === "hide" ? "hide" : "allowed",
@@ -2022,6 +2023,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.blockAds = cfg.blockAds;
   out.youtubeAddon = cfg.youtubeAddon;
   out.youtubeMusicAddon = cfg.youtubeMusicAddon;
+  out.webBrowser = cfg.webBrowser;
   out.musicMode = cfg.musicMode === "auto" ? out.youtubeMode : cfg.musicMode; // the phone's Music icon reads this (older builds read youtubeMode)
   out.musicPictures = cfg.musicPictures;
   out.downloads = !cfg.downloadsOff;
@@ -2141,6 +2143,7 @@ const SIMPLE_CONFIG_FIELDS = [
   ["disableBiometricUnlock", "Disable fingerprint/face at the lock screen"],
   ["hideKioskAdmin", "Hide the Administrator button in home screen mode"],
   ["browserAddonEnabled", "Browser add-on"],
+  ["webBrowser", "LockGuard Browser"],
   ["reportWifi", "Report Wi-Fi name"],
   ["autoUpdate", "Auto-update the agent"],
 ];

@@ -251,7 +251,8 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             TextView name = new TextView(this);
-            name.setText(t.title.isEmpty() ? "New tab" : t.title);
+            String host = t.shown.startsWith("http") ? Uri.parse(t.shown).getHost() : null;
+            name.setText(!t.title.isEmpty() && !t.title.startsWith("http") ? t.title : host != null ? host : "New tab");
             name.setSingleLine(true);
             name.setEllipsize(android.text.TextUtils.TruncateAt.END);
             name.setTextSize(17);
