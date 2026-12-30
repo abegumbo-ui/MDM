@@ -34,7 +34,13 @@ final class AskRules {
     static boolean app(Context c, String pkg) {
         if (pkg == null || !any(c)) return false;
         if (StoreAccess.PKG.equals(pkg)) return UserActivity.menuOn(c, "store");
-        return UserActivity.menuOn(c, "app") && !AppBlockedActivity.look(c, pkg).optBoolean("noAsk", false) && !has(off(c, "apps"), pkg);
+        return (UserActivity.menuOn(c, "app") || groupAsk(c, pkg)) && !AppBlockedActivity.look(c, pkg).optBoolean("noAsk", false) && !has(off(c, "apps"), pkg);
+    }
+
+    /** Closed by the hours of its group, and the parent said they may ask for more minutes: that counts, also when asking for apps is switched off in general. */
+    private static boolean groupAsk(Context c, String pkg) {
+        JSONObject o = DayView.policy(c).optJSONObject("askMinutes");
+        return o != null && o.optInt(pkg, 0) > 0 && Protection.scheduleLocked(c, pkg);
     }
 
     /** Is there a closed app on this phone that they may ask for? */
