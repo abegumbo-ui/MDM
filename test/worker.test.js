@@ -1076,3 +1076,29 @@ test("a client cannot reassign device ownership (even a device it already owns),
   assert.equal((await put(clientCookie, `/api/devices/${otherId}/owner`, { ownerId: "parentacct2" })).status, 404);
   assert.equal((await put(cookie, `/api/devices/${id}/owner`, { ownerId: "no-such-client" })).status, 404);
 });
+
+test("an app that is opened in the settings answers the request for it, and closing it again does not bring the request back", async () => {
+  const cookie = await login(), { code } = await (await post("/api/codes", { type: "enroll" }, { cookie })).json();
+  const { token } = await (await post("/agent/enroll", { code, info: { model: "S25", manufacturer: "samsung" } })).json(), auth = { authorization: "Bearer " + token }, id = token.split(".")[0];
+  const CH = "com.android.chrome", packages = [{ p: CH, l: "Chrome", s: true, h: false }], sync = async (b = {}) => (await post("/agent/sync", { packages, info: { tz: 0 }, ...b }, auth)).json();
+  const set = async (patch) => { const r = await req("/api/devices/" + id + "/config", { method: "PUT", headers: { cookie, "content-type": "application/json" }, body: JSON.stringify({ __mergePatch: patch }) }); assert.equal(r.status, 200, await r.text()); };
+  const asked = async () => (await (await req("/api/devices", { headers: { cookie } })).json()).find((x) => x.id === id).appRequests.map((r) => r.pkg);
+  const block = { apps: { [CH]: { mode: "block", label: "Chrome" } } }, allow = { apps: { [CH]: { mode: "allow", label: "Chrome" } } }, ask = { appRequests: [{ kind: "app", pkg: CH, label: "Chrome" }] };
+  await sync(); await set(block); await sync(ask);
+  assert.deepEqual(await asked(), [CH]);
+  await set({ blockAds: true });
+  assert.deepEqual(await asked(), [CH], "another setting leaves it");
+  await set(allow);
+  assert.deepEqual(await asked(), [], "opened: answered");
+  assert.equal((await sync()).requestAnswers.at(-1).ok, true, "the phone hears yes");
+  await set(block);
+  assert.deepEqual(await asked(), [], "closed again: the old request stays away");
+  await sync(ask); await set(allow);
+  await new Promise((r) => setTimeout(r, 5));
+  await set({ apps: { [CH]: { mode: "allow", label: "Chrome" } }, appHours: [{ id: "g1", name: "", apps: [CH], from: "00:00", to: "23:59", ask: 3 }] });
+  assert.deepEqual(await asked(), []);
+  const day = new Date().getUTCHours() * 60 + new Date().getUTCMinutes() < 1439;
+  if (day) assert.equal((await sync()).requestAnswers.at(-1).ok, false, "opened and closed before the phone heard of it: not a yes");
+  await post("/api/devices/" + id + "/command", { type: "addTime", args: { minutes: 3 } }, { cookie });
+  assert.equal((await sync()).commands.find((c) => c.type === "addTime").args.minutes, 3, "3 minutes are 3, not 5");
+});

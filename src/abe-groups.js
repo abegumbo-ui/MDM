@@ -10,7 +10,12 @@
  * Everything is inside the one function: the browser gets it as it is, next to assistantReply (assistant.js).
  */
 export function abeGroups(input, ctx, guess) {
-  const cfg = (ctx && ctx.config) || {}, groups = Array.isArray(cfg.appHours) ? cfg.appHours : [], raw = String(input || "");
+  const cfg = (ctx && ctx.config) || {}, groups = Array.isArray(cfg.appHours) ? cfg.appHours : [];
+  // "A 3 minute leeway", "15 minutes grace": the minutes they can ask for on these apps. It was once taken for extra time for the whole phone.
+  const SMALL = { one: 1, two: 2, three: 3, four: 4, five: 5, ten: 10, fifteen: 15, twenty: 20, thirty: 30 }, NMIN = "(\\d{1,3}|" + Object.keys(SMALL).join("|") + ")[\\s-]*min(?:ute)?s?", EASY = "(?:leeway|lee way|buffer|grace(?: period| time)?|wiggle room|slack)", LEAD = "(?:,|\\s|\\band\\b|\\bbut\\b|\\bwith\\b)*(?:\\b(?:give|allow|let|have|has|get|gets)\\s+(?:(?:him|her|them|it)\\s+)?)?(?:\\ban?\\s+)?";
+  const askFor = (all, n) => ", they can ask for " + (SMALL[String(n).toLowerCase()] || n) + " more minutes", first0 = String(input || "");
+  const raw = first0.replace(new RegExp(LEAD + "\\b" + NMIN + "(?:\\s+of)?\\s+" + EASY + "\\b(?!\\s+to\\s+(?:ask|request))", "i"), askFor).replace(new RegExp(LEAD + EASY + "\\s+(?:of|for|is)\\s+" + NMIN, "i"), askFor)
+    .replace(new RegExp("^(\\s*(?:please\\s+)?(?:block|close|lock|shut|disable|turn off)\\b.*?)(?:,|\\s|\\band\\b|\\bbut\\b)+(?:give|with|allow)\\s+(?:it\\s+)?(?:an?\\s+)?" + NMIN + "\\s*[.!]?\\s*$", "i"), (all, a, n) => a + askFor(all, n)), lee = raw !== first0;
   const NUM = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12 };
   const plain = (s) => String(s || "").toLowerCase().replace(/[’'“”"]/g, "").replace(/\b([ap])\.\s?m\b\.?/g, "$1m").replace(/(\d|[ap]m)\s*[-–]\s*(?=\d)/g, "$1 to ").replace(/[^a-z0-9: ]+/g, " ").replace(/\s+/g, " ")
     .replace(/\b(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)(?= ?(?:o ?clock|am\b|pm\b))/g, (x) => NUM[x]).replace(/\b((?:from|to|til|till|until|at|between|past|after) )(one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve)\b(?! (?:apps?|games?|of|more|hours?|min|minutes?|times?))/g, (x, a, n) => a + NUM[n])
@@ -60,9 +65,12 @@ export function abeGroups(input, ctx, guess) {
     for (const r of out) {
       const one = (t, night) => (t.word === "midnight" ? "00:00" : t.word === "noon" ? "12:00" : t.h > 12 ? String(t.h % 24).padStart(2, "0") + ":" + t.m : clock(t.h, t.m, t.half || night));
       const a = r.t[0], b = r.t[r.t.length - 1];
+      // "10:55 to 11:55", both without AM or PM and one after the other: the same half of the day, the one that comes first from now.
+      const am = a.h * 60 + Number(a.m), bm = b.h * 60 + Number(b.m), plainTwo = r.t.length === 2 && !a.half && !b.half && !a.word && !b.word && a.h >= 6 && a.h < 12 && b.h <= 12 && bm > am, clockNow = new Date(Number(ctx && ctx.now) || Date.now()), nm = clockNow.getHours() * 60 + clockNow.getMinutes();
+      const wait = (x) => ((nm - x + 1440) % 1440 < bm - am ? 0 : (x - nm + 1440) % 1440), day = plainTwo && !/\b(?:nights?|tonight|evenings?)\b/.test(s) && wait(am) < wait(am + 720);
       // Without AM or PM these are nights: 9 to 7 is 9 PM to 7 AM, 12:45 to 7 is after midnight.
-      r.from = one(a, r.t.length > 1 && b.half === "pm" && r.t.length === 2 && a.h % 12 < b.h % 12 ? "pm" : a.h >= 6 && a.h < 12 ? "pm" : "am");
-      r.to = one(b, a.half === "pm" && r.t.length === 2 && b.h % 12 >= (a.h % 12) + 2 ? "pm" : "am");
+      r.from = one(a, r.t.length > 1 && b.half === "pm" && r.t.length === 2 && a.h % 12 < b.h % 12 ? "pm" : day ? "am" : a.h >= 6 && a.h < 12 ? "pm" : "am");
+      r.to = one(b, a.half === "pm" && r.t.length === 2 && b.h % 12 >= (a.h % 12) + 2 ? "pm" : plainTwo && (b.h === 12) === day ? "pm" : "am");
       r.short = b.half || b.word ? r.to : [clock(b.h, b.m, "am"), clock(b.h, b.m, "pm")].sort((x, y) => gap(r.from, x) - gap(r.from, y))[0]; // "ask from 11 to 11:30"
       r.loose = !b.half && !b.word; r.two = r.t.length > 1 && (r.from !== r.to || r.t.length > 2); r.len = gap(r.from, r.to); r.pre = s.slice(Math.max(0, r.at - 60), r.at); r.post = s.slice(b.end, b.end + 60);
     }
@@ -74,7 +82,7 @@ export function abeGroups(input, ctx, guess) {
     const rs = runs(s); let fix = -1, m; MEANT.lastIndex = 0;
     while ((m = MEANT.exec(s))) fix = m.index;
     const two = rs.filter((r) => r.two), after = fix < 0 ? [] : two.filter((r) => r.at > fix && r.len > 60);
-    const nearAsk = (r) => { if (/^ (?:then )?(?:he|she|they|the user) (?:can |could |may |is allowed to |are allowed to |should be able to |will be able to )?(?:ask|request)/.test(r.post)) return true; const w = r.pre.split(" "), i = w.map((x) => ASKS.test(x)).lastIndexOf(true), j = w.map((x) => LOCKS.test(x)).lastIndexOf(true); return i >= 0 && i >= j; };
+    const nearAsk = (r) => { if (two.length === 1 && LOCKS.test(r.pre) && !ASKS.test(r.pre)) return false; if (/^ (?:then )?(?:he|she|they|the user) (?:can |could |may |is allowed to |are allowed to |should be able to |will be able to )?(?:ask|request)/.test(r.post)) return true; const w = r.pre.split(" "), i = w.map((x) => ASKS.test(x)).lastIndexOf(true), j = w.map((x) => LOCKS.test(x)).lastIndexOf(true); return i >= 0 && i >= j; };
     const isWin = (r) => nearAsk(r) && r.loose && gap(r.from, r.short) <= 180 && rs.some((y) => y !== r && y.two && y.len > 180);
     const long = two.filter((r) => r.len > 180 && !isWin(r)), locks = long.filter((r) => LOCKS.test(r.pre));
     const shut = after[after.length - 1] || (locks.length ? locks : long)[(locks.length ? locks : long).length - 1] || two.find((r) => !nearAsk(r) && !isWin(r)) || null;
@@ -87,6 +95,8 @@ export function abeGroups(input, ctx, guess) {
     if (!out.askTo && first && out.from && /\bask/.test(s)) { const n = (MIN(out.from) + Number(first[1])) % 1440; out.askTo = String(Math.floor(n / 60)).padStart(2, "0") + ":" + String(n % 60).padStart(2, "0"); }
     return out;
   };
+  /** Hours of the night, or of the day: what a group is called, and "every night" or "every day". */
+  const atNight = (x) => MIN(x.from) >= 1080 || MIN(x.from) < 300 || MIN(x.to) <= MIN(x.from), each = (x) => (atNight(x) ? "every night" : "every day");
   /** The asking time, only when it fits these hours ("1:15" after closing at 12:45 AM is 1:15 AM). */
   const fits = (t, x) => { if (!t) return ""; for (const c of [t, String((Number(t.slice(0, 2)) + 12) % 24).padStart(2, "0") + t.slice(2)]) if (gap(x.from, c) > 0 && gap(x.from, c) <= Math.min(180, gap(x.from, x.to))) return c; return ""; };
 
@@ -135,7 +145,7 @@ export function abeGroups(input, ctx, guess) {
 
   const save = (next, words, extra) => ({ say: words, actions: [{ type: "config", patch: { appHours: next } }], links: link, ...(extra ? { ask: { question: "", optional: true, options: [], ...remember(extra), ...(extra.options ? {} : { options: backBtn }) } } : {}) });
   const askWords = (x) => (!x.ask ? "They can’t ask for more time." : x.askTo ? (x.auto ? "When they ask between " + say12(x.from) + " and " + say12(x.askTo) + " it opens by itself, till " + say12(x.askTo) + "." : "Between " + say12(x.from) + " and " + say12(x.askTo) + " they can ask for more time, with one choice: open till " + say12(x.askTo) + ". You say yes or no. After that there’s no asking.")
-    : x.auto ? "Once a night they get " + x.ask + " more minutes by just asking; after that it’s up to you." : "They can ask for " + x.ask + " more minutes, and you say yes or no.");
+    : x.auto ? "Once a " + (atNight(x) ? "night" : "day") + " they get " + x.ask + " more minutes by just asking; after that it’s up to you." : "They can ask for " + x.ask + " more minutes, and you say yes or no.");
   const line1 = (x) => x.name + ": closed " + say12(x.from) + " to " + say12(x.to), later = (l) => (l.length ? " Not on the phone yet: " + l.join(", ") + ". " + (l.length === 1 ? "It joins" : "They join") + " the moment " + (l.length === 1 ? "it’s" : "they’re") + " installed." : "");
 
   // ---- "the second app on the list, what's the name again?" ----
@@ -192,17 +202,18 @@ export function abeGroups(input, ctx, guess) {
     const old = runs(g).filter((r) => r.two && (r.from !== span.from || r.to !== span.to)), was = groups.find((y) => old.some((r) => r.from === y.from && r.to === y.to)); // "before I said 11 to 6:30": the group with those hours
     if (again && !was) return again("i meant from " + say12(span.from) + " to " + say12(span.to));
     const x = named || was || made;
-    if (x) return save(put({ ...x, ...span, askTo: fits(T.askTo || x.askTo, span) || undefined }), "Got it. " + line1({ ...x, ...span }) + ", every night.", { groupMade: x.id });
+    if (x) return save(put({ ...x, ...span, askTo: fits(T.askTo || x.askTo, span) || undefined }), "Got it. " + line1({ ...x, ...span }) + ", " + each(span) + ".", { groupMade: x.id });
   }
   if (named && !own && !MAKES.test(g)) {
     const more = /\b(\d{1,3}) ?(?:more )?(?:min|mins|minutes?)\b/.exec(g), found = appsIn(g).filter((a) => plain(a.l) !== plain(named.name));
     if (/^(?:please )?(?:delete|remove|cancel|stop)\b/.test(g) && !found.length && !meant.length) return save(groups.filter((x) => x.id !== named.id), "The group " + named.name + " is gone. Its apps don’t close at those hours any more.");
-    if (more && /^(?:please )?(?:give|let|add)\b/.test(g) && !/\bask\b/.test(g)) return { say: named.name + " gets " + more[1] + " more minutes tonight.", actions: [{ type: "hoursMore", id: named.id, name: named.name, minutes: Math.min(240, Math.max(1, +more[1])) }], links: link };
+    if (more && /^(?:please )?(?:give|let|add)\b/.test(g) && !/\bask\b/.test(g)) return { say: named.name + " gets " + more[1] + " more minutes " + (atNight(named) ? "tonight." : "today."), actions: [{ type: "hoursMore", id: named.id, name: named.name, minutes: Math.min(240, Math.max(1, +more[1])) }], links: link };
     const out = found.length ? found : meant;
     if (out.length && /\b(?:remove|take)\b/.test(g)) { const left = { ...named, apps: named.apps.filter((p) => !out.some((a) => a.p === p)), ...((named.kinds || []).length ? { not: [...new Set((named.not || []).concat(out.map((a) => a.p)))] } : {}) }; return save(keepG(left) ? put(left) : groups.filter((x) => x.id !== named.id), "Out of " + named.name + ": " + names(out) + ".", { groupMade: named.id }); }
     const askTo = fits(T.askTo, span || named);
-    if (span) return save(put({ ...named, ...span, ...(askTo ? { askTo, ask: gap(span.from, askTo) } : { askTo: fits(named.askTo, span) || undefined }) }), named.name + " closes " + say12(span.from) + " to " + say12(span.to) + " now, every night.", { groupMade: named.id });
+    if (span) return save(put({ ...named, ...span, ...(askTo ? { askTo, ask: gap(span.from, askTo) } : more && /\bask/.test(g) ? { ask: Math.min(120, Math.max(1, +more[1])), askTo: undefined } : { askTo: fits(named.askTo, span) || undefined }) }), named.name + " closes " + say12(span.from) + " to " + say12(span.to) + " now, " + each(span) + ".", { groupMade: named.id });
     if (askTo) return save(put({ ...named, askTo, ask: gap(named.from, askTo) }), named.name + ": " + askWords({ ...named, ask: 1, askTo }), { groupMade: named.id });
+    if (more && /\bask\b/.test(g) && !out.length) { const x = { ...named, ask: Math.min(120, Math.max(1, +more[1])), askTo: undefined }; return save(put(x), named.name + ": " + askWords(x), { groupMade: named.id }); }
     if (/\bby (?:itself|themselves)\b|\bwithout (?:asking )?me\b/.test(g) && named.ask) return save(put({ ...named, auto: true }), named.name + ": " + askWords({ ...named, auto: true }), { groupMade: named.id });
   }
 
@@ -214,8 +225,9 @@ export function abeGroups(input, ctx, guess) {
   const DAYS = /\b(?:(?:mon|tues|wednes|thurs|fri|satur|sun)days?|weekdays?|weekends?|today|tonight|tomorrow|this week|next week|shabb\w*|school|bedtime|for (?:an?|\d+|the next) (?:hours?|days?|weeks?|min\w*))\b/, ASKED = /\b(?:asks?|asking|asked|requests?|requested|more time|extra time|wants? more|(?:give|let|allow) (?:him|her|them|it)|\d+ more)\b/;
   const main = g.split(/\b(?:and |but |then )?(?:if|when|whenever|once|in case|unless) (?:he|she|they|the user|somebody|someone)\b/), ASKPART = /\b(?:and |but |then )*(?:(?:only |just )?(?:give|let|allow) (?:him|her|them) (?:only |just )?(?:(?:to )?(?:ask|request)|till|til|until|an? |another |\d+).*|(?:he|she|they)s? (?:(?:is|are|can|could|may|be|should|only|also|still|able|allowed|to) )*(?:ask|request).*)$/, subject = main[0].replace(ASKPART, " ");
   const closeKinds = kindIn(subject.replace(/\b(?:at|every) night\b/g, "")), leftOut = /\b(?:except|besides|other than|but not|not including|apart from|excluding|aside from)(?: for)? (.+)$/.exec(subject), closeApps = appsIn(leftOut ? subject.slice(0, leftOut.index) : subject), few = closeApps.length ? closeApps.length : closeKinds.length ? 2 : 0;
-  const closes = !own && !waits && !meant.length && span && few && !named && VERB.test(g) && !DAYS.test(subject) && !/\b(?:bedtime|school|set ?up|filter)\b/.test(g) && !/\b(?:websites?|sites?|pages?|internet|wi ?fi|notifications?|videos? of|pictures?|sound|volume|updates?|calls?|the (?:whole )?(?:phone|screen|device))\b/.test(subject.replace(/\bon (?:the|his|her|their|this) (?:phone|device)\b/g, " ")) && (few > 1 || ASKED.test(g));
+  const closes = !own && !waits && !meant.length && (span || lee) && few && !named && VERB.test(g) && !DAYS.test(lee ? subject.replace(/\b(?:today|tonight)\b|\bfor (?:an?|\d+|the next) (?:hours?|min\w*)\b/g, " ") : subject) && !/\b(?:bedtime|school|set ?up|filter)\b/.test(g) && !/\b(?:websites?|sites?|pages?|internet|wi ?fi|notifications?|videos? of|pictures?|sound|volume|updates?|calls?|the (?:whole )?(?:phone|screen|device))\b/.test(subject.replace(/\bon (?:the|his|her|their|this) (?:phone|device)\b/g, " ")) && (few > 1 || ASKED.test(g));
   const byRefs = !pick && meant.length && (span || T.askTo || LOCKS.test(g) || MAKES.test(g) || /\bgroups?\b/.test(g)) && !/^(?:please )?(?:block|allow|open|hide|remove|delete)\b/.test(g);
+  if (lee && few && !closes && !named && !own && !pick && !byRefs && !MAKES.test(full)) return { say: "I changed nothing. Extra minutes to ask for go with apps that close at the same hours every day. Tell me the app and the hours, like “block " + (closeApps[0] || { l: "Chrome" }).l + " from 9 PM to 7 AM, they can ask for 15 more minutes”.", actions: [], links: link };
   if (pick || byRefs || closes || (MAKES.test(full) && !/\b(?:whatsapp|chats?|text|contacts?|phones?|status|videos?|songs?|websites?|sites?)\b/.test(full.replace(/\b(?:on|from|of) (?:the|his|her|this|their|my) phones?\b/g, "")))) {
     const F = text ? times(full) : T, openOnly = !pick && /\b(?:only (?:be )?(?:open|opens|use|used|play|work|works|available|allowed|allow)|(?:open|use|play|work|works|available|allowed|allow|used)\b[a-z ]{0,30}\bonly) (?:it |them |\w+ ){0,3}(?:from|between)\b/.test(full) && !/\bask/.test(full), hrs = F.from ? (openOnly ? { from: F.to, to: F.from } : { from: F.from, to: F.to }) : null, base = text || raw, mark = pick ? "group-apps:" + pick[1] : "";
     const but = /\b(?:except|besides|other than|but not|not including|apart from|excluding|aside from)(?: for)? (.+)$/.exec(full), toks = pick ? pick[1].split("|") : [], tok = (k) => toks.filter((x) => x.startsWith(k + ".")).map((x) => x.slice(k.length + 1)), not = (but ? appsIn(but[1]).map((a) => a.p) : []).concat(tok("not")), half = but ? full.slice(0, but.index) : full;
@@ -230,7 +242,7 @@ export function abeGroups(input, ctx, guess) {
     if (!mine.length) return none("The phone hasn’t sent its list of apps yet.");
     if (F.two && !pick) return { say: "", actions: [], ask: { question: "You said two different times. Which one did you mean?", options: F.two.map((x) => ({ label: "Closed " + say12(x.from) + " to " + say12(x.to), text: base + " i meant from " + say12(x.from) + " to " + say12(x.to) })), ...remember({}) } };
     const no = /\b(?:cant|cannot|can not|not (?:be )?(?:allowed|able) to|dont let (?:him|her|them)|shouldnt(?: be able to)?|should not(?: be able to)?|never|no|without) (?:even )?(?:ask(?!ing me)|requests?|more time|extra time|extensions?)/.test(full), more = /\b(\d{1,3}) ?(?:more |extra )?(?:min|mins|minutes?)\b/.exec(full), auto = /\b(?:by itself|automatic(?:ally)?|without (?:asking )?me|on its own|no need to ask me)\b/.test(full);
-    const askTo = hrs && !no ? fits(F.askTo, hrs) : "", ask = no ? 0 : askTo ? gap(hrs.from, askTo) : more ? Math.min(120, Math.max(5, +more[1])) : 15, rules = (x) => (!no && !askTo && !more && !auto) || (x.ask === ask && (x.askTo || "") === askTo && !!x.auto === (auto && !no));
+    const askTo = hrs && !no ? fits(F.askTo, hrs) : "", ask = no ? 0 : askTo ? gap(hrs.from, askTo) : more ? Math.min(120, Math.max(1, +more[1])) : 15, rules = (x) => (!no && !askTo && !more && !auto) || (x.ask === ask && (x.askTo || "") === askTo && !!x.auto === (auto && !no));
     const said = /\b(?:called|named|name it|call it) ([a-z0-9 ]+?)(?= (?:with|of|from|that|and|for|at|which|between)\b|$)/.exec(full);
     const far = (p, q) => Math.min(gap(p, q), gap(q, p)), into = tok("in")[0] || "", wide = tok("wide")[0] || "", apart = !!said || into === "new" || /\b(?:another|separate|different|new|own) (?:group|one|list)\b/.test(full) && /\b(?:another|separate|different|its own|their own)\b/.test(full);
     const near = hrs && !apart ? groups.filter((x) => far(x.from, hrs.from) <= 90 && far(x.to, hrs.to) <= 90 && rules(x)) : [], twin = groups.find((x) => x.id === (into || wide)) || near.find((x) => x.from === hrs.from && x.to === hrs.to) || null;
@@ -259,13 +271,13 @@ export function abeGroups(input, ctx, guess) {
     }
     if (!hrs) {
       const keep = pick ? base : (byRefs ? base.replace(/\b(?:first|last|second|third|numbers?)\b/gi, "") : base) + " group-apps:" + found.map((a) => a.p).concat(whole.map((k) => "kind." + k)).join("|");
-      return { say: (names(found) || coming.join(", ")) + ".", actions: [], asked: raw, ask: { question: "When do they close? Pick one, or type the hours, like “12:45 AM to 7 AM”.", options: hourChoices(keep), ...remember({ groupHeld: keep, groupWants: "hours" }) } };
+      return { say: (names(found) || coming.join(", ")) + ".", actions: [], asked: raw, ask: { question: "When do they close? Pick one, or type the hours, like “12:45 AM to 7 AM”.", options: hourChoices(keep).concat(lee && !pick && found.length === 1 ? [{ label: "Close it now, no asking hours", text: "block " + found[0].l }] : []), ...remember({ groupHeld: keep, groupWants: "hours" }) } };
     }
     const kindsOf = [...new Set(found.map((a) => a.kind))], x = twin ? { ...twin, ...(wide ? { ...hrs, askTo: fits(twin.askTo, hrs) || undefined } : {}), apps: [...new Set(twin.apps.concat(found.map((a) => a.p)))].slice(0, 100), later: [...new Set((twin.later || []).concat(coming))], ...(whole.length || twin.kinds ? { kinds: [...new Set((twin.kinds || []).concat(whole))], not: [...new Set((twin.not || []).concat(not))].filter((p) => !found.some((a) => a.p === p)) } : {}) }
-      : { id: newId(), name: free(said ? said[1].replace(/\b[a-z]/g, (c) => c.toUpperCase()) : (kinds.length === 1 || ((byRefs || whole.length) && kindsOf.length === 1 && kindsOf[0])) ? title(kinds[0] || kindsOf[0]) : "Night apps"), apps: found.map((a) => a.p).slice(0, 100), ...hrs, ask, auto: auto && !no, ...(askTo ? { askTo } : {}), ...(coming.length ? { later: coming } : {}), ...(whole.length ? { kinds: whole, ...(not.length ? { not } : {}) } : {}) };
+      : { id: newId(), name: free(said ? said[1].replace(/\b[a-z]/g, (c) => c.toUpperCase()) : (kinds.length === 1 || ((byRefs || whole.length) && kindsOf.length === 1 && kindsOf[0])) ? title(kinds[0] || kindsOf[0]) : atNight(hrs) ? "Night apps" : found.length === 1 ? found[0].l + " hours" : "Daytime apps"), apps: found.map((a) => a.p).slice(0, 100), ...hrs, ask, auto: auto && !no, ...(askTo ? { askTo } : {}), ...(coming.length ? { later: coming } : {}), ...(whole.length ? { kinds: whole, ...(not.length ? { not } : {}) } : {}) };
     if (twin && !wide && x.apps.length === twin.apps.length && !coming.length && (x.kinds || []).length === (twin.kinds || []).length) return { say: "You already have this: " + line1(twin) + ", with " + names(found) + ". Nothing changed.", actions: [], links: link, ask: { question: "", optional: true, options: [{ label: "Pick more apps for it", text: "make a group from " + say12(twin.from) + " to " + say12(twin.to) }], ...remember({ groupMade: twin.id }) } };
     const rest = twin ? put(x) : groups.map((y) => less(y, x)).filter(keepG).concat(x), waiting = byRefs && held ? held : "";
-    const what = twin ? "Added to " + twin.name + ", closed " + say12(x.from) + " to " + say12(x.to) + ": " + (names(found.filter((a) => !twin.apps.includes(a.p))) || whole.map(title).join(", ") || "nothing new") + "." + (whole.length ? " Any new app of that kind joins by itself." : "") : "Done. The group “" + x.name + "” closes every night from " + say12(hrs.from) + " to " + say12(hrs.to) + (found.length ? ": " + names(found) : "") + ". " + (whole.length ? "Any new app of that kind joins by itself. " : "") + "The rest of the phone keeps working. " + askWords(x);
+    const what = twin ? "Added to " + twin.name + ", closed " + say12(x.from) + " to " + say12(x.to) + ": " + (names(found.filter((a) => !twin.apps.includes(a.p))) || whole.map(title).join(", ") || "nothing new") + "." + (whole.length ? " Any new app of that kind joins by itself." : "") : "Done. The group “" + x.name + "” closes " + each(hrs) + " from " + say12(hrs.from) + " to " + say12(hrs.to) + (found.length ? ": " + names(found) : "") + ". " + (whole.length ? "Any new app of that kind joins by itself. " : "") + "The rest of the phone keeps working. " + askWords(x);
     const r = save(rest, what + moved(found, x.id) + later(coming));
     const opts = (waiting ? [{ label: "Back to the other group", text: "back to the other group" }] : []).concat(x.ask && !x.auto ? [{ label: "Open by itself when they ask", text: "the group " + x.name + " opens by itself" }] : []);
     r.ask = { question: "", optional: true, options: opts, groupMade: x.id, ...(list && byRefs ? { groupList: list, groupKind: listKind } : {}), ...(waiting ? { groupHeld: waiting } : {}) };

@@ -1,7 +1,7 @@
 import { pushIn, pushPhone } from "./web-push-in.js";
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { groupAtNight, groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece, dashboardTag } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
@@ -1068,7 +1068,8 @@ async function adminApiInner(request, env, url, session) {
         const next = normalizeConfig({ ...t.config, frpAccounts: before.frpAccounts }); // keep this phone's own reset-protection accounts
         const limT = limitsOf(session);
         if (limT && deniedConfigKeys(before, next, limT).length) { refused++; continue; } // this account may not change everything the template changes
-        if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p);
+        settleAppRequests(d, before, next, Date.now());
+      if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p);
         d.config = next;
         const changes = summarizeConfigChange(before, next);
         d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: [`Template "${t.name}" applied`, ...changes] }].slice(-30);
@@ -1491,6 +1492,7 @@ async function adminApiInner(request, env, url, session) {
         const denied = deniedConfigKeys(before, next, lim);
         if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
       }
+      settleAppRequests(d, before, next, Date.now());
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p);
       const changes = summarizeConfigChange(before, next);
       const title = body.stop === true ? "Stopped using a plan" : body.undo === "all" ? "Back to the plan as it was" : body.undo ? "Back to the plan: one change" : "Plan: " + PLANS.find((p) => p.id === next.phonePlan.id).name;
@@ -1517,6 +1519,7 @@ async function adminApiInner(request, env, url, session) {
         const nameOf = (text) => text.replace(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/, (p) => ((d.packages || []).find((x) => x.p === p) || {}).l || p);
         return json({ error: "Not saved. " + clash.slice(0, 3).map((x) => nameOf(x.text)).join(" "), conflict: true }, 409);
       }
+      settleAppRequests(d, before, next, Date.now());
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p); // everything installed now counts as already approved
       d.config = next;
       stampConfig(env, d, true);
@@ -1959,7 +1962,7 @@ async function adminApiInner(request, env, url, session) {
         args.name = String(given.name || "").slice(0, 80);
       }
       // Extra screen time: lifts bedtime and the limits for this many minutes from when the phone gets it.
-      if (body.type === "addTime") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 5), 240) : 15;
+      if (body.type === "addTime") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 1), 240) : 15;
       // Opens the Play Store on the phone for a while (0 = until it is closed again from here).
       if (body.type === "openStore") args.minutes = Number.isInteger(given.minutes) ? Math.min(Math.max(given.minutes, 0), MAX_STORE_MINUTES) : 60;
       if (body.type === "lock") {
@@ -2872,7 +2875,7 @@ async function agentApi(request, env, url, ctx) {
             hoursNow[grp.id] = until;
             d.config = { ...d.config, appHoursMore: { ...(d.config.appHoursMore || {}), [grp.id]: until } };
             noteAnswer(d, label, true, now, { until });
-            toAlert.push({ kind: "requests", text: `${grp.name}: ${grp.askTo ? "open a little longer" : grp.ask + " more minutes"} tonight, given by itself (asked for ${label})` });
+            toAlert.push({ kind: "requests", text: `${grp.name}: ${grp.askTo ? "open a little longer" : grp.ask + " more minutes"} ${groupAtNight(grp) ? "tonight" : "today"}, given by itself (asked for ${label})` });
             dirty = true;
             continue;
           }
@@ -3078,6 +3081,33 @@ function noteAnswer(d, what, ok, now, span) {
   const at = Math.max(now, ...keep.map((a) => a.at + 1));
   // span: for how long ({until}, {minutes}), or {always}; left out when it is not known.
   d.requestAnswers = [...keep, { what: String(what || "").slice(0, 200), ok: !!ok, at, ...(ok && span ? span : {}) }].slice(-10);
+}
+
+/** Does this app open right now by these settings? (Time used up is something else: only the phone knows that.) */
+function appOpenNow(p, pkg, now, tz) {
+  if (p.hide.includes(pkg) || p.crashApps.includes(pkg) || (p.pending || []).includes(pkg)) return false;
+  const s = p.schedules[pkg];
+  if (!s) return true;
+  const t = new Date(now + (Number(tz) || 0) * 60000), m = t.getUTCHours() * 60 + t.getUTCMinutes(), at = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)), f = at(s.from), e = at(s.to), on = (d) => !(s.days || []).length || s.days.includes((d + 7) % 7);
+  return f < e ? on(t.getUTCDay()) && m >= f && m < e : (on(t.getUTCDay()) && m >= f) || (on(t.getUTCDay() - 1) && m < e);
+}
+
+/**
+ * The parent opened an app that was asked for, not with the button on the request but in the settings: that is the answer, and the request is gone here
+ * and on the phone. It used to stay, and was still there when the app was closed again later. Closed again before the phone heard of it: then the answer is no.
+ */
+function settleAppRequests(d, before, after, now) {
+  const asked = (d.appRequests || []).filter((r) => r.kind === "app" && r.pkg), told = (d.requestAnswers || []).filter((a) => a && a.pkg && a.ok && a.at > (d.lastSeen || 0));
+  if ((!asked.length && !told.length) || (after.pauseUntil || 0) > now) return;
+  const all = (d.packages || []).map((p) => p.p), tz = d.info && d.info.tz, was = buildAgentPolicy(before, all, rulesOpts(d)), is = buildAgentPolicy(after, all, rulesOpts(d));
+  for (const r of asked) {
+    if (appOpenNow(was, r.pkg, now, tz) || !appOpenNow(is, r.pkg, now, tz)) continue;
+    const more = r.group ? (after.appHoursMore || {})[r.group] || 0 : 0;
+    noteAnswer(d, r.label || r.pkg, true, now, more > now ? { until: more } : appSpan(after, r));
+    d.requestAnswers[d.requestAnswers.length - 1].pkg = r.pkg;
+    d.appRequests = d.appRequests.filter((x) => x !== r);
+  }
+  for (const a of told) if (!appOpenNow(is, a.pkg, now, tz)) { a.ok = false; delete a.until; delete a.minutes; delete a.always; }
 }
 
 /** For how long a page or site that was just allowed is open. */

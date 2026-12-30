@@ -1314,6 +1314,12 @@ export function normalizeAppHours(v) {
   return out;
 }
 
+/** Does this group close at night? (Otherwise its words are "every day" and "today".) */
+export function groupAtNight(g) {
+  const f = MIN_OF(g.from);
+  return f >= 1080 || f < 300 || MIN_OF(g.to) <= f;
+}
+
 /** Until when each group stays open past its hours tonight: {id: ms}. */
 export function normalizeAppHoursMore(v, groups, now = Date.now()) {
   const out = {};
@@ -2211,7 +2217,7 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
     lines.push("Websites blocked in single apps: " + (Object.entries(after.appSiteBlocks || {}).map(([p, l]) => p + " (" + l.length + ")").join(", ") || "none"));
   if (JSON.stringify(before.appHours || []) !== JSON.stringify(after.appHours || [])) lines.push("App groups: " + ((after.appHours || []).map((g) => g.name + " (" + ((g.kinds || []).length ? "all " + g.kinds.map((k) => (KINDS.find((x) => x[0] === k) || [k, k])[1]).join(", ") + (g.apps.length ? " and " : "") : "") + (g.apps.length || !(g.kinds || []).length ? g.apps.length + " apps" : "") + ") closed " + SAY_TIME(g.from) + " to " + SAY_TIME(g.to)).join(", ") || "none"));
-  for (const g of after.appHours || []) if (((after.appHoursMore || {})[g.id] || 0) > ((before.appHoursMore || {})[g.id] || 0)) lines.push(g.name + ": more time tonight");
+  for (const g of after.appHours || []) if (((after.appHoursMore || {})[g.id] || 0) > ((before.appHoursMore || {})[g.id] || 0)) lines.push(g.name + ": more time " + (groupAtNight(g) ? "tonight" : "today"));
   if (JSON.stringify(before.siteApps || []) !== JSON.stringify(after.siteApps || [])) lines.push("Websites as apps: " + ((after.siteApps || []).map((s) => s.name).join(", ") || "none"));
   if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));
   if ((before.pictureLevel || "normal") !== (after.pictureLevel || "normal") || JSON.stringify(before.pictureLevelApps || {}) !== JSON.stringify(after.pictureLevelApps || {}))

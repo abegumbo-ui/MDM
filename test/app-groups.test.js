@@ -205,3 +205,21 @@ test("Abe: the whole kind goes in the group, nearly all of a kind is asked about
   assert.deepEqual([wider.length, wider[0].to], [1, "08:00"]);
   assert.deepEqual([apart.length, apart[1].to], [2, "08:00"]);
 });
+
+test("leeway is minutes to ask for on that app, never extra time for the whole phone; hours of the day are not called night", () => {
+  const apps = [{ p: CH, l: "Chrome", kind: "browsers" }, { p: IG, l: "Instagram", kind: "social" }], kindNames = [["browsers", "Browsers"], ["social", "Social media"]];
+  const say = (t, h = 10, m = 52, appHours = []) => assistantReply(t, { apps, kindNames, now: new Date(2026, 11, 30, h, m).getTime(), config: normalizeConfig({ appHours }) });
+  const made = (t, h, m) => { const r = say(t, h, m), a = r.actions; assert.equal(a.length, 1, t + ": " + JSON.stringify(a) + r.say); const g = a[0].patch.appHours[0]; return [g.from, g.to, g.ask, g.askTo || "", g.name, /every (day|night)/.exec(r.say)[1]].join(" "); };
+  for (const t of ["with a 3 minute leeway", "with 3 minutes leeway", "and give 3 minutes leeway", "with a three-minute buffer", "with a leeway of 3 minutes", ", 3 min grace period", "and give him 3 minutes of wiggle room", "and give 3 minutes", "with a 3-minute buffer to request more time", "and let them ask for 3 more minutes"])
+    assert.equal(made("block chrome from 10:55 to 11:55 " + t), "10:55 11:55 3  Chrome hours day", t);
+  assert.equal(made("block chrome from 10:55 am to 11:55 am, they can ask for more time till 10:58"), "10:55 11:55 3 10:58 Chrome hours day");
+  assert.equal(made("block chrome from 10:55 to 11:55 with 3 minutes leeway", 20), "22:55 23:55 3  Night apps night", "said in the evening: the evening");
+  assert.equal(made("block chrome from 10 to 12 with 3 minutes leeway"), "10:00 12:00 3  Chrome hours day");
+  assert.equal(made("block chrome from 10 to 12 with 3 minutes leeway", 20), "22:00 00:00 3  Night apps night");
+  assert.equal(made("block chrome from 9 to 11 at night with 5 min grace period"), "21:00 23:00 5  Night apps night");
+  assert.equal(made("block chrome from 9 to 7 with 10 minutes leeway"), "21:00 07:00 10  Night apps night");
+  for (const t of ["block chrome, give 3 minutes", "block chrome with a 3 minute leeway", "block chrome for an hour with 3 minutes leeway", "block chrome on mondays from 9 to 10 with 3 minutes leeway"]) assert.deepEqual(say(t).actions, [], t);
+  assert.equal(say("block instagram and give him 30 minutes of extra time").actions[1].cmd, "addTime", "said as extra time: extra time");
+  const r = say("let them ask for 3 minutes in the group Night", 10, 52, [G]);
+  assert.equal(r.actions[0].patch.appHours[0].ask, 3);
+});
