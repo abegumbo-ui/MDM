@@ -223,3 +223,20 @@ test("leeway is minutes to ask for on that app, never extra time for the whole p
   const r = say("let them ask for 3 minutes in the group Night", 10, 52, [G]);
   assert.equal(r.actions[0].patch.appHours[0].ask, 3);
 });
+
+test("an hour if he asks: one choice, at once; only till 11: what is left until then", () => {
+  const apps = [{ p: CH, l: "Chrome", kind: "browsers" }, { p: IG, l: "Instagram", kind: "social" }], say = (t) => assistantReply(t, { apps, kindNames: [["browsers", "Browsers"], ["social", "Social media"]], config: normalizeConfig({}) });
+  const made = (t) => { const a = say(t).actions; assert.equal(a.length, 1, t); const g = normalizeConfig(a[0].patch).appHours[0]; return [g.from, g.to, g.ask, g.askTo || "-", g.auto ? "at once" : "asks"].join(" "); };
+  for (const t of ["and give him an hour leeway if he asks", "if he asks give him an hour", "and when he asks give him 1 hour", "with an hour leeway", "and give him only one hour if he asks", "and if he asks he gets an hour", "with a leeway of an hour"]) assert.equal(made("block chrome from 10:55 p.m. to 11:00 a.m. " + t), "22:55 11:00 60 - at once", t);
+  for (const t of ["he can ask for an hour", "and let him ask for an hour", "and he can ask me for 1 hour more"]) assert.equal(made("block chrome from 10:55 pm to 11 am, " + t), "22:55 11:00 60 - asks", t);
+  for (const t of ["and if he asks give him only an hour till 11:00 pm", "and give him leeway till 11 pm", "and if he asks give him till 11 pm", "and when he asks give him only till 11 pm", "and give him an hour till 11 pm"]) assert.equal(made("block chrome from 10 pm to 11 am " + t), "22:00 11:00 60 23:00 at once", t);
+  assert.equal(made("block chrome from 10 pm to 11 am, he can ask for more till 11 pm"), "22:00 11:00 60 23:00 asks");
+  assert.equal(made("block chrome from 10 pm to 11 am, half an hour leeway"), "22:00 11:00 30 - at once");
+  assert.equal(made("block instagram and chrome from 10 pm to 7 am, if he asks give him 2 hours"), "22:00 07:00 120 - at once");
+  const till = normalizeConfig({ appHours: [{ id: "g1", name: "N", apps: [CH], from: "22:00", to: "11:00", ask: 60, askTo: "23:00", auto: true }] });
+  assert.deepEqual([groupUntil(till, "g1", 60, at(22, 15), tz), groupUntil(till, "g1", 60, at(22, 17), tz)], [at(23), at(23)], "it closes at 11:00, whenever they ask");
+  assert.deepEqual(build(till, at(22, 15)).askNow, [CH]);
+  till.appHoursMore = { g1: at(23) };
+  assert.equal(build(till, at(23, 5)).askNow, undefined, "once a night");
+  assert.deepEqual(build(till, at(46, 5)).askNow, [CH], "and the next night again");
+});
