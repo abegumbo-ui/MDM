@@ -54,6 +54,11 @@ public class BrowserBridgeProvider extends ContentProvider {
             WebPush.end(getContext(), arg);
             return new Bundle();
         }
+        if ("webTick".equals(method) && arg != null) {
+            Bundle b = new Bundle();
+            b.putString("html", com.familymdm.browser.Guard.stay(getContext(), arg, 5000));
+            return b;
+        }
         if ("webAsk".equals(method) && arg != null) {
             com.familymdm.browser.Guard.sendRequest(getContext(), arg, "");
             Bundle b = new Bundle();

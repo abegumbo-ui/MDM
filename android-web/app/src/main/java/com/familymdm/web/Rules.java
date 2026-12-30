@@ -46,6 +46,16 @@ final class Rules {
         }
     }
 
+    /** Five more seconds on this page: null, or what to show because its time is up or it is closed now. */
+    static String tick(Context c, String url) {
+        try {
+            Bundle b = c.getContentResolver().call(DOOR, "webTick", url, null);
+            return b == null ? NO_ANSWER : b.getString("html");
+        } catch (RuntimeException e) {
+            return NO_ANSWER;
+        }
+    }
+
     static boolean ask(Context c, String url) {
         try {
             Bundle b = c.getContentResolver().call(DOOR, "webAsk", url, null);

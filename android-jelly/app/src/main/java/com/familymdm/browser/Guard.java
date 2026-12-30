@@ -229,6 +229,17 @@ public final class Guard {
         return Decision.no(timeUpPage(limits, host));
     }
 
+    /** For LockGuard Browser: this page was in front for so long. The page to show instead when its time is up or it is closed now, or null. */
+    public static String stay(Context ctx, String url, int ms) {
+        Context c = ctx.getApplicationContext();
+        String host = SitePolicy.hostOf(url);
+        if (host == null) return null;
+        JSONObject limits = siteLimits(c);
+        if (limits != null) SiteTime.add(c, limits, host, ms);
+        Decision d = timeCheck(c, url);
+        return d == null ? null : d.html;
+    }
+
     /** Every 5 seconds the browser is in front: that time counts for the site on screen; when it is used up the page is replaced. */
     private static void startSiteTick(final Context c) {
         siteTick = new Runnable() {
