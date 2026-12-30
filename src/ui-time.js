@@ -211,6 +211,22 @@ function timeRows(m,dv,save){
   if(br){const f=h('input',{type:'time',value:br.from,'aria-label':'Break starts'}),t=h('input',{type:'time',value:br.to,'aria-label':'Break ends'});
    f.onchange=t.onchange=function(){if(!f.value||!t.value||(f.value===br.from&&t.value===br.to))return;if(f.value>=t.value){snack('The break has to end after it starts.',1);return}st.schoolBreak={from:f.value,to:t.value};save('Break: '+clock12(f.value)+' to '+clock12(t.value)+'.')};
    x.append(h('div',{class:'row',style:'justify-content:flex-start'},f,h('span',{class:'mute'},'to'),t))}});
+ // ---- some kinds of apps closed every night, while the rest of the phone works
+ const nh=st.kindHours,nhl=st.kindHoursLast,nhText=function(v){return v.kinds.map(kindName).join(', ')+' · '+clock12(v.from)+' to '+clock12(v.to)};
+ timeRule(box,'tr-kinds','lock','Close some apps at night',nh?nhText(nh):nhl?'Off. Was '+nhText(nhl):'Off',!!nh,function(x){
+  if(!nh){x.append(h('div',{class:'mute'},'Switch it on, then choose the hours and which kinds of apps close. The rest of the phone keeps working.'));return}
+  const f=h('input',{type:'time',value:nh.from,'aria-label':'Closed from'}),t=h('input',{type:'time',value:nh.to,'aria-label':'Open again at'});
+  f.onchange=t.onchange=function(){if(!f.value||!t.value||(f.value===nh.from&&t.value===nh.to))return;if(f.value===t.value){snack('The two times have to be different.',1);return}nh.from=f.value;nh.to=t.value;save('Closed every night '+clock12(nh.from)+' to '+clock12(nh.to)+'.')};
+  x.append(h('div',{class:'row',style:'justify-content:flex-start'},h('span',null,'Closed from'),f,h('span',{class:'mute'},'to'),t));
+  const mine=function(k){return (dv.packages||[]).filter(function(a){return a.kind===k&&a.p!==SELF_PACKAGE&&!a.prot&&!appShut(dv,a.p)&&!(c.apps||{})[a.p]})};
+  x.append(h('h3',null,'Which apps'));
+  const kinds=((state&&state.appKinds)||[]).map(function(k){return [k,mine(k[0])]}).filter(function(k){return k[1].length||nh.kinds.indexOf(k[0][0])>=0});
+  for(const k of kinds){const id=k[0][0],list=k[1],on=nh.kinds.indexOf(id)>=0,icons=h('span',{class:'kicons'});for(const a of list.slice(0,4))icons.append(appIconEl(a,26));
+   x.append(h('div',{class:'setting',style:'align-items:center;gap:12px'},icons,h('div',{class:'grow'},h('div',{style:'font-weight:500'},k[0][1]),h('div',{class:'mute small'},list.length?list.slice(0,3).map(function(a){return a.l||a.p}).join(', ')+(list.length>3?' and '+(list.length-3)+' more':''):'None on this phone')),
+    sw(on,function(v){const now=v?nh.kinds.concat(id):nh.kinds.filter(function(y){return y!==id});if(!now.length){snack('Keep at least one kind, or switch the whole rule off.',1);render();return}nh.kinds=now;save(k[0][1]+(v?' close at night.':' stay open at night.'))})))}
+  x.append(h('div',{class:'mute small',style:'margin-top:8px'},'New apps of these kinds are included. An app with its own rule (Allow, Block or set hours) keeps that. Websites on the home screen that run in a browser close with it.'))},
+  function(yes){if(yes){st.kindHours=nhl||{kinds:['browsers','social'],from:'01:00',to:'07:00'};open['tr-kinds']=true}else{st.kindHoursLast=nh;delete st.kindHours}
+   save('Close some apps at night'+(yes?': '+nhText(st.kindHours)+'.':' is off. Its hours are kept.'))});
  // ---- time each day: the whole phone, then every app
  const DAILY=[[0,'No limit'],[30,'30 minutes'],[60,'1 hour'],[90,'1.5 hours'],[120,'2 hours'],[180,'3 hours'],[240,'4 hours'],[300,'5 hours'],[360,'6 hours'],[480,'8 hours']];
  const used={},day=Object.keys(dv.usage||{}).sort().pop();if(usedToday(dv))for(const a of ((dv.usage[day]||{}).apps||[]))used[a.p]=a.m;
@@ -524,6 +540,22 @@ function renderHelpTexts(m,dv){
  if(list.length&&!on)card.append(h('div',{class:'chip warn',style:'margin-top:10px'},'The “I need help” button is off. Turn it on above.'));
  m.append(card)}
 
+/** Next to Inspection: an app that does not work is set to Not filtered with one switch. Browsers are not in it: that would open every site there. */
+function inspectionApps(dv){
+ const c=dv.config,box=h('div',null,h('div',{style:'font-weight:500;margin-top:14px'},'An app does not work?'),
+  h('div',{class:'mute small'},'Inspection only looks inside browsers, never inside other apps. If an app still has trouble, switch it on here: the filter then leaves that app alone completely.'));
+ const apps=(dv.packages||[]).filter(function(a){return a.p!==SELF_PACKAGE&&!a.s&&!isBrowserPkg(a.p)&&a.kind!=='browsers'}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
+ const row=function(a){return h('div',{class:'setting',style:'align-items:center;gap:12px'},appIconEl(a,36),h('div',{class:'grow'},h('div',{style:'font-weight:500'},a.l||a.p),h('div',{class:'mute small'},appFiltered(c,a.p)?'Filtered':'Left alone')),sw(!appFiltered(c,a.p),async function(v){
+  const skip=new Set(c.filterSkipApps||[]),only=new Set(c.filterOnlyApps||[]);
+  if(v){skip.add(a.p);only.delete(a.p)}else{skip.delete(a.p);only.add(a.p)}
+  c.filterSkipApps=[...skip];c.filterOnlyApps=[...only];
+  try{await saveConfigFor(dv,(a.l||a.p)+(v?': the filter leaves it alone.':': filtered.'))}catch(e){snack(e.message,1)}render()}))};
+ if(!apps.length){box.append(h('div',{class:'mute small'},'No apps reported yet.'));return box}
+ const q=h('input',{type:'text',placeholder:'Find an app',style:'width:100%;margin:8px 0'}),list=h('div');
+ const draw=function(){list.textContent='';for(const a of apps)if(fuzzyHit(q.value,(a.l||'')+' '+a.p.split('.').join(' ')))list.append(row(a))};q.oninput=draw;draw();
+ const alone=apps.filter(function(a){return !appFiltered(c,a.p)}).length,det=h('details',{class:'more',style:'margin-top:6px',open:open['inspect-apps']?'':null},h('summary',null,'Apps left alone: '+alone+' of '+apps.length),q,list);
+ det.ontoggle=function(){open['inspect-apps']=det.open};
+ box.append(det);return box}
 /** Optional: the phone gets its own certificate and a local proxy, so browsers' secure pages can be filtered by their content. */
 function renderInspection(m,dv){
  if(dv.isBrowser){m.append(h('div',{class:'card'},h('div',{class:'mute'},'This only applies to phones with LockGuard.')));return}
@@ -541,13 +573,16 @@ function renderInspection(m,dv){
  card.append(h('div',{class:'setting',style:'margin-top:10px'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Do not look inside Google (stops "are you a robot?")'),
   h('div',{class:'mute small'},'Google is left alone, so it stops asking. SafeSearch stays on. Switch this off to block the Images tab in Chrome.')),
   sw(dv.config.inspectSkipGoogle!==false,async function(v){dv.config.inspectSkipGoogle=v;try{await saveConfigFor(dv,v?'Google is left alone.':'Google is looked inside again.')}catch(e){snack(e.message,1)}render()})));
- const ta=h('textarea',{rows:4,style:'width:100%;margin-top:8px',placeholder:'one site per line, e.g. mybank.com'});
- ta.value=(dv.config.inspectBypass||[]).join('\n');
- card.append(h('div',{style:'font-weight:500;margin-top:12px'},'Never look inside these sites'),
-  h('div',{class:'mute'},'For banks and sites that stop working. The common banks and payment sites are already on it.'),ta,
-  h('div',{style:'margin-top:8px'},btn('Save list','tonal',async function(){
-   dv.config.inspectBypass=ta.value.split(/\s+/).map(function(x){return x.trim().toLowerCase()}).filter(Boolean);
-   await saveConfigFor(dv,'Saved. The phone picks it up at its next check-in.');render()})));
+ // A website that does not work: left closed (never looked inside). A blocked site stays blocked all the same.
+ const site=h('input',{type:'text',class:'grow',placeholder:'e.g. mybank.com'}),sites=dv.config.inspectBypass||[];
+ const saveSites=async function(list,msg){dv.config.inspectBypass=list;try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
+ card.append(h('div',{style:'font-weight:500;margin-top:14px'},'Never look inside these sites'),
+  h('div',{class:'mute small'},'For a website that does not work. If it is a blocked site, it stays blocked. The big banks and payment sites are on the list by themselves.'),
+  h('div',{class:'row',style:'margin-top:8px'},site,btn('Add','tonal',function(){const v=hostOfUrl(site.value.trim().toLowerCase());
+   if(!v||v.indexOf('.')<0){snack('Type the site, like mybank.com.',1);return}
+   return saveSites([...new Set([...sites,v])],v+' is left alone.')})));
+ for(const x of sites)card.append(h('div',{class:'setting',style:'align-items:center;gap:12px'},svgIcon('globe','currentColor'),h('div',{class:'grow',style:'font-weight:500'},x),btn('Remove','outline',function(){return saveSites(sites.filter(function(y){return y!==x}),x+' is looked inside again.')})));
+ card.append(inspectionApps(dv));
  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'If pages stop opening on the phone, turn this off.'));
  m.append(card)}
 /** What can be chosen for the pictures and, separately, the videos of one allowed site. Filter = checked on the phone before it shows, skin covered. */

@@ -74,6 +74,12 @@ test("every dashboard page, group and tab opens without an error", async () => {
   const [simpleSays, protectionSays] = run(lockText);
   assert.ok(simpleSays.includes("Apps from outside the Play Store (open: their plan allows it)"), "the simple page says it is open");
   assert.ok(protectionSays.includes("Apps from outside the Play Store: open.") && !protectionSays.includes("Apps from outside the Play Store: nothing to do"), "and so does the Protection card");
+  // Inspection: an app that does not work is left alone with one switch, a site with one box; browsers are not offered there.
+  const inspect = run("(function(){const d=Object.assign({},devices[0],{packages:[{p:'com.bank.app',l:'My Bank'},{p:'com.android.chrome',l:'Chrome',kind:'browsers'}],config:Object.assign({},devices[0].config,{inspectBypass:['mybank.com'],filterSkipApps:['com.bank.app']})});const a=h('div',null);renderInspection(a,d);return a.textContent})()");
+  for (const w of ["Never look inside these sites", "mybank.com", "An app does not work?", "My Bank", "Apps left alone: 1 of 1"]) assert.ok(inspect.includes(w), "Inspection has " + w);
+  // Some kinds of apps closed at night: one row on the Time page, with the apps it closes.
+  const nights = run("(function(){const d=Object.assign({},devices[0],{packages:[{p:'com.pinterest',l:'Pinterest',kind:'social'}],config:Object.assign({},devices[0].config,{screenTime:{appLimits:{},exempt:[],kindHours:{kinds:['browsers','social'],from:'01:00',to:'07:00'}}})});open['tr-kinds']=true;const a=h('div',null);timeRows(a,d,function(){});return a.textContent})()");
+  for (const w of ["Close some apps at night", "Social media", "Pinterest", "1:00 AM to 7:00 AM"]) assert.ok(nights.includes(w), "the night row has " + w);
   const page = tryRender("the page of a plan, from the simple page", "goTo('overview','setup')");
   assert.ok(page.includes("Change plan"), "and opens its page");
   // A site the phone closed because of its own words is listed with a button to open it, until it is open.

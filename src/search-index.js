@@ -111,6 +111,7 @@ export const SETTINGS_INDEX = [["Requests from the phone","overview","status","j
 ["Bedtime","time","limits","Locks the phone at night. Every night can have its own hours; choose the apps that still open."],
 ["Black and white at bedtime","time","limits","Bedtime. The screen loses its colors while the phone is locked for the night."],
 ["School time","time","limits","Only the basics and the apps you choose open during school hours."],
+["Close some apps at night","time","limits",""],
 ["Time each day","time","limits","A daily limit for the whole phone and for each app."],
 ["Screen time allowed per day","time","limits","Time each day. Used up: the phone locks until midnight."],
 ["A different limit on some days","time","limits","Time each day. More time on weekends, for example."],

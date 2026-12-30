@@ -849,6 +849,13 @@ export function normalizeAppGroups(v) {
   return out;
 }
 
+/** Kinds of apps closed every night between two times: {kinds, from, to} (closed from, open again at), or null. */
+export function normalizeKindHours(v) {
+  if (!v || typeof v !== "object" || !HHMM.test(v.from) || !HHMM.test(v.to) || v.from === v.to) return null;
+  const kinds = KIND_IDS.filter((k) => Array.isArray(v.kinds) && v.kinds.includes(k));
+  return kinds.length ? { kinds, from: v.from, to: v.to } : null;
+}
+
 export function normalizeScreenTime(raw) {
   const c = raw && typeof raw === "object" ? raw : {};
   const clamp = (v) => (Number.isInteger(v) ? Math.min(Math.max(v, 0), 24 * 60) : 0);
@@ -871,11 +878,12 @@ export function normalizeScreenTime(raw) {
   const hm = /^([01]\d|2[0-3]):[0-5]\d$/;
   const schoolBreak = c.schoolBreak && hm.test(c.schoolBreak.from) && hm.test(c.schoolBreak.to) && c.schoolBreak.from < c.schoolBreak.to ? { from: c.schoolBreak.from, to: c.schoolBreak.to } : null;
   // The hours as they were when bedtime or school time was switched off: switching it on again brings them back.
+  const kindHours = normalizeKindHours(c.kindHours), kindHoursLast = normalizeKindHours(c.kindHoursLast);
   const bedtimeLast = normalizeBedtime(c.bedtimeLast), schoolTimeLast = normalizeBedtime(c.schoolTimeLast);
   // The apps that open in school time next to the basics; not set: the ones that never count (exempt), as before.
   const schoolApps = Array.isArray(c.schoolApps) ? [...new Set(c.schoolApps.filter((p) => typeof p === "string" && PKG_NAME.test(p)))].slice(0, 40) : null;
   const today = normalizeToday(c.today);
-  return { ...(today ? { today } : {}), ...(bedtimeLast ? { bedtimeLast } : {}), ...(schoolTimeLast ? { schoolTimeLast } : {}), ...(schoolApps ? { schoolApps } : {}), dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeBedtime(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
+  return { ...(today ? { today } : {}), ...(kindHours ? { kindHours } : {}), ...(kindHoursLast ? { kindHoursLast } : {}), ...(bedtimeLast ? { bedtimeLast } : {}), ...(schoolTimeLast ? { schoolTimeLast } : {}), ...(schoolApps ? { schoolApps } : {}), dailyLimit: clamp(c.dailyLimit), weekendLimit: clamp(c.weekendLimit), weekendDays, dayLimits: normalizeDayMinutes(c.dayLimits), bedtime: normalizeBedtime(c.bedtime), schoolTime: normalizeBedtime(c.schoolTime), schoolBreak, appLimits, appDayLimits, groups: normalizeAppGroups(c.groups), siteLimits: normalizeSiteLimits(c.siteLimits), exempt };
 }
 
 const MIN_OF = (s) => Number(s.slice(0, 2)) * 60 + Number(s.slice(3, 5));
@@ -924,7 +932,7 @@ export function timeConflicts(cfg) {
 /** Is anything on this phone decided by the time of day or by minutes used? Then its clock must not be changeable (see buildAgentPolicy). */
 export function hasTimeRules(cfg) {
   const s = (cfg && cfg.screenTime) || {};
-  return !!((s.today && s.today.limit) || s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
+  return !!((s.today && s.today.limit) || s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || s.kindHours || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
     (s.groups || []).length || Object.keys(s.siteLimits || {}).length || (cfg && cfg.modeNow) || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
 }
 
@@ -1675,6 +1683,15 @@ export function normalizeDnsBlocklist(list) {
   return sanitizeHostnameList(list);
 }
 
+/** Banks, cards and payments: Inspection never looks inside these, on every phone (the phone knows the biggest by itself). A blocked site stays blocked. */
+export const BANK_SITES = [
+  "bankofamerica.com", "chase.com", "wellsfargo.com", "citi.com", "citibankonline.com", "capitalone.com", "usbank.com", "pnc.com", "td.com", "tdbank.com",
+  "truist.com", "citizensbank.com", "citizensbankonline.com", "mtb.com", "key.com", "regions.com", "53.com", "huntington.com", "santanderbank.com",
+  "ally.com", "synchrony.com", "navyfederal.org", "usaa.com", "valley.com", "flagstar.com", "popularbank.com", "hsbc.com", "chime.com", "sofi.com",
+  "americanexpress.com", "discover.com", "barclaycardus.com", "paypal.com", "venmo.com", "zellepay.com", "cash.app", "wise.com", "stripe.com", "squareup.com",
+  "schwab.com", "fidelity.com", "vanguard.com", "etrade.com", "robinhood.com", "irs.gov", "ssa.gov", "login.gov", "id.me",
+];
+
 /** Overrides normalizeDnsBlocklist for a hostname that matches both -- for when a block entry is
  * deliberately broad (a whole CDN domain) but one specific host under it is still needed. Same
  * shape and same tolerant parsing as the block list; the agent checks both the same way
@@ -1828,12 +1845,18 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // The phone checks these against its own clock, so apps open and close on time even offline.
   const schedules = {};
   for (const [pkg, a] of Object.entries(apps)) if (a.schedule) schedules[pkg] = a.schedule;
+  // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own, or one the parent set to
+  // Allow, keeps its own rule; new apps of the kind are in it by themselves.
+  const night = cfg.screenTime && cfg.screenTime.kindHours;
+  if (night) for (const pkg of reportedPackages) {
+    if (night.kinds.includes(kinds[pkg]) && !isProtected(pkg) && !apps[pkg] && !hide.has(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
+  }
   // With approval mode on, the phone also gets the approved baseline so it can hold a new app
   // right away, even when it has no connection to the dashboard.
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
   // app is excluded from that list but left running (not in `hide`); a "block" app is disabled
   // outright via `hide`, same as it always is outside home-screen mode too.
-  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: ytOnlyNow(cfg, now), reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: cfg.inspectSkipGoogle ? [...new Set([...cfg.inspectBypass, "google.com"])] : cfg.inspectBypass, frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: planStore(cfg), blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: !cfg.phoneDashboard, phoneDashboard: cfg.phoneDashboard, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
+  const out = { hide: [...hide], show: [...show], allowed: [...allowed], appsUntil, restrictions, schedules, pending, approveNew: cfg.approveNew, abeAutoApprove: cfg.abeAutoApprove === true, blockMessages: cfg.blockMessages || {}, ytOnly: ytOnlyNow(cfg, now), reportWifi: cfg.reportWifi, autoUpdate: cfg.autoUpdate, homeScreen: cfg.homeScreen, restrictBrowsing: cfg.restrictBrowsing, browserFilter: cfg.browserFilter, youtubeMode: effectiveYoutubeMode(cfg), tlsInspection: cfg.tlsInspection, inspectBypass: [...new Set([...cfg.inspectBypass, ...(cfg.inspectSkipGoogle ? ["google.com"] : []), ...BANK_SITES])], frpAccounts: cfg.frpAccounts, freezeUpdates: cfg.freezeUpdates, appUpdates: cfg.appUpdates, store: planStore(cfg), blockAppeal: cfg.blockAppeal, blockAccessibility: cfg.blockAccessibility, accessGate: cfg.accessGate, unlockCodeRules: cfg.unlockCodeRules, networkFilterOff: cfg.networkFilterOff, phoneAdminLocked: !cfg.phoneDashboard, phoneDashboard: cfg.phoneDashboard, hideAppIcon: cfg.hideAppIcon, disableBiometricUnlock: cfg.disableBiometricUnlock, hideKioskAdmin: cfg.hideKioskAdmin, browserAddonEnabled: cfg.browserAddonEnabled, wholeAppBlocklist: cfg.wholeAppBlocklist, dnsBlocklist: cfg.dnsBlocklist, dnsAllowlist: cfg.dnsAllowlist, networkBlocklist: cfg.networkBlocklist, perAppDnsAllowlist: cfg.perAppDnsAllowlist, sites: normalizeSites(cfg.sites), dnsFilterNotifTitle: cfg.dnsFilterNotifTitle, dnsFilterNotifText: cfg.dnsFilterNotifText };
   // The held apps these rules know of: the phone lets one go only when it is in "allowed", or named here and shown all the same.
   if (heldNew.size) out.heldSeen = [...heldNew].sort();
   // The phone reads the kinds closed on top of (or, for "Open", instead of) a level from this one field.
@@ -2145,6 +2168,7 @@ export function summarizeConfigChange(before, after) {
   const stB = normalizeScreenTime(before.screenTime), stA = normalizeScreenTime(after.screenTime);
   if (JSON.stringify(stB.today || null) !== JSON.stringify(stA.today || null)) lines.push("Only today: " + (stA.today ? (stA.today.limit ? stA.today.limit + " minutes" : "no limit") : "the usual limit again"));
   if (stB.dailyLimit !== stA.dailyLimit) lines.push("Daily screen time: " + (stA.dailyLimit ? stA.dailyLimit + " minutes" : "no limit"));
+  if (JSON.stringify(stB.kindHours || null) !== JSON.stringify(stA.kindHours || null)) lines.push("Kinds of apps closed at night: " + (stA.kindHours ? KINDS.filter((k) => stA.kindHours.kinds.includes(k[0])).map((k) => k[1]).join(", ") + ", " + stA.kindHours.from + " to " + stA.kindHours.to : "off"));
   if (JSON.stringify(stB.bedtime) !== JSON.stringify(stA.bedtime)) lines.push("Bedtime: " + (stA.bedtime ? [stA.bedtime, ...(stA.bedtime.more || [])].map((b) => b.from + " to " + b.to + (b.days.length < 7 ? " (" + b.days.map((d) => ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"][d]).join(" ") + ")" : "")).join(", ") : "off"));
   if (JSON.stringify(stB.siteLimits) !== JSON.stringify(stA.siteLimits)) lines.push("Daily time per site: " + (Object.entries(stA.siteLimits).map(([h, m]) => h + " " + m + " min").join(", ") || "none"));
   if (JSON.stringify(stB.groups || []) !== JSON.stringify(stA.groups || [])) lines.push("Shared time for app groups: " + ((stA.groups || []).map((g) => g.name).join(", ") || "none"));

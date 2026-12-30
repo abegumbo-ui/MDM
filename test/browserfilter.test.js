@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
-import { buildAgentPolicy, normalizeConfig, summarizeConfigChange } from "../src/policy.js";
+import { BANK_SITES, buildAgentPolicy, normalizeConfig, summarizeConfigChange } from "../src/policy.js";
 
 // Connecting a Browser needs a code made on the dashboard.
 async function enrollBrowser(fetcher, cookie, info) {
@@ -99,11 +99,13 @@ test("browser inspection is on unless exactly false, locks the certificate in, s
     ["mybank.com", "pay.example.org", "wild.com", "x.com"]);
   const p = buildAgentPolicy(normalizeConfig({ inspectBypass: ["mybank.com"] }), []);
   assert.equal(p.tlsInspection, true);
-  assert.deepEqual([...p.inspectBypass].sort(), ["google.com", "mybank.com"], "Google is skipped too");
+  const own = (l) => l.filter((x) => !BANK_SITES.includes(x)).sort();
+  assert.deepEqual(own(p.inspectBypass), ["google.com", "mybank.com"], "Google is skipped too");
+  assert.ok(["chase.com", "pnc.com", "tdbank.com"].every((x) => p.inspectBypass.includes(x)), "banks are never looked inside");
   assert.ok(p.restrictions.includes("no_config_credentials"), "with inspection on the certificate cannot be removed");
   const off = buildAgentPolicy(normalizeConfig({ tlsInspectionOff: true, inspectionV: 2, inspectSkipGoogle: false }), []);
   assert.equal(off.tlsInspection, false);
-  assert.deepEqual(off.inspectBypass, []);
+  assert.deepEqual(own(off.inspectBypass), []);
   assert.ok(!off.restrictions.includes("no_config_credentials"));
   assert.deepEqual(summarizeConfigChange(normalizeConfig({ tlsInspectionOff: true, inspectionV: 2 }), normalizeConfig({})).filter((l) => l.startsWith("Browser inspection")), ["Browser inspection: on"]);
 });

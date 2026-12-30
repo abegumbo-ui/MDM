@@ -179,7 +179,7 @@ const SIMPLE_ROWS=[
  ['web','globe','Websites','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
  ['pics','image','Pictures','browser',function(d){return wordOf(SIMPLE_PICS,simplePicsNow(d.config),picturesLine(d.config))},simplePicsPage,'What shows on web pages?'],
  ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,simpleYtNow(d.config),'')},simpleYtPage,'What plays?'],
- ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
+ ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',st.kindHours?'Some apps closed '+clock12(st.kindHours.from)+' to '+clock12(st.kindHours.to):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
 /** What they asked for, in a word each: the app or the site. */
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}
 /** How long the phone was used today and on what, and the buttons for right now. */

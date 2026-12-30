@@ -322,6 +322,7 @@ function renderSchedules(box,dv){
  const name=function(p){const a=(dv.packages||[]).find(function(x){return x.p===p});return (a&&(a.l||a.p))||((c.apps||{})[p]||{}).label||p};
  const hours=function(){goTo('time','limits');window.scrollTo(0,0)};
  if(st.bedtime)rows.push(['Bedtime','Locked '+bedText(st.bedtime),hours]);
+ if(st.kindHours)rows.push([st.kindHours.kinds.map(kindName).join(', '),'Closed every night '+clock12(st.kindHours.from)+' to '+clock12(st.kindHours.to),hours]);
  if(st.schoolTime)rows.push(['School time','Only the basics '+bedText(st.schoolTime),hours]);
  for(const p of Object.keys(c.apps||{})){const a=c.apps[p];if(a&&a.schedule)rows.push([name(p),'Opens only '+hoursText(a.schedule),function(){appSel=p;goTo('apps');scrollToAppDetail()}])}
  for(const p of Object.keys(c.appInternet||{})){const r=c.appInternet[p];if(r&&r.mode==='hours')rows.push([name(p)+': internet','Online only '+hoursText(r.days?r:(r.hours||r)),function(){goTo('internet','appnet')}])}
