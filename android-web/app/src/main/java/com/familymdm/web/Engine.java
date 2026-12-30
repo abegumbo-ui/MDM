@@ -11,6 +11,7 @@ import android.os.Build;
 
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoRuntime;
+import org.mozilla.geckoview.GeckoRuntimeSettings;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.WebNotification;
 import org.mozilla.geckoview.WebNotificationDelegate;
@@ -32,7 +33,8 @@ final class Engine {
     static GeckoRuntime get(Context any) {
         if (runtime != null) return runtime;
         Context c = any.getApplicationContext();
-        runtime = GeckoRuntime.getDefault(c);
+        // LockGuard looks into pages with a certificate of its own, which it puts on the phone: the engine must take the phone's certificates too.
+        runtime = GeckoRuntime.create(c, new GeckoRuntimeSettings.Builder().enterpriseRootsEnabled(true).build());
         runtime.getWebPushController().setDelegate(new Push(c));
         runtime.setServiceWorkerDelegate(url -> { // a tapped notification opens its page
             MainActivity m = MainActivity.live;

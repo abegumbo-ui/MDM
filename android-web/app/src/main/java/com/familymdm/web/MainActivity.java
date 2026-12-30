@@ -17,6 +17,7 @@ import org.mozilla.geckoview.AllowOrDeny;
 import org.mozilla.geckoview.GeckoResult;
 import org.mozilla.geckoview.GeckoSession;
 import org.mozilla.geckoview.GeckoView;
+import org.mozilla.geckoview.WebRequestError;
 
 import java.util.List;
 import java.util.concurrent.ExecutorService;
@@ -54,18 +55,21 @@ public class MainActivity extends Activity {
             go(bar.getText().toString().trim());
             return true;
         });
-        ImageButton again = new ImageButton(this);
-        again.setImageResource(android.R.drawable.ic_popup_sync);
-        again.setContentDescription("Load again");
-        again.setBackground(null);
-        again.setOnClickListener(v -> open(shown.isEmpty() ? HOME : shown));
-        top.addView(bar, new LinearLayout.LayoutParams(0, -2, 1));
-        top.addView(again);
+        bar.setTextSize(16);
+        bar.setTextColor(getColor(R.color.words));
+        bar.setHintTextColor(getColor(R.color.quiet));
+        bar.setBackgroundResource(R.drawable.field);
+        bar.setPadding(px(16), 0, px(16), 0);
+        top.setPadding(px(4), px(6), px(4), px(6));
+        top.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        top.addView(icon(R.drawable.ic_home, "Home", () -> open(HOME)), new LinearLayout.LayoutParams(px(44), px(44)));
+        top.addView(bar, new LinearLayout.LayoutParams(0, px(44), 1));
+        top.addView(icon(R.drawable.ic_again, "Load again", () -> open(shown.isEmpty() ? HOME : shown)), new LinearLayout.LayoutParams(px(44), px(44)));
         progress = new ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
         progress.setVisibility(View.INVISIBLE);
         GeckoView view = new GeckoView(this);
         all.addView(top);
-        all.addView(progress, new LinearLayout.LayoutParams(-1, (int) (3 * getResources().getDisplayMetrics().density)));
+        all.addView(progress, new LinearLayout.LayoutParams(-1, px(3)));
         all.addView(view, new LinearLayout.LayoutParams(-1, 0, 1));
         setContentView(all);
 
@@ -119,6 +123,19 @@ public class MainActivity extends Activity {
         }
         String u = i.getDataString();
         open(u != null && (u.startsWith("http://") || u.startsWith("https://")) ? u : HOME);
+    }
+
+    private int px(int dp) {
+        return Math.round(dp * getResources().getDisplayMetrics().density);
+    }
+
+    private ImageButton icon(int picture, String name, Runnable press) {
+        ImageButton b = new ImageButton(this);
+        b.setImageResource(picture);
+        b.setContentDescription(name);
+        b.setBackground(null);
+        b.setOnClickListener(v -> press.run());
+        return b;
     }
 
     private void go(String typed) {
@@ -214,6 +231,14 @@ public class MainActivity extends Activity {
         @Override
         public GeckoResult<AllowOrDeny> onSubframeLoadRequest(GeckoSession s, LoadRequest r) {
             return judge(r.uri, false);
+        }
+
+        @Override
+        public GeckoResult<String> onLoadError(GeckoSession s, String url, WebRequestError e) {
+            android.util.Log.w("LockGuardWeb", "did not open: " + e.code + " " + e.category);
+            String why = e.category == WebRequestError.ERROR_CATEGORY_SECURITY ? "This site's connection could not be checked, so it was not opened." : "Check the internet and the address, and try again.";
+            if (url != null && url.startsWith("http")) shown = url;
+            return GeckoResult.fromValue("data:text/html;charset=utf-8," + android.net.Uri.encode("<!doctype html><meta name=viewport content='width=device-width'><meta name=color-scheme content='light dark'><body style='font:18px sans-serif;padding:32px'><h2>The page did not open</h2><p>" + why));
         }
 
         @Override
