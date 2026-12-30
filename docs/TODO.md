@@ -13,9 +13,9 @@ Anybody can read the source while it is public, whatever the app itself hides. M
 ## Check on a real phone
 - [x] "Remove LockGuard" on the setup screen (A16, Android 16, 2026-12-29: nothing left behind).
 - [ ] Set up another manager app on a phone after that.
-- [ ] Release a phone, then bring it back with its reconnect code.
+- [x] Release a phone, then bring it back with its reconnect code.
 - [ ] The dashboard arrives on the phone after an update, and opens with no internet afterwards.
-- [ ] Which of our phones cannot prove the app is genuine (Health check says so).
+- [x] Which of our phones cannot prove the app is genuine (Health check says so).
 
 ## Undecided
 - [ ] `TunnelStack.java`: finish it or drop it. Nothing uses it yet, and it is not committed.

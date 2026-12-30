@@ -10,7 +10,7 @@ checks it against the published checksum).
 2. Plug the phone into the computer. On the phone tap **Allow** (tick *Always allow*).
 3. On the dashboard: Add device > Enrollment code. **The code is required**: setup checks it with the dashboard (the Pi, then
    Cloudflare) before it touches the phone, and does not start without a code the dashboard knows.
-4. Open `FamilyMdmSetup.exe`: (1) type the code, (2) choose the phone. The window lists what is fine and what is in the way.
+4. Open `FamilyMdmSetup.exe`: (1) type the code, (2) plug the phone in: it shows up by itself. The window lists what is fine and what is in the way.
    Cloned-app spaces (Dual Messenger), Secure Folder, Private Space and similar each get a **Remove** button; it shows what is
    inside, says it is deleted permanently, and needs a tick plus a click on *Delete permanently*. (3) **Set up the phone**.
 5. At the end the app is started with the code, so it joins the dashboard by itself; setup waits until the dashboard confirms it.
@@ -27,9 +27,9 @@ checks it against the published checksum).
 7. Starts the app with your code.
 
 ## If something goes wrong
-- *Put things back* (button, or `FamilyMdmSetup.exe --restore`) switches on whatever an interrupted run left off.
+- *Repair a stopped setup* (link on the last step, or `FamilyMdmSetup.exe --restore`) switches on whatever an interrupted run left off.
   The next normal run does this first by itself.
-- The log is `%LOCALAPPDATA%\FamilyMDMSetup\setup.log` (button *Open the log*).
+- The log is `%LOCALAPPDATA%\FamilyMDMSetup\setup.log` (link *Open the log file*).
 
 ## Command line
 `FamilyMdmSetup.exe --cli --code CODE [--dry-run] [--apk file.apk] [--serial SERIAL]` (the code is required unless --dry-run),
@@ -39,8 +39,11 @@ checks it against the published checksum).
 `powershell -ExecutionPolicy Bypass -File windows\FamilyMdmSetup\build.ps1` (uses the C# compiler that comes with Windows).
 GitHub builds it too (`windows-setup.yml`) and puts `FamilyMdmSetup.exe` on the *Latest agent build* release.
 
+The logo is drawn by `Logo.cs`, from the same shapes as the phone app's icon; `make-icon.ps1` makes `app.ico` from it.
+`build.ps1 -TestHooks` makes a copy that shows one screen with made-up values: `--preview code|code-bad|phone-none|phone|phone-blocked|run-ready|run-busy|run-failed|run-done`.
+
 ## Tested
 - Reading of the phone's output (`--selftest`, against copies of real phone output).
 - The whole flow against a pretend adb that behaves like a phone with a Google and a Samsung account (`test/run-flow-tests.ps1`, 18 checks, also run on every build): the account services of the existing accounts go off BEFORE set-device-owner and come back on right after; a failure still puts them back; a phone that is already ours, managed by another app, or has two users is handled; "only check" changes nothing; "put things back" repairs an interrupted run.
 - A read-only run and a switch-off/put-back of one account service on a real phone (the Samsung A16).
-- NOT tried: the real hand-over on a phone that is not managed yet.
+- The real hand-over on a phone that was not managed (Samsung A16, Android 16, no accounts, 2026-12-29).

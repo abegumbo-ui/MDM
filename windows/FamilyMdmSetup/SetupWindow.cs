@@ -1,10 +1,11 @@
-// The window of the phone-setup program: three cards (1 the enrollment code, 2 the phone, 3 set it up), drawn in plain WinForms
-// so the compiler that ships with Windows can build it. All the work is done by Setup (FamilyMdmSetup.cs); this only shows it.
+// The window of the phone-setup program: one step at a time (the code, the phone, set it up), with the steps listed on the left. Drawn in
+// plain WinForms so the compiler that ships with Windows can build it. All the work is done by Setup (FamilyMdmSetup.cs); this only shows it.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Text;
 using System.Threading;
 using System.Windows.Forms;
 
@@ -12,113 +13,129 @@ namespace FamilyMdmSetup
 {
     static class Look
     {
-        public static readonly Color Page = Color.FromArgb(243, 245, 250);
-        public static readonly Color CardBg = Color.White;
-        public static readonly Color Line = Color.FromArgb(222, 227, 236);
-        public static readonly Color Ink = Color.FromArgb(17, 24, 39);
-        public static readonly Color Muted = Color.FromArgb(100, 112, 133);
-        public static readonly Color Blue = Color.FromArgb(37, 99, 235);
-        public static readonly Color BlueDark = Color.FromArgb(30, 64, 175);
-        public static readonly Color Green = Color.FromArgb(22, 163, 74);
-        public static readonly Color GreenBg = Color.FromArgb(232, 248, 238);
-        public static readonly Color Red = Color.FromArgb(220, 38, 38);
-        public static readonly Color RedBg = Color.FromArgb(254, 238, 238);
-        public static readonly Color Amber = Color.FromArgb(202, 120, 6);
-        public static readonly Color AmberBg = Color.FromArgb(255, 246, 225);
-        public static readonly Font Body = new Font("Segoe UI", 10f);
-        public static readonly Font Small = new Font("Segoe UI", 9f);
-        public static readonly Font Bold = new Font("Segoe UI Semibold", 10f);
-        public static readonly Font Title = new Font("Segoe UI Semibold", 12.5f);
+        // Near-black and amber, like the phone app's icon.
+        public static readonly Color Rail = Logo.Black;
+        public static readonly Color RailText = Color.FromArgb(168, 168, 164);
+        public static readonly Color Page = Color.White;
+        public static readonly Color Soft = Color.FromArgb(247, 247, 245);
+        public static readonly Color Line = Color.FromArgb(222, 222, 217);
+        public static readonly Color Ink = Color.FromArgb(24, 24, 27);
+        public static readonly Color Muted = Color.FromArgb(98, 98, 104);
+        public static readonly Color Amber = Logo.Amber;
+        public static readonly Color AmberDark = Color.FromArgb(226, 146, 18);
+        public static readonly Color AmberText = Color.FromArgb(154, 91, 0);
+        public static readonly Color Green = Color.FromArgb(21, 128, 61);
+        public static readonly Color GreenBg = Color.FromArgb(235, 247, 239);
+        public static readonly Color Red = Color.FromArgb(200, 30, 30);
+        public static readonly Color RedBg = Color.FromArgb(253, 238, 238);
+        public static readonly Font Body = new Font("Segoe UI", 10.5f);
+        public static readonly Font Small = new Font("Segoe UI", 9.5f);
+        public static readonly Font Bold = new Font("Segoe UI Semibold", 10.5f);
+        public static readonly Font Title = new Font("Segoe UI Semibold", 19f);
         public static readonly Font Icon = new Font("Segoe UI Symbol", 12f);
 
-        public static GraphicsPath Round(Rectangle r, int radius)
+        static float scale;
+        /// <summary>A size in pixels for this screen (150% = one and a half times as many).</summary>
+        public static int S(int px)
         {
-            var p = new GraphicsPath();
-            int d = radius * 2;
-            p.AddArc(r.X, r.Y, d, d, 180, 90);
-            p.AddArc(r.Right - d, r.Y, d, d, 270, 90);
-            p.AddArc(r.Right - d, r.Bottom - d, d, d, 0, 90);
-            p.AddArc(r.X, r.Bottom - d, d, d, 90, 90);
-            p.CloseFigure();
-            return p;
+            if (scale == 0) using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) scale = g.DpiX / 96f;
+            return (int)Math.Round(px * scale);
         }
 
         public static Label Text(string text, Font font, Color color, int x, int y, int width)
         {
             var l = new Label();
-            l.Text = text;
+            l.UseMnemonic = false;
             l.Font = font;
             l.ForeColor = color;
             l.BackColor = Color.Transparent;
-            l.AutoSize = true;
-            l.MaximumSize = new Size(width, 0);
             l.Location = new Point(x, y);
+            Fit(l, text, width);
             return l;
+        }
+
+        /// <summary>Sized by measuring, not AutoSize: AutoSize labels report their size late, which cut the second line off.</summary>
+        public static void Fit(Label l, string text, int width)
+        {
+            l.AutoSize = false;
+            l.UseMnemonic = false;
+            l.Text = text;
+            Size s = TextRenderer.MeasureText(text.Length == 0 ? " " : text, l.Font, new Size(width - S(8), 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+            l.Size = new Size(width, s.Height + S(2));
         }
     }
 
-    /// <summary>A flat button: blue (main), red (deleting) or white with a border.</summary>
-    class FlatButton : Button
+    /// <summary>A button with round corners: amber (the next thing to do), red (deleting) or white with a border.</summary>
+    class RoundButton : Button
     {
         public const int Main = 0, Danger = 1, Plain = 2;
         readonly int kind;
-        public FlatButton(string text, int kind)
+        bool over, down;
+        public RoundButton(string text, int kind)
         {
             this.kind = kind;
             Text = text;
-            FlatStyle = FlatStyle.Flat;
+            UseMnemonic = false;
             Font = Look.Bold;
             Cursor = Cursors.Hand;
-            Height = 38;
-            UseVisualStyleBackColor = false;
-            Paint2();
-            EnabledChanged += (s, e) => Paint2();
+            Height = Look.S(40);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
         }
-        void Paint2()
+        protected override void OnMouseEnter(EventArgs e) { over = true; Invalidate(); base.OnMouseEnter(e); }
+        protected override void OnMouseLeave(EventArgs e) { over = false; down = false; Invalidate(); base.OnMouseLeave(e); }
+        protected override void OnMouseDown(MouseEventArgs e) { down = true; Invalidate(); base.OnMouseDown(e); }
+        protected override void OnMouseUp(MouseEventArgs e) { down = false; Invalidate(); base.OnMouseUp(e); }
+        protected override void OnPaint(PaintEventArgs e)
         {
-            FlatAppearance.BorderSize = kind == Plain ? 1 : 0;
-            FlatAppearance.BorderColor = Look.Line;
-            if (!Enabled) { BackColor = Color.FromArgb(226, 230, 238); ForeColor = Color.FromArgb(150, 158, 172); return; }
-            if (kind == Main) { BackColor = Look.Blue; ForeColor = Color.White; FlatAppearance.MouseOverBackColor = Look.BlueDark; }
-            else if (kind == Danger) { BackColor = Look.Red; ForeColor = Color.White; FlatAppearance.MouseOverBackColor = Color.FromArgb(185, 28, 28); }
-            else { BackColor = Color.White; ForeColor = Look.Ink; FlatAppearance.MouseOverBackColor = Look.Page; }
+            Color fill, ink, line = Color.Empty;
+            if (!Enabled) { fill = Color.FromArgb(236, 236, 232); ink = Color.FromArgb(140, 140, 140); }
+            else if (kind == Main) { fill = over ? Look.AmberDark : Look.Amber; ink = Look.Ink; }
+            else if (kind == Danger) { fill = over ? Color.FromArgb(165, 22, 22) : Look.Red; ink = Color.White; }
+            else { fill = over ? Look.Soft : Color.White; ink = Look.Ink; line = Look.Line; }
+            Graphics g = e.Graphics;
+            Control back = Parent;
+            while (back != null && back.BackColor == Color.Transparent) back = back.Parent; // a see-through row: the color behind it
+            g.Clear(back == null ? Color.White : back.BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            var r = new RectangleF(0.5f, 0.5f, Width - 1.5f, Height - 1.5f);
+            using (GraphicsPath p = Logo.Rounded(r, Look.S(8)))
+            {
+                using (var b = new SolidBrush(fill)) g.FillPath(b, p);
+                if (line != Color.Empty) using (var pen = new Pen(line)) g.DrawPath(pen, p);
+                if (Focused && ShowFocusCues) using (var pen = new Pen(Look.Ink, Look.S(2))) g.DrawPath(pen, p);
+            }
+            var tr = new Rectangle(0, down ? 1 : 0, Width, Height);
+            TextRenderer.DrawText(g, Text, Font, tr, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
         }
     }
 
-    /// <summary>A white card with rounded corners, a numbered circle and a title.</summary>
-    class Card : Panel
+    /// <summary>A box with round corners and a border.</summary>
+    class Box : Panel
     {
-        public int Number;
-        public string Heading = "";
-        public bool Complete;
-        public Card(int number, string heading)
+        public Color Fill = Color.White, Border = Look.Line;
+        public int Thick = 1;
+        public Box()
         {
-            Number = number;
-            Heading = heading;
             DoubleBuffered = true;
-            BackColor = Look.Page;
             ResizeRedraw = true;
+        }
+        public void Paint2(Color fill, Color border, int thick)
+        {
+            Fill = fill; Border = border; Thick = thick;
+            BackColor = fill; // what the labels and buttons inside stand on; the corners are painted over below
+            Invalidate();
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             Graphics g = e.Graphics;
+            g.Clear(Parent == null ? Color.White : Parent.BackColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
-            var r = new Rectangle(0, 0, Width - 1, Height - 1);
-            using (GraphicsPath p = Look.Round(r, 12))
+            float t = Look.S(Thick);
+            using (GraphicsPath p = Logo.Rounded(new RectangleF(t / 2f, t / 2f, Width - t - 1, Height - t - 1), Look.S(10)))
             {
-                using (var b = new SolidBrush(Look.CardBg)) g.FillPath(b, p);
-                using (var pen = new Pen(Look.Line)) g.DrawPath(pen, p);
+                using (var b = new SolidBrush(Fill)) g.FillPath(b, p);
+                using (var pen = new Pen(Border, t)) g.DrawPath(pen, p);
             }
-            var circle = new Rectangle(20, 18, 28, 28);
-            using (var b = new SolidBrush(Complete ? Look.Green : Look.Blue)) g.FillEllipse(b, circle);
-            string mark = Complete ? "✓" : Number.ToString();
-            using (var f = new Font("Segoe UI Semibold", 11f))
-            {
-                var sf = new StringFormat(); sf.Alignment = StringAlignment.Center; sf.LineAlignment = StringAlignment.Center;
-                g.DrawString(mark, f, Brushes.White, new RectangleF(circle.X, circle.Y + 1, circle.Width, circle.Height), sf);
-            }
-            TextRenderer.DrawText(g, Heading, Look.Title, new Point(58, 20), Look.Ink);
         }
     }
 
@@ -130,28 +147,55 @@ namespace FamilyMdmSetup
         {
             Width = width;
             BackColor = Color.Transparent;
-            IconLabel.Font = Look.Icon; IconLabel.AutoSize = false; IconLabel.SetBounds(0, 0, 26, 26); IconLabel.TextAlign = ContentAlignment.MiddleCenter;
-            Main.Font = Look.Body; Main.ForeColor = Look.Ink; Main.AutoSize = true; Main.Location = new Point(32, 3);
-            Sub.Font = Look.Small; Sub.ForeColor = Look.Muted; Sub.AutoSize = true; Sub.Location = new Point(32, 25);
+            IconLabel.Font = Look.Icon; IconLabel.AutoSize = false; IconLabel.SetBounds(0, 0, Look.S(26), Look.S(26)); IconLabel.TextAlign = ContentAlignment.MiddleCenter;
+            Main.Font = Look.Body; Main.ForeColor = Look.Ink; Main.Location = new Point(Look.S(34), Look.S(2));
+            Sub.Font = Look.Small; Sub.ForeColor = Look.Muted;
             Controls.Add(IconLabel); Controls.Add(Main); Controls.Add(Sub);
         }
         public void Set(string icon, Color iconColor, string main, string sub, int textWidth)
         {
             IconLabel.Text = icon; IconLabel.ForeColor = iconColor;
-            // Sized by measuring, not AutoSize: AutoSize labels report their size late, which cut the second line off.
-            Fit(Main, main, textWidth);
-            Fit(Sub, sub ?? "", textWidth);
+            Look.Fit(Main, main, textWidth);
+            Look.Fit(Sub, sub ?? "", textWidth);
             bool hasSub = !string.IsNullOrEmpty(sub); // not Sub.Visible: that reads false until the window is on screen
             Sub.Visible = hasSub;
-            Sub.Top = Main.Bottom + 1;
-            Height = Math.Max(30, (hasSub ? Sub.Bottom : Main.Bottom) + 6);
+            Sub.Location = new Point(Main.Left, Main.Bottom);
+            Height = Math.Max(Look.S(28), (hasSub ? Sub.Bottom : Main.Bottom) + Look.S(2));
         }
-        static void Fit(Label l, string text, int width)
+    }
+
+    /// <summary>The black strip on the left: the logo and the three steps.</summary>
+    class Rail : Panel
+    {
+        public int Current;
+        public readonly bool[] Complete = new bool[3];
+        static readonly string[] Names = { "Enter the code", "Connect the phone", "Set it up" };
+        public Rail()
         {
-            l.AutoSize = false;
-            l.Text = text;
-            Size s = TextRenderer.MeasureText(text.Length == 0 ? " " : text, l.Font, new Size(width, 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl);
-            l.Size = new Size(width, s.Height + 2);
+            DoubleBuffered = true;
+            BackColor = Look.Rail;
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            int x = Look.S(28);
+            Logo.Shield(g, new RectangleF(x, Look.S(34), Look.S(45), Look.S(55)), Look.Amber, Look.Rail);
+            using (var name = new Font("Segoe UI Semibold", 17f)) TextRenderer.DrawText(g, "LockGuard", name, new Point(x - Look.S(5), Look.S(100)), Color.White);
+            TextRenderer.DrawText(g, "Phone setup", Look.Body, new Point(x - Look.S(3), Look.S(133)), Look.RailText);
+            int y = Look.S(196), d = Look.S(28), gap = Look.S(54);
+            using (var pen = new Pen(Color.FromArgb(62, 62, 62), Look.S(2))) g.DrawLine(pen, x + d / 2, y + d / 2, x + d / 2, y + 2 * gap + d / 2);
+            for (int i = 0; i < Names.Length; i++, y += gap)
+            {
+                bool here = i == Current, done = Complete[i];
+                var circle = new Rectangle(x, y, d, d);
+                using (var b = new SolidBrush(here ? Look.Amber : Color.FromArgb(46, 46, 46))) g.FillEllipse(b, circle);
+                Color ink = here ? Look.Ink : done ? Look.Amber : Look.RailText;
+                if (done) using (var pen = new Pen(ink, Look.S(2)))
+                    g.DrawLines(pen, new[] { new PointF(x + d * 0.29f, y + d * 0.52f), new PointF(x + d * 0.44f, y + d * 0.67f), new PointF(x + d * 0.72f, y + d * 0.36f) });
+                else TextRenderer.DrawText(g, (i + 1).ToString(), Look.Bold, circle, ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+                TextRenderer.DrawText(g, Names[i], here ? Look.Bold : Look.Body, new Rectangle(x + d + Look.S(10), y, Width - x - d - Look.S(12), d), here ? Color.White : Look.RailText, TextFormatFlags.VerticalCenter | TextFormatFlags.Left);
+            }
         }
     }
 
@@ -166,66 +210,87 @@ namespace FamilyMdmSetup
             StartPosition = FormStartPosition.CenterParent;
             BackColor = Color.White;
             Font = Look.Body;
-            AutoScaleMode = AutoScaleMode.Dpi;
-            int w = 470;
-            var warn = Look.Text("⚠", new Font("Segoe UI Symbol", 26f), Look.Red, 22, 18, 60);
-            var head = Look.Text("Delete " + s.Title() + " for good?", new Font("Segoe UI Semibold", 13f), Look.Ink, 80, 24, w - 100);
-            Controls.Add(warn); Controls.Add(head);
-            int y = Math.Max(head.Bottom, warn.Bottom) + 14;
-            var what = Look.Text(s.Apps.Count > 0 ? "This deletes the whole space and everything inside it:" : "This deletes the space. No apps were found in it.", Look.Body, Look.Ink, 24, y, w);
-            Controls.Add(what); y = what.Bottom + 8;
+            AutoScaleMode = AutoScaleMode.None;
+            int w = Look.S(480), x = Look.S(24);
+            var head = Look.Text("Delete " + s.Title() + " for good?", new Font("Segoe UI Semibold", 14f), Look.Ink, x, Look.S(20), w);
+            Controls.Add(head);
+            int y = head.Bottom + Look.S(10);
+            var what = Look.Text(s.Apps.Count > 0 ? "This deletes the whole space and everything inside it:" : "This deletes the space. No apps were found in it.", Look.Body, Look.Ink, x, y, w);
+            Controls.Add(what); y = what.Bottom + Look.S(6);
+            var names = new StringBuilder();
             foreach (string pkg in s.Apps)
             {
                 string name = Parse.AppName(pkg);
-                var l = Look.Text("•  " + name + (name == pkg ? "" : "   (" + pkg + ")"), Look.Body, Look.Ink, 36, y, w - 20);
-                Controls.Add(l); y = l.Bottom + 4;
+                names.Append("•  " + name + (name == pkg ? "" : "   (" + pkg + ")") + "\r\n");
             }
-            y += 8;
-            var box = new Panel(); box.BackColor = Look.RedBg; box.SetBounds(24, y, w, 10);
+            if (names.Length > 0)
+            {
+                var l = Look.Text(names.ToString().TrimEnd(), Look.Body, Look.Ink, 0, 0, w - Look.S(40));
+                var list = new Panel(); list.AutoScroll = true; list.SetBounds(x + Look.S(10), y, w - Look.S(10), Math.Min(l.Height + Look.S(4), Look.S(200))); // a long list scrolls: the buttons stay on the screen
+                list.Controls.Add(l); Controls.Add(list); y = list.Bottom + Look.S(8);
+            }
+            var box = new Box(); box.Paint2(Look.RedBg, Color.FromArgb(243, 200, 200), 1);
             var why = Look.Text("Logins, chats, photos and files that are only in these copies are deleted permanently. It cannot be undone. Your normal apps and their data are not touched.",
-                Look.Body, Color.FromArgb(127, 29, 29), 12, 10, w - 24);
-            box.Controls.Add(why); box.Height = why.Bottom + 10;
-            Controls.Add(box); y = box.Bottom + 14;
-            var sure = new CheckBox(); sure.Text = "I understand this is permanent"; sure.AutoSize = true; sure.Location = new Point(24, y); sure.Font = Look.Bold;
-            Controls.Add(sure); y = sure.Bottom + 16;
-            var cancel = new FlatButton("Cancel", FlatButton.Plain); cancel.SetBounds(24 + w - 120, y, 120, 40); cancel.DialogResult = DialogResult.Cancel;
-            var del = new FlatButton("Delete permanently", FlatButton.Danger); del.SetBounds(cancel.Left - 190, y, 180, 40); del.Enabled = false; del.DialogResult = DialogResult.OK;
+                Look.Body, Color.FromArgb(127, 29, 29), Look.S(14), Look.S(12), w - Look.S(28));
+            box.Controls.Add(why); box.SetBounds(x, y, w, why.Bottom + Look.S(12));
+            Controls.Add(box); y = box.Bottom + Look.S(14);
+            var sure = new CheckBox(); sure.Text = "I understand this is permanent"; sure.AutoSize = false; sure.SetBounds(x, y, w, Look.S(28)); sure.Font = Look.Bold;
+            Controls.Add(sure); y = sure.Bottom + Look.S(14);
+            var cancel = new RoundButton("Cancel", RoundButton.Plain); cancel.SetBounds(x + w - Look.S(120), y, Look.S(120), Look.S(40)); cancel.DialogResult = DialogResult.Cancel;
+            var del = new RoundButton("Delete permanently", RoundButton.Danger); del.SetBounds(cancel.Left - Look.S(190), y, Look.S(180), Look.S(40)); del.Enabled = false; del.DialogResult = DialogResult.OK;
             sure.CheckedChanged += (o, e) => del.Enabled = sure.Checked;
             Controls.Add(del); Controls.Add(cancel);
             AcceptButton = cancel; CancelButton = cancel; // Enter and Esc both cancel: deleting always takes the tick and a click
-            ClientSize = new Size(w + 48, y + 40 + 20);
+            ClientSize = new Size(w + 2 * x, y + Look.S(40) + Look.S(20));
         }
     }
 
     public class MainForm : Form
     {
-        const int CardW = 680, Inner = 600, Left0 = 58;
-        readonly Panel scroll = new Panel();
-        readonly Panel header = new Panel();
-        readonly Card codeCard = new Card(1, "Enrollment code"), phoneCard = new Card(2, "The phone"), runCard = new Card(3, "Set it up");
+        const int CodePage = 0, PhonePage = 1, RunPage = 2;
+        static readonly int W = Look.S(520); // the width of what is on a page
+        readonly Rail rail = new Rail();
+        readonly Panel[] pages = new Panel[3];
+        readonly Panel footer = new Panel();
+        readonly RoundButton back = new RoundButton("Back", RoundButton.Plain), next = new RoundButton("Next", RoundButton.Main);
+        int page;
+
+        // 1: the code
+        readonly Box codeFrame = new Box();
         readonly TextBox codeBox = new TextBox();
-        readonly FlatButton checkCode = new FlatButton("Check code", FlatButton.Plain);
-        readonly Row codeState = new Row(Inner);
+        readonly Row codeState = new Row(W);
+        readonly RoundButton checkAgain = new RoundButton("Check again", RoundButton.Plain);
+        CodeResult code;
+
+        // 2: the phone
+        readonly Label phoneIntro;
+        readonly Box help = new Box(), found = new Box();
+        readonly Row looking = new Row(W);
         readonly ComboBox phones = new ComboBox();
-        readonly FlatButton lookAgain = new FlatButton("Look again", FlatButton.Plain);
         readonly Panel findings = new Panel();
+        readonly RoundButton lookAgain = new RoundButton("Look again", RoundButton.Plain);
+        readonly System.Windows.Forms.Timer poll = new System.Windows.Forms.Timer();
+        string seen = "-"; // the phones shown now, to see when one is plugged in or out
+        bool searching, inspecting, removing;
+        PhoneReport report;
+
+        // 3: set it up
+        readonly Label runIntro;
         readonly Row[] steps = new Row[5];
-        readonly string[] stepNames = { "Check the code on the dashboard", "Check the phone", "Install LockGuard", "Make LockGuard the phone's manager", "Join the dashboard (the code is typed in for you)" };
+        readonly string[] stepNames = { "Check the code", "Check the phone", "Install LockGuard", "Give LockGuard control of the phone", "Join your dashboard" };
         readonly int[] stepState = new int[5];
-        readonly Label now = new Label();
-        readonly Panel banner = new Panel();
-        readonly Label bannerText = new Label();
-        readonly FlatButton go = new FlatButton("Set up the phone", FlatButton.Main);
+        readonly Box note = new Box();
+        readonly Label noteText = new Label();
         readonly LinkLabel details = new LinkLabel(), putBack = new LinkLabel(), openLog = new LinkLabel();
         readonly TextBox log = new TextBox();
         readonly System.Windows.Forms.Timer spin = new System.Windows.Forms.Timer();
         int spinFrame;
-        Setup setup;
+        bool finished; // the last run worked
+        string problem = "", advice = "", now = "", signIn = "";
+
+        readonly Setup setup;
         Thread worker;
-        CodeResult code;
-        PhoneReport report;
-        string lastProblem = "";
-        bool inspecting;
+        bool preview = false; // a test build showing made-up values
 
         public MainForm() : this("") { }
 
@@ -233,168 +298,275 @@ namespace FamilyMdmSetup
         public MainForm(string startCode)
         {
             Text = "LockGuard phone setup";
-            AutoScaleMode = AutoScaleMode.Dpi;
+            AutoScaleMode = AutoScaleMode.None; // Look.S sizes everything
             Font = Look.Body;
             BackColor = Look.Page;
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
-            int screenH = Screen.PrimaryScreen.WorkingArea.Height;
-            ClientSize = new Size(CardW + 48 + SystemInformation.VerticalScrollBarWidth, Math.Min(900, screenH - 60));
+            int railW = Look.S(236), pad = Look.S(36), foot = Look.S(76);
+            int h = Math.Min(Look.S(590), Screen.PrimaryScreen.WorkingArea.Height - SystemInformation.CaptionHeight - Look.S(24));
+            ClientSize = new Size(railW + W + 2 * pad + SystemInformation.VerticalScrollBarWidth, h);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
 
-            scroll.Dock = DockStyle.Fill; scroll.AutoScroll = true; scroll.BackColor = Look.Page;
-            Controls.Add(scroll);
-
-            // ---- header ----
-            header.SetBounds(0, 0, CardW + 48, 96);
-            header.Paint += (s, e) =>
+            rail.SetBounds(0, 0, railW, h);
+            Controls.Add(rail);
+            int rightW = ClientSize.Width - railW;
+            string[] titles = { "Enter your setup code", "Connect the phone", "Set up the phone" };
+            for (int i = 0; i < pages.Length; i++)
             {
-                using (var b = new LinearGradientBrush(header.ClientRectangle, Look.Blue, Color.FromArgb(79, 70, 229), LinearGradientMode.Horizontal)) e.Graphics.FillRectangle(b, header.ClientRectangle);
-                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var shield = new Font("Segoe UI Symbol", 26f)) TextRenderer.DrawText(e.Graphics, "⛨", shield, new Point(22, 20), Color.White);
-                TextRenderer.DrawText(e.Graphics, "LockGuard phone setup", new Font("Segoe UI Semibold", 17f), new Point(78, 18), Color.White);
-                TextRenderer.DrawText(e.Graphics, "Puts LockGuard on a phone over a USB cable and connects it to your dashboard.", Look.Body, new Point(80, 56), Color.FromArgb(224, 231, 255));
-            };
-            scroll.Controls.Add(header);
+                pages[i] = new Panel();
+                pages[i].AutoScroll = true;
+                pages[i].BackColor = Look.Page;
+                pages[i].Visible = i == 0;
+                pages[i].SetBounds(railW, 0, rightW, h - foot);
+                pages[i].Controls.Add(Look.Text(titles[i], Look.Title, Look.Ink, pad - Look.S(4), Look.S(30), W));
+                Controls.Add(pages[i]);
+            }
+            footer.SetBounds(railW, h - foot, rightW, foot);
+            footer.BackColor = Look.Soft;
+            footer.Paint += (s, e) => { using (var pen = new Pen(Look.Line)) e.Graphics.DrawLine(pen, 0, 0, footer.Width, 0); };
+            next.SetBounds(pad + W - Look.S(190), Look.S(17), Look.S(190), Look.S(42));
+            back.SetBounds(next.Left - Look.S(112), Look.S(17), Look.S(100), Look.S(42));
+            next.Click += (s, e) => PressNext();
+            back.Click += (s, e) => { if (page == RunPage && finished) Close(); else Go(page - 1); };
+            footer.Controls.Add(back); footer.Controls.Add(next);
+            Controls.Add(footer);
+            AcceptButton = next;
+            int top = Look.S(78);
 
             // ---- 1: the code ----
-            codeCard.Controls.Add(Look.Text("Make a code on your dashboard (Add device → Enrollment code) and type it here. Setup does not start without a code the dashboard knows.", Look.Body, Look.Muted, Left0, 54, Inner));
-            codeBox.Font = new Font("Consolas", 20f, FontStyle.Bold);
+            Label codeIntro = Look.Text("On your dashboard, press Add device and make an enrollment code. To bring back a phone you had before, open its page and get a reconnect code instead.", Look.Body, Look.Muted, pad, top, W);
+            pages[CodePage].Controls.Add(codeIntro);
+            codeFrame.SetBounds(pad, codeIntro.Bottom + Look.S(24), Look.S(300), Look.S(68));
+            codeBox.Font = new Font("Consolas", 25f, FontStyle.Bold);
             codeBox.CharacterCasing = CharacterCasing.Upper;
-            codeBox.MaxLength = 8;
-            codeBox.BorderStyle = BorderStyle.FixedSingle;
-            codeBox.SetBounds(Left0, 104, 210, 40);
-            codeBox.TextChanged += (s, e) => { code = null; ShowCode(null, false); if (Parse.LooksLikeCode(codeBox.Text)) StartCodeCheck(); };
-            checkCode.SetBounds(Left0 + 224, 106, 130, 38);
-            checkCode.Click += (s, e) => StartCodeCheck();
-            codeState.Location = new Point(Left0, 156);
-            codeCard.Controls.Add(codeBox); codeCard.Controls.Add(checkCode); codeCard.Controls.Add(codeState);
-            scroll.Controls.Add(codeCard);
+            codeBox.BorderStyle = BorderStyle.None;
+            codeBox.TextAlign = HorizontalAlignment.Center;
+            codeBox.ForeColor = Look.Ink;
+            codeBox.AccessibleName = "Setup code";
+            codeBox.SetBounds(Look.S(14), (codeFrame.Height - codeBox.PreferredHeight) / 2, codeFrame.Width - Look.S(28), codeBox.PreferredHeight);
+            codeBox.TextChanged += (s, e) => CodeTyped();
+            codeFrame.Cursor = Cursors.IBeam;
+            codeFrame.Click += (s, e) => codeBox.Focus();
+            codeFrame.Controls.Add(codeBox);
+            pages[CodePage].Controls.Add(codeFrame);
+            checkAgain.SetBounds(codeFrame.Right + Look.S(14), codeFrame.Top + Look.S(14), Look.S(130), Look.S(40));
+            checkAgain.Click += (s, e) => StartCodeCheck();
+            pages[CodePage].Controls.Add(checkAgain);
+            codeState.Location = new Point(pad, codeFrame.Bottom + Look.S(18));
+            pages[CodePage].Controls.Add(codeState);
 
             // ---- 2: the phone ----
-            phoneCard.Controls.Add(Look.Text("Plug the phone in with its USB cable and switch on Developer options → USB debugging. If the phone asks \"Allow USB debugging?\", tap Allow.", Look.Body, Look.Muted, Left0, 54, Inner));
+            phoneIntro = Look.Text("Use a USB cable that can carry data. Some cables only charge.", Look.Body, Look.Muted, pad, top, W);
+            pages[PhonePage].Controls.Add(phoneIntro);
+            help.Paint2(Look.Soft, Look.Line, 1);
+            string[] how = {
+                "On the phone, open Settings → About phone → Software information.",
+                "Tap Build number 7 times. This turns on Developer options.",
+                "Go back to Settings → Developer options and turn on USB debugging.",
+                "Plug the phone into this computer. When it asks, tap Allow." };
+            int hy = Look.S(18), inBox = W - Look.S(36);
+            for (int i = 0; i < how.Length; i++)
+            {
+                help.Controls.Add(Look.Text((i + 1) + ".", Look.Bold, Look.AmberText, Look.S(18), hy, Look.S(24)));
+                Label l = Look.Text(how[i], Look.Body, Look.Ink, Look.S(44), hy, inBox - Look.S(26));
+                help.Controls.Add(l);
+                hy = l.Bottom + Look.S(9);
+            }
+            help.SetBounds(pad, phoneIntro.Bottom + Look.S(18), W, hy + Look.S(8));
+            pages[PhonePage].Controls.Add(help);
+            pages[PhonePage].Controls.Add(looking);
             phones.DropDownStyle = ComboBoxStyle.DropDownList;
             phones.Font = Look.Body;
-            phones.SetBounds(Left0, 106, 440, 30);
+            phones.AccessibleName = "Phone";
             phones.SelectedIndexChanged += (s, e) => InspectChosen();
-            lookAgain.SetBounds(Left0 + 452, 103, 148, 36);
-            lookAgain.Click += (s, e) => RefreshPhones();
-            findings.Location = new Point(Left0, 150);
-            findings.Width = Inner;
-            findings.BackColor = Color.Transparent;
-            phoneCard.Controls.Add(phones); phoneCard.Controls.Add(lookAgain); phoneCard.Controls.Add(findings);
-            scroll.Controls.Add(phoneCard);
+            pages[PhonePage].Controls.Add(phones);
+            found.Paint2(Color.White, Look.Line, 1);
+            findings.BackColor = Color.White;
+            found.Controls.Add(findings);
+            pages[PhonePage].Controls.Add(found);
+            lookAgain.Width = Look.S(130);
+            lookAgain.Click += (s, e) => { if (Chosen() != null) InspectChosen(); else FindPhones(false); };
+            pages[PhonePage].Controls.Add(lookAgain);
+            poll.Interval = 2500;
+            poll.Tick += (s, e) => { if (page == PhonePage && !Running && !inspecting && !removing) FindPhones(true); };
 
             // ---- 3: set it up ----
-            for (int i = 0; i < steps.Length; i++)
-            {
-                steps[i] = new Row(Inner);
-                steps[i].Location = new Point(Left0, 58 + i * 36);
-                runCard.Controls.Add(steps[i]);
-            }
-            now.Font = Look.Small; now.ForeColor = Look.Muted; now.AutoSize = true; now.MaximumSize = new Size(Inner, 0);
-            runCard.Controls.Add(now);
-            banner.BackColor = Look.RedBg; banner.Visible = false;
-            bannerText.AutoSize = true; bannerText.MaximumSize = new Size(Inner - 24, 0); bannerText.Location = new Point(12, 10); bannerText.Font = Look.Body;
-            banner.Controls.Add(bannerText);
-            runCard.Controls.Add(banner);
-            go.Width = 230; go.Height = 46; go.Font = new Font("Segoe UI Semibold", 11f);
-            go.Click += (s, e) => StartSetup();
-            runCard.Controls.Add(go);
-            SetupLink(details, "Show details", (s, e) => { log.Visible = !log.Visible; details.Text = log.Visible ? "Hide details" : "Show details"; Relayout(); });
-            SetupLink(putBack, "Put things back", (s, e) => StartPutBack());
+            runIntro = Look.Text("Keep the phone plugged in and unlocked. This takes about a minute.", Look.Body, Look.Muted, pad, top, W);
+            pages[RunPage].Controls.Add(runIntro);
+            for (int i = 0; i < steps.Length; i++) { steps[i] = new Row(W); steps[i].Left = pad; pages[RunPage].Controls.Add(steps[i]); }
+            noteText.Font = Look.Body; noteText.BackColor = Color.Transparent; noteText.Location = new Point(Look.S(16), Look.S(12));
+            note.Controls.Add(noteText); note.Show2(false);
+            pages[RunPage].Controls.Add(note);
+            SetupLink(details, "Show details", (s, e) => { log.Show2(!log.Visible2()); details.Text = log.Visible2() ? "Hide details" : "Show details"; Relayout(); if (log.Visible2()) pages[RunPage].ScrollControlIntoView(log); });
             SetupLink(openLog, "Open the log file", (s, e) => { try { Process.Start("notepad.exe", Setup.LogFile); } catch (Exception) { } });
-            runCard.Controls.Add(details); runCard.Controls.Add(putBack); runCard.Controls.Add(openLog);
-            scroll.Controls.Add(runCard);
-
-            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Visible = false;
-            log.Font = new Font("Consolas", 9f); log.BackColor = Color.White; log.BorderStyle = BorderStyle.FixedSingle;
-            scroll.Controls.Add(log);
+            SetupLink(putBack, "Repair a stopped setup", (s, e) => StartPutBack());
+            pages[RunPage].Controls.Add(details); pages[RunPage].Controls.Add(openLog); pages[RunPage].Controls.Add(putBack);
+            log.Multiline = true; log.ReadOnly = true; log.ScrollBars = ScrollBars.Vertical; log.Show2(false);
+            log.Font = new Font("Consolas", 9f); log.BackColor = Look.Soft; log.BorderStyle = BorderStyle.FixedSingle; log.AccessibleName = "Details";
+            pages[RunPage].Controls.Add(log);
 
             spin.Interval = 150;
-            spin.Tick += (s, e) => { spinFrame++; for (int i = 0; i < steps.Length; i++) if (stepState[i] == Setup.Working) steps[i].IconLabel.Text = "◐◓◑◒".Substring(spinFrame % 4, 1); };
+            spin.Tick += (s, e) =>
+            {
+                string mark = "◐◓◑◒".Substring(++spinFrame % 4, 1);
+                for (int i = 0; i < steps.Length; i++) if (stepState[i] == Setup.Working) steps[i].IconLabel.Text = mark;
+            };
             spin.Start();
 
             setup = new Setup(Append);
-            setup.Step = (i, st, text) => { try { BeginInvoke(new Action(() => SetStep(i, st, text))); } catch (InvalidOperationException) { } };
-            for (int i = 0; i < steps.Length; i++) SetStep(i, Setup.Waiting, "");
+            setup.Step = (i, st, text) => Ui(() => SetStep(i, st, text));
+            ClearSteps();
             ShowCode(null, false);
-            UpdateGo();
-            Relayout();
-            Shown += (s, e) => { RefreshPhones(); codeBox.Focus(); if (!string.IsNullOrEmpty(startCode)) codeBox.Text = startCode.Trim(); };
+            ShowPhones(null);
+            Go(CodePage);
+            Shown += (s, e) => { FindPhones(false); poll.Start(); codeBox.Focus(); if (!string.IsNullOrEmpty(startCode)) codeBox.Text = startCode.Trim(); };
             FormClosing += (s, e) =>
             {
-                if (worker != null && worker.IsAlive)
-                {
-                    if (MessageBox.Show("The setup is still running. Closing now could leave the phone's account services switched off (they are put back the next time you run this).\r\n\r\nClose anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No) e.Cancel = true;
-                    else setup.Cancel = true;
-                }
+                if (!Running) return;
+                if (MessageBox.Show("The setup is still running. Closing now could leave the phone's account services switched off (they are put back the next time you run this).\r\n\r\nClose anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No) e.Cancel = true;
+                else setup.Cancel = true;
             };
+        }
+
+        bool Running { get { return worker != null; } }
+
+        /// <summary>On the window's own thread; nothing when the window is already gone.</summary>
+        void Ui(Action a) { try { BeginInvoke(a); } catch (InvalidOperationException) { } }
+
+        static void Background(ThreadStart work)
+        {
+            var t = new Thread(work);
+            t.IsBackground = true;
+            t.Start();
         }
 
         static void SetupLink(LinkLabel l, string text, LinkLabelLinkClickedEventHandler click)
         {
-            l.Text = text; l.AutoSize = true; l.Font = Look.Body; l.LinkColor = Look.Blue; l.ActiveLinkColor = Look.BlueDark; l.LinkBehavior = LinkBehavior.HoverUnderline;
+            l.Text = text; l.AutoSize = true; l.Font = Look.Small; l.LinkColor = Look.Muted; l.ActiveLinkColor = Look.Ink; l.DisabledLinkColor = Look.Line; l.LinkBehavior = LinkBehavior.AlwaysUnderline;
             l.LinkClicked += click;
         }
 
-        /// <summary>Places the cards under each other (their heights change with what they show).</summary>
+        // ---------------- moving between the steps ----------------
+
+        void Go(int to)
+        {
+            page = Math.Max(CodePage, Math.Min(RunPage, to));
+            for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == page;
+            Refresh2();
+            if (page == CodePage) codeBox.Focus(); else if (next.Enabled) next.Focus();
+        }
+
+        void PressNext()
+        {
+            if (page == CodePage && CodeGood) Go(PhonePage);
+            else if (page == PhonePage && PhoneGood) Go(RunPage);
+            else if (page == RunPage && finished) StartOver();
+            else if (page == RunPage && NeedsCode) Go(CodePage);
+            else if (page == RunPage && NeedsPhone) Go(PhonePage);
+            else if (page == RunPage) StartSetup();
+        }
+
+        bool CodeGood { get { return code != null && code.Kind == CodeResult.Good; } }
+        /// <summary>On the last page after a run that stopped: what has to be put right first.</summary>
+        bool NeedsCode { get { return code != null && !CodeGood; } }
+        bool NeedsPhone { get { return !inspecting && !removing && !PhoneGood; } }
+        bool PhoneGood { get { return Chosen() != null && !inspecting && !removing && report != null && !report.Blocked; } }
+
+        /// <summary>The buttons and the list on the left, for how things stand now.</summary>
+        void Refresh2()
+        {
+            next.Text = page != RunPage ? "Next" : Running ? "Setting up..." : finished ? "Set up another phone" : NeedsCode ? "Enter a new code" : NeedsPhone ? "Check the phone" : problem.Length > 0 ? "Try again" : "Set up the phone";
+            next.Enabled = page == CodePage ? CodeGood : page == PhonePage ? PhoneGood : !Running && (finished || NeedsCode || NeedsPhone || (CodeGood && PhoneGood));
+            back.Text = page == RunPage && finished ? "Close" : "Back";
+            back.Visible = page != CodePage;
+            back.Enabled = !Running;
+            putBack.Enabled = !Running;
+            rail.Current = page;
+            rail.Complete[0] = CodeGood || finished;
+            rail.Complete[1] = PhoneGood || finished;
+            rail.Complete[2] = finished;
+            rail.Invalidate();
+            Relayout();
+        }
+
+        /// <summary>Places what is on the pages under each other (the heights change with what they show).</summary>
         void Relayout()
         {
-            scroll.SuspendLayout();
-            int x = 24, y = header.Bottom + 18;
-            codeCard.SetBounds(x, y, CardW, codeState.Bottom + 18);
-            y = codeCard.Bottom + 16;
-            int fh = 0;
-            foreach (Control c in findings.Controls) fh = Math.Max(fh, c.Bottom);
-            findings.Height = fh;
-            phoneCard.SetBounds(x, y, CardW, findings.Top + fh + 18);
-            y = phoneCard.Bottom + 16;
-            int sy = 58;
-            for (int i = 0; i < steps.Length; i++) { steps[i].Top = sy; sy = steps[i].Bottom + 4; }
-            now.Location = new Point(Left0 + 32, sy + 2);
-            sy = now.Visible && now.Text.Length > 0 ? now.Bottom + 10 : sy + 6;
-            if (banner.Visible) { banner.SetBounds(Left0, sy, Inner, bannerText.Bottom + 10); sy = banner.Bottom + 12; }
-            go.Location = new Point(Left0, sy);
-            details.Location = new Point(Left0 + go.Width + 22, sy + 13);
-            putBack.Location = new Point(details.Right + 18, sy + 13);
-            openLog.Location = new Point(putBack.Right + 18, sy + 13);
-            runCard.SetBounds(x, y, CardW, go.Bottom + 22);
-            y = runCard.Bottom + 16;
-            if (log.Visible) { log.SetBounds(x, y, CardW, 240); y = log.Bottom + 16; }
-            scroll.AutoScrollMinSize = new Size(0, y);
-            scroll.ResumeLayout();
-            codeCard.Invalidate(); phoneCard.Invalidate(); runCard.Invalidate();
+            int pad = Look.S(36);
+            // Placed from the top of the page's contents, also while it is scrolled down.
+            int off = pages[PhonePage].AutoScrollPosition.Y;
+            int y = phoneIntro.Bottom + Look.S(18);
+            if (help.Visible2()) { help.Location = new Point(pad, y); y = help.Bottom + Look.S(16); }
+            if (looking.Visible2()) { looking.Location = new Point(pad, y); y = looking.Bottom + Look.S(12); }
+            if (phones.Visible2()) { phones.SetBounds(pad, y, W, phones.Height); y = phones.Bottom + Look.S(14); }
+            if (found.Visible2())
+            {
+                int fh = 0;
+                foreach (Control c in findings.Controls) fh = Math.Max(fh, c.Bottom);
+                findings.SetBounds(Look.S(16), Look.S(14), W - Look.S(32), fh);
+                found.SetBounds(pad, y, W, fh + Look.S(26));
+                y = found.Bottom + Look.S(14);
+            }
+            lookAgain.Location = new Point(pad, y);
+            pages[PhonePage].AutoScrollMinSize = new Size(0, lookAgain.Bottom - off + Look.S(16));
+
+            off = pages[RunPage].AutoScrollPosition.Y;
+            y = runIntro.Bottom + Look.S(16);
+            for (int i = 0; i < steps.Length; i++) { steps[i].Top = y; y = steps[i].Bottom + Look.S(7); }
+            y += Look.S(6);
+            if (note.Visible2()) { note.SetBounds(pad, y, W, noteText.Bottom + Look.S(12)); y = note.Bottom + Look.S(14); }
+            details.Location = new Point(pad - Look.S(3), y);
+            openLog.Location = new Point(details.Right + Look.S(14), y);
+            putBack.Location = new Point(openLog.Right + Look.S(14), y);
+            y = details.Bottom + Look.S(12);
+            if (log.Visible2()) { log.SetBounds(pad, y, W, Look.S(180)); y = log.Bottom + Look.S(12); }
+            pages[RunPage].AutoScrollMinSize = new Size(0, y - off);
         }
 
         // ---------------- 1: the code ----------------
 
+        void CodeTyped()
+        {
+            // A code pasted with spaces or a dash in it is the same code.
+            var clean = new StringBuilder();
+            foreach (char c in codeBox.Text) if (char.IsLetterOrDigit(c) && clean.Length < 8) clean.Append(c);
+            if (clean.ToString() != codeBox.Text)
+            {
+                codeBox.Text = clean.ToString();
+                codeBox.SelectionStart = codeBox.Text.Length;
+                return; // setting the text came back here already
+            }
+            ShowCode(null, false);
+            if (codeBox.Text.Length == 8) StartCodeCheck();
+        }
+
         void StartCodeCheck()
         {
-            string typed = codeBox.Text.Trim();
-            if (!Parse.LooksLikeCode(typed)) { var m = new CodeResult(); m.Kind = CodeResult.Malformed; ShowCode(m, false); return; }
+            string typed = codeBox.Text;
+            if (!Parse.LooksLikeCode(typed)) { ShowCode(new CodeResult { Kind = CodeResult.Malformed }, false); return; }
             ShowCode(null, true);
-            var t = new Thread(() =>
+            Background(() =>
             {
                 CodeResult r;
-                try { r = Setup.CheckCode(typed); } catch (Exception) { r = new CodeResult(); r.Kind = CodeResult.Offline; }
-                try { BeginInvoke(new Action(() => { if (codeBox.Text.Trim() == typed) ShowCode(r, false); })); } catch (InvalidOperationException) { }
+                try { r = Setup.CheckCode(typed); } catch (Exception) { r = new CodeResult { Kind = CodeResult.Offline }; }
+                Ui(() => { if (codeBox.Text == typed) ShowCode(r, false); });
             });
-            t.IsBackground = true;
-            t.Start();
         }
 
         void ShowCode(CodeResult r, bool checking)
         {
             code = r;
-            if (checking) codeState.Set("◔", Look.Blue, "Checking the code on your dashboard...", null, Inner - 40);
-            else if (r == null) codeState.Set("○", Look.Muted, "Waiting for the code.", "8 letters and numbers, like 3F9A12C7. It works once, for 1 hour.", Inner - 40);
-            else if (r.Kind == CodeResult.Good) codeState.Set("✔", Look.Green, r.Text(), null, Inner - 40);
-            else codeState.Set("✖", Look.Red, r.Text(), null, Inner - 40);
-            codeCard.Complete = r != null && r.Kind == CodeResult.Good;
-            UpdateGo();
-            Relayout();
+            int w = W - Look.S(40);
+            if (checking) codeState.Set("◔", Look.AmberText, "Checking the code on your dashboard...", null, w);
+            else if (r == null) codeState.Set("", Look.Muted, "The code has 8 letters and numbers.", "It works once, for 1 hour.", w);
+            else if (r.Kind == CodeResult.Good) codeState.Set("✔", Look.Green, "The code is good.", "It works for " + Math.Max(1, r.SecondsLeft / 60) + " more minutes.", w);
+            else codeState.Set("✖", Look.Red, r.Text(), null, w);
+            bool wrong = r != null && r.Kind != CodeResult.Good;
+            codeFrame.Paint2(Color.White, CodeGood ? Look.Green : wrong ? Look.Red : Look.Ink, CodeGood || wrong ? 2 : 1);
+            checkAgain.Visible = r != null && r.Kind == CodeResult.Offline;
+            Refresh2();
         }
 
         // ---------------- 2: the phone ----------------
@@ -402,45 +574,62 @@ namespace FamilyMdmSetup
         sealed class PhoneItem
         {
             public string Serial, Text;
-            public bool Ready;
             public override string ToString() { return Text; }
         }
 
-        void RefreshPhones()
+        /// <summary>Asks adb which phones are plugged in. quiet: the look every few seconds, so a phone shows up by itself.</summary>
+        void FindPhones(bool quiet)
         {
-            phones.Items.Clear();
-            phones.Items.Add(new PhoneItem { Serial = "", Text = "Looking for phones...", Ready = false });
-            phones.SelectedIndex = 0;
-            report = null;
-            ShowFindings();
-            var t = new Thread(() =>
+            if (searching) return;
+            searching = true;
+            if (!quiet) { seen = "-"; ShowPhones(null); }
+            Background(() =>
             {
-                List<string[]> found;
-                try { found = setup.ListPhones(); } catch (Exception) { found = new List<string[]>(); }
-                try { BeginInvoke(new Action(() => ShowPhones(found))); } catch (InvalidOperationException) { }
+                List<string[]> list;
+                try { list = quiet ? setup.PollPhones() : setup.ListPhones(); } catch (Exception) { list = quiet ? null : new List<string[]>(); }
+                Ui(() =>
+                {
+                    searching = false;
+                    if (list == null || Running) return;
+                    var key = new StringBuilder();
+                    foreach (string[] d in list) key.Append(d[0] + " " + d[1] + "\n");
+                    if (key.ToString() == seen) return; // the same phones as before: leave the page alone
+                    seen = key.ToString();
+                    ShowPhones(list);
+                });
             });
-            t.IsBackground = true;
-            t.Start();
         }
 
-        void ShowPhones(List<string[]> found)
+        /// <summary>null = still looking.</summary>
+        void ShowPhones(List<string[]> list)
         {
-            phones.Items.Clear();
-            int ready = 0;
-            foreach (string[] d in found)
+            string was = Chosen() == null ? "" : Chosen().Serial;
+            var ready = new List<PhoneItem>();
+            bool ask = false;
+            if (list != null) foreach (string[] d in list)
             {
-                bool ok = d[1] == "device";
-                if (ok) ready++;
-                string text = ok ? (string.IsNullOrEmpty(d[2]) ? "Phone" : d[2]) + "   (" + d[0] + ")" : d[0] + "   (tap Allow on the phone's 'Allow USB debugging?')";
-                phones.Items.Add(new PhoneItem { Serial = d[0], Text = text, Ready = ok });
+                if (d[1] == "device") ready.Add(new PhoneItem { Serial = d[0], Text = (string.IsNullOrEmpty(d[2]) ? "Phone" : d[2]) + "   (" + d[0] + ")" });
+                else if (d[1] == "unauthorized") ask = true;
             }
-            if (phones.Items.Count == 0) { phones.Items.Add(new PhoneItem { Serial = "", Text = "No phone found. Plug it in, then press Look again.", Ready = false }); phones.SelectedIndex = 0; return; }
-            if (ready > 1) phones.Items.Insert(0, new PhoneItem { Serial = "", Text = "Choose the phone...", Ready = false });
-            for (int i = 0; i < phones.Items.Count; i++) { if (((PhoneItem)phones.Items[i]).Ready && ready == 1) { phones.SelectedIndex = i; return; } }
-            phones.SelectedIndex = 0;
+            int w = W - Look.S(40);
+            if (list == null) looking.Set("◔", Look.AmberText, "Looking for the phone...", null, w);
+            else if (ask) looking.Set("⚠", Look.AmberText, "Tap Allow on the phone.", "Its screen asks “Allow USB debugging?”. Tick “Always allow from this computer”.", w);
+            else if (ready.Count > 1) looking.Set("⚠", Look.AmberText, "More than one phone is plugged in. Choose the one to set up:", null, w);
+            else looking.Set("◔", Look.AmberText, "Waiting for the phone...", "It shows up here by itself once it is plugged in.", w);
+            looking.Show2(ready.Count != 1);
+            help.Show2(ready.Count == 0);
+            phones.Items.Clear();
+            foreach (PhoneItem p in ready) phones.Items.Add(p);
+            phones.Show2(ready.Count > 1);
+            report = null;
+            inspecting = false;
+            int pick = ready.Count == 1 ? 0 : -1;
+            for (int i = 0; i < ready.Count; i++) if (ready[i].Serial == was) pick = i;
+            if (pick >= 0) phones.SelectedIndex = pick; // goes on to InspectChosen
+            else ShowFindings();
         }
 
-        PhoneItem Chosen() { var p = phones.SelectedItem as PhoneItem; return p != null && p.Ready ? p : null; }
+        PhoneItem Chosen() { return phones.SelectedItem as PhoneItem; }
 
         /// <summary>Looks at the chosen phone (nothing is changed) and lists what is fine and what is in the way.</summary>
         void InspectChosen()
@@ -451,52 +640,49 @@ namespace FamilyMdmSetup
             inspecting = true;
             ShowFindings();
             string serial = p.Serial;
-            var t = new Thread(() =>
+            Background(() =>
             {
                 PhoneReport r;
                 try { r = setup.Inspect(serial); } catch (Exception e) { setup.Log("PROBLEM: could not read the phone: " + e.Message); r = null; }
-                try
+                if (r != null && (r.Model.Length == 0 || r.Model.Contains("not found") || r.Model.Contains("error:") || r.Model.Contains("offline"))) r = null; // unplugged meanwhile: adb's error, not a phone
+                Ui(() =>
                 {
-                    BeginInvoke(new Action(() =>
-                    {
-                        PhoneItem still = Chosen();
-                        if (still == null || still.Serial != serial) return;
-                        inspecting = false; report = r; ShowFindings();
-                    }));
-                }
-                catch (InvalidOperationException) { }
+                    if (preview) return;
+                    PhoneItem still = Chosen();
+                    if (still == null || still.Serial != serial) return;
+                    inspecting = false; report = r; ShowFindings();
+                });
             });
-            t.IsBackground = true;
-            t.Start();
         }
 
         void AddFinding(ref int y, string icon, Color color, string main, string sub, Control button)
         {
-            var row = new Row(Inner);
-            int textW = button == null ? Inner - 40 : Inner - 40 - button.Width - 12;
-            row.Set(icon, color, main, sub, textW);
+            int w = W - Look.S(32);
+            var row = new Row(w);
+            row.Set(icon, color, main, sub, w - Look.S(40) - (button == null ? 0 : button.Width + Look.S(12)));
             row.Location = new Point(0, y);
-            if (button != null) { button.Location = new Point(Inner - button.Width, 0); row.Controls.Add(button); row.Height = Math.Max(row.Height, button.Height + 4); }
+            if (button != null) { button.Location = new Point(w - button.Width, 0); row.Controls.Add(button); row.Height = Math.Max(row.Height, button.Height + Look.S(2)); }
             findings.Controls.Add(row);
-            y = row.Bottom + 8;
+            y = row.Bottom + Look.S(9);
         }
 
         void ShowFindings()
         {
             findings.SuspendLayout();
-            foreach (Control c in findings.Controls) c.Dispose();
-            findings.Controls.Clear();
+            while (findings.Controls.Count > 0) findings.Controls[0].Dispose();
             int y = 0;
-            if (Chosen() == null) { /* nothing chosen yet: the box says why */ }
-            else if (inspecting || report == null) AddFinding(ref y, "◔", Look.Blue, "Looking at the phone... (nothing is changed)", null, null);
+            PhoneReport r = report;
+            if (Chosen() == null) { /* nothing chosen yet: the line above says why */ }
+            else if (removing) AddFinding(ref y, "◔", Look.AmberText, "Removing the extra space...", "Keep the phone plugged in.", null);
+            else if (inspecting) AddFinding(ref y, "◔", Look.AmberText, "Checking the phone...", "Nothing is changed on it.", null);
+            else if (r == null) AddFinding(ref y, "✖", Look.Red, "Could not read the phone.", "Unplug it, plug it in again and press Look again.", null);
             else
             {
-                PhoneReport r = report;
                 AddFinding(ref y, "✔", Look.Green, r.Model + ", Android " + r.Android, null, null);
                 if (r.OtherOwner)
-                    AddFinding(ref y, "✖", Look.Red, "Another app already manages this phone: " + r.Owner, "Only one app can manage a phone. Remove that app's management (or factory reset the phone), then press Look again.", null);
+                    AddFinding(ref y, "✖", Look.Red, "Another app already manages this phone", r.Owner + ". Only one app can manage a phone. Remove that app's management (or factory reset the phone), then press Look again.", null);
                 else if (r.OwnerIsUs)
-                    AddFinding(ref y, "✔", Look.Green, "LockGuard already manages this phone", "Setup updates it and connects it with the code.", null);
+                    AddFinding(ref y, "✔", Look.Green, "LockGuard is already on this phone", "Setup updates it and connects it with the code.", null);
                 if (!r.OwnerIsUs)
                 {
                     if (r.Spaces.Count == 0) AddFinding(ref y, "✔", Look.Green, "No cloned apps or extra spaces", null, null);
@@ -504,68 +690,64 @@ namespace FamilyMdmSetup
                     {
                         var apps = new List<string>();
                         foreach (string pkg in s.Apps) apps.Add(Parse.AppName(pkg));
-                        var remove = new FlatButton("Remove…", FlatButton.Danger);
-                        remove.Width = 110;
+                        var remove = new RoundButton("Remove…", RoundButton.Danger);
+                        remove.Size = new Size(Look.S(104), Look.S(36));
                         Space space = s;
                         remove.Click += (o, e) => AskRemove(space);
-                        AddFinding(ref y, "⚠", Look.Amber, s.Title() + " is in the way",
+                        AddFinding(ref y, "⚠", Look.AmberText, s.Title() + " is in the way",
                             (apps.Count > 0 ? "Inside: " + string.Join(", ", apps.ToArray()) + ". " : "No apps inside. ")
                             + "Android will not let LockGuard manage a phone that has extra spaces like this.", remove);
                     }
                 }
                 if (!r.OwnerIsUs && r.SamsungAccount)
                 {
-                    var open = new FlatButton("Open on phone", FlatButton.Plain);
-                    open.Width = 140;
+                    var open = new RoundButton("Open on phone", RoundButton.Plain);
+                    open.Size = new Size(Look.S(134), Look.S(36));
                     string serial = r.Serial;
-                    open.Click += (o, e) => { var t = new Thread(() => setup.OpenAccounts(serial)); t.IsBackground = true; t.Start(); };
-                    AddFinding(ref y, "ⓘ", Look.Blue, "A Samsung account is signed in",
-                        "During setup you will be asked to remove it on the phone (Settings → Accounts and backup → Manage accounts). You sign back in at the end.", open);
+                    open.Click += (o, e) => Background(() => setup.OpenAccounts(serial));
+                    AddFinding(ref y, "⚠", Look.AmberText, "A Samsung account is signed in",
+                        "Remove it on the phone during setup: Settings → Accounts and backup → Manage accounts. You sign back in at the end.", open);
                 }
                 else if (!r.OwnerIsUs && r.Accounts > 0)
-                    AddFinding(ref y, "✔", Look.Green, r.Accounts + " account(s) on the phone: that is fine", "Nothing is removed from the phone.", null);
+                    AddFinding(ref y, "✔", Look.Green, r.Accounts == 1 ? "1 account on the phone" : r.Accounts + " accounts on the phone", "That is fine. Nothing is removed from the phone.", null);
             }
             findings.ResumeLayout();
-            phoneCard.Complete = report != null && !report.Blocked;
-            UpdateGo();
-            Relayout();
+            found.Show2(Chosen() != null);
+            lookAgain.Enabled = !inspecting && !removing;
+            Refresh2();
+            found.Invalidate();
         }
 
         void AskRemove(Space s)
         {
-            if (report == null || (worker != null && worker.IsAlive)) return;
+            if (report == null || Running || removing) return;
             using (var dlg = new ConfirmDelete(s))
                 if (dlg.ShowDialog(this) != DialogResult.OK) return;
+            if (report == null) return; // unplugged while the question was open
             string serial = report.Serial;
-            inspecting = true;
+            removing = true;
+            phones.Enabled = false;
             ShowFindings();
-            var t = new Thread(() =>
+            Background(() =>
             {
                 string message;
-                bool ok = setup.RemoveSpace(serial, s.Id, out message);
-                try
+                bool ok;
+                try { ok = setup.RemoveSpace(serial, s.Id, out message); } catch (Exception e) { ok = false; message = e.Message; }
+                Ui(() =>
                 {
-                    BeginInvoke(new Action(() =>
-                    {
-                        if (!ok) MessageBox.Show(this, message + "\r\n\r\n" + Parse.UsersAdvice(new List<string[]> { new[] { s.Id, s.Name } }), "Could not remove " + s.Title(), MessageBoxButtons.OK, MessageBoxIcon.Warning);
-                        InspectChosen();
-                    }));
-                }
-                catch (InvalidOperationException) { }
+                    removing = false;
+                    phones.Enabled = true;
+                    if (!ok) MessageBox.Show(this, message + "\r\n\r\n" + Parse.UsersAdvice(new List<string[]> { new[] { s.Id, s.Name } }), "Could not remove " + s.Title(), MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                    InspectChosen();
+                });
             });
-            t.IsBackground = true;
-            t.Start();
         }
 
         // ---------------- 3: set it up ----------------
 
-        void UpdateGo()
+        void ClearSteps()
         {
-            bool running = worker != null && worker.IsAlive;
-            go.Enabled = !running && code != null && code.Kind == CodeResult.Good && report != null && !report.Blocked && Chosen() != null;
-            go.Text = running ? "Setting up..." : "Set up the phone";
-            codeBox.Enabled = !running; checkCode.Enabled = !running; phones.Enabled = !running; lookAgain.Enabled = !running;
-            putBack.Enabled = !running;
+            for (int i = 0; i < steps.Length; i++) SetStep(i, Setup.Waiting, "");
         }
 
         void SetStep(int i, int state, string text)
@@ -573,80 +755,158 @@ namespace FamilyMdmSetup
             if (i < 0 || i >= steps.Length) return;
             stepState[i] = state;
             string icon = state == Setup.Done ? "✔" : state == Setup.Failed ? "✖" : state == Setup.Working ? "◐" : "○";
-            Color color = state == Setup.Done ? Look.Green : state == Setup.Failed ? Look.Red : state == Setup.Working ? Look.Blue : Color.FromArgb(170, 178, 192);
-            steps[i].Set(icon, color, stepNames[i], text, Inner - 40);
+            Color color = state == Setup.Done ? Look.Green : state == Setup.Failed ? Look.Red : state == Setup.Working ? Look.AmberText : Color.FromArgb(170, 170, 166);
+            // Only what the name does not say already: the phone's model, or what is wrong.
+            string sub = state == Setup.Failed || (i == Setup.StepPhone && state == Setup.Done) ? text : null;
+            steps[i].Set(icon, color, stepNames[i], sub, W - Look.S(40));
             steps[i].Main.ForeColor = state == Setup.Waiting ? Look.Muted : Look.Ink;
+            steps[i].Main.Font = state == Setup.Working ? Look.Bold : Look.Body;
             Relayout();
         }
 
         void Append(string text)
         {
-            if (InvokeRequired) { try { BeginInvoke(new Action<string>(Append), text); } catch (InvalidOperationException) { } return; }
+            if (InvokeRequired) { Ui(() => Append(text)); return; }
             log.AppendText(text + "\r\n");
-            if (worker == null || !worker.IsAlive) return;
+            if (!Running) return;
             string first = text.Split('\n')[0].Trim();
-            if (first.StartsWith("PROBLEM:")) lastProblem = first.Substring(8).Trim();
-            else if (!first.StartsWith("----")) { now.Text = first.StartsWith("OK  ") ? first.Substring(4) : first; Relayout(); }
+            if (first.StartsWith("PROBLEM:")) 
+            {
+                problem = first.Substring(8).Trim(); advice = "";
+                if (problem.Length > 0) problem = char.ToUpper(problem[0]) + problem.Substring(1);
+            }
+            else if (first.StartsWith("----") || first.StartsWith("OK  ")) return;
+            else if (problem.Length > 0) advice = first; // what to do about it comes right after
+            else
+            {
+                if (first.StartsWith("Sign in to your Samsung account")) signIn = first;
+                now = first;
+                ShowNote(Look.Soft, Look.Line, Look.Ink, now); // what it is doing, or what the person has to do on the phone
+            }
         }
 
-        void ShowBanner(bool ok, string text)
+        void ShowNote(Color fill, Color border, Color ink, string text)
         {
-            banner.Visible = text.Length > 0;
-            banner.BackColor = ok ? Look.GreenBg : Look.RedBg;
-            bannerText.ForeColor = ok ? Color.FromArgb(20, 83, 45) : Color.FromArgb(127, 29, 29);
-            bannerText.Text = text;
+            note.Show2(text.Length > 0);
+            note.Paint2(fill, border, 1);
+            noteText.ForeColor = ink;
+            Look.Fit(noteText, text, W - Look.S(32));
             Relayout();
         }
 
         void StartSetup()
         {
-            if (worker != null && worker.IsAlive) return;
-            PhoneItem p = Chosen();
-            if (p == null || code == null || code.Kind != CodeResult.Good) return;
-            var o = new Options();
-            o.Serial = p.Serial;
-            o.Code = codeBox.Text.Trim();
-            for (int i = 0; i < steps.Length; i++) SetStep(i, Setup.Waiting, "");
-            lastProblem = "";
-            ShowBanner(true, "");
-            now.Text = "";
+            if (Running || !CodeGood || !PhoneGood) return;
+            var o = new Options { Serial = Chosen().Serial, Code = codeBox.Text };
+            ClearSteps();
+            problem = advice = now = signIn = "";
+            finished = false;
+            ShowNote(Look.Soft, Look.Line, Look.Ink, "");
             worker = new Thread(() =>
             {
                 bool ok = false;
                 try { ok = setup.Run(o); }
-                finally
-                {
-                    try { BeginInvoke(new Action(() => Finished(ok))); } catch (InvalidOperationException) { }
-                }
+                finally { Ui(() => Finished(ok)); }
             });
             worker.IsBackground = false;
             worker.Start();
-            UpdateGo();
+            Refresh2();
         }
 
         void Finished(bool ok)
         {
-            for (int i = 0; i < steps.Length; i++) if (stepState[i] == Setup.Working) SetStep(i, ok ? Setup.Done : Setup.Failed, ok ? "" : "Stopped here");
-            now.Text = "";
-            runCard.Complete = ok;
-            if (ok) ShowBanner(true, "✔  Done. The phone is managed by LockGuard and is on your dashboard. You can unplug it.");
-            else ShowBanner(false, "✖  " + (lastProblem.Length > 0 ? lastProblem : "Setup stopped.") + "\r\n\r\nWhatever setup switched off on the phone was switched back on.");
             worker = null;
-            UpdateGo();
-            InspectChosen();
+            finished = ok;
+            for (int i = 0; i < steps.Length; i++) if (stepState[i] == Setup.Working) SetStep(i, ok ? Setup.Done : Setup.Failed, ok ? "" : "Stopped here");
+            if (ok) ShowNote(Look.GreenBg, Color.FromArgb(190, 226, 202), Color.FromArgb(20, 83, 45), "All done. The phone is on your dashboard" + (signIn.Length > 0 ? ".\r\n\r\n" + signIn : " and you can unplug it."));
+            else
+            {
+                if (problem.Length == 0) problem = "Setup stopped.";
+                ShowNote(Look.RedBg, Color.FromArgb(243, 200, 200), Color.FromArgb(127, 29, 29), problem + (advice.Length > 0 ? "\r\n\r\n" + advice : ""));
+                // The code may be used up or too old by now: "Try again" needs one that still works.
+                StartCodeCheck();
+            }
+            Refresh2();
+            if (!ok) InspectChosen();
+        }
+
+        void StartOver()
+        {
+            finished = false;
+            problem = advice = now = signIn = "";
+            ClearSteps();
+            ShowNote(Look.Soft, Look.Line, Look.Ink, "");
+            codeBox.Text = "";
+            Go(CodePage);
+            FindPhones(false);
         }
 
         void StartPutBack()
         {
-            if (worker != null && worker.IsAlive) return;
+            if (Running) return;
             worker = new Thread(() =>
             {
                 setup.Log("---- Putting things back ----");
-                bool ok = setup.RestoreFlow();
-                try { BeginInvoke(new Action(() => { worker = null; UpdateGo(); MessageBox.Show(this, ok ? "Everything setup ever switched off on this phone is on again." : "Some things could not be switched back on. Press Show details to see which.", Text); })); } catch (InvalidOperationException) { }
+                bool ok = false;
+                try { ok = setup.RestoreFlow(); } catch (Exception e) { setup.Log("PROBLEM: " + e.Message); }
+                Ui(() =>
+                {
+                    worker = null;
+                    problem = advice = now = "";
+                    ShowNote(ok ? Look.GreenBg : Look.RedBg, ok ? Color.FromArgb(190, 226, 202) : Color.FromArgb(243, 200, 200), ok ? Color.FromArgb(20, 83, 45) : Color.FromArgb(127, 29, 29),
+                        ok ? "Repaired. Everything setup ever switched off on this phone is on again." : "Some things could not be switched back on. Press Show details to see which.");
+                    Refresh2();
+                });
             });
             worker.Start();
-            UpdateGo();
+            Refresh2();
         }
+
+#if TESTHOOKS
+        /// <summary>Test builds only: shows one state with made-up values, for a picture of it. No phone or dashboard is asked.</summary>
+        public void Preview(string what)
+        {
+            poll.Interval = int.MaxValue;
+            searching = preview = true;
+            var phone = new PhoneReport { Serial = "TEST0001", Model = "SM-S166V", Android = "16", Accounts = 2 };
+            Shown += (s, e) =>
+            {
+                searching = true;
+                code = new CodeResult { Kind = what == "code-bad" ? CodeResult.Unknown : CodeResult.Good, SecondsLeft = 3500 };
+                codeBox.Text = "3F9A12C";
+                ShowCode(code = new CodeResult { Kind = what == "code-bad" ? CodeResult.Unknown : CodeResult.Good, SecondsLeft = 3500 }, false);
+                if (what.StartsWith("code")) return;
+                if (what == "phone-none") { ShowPhones(new List<string[]>()); Go(PhonePage); return; }
+                ShowPhones(new List<string[]> { new[] { "TEST0001", "device", "SM-S166V" } });
+                inspecting = false;
+                if (what == "phone-blocked")
+                {
+                    var dual = new Space { Id = "95", Name = "Dual Messenger" }; dual.Apps.Add("com.whatsapp"); dual.Apps.Add("com.facebook.orca");
+                    phone.Spaces.Add(dual); phone.SamsungAccount = true;
+                }
+                report = phone;
+                ShowFindings();
+                Go(what.StartsWith("phone") ? PhonePage : RunPage);
+                if (!what.StartsWith("run")) return;
+                if (what == "run-ready") return;
+                for (int i = 0; i < 2; i++) SetStep(i, Setup.Done, i == 1 ? "SM-S166V, Android 16" : "");
+                SetStep(2, Setup.Working, "");
+                if (what == "run-busy") { worker = new Thread(() => { }); ShowNote(Look.Soft, Look.Line, Look.Ink, "Installing the app on the phone..."); Refresh2(); worker = null; return; }
+                if (what == "run-done") { SetStep(2, Setup.Done, ""); SetStep(3, Setup.Done, ""); SetStep(4, Setup.Done, ""); Finished(true); return; }
+                problem = "The phone refused the app: INSTALL_FAILED_USER_RESTRICTED";
+                advice = "On Samsung: switch off Settings > Security and privacy > Auto Blocker, and on Xiaomi switch on 'Install via USB' in Developer options, then run this again.";
+                SetStep(2, Setup.Failed, "Stopped here");
+                ShowNote(Look.RedBg, Color.FromArgb(243, 200, 200), Color.FromArgb(127, 29, 29), problem + "\r\n\r\n" + advice);
+                Refresh2();
+            };
+        }
+#endif
+    }
+
+    /// <summary>Control.Visible reads false while the page it is on is hidden, so what SHOULD show is remembered in Tag.</summary>
+    static class Shown2
+    {
+        public static void Show2(this Control c, bool on) { c.Tag = on ? null : "hidden"; c.Visible = on; }
+        public static bool Visible2(this Control c) { return c.Tag as string != "hidden"; }
     }
 }

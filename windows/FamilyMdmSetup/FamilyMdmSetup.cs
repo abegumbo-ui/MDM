@@ -547,6 +547,16 @@ namespace FamilyMdmSetup
             return list;
         }
 
+        /// <summary>The same, for the look every few seconds: writes nothing in the log and never downloads adb. null = adb is not there yet.</summary>
+        public List<string[]> PollPhones()
+        {
+            if (string.IsNullOrEmpty(adb) || !File.Exists(adb)) return null;
+            var list = new List<string[]>();
+            foreach (string[] d in Parse.Devices(Adb(null, "devices", 15000)))
+                list.Add(new string[] { d[0], d[1], d[1] == "device" ? Prop(d[0], "ro.product.model") : "" });
+            return list;
+        }
+
         // ---------------- the "switched off" list (written first, read back to put things right) ----------------
 
         List<string> ReadState(string serial)
@@ -1033,6 +1043,9 @@ namespace FamilyMdmSetup
                 return setup.Run(o) ? 0 : 1;
             }
             Application.EnableVisualStyles();
+#if TESTHOOKS
+            if (args.Length == 2 && args[0] == "--preview") { var shown = new MainForm(); shown.Preview(args[1]); Application.Run(shown); return 0; }
+#endif
             Application.Run(new MainForm(o.Code));
             return 0;
         }
