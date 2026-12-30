@@ -1093,12 +1093,7 @@ final class PolicyApplier {
     private static void enableWifiName(Context c, DevicePolicyManager dpm, ComponentName admin) {
         try {
             String pkg = c.getPackageName();
-            for (String perm : new String[]{"android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"}) {
-                if (dpm.getPermissionGrantState(admin, pkg, perm) != DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED) {
-                    dpm.setPermissionGrantState(admin, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
-                    Agent.addEvent(c, "restriction", "Allowed the agent to read the Wi-Fi name");
-                }
-            }
+            if (PermissionGrant.location(c, dpm, admin)) Agent.addEvent(c, "restriction", "Allowed the agent to use the phone's location");
             if (Build.VERSION.SDK_INT >= 30) {
                 LocationManager lm = (LocationManager) c.getSystemService(Context.LOCATION_SERVICE);
                 if (lm != null && !lm.isLocationEnabled()) {

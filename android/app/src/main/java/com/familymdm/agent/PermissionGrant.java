@@ -86,6 +86,7 @@ final class PermissionGrant {
             return pkg + " is not on the phone";
         }
         if (!dpm.isDeviceOwnerApp(c.getPackageName())) return "The agent is not the phone's device owner, so it cannot give permissions";
+        if (pkg.equals(c.getPackageName())) location(c, dpm, admin); // first, and in the right order
         String[] asked = info.requestedPermissions == null ? new String[0] : info.requestedPermissions;
         Set<String> askedSet = new LinkedHashSet<>(java.util.Arrays.asList(asked));
         int granted = 0, already = 0;
@@ -616,5 +617,42 @@ final class PermissionGrant {
         AccessibilityNodeInfo t = n;
         while (t != null && !t.isClickable()) t = t.getParent();
         return t != null && t.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+    }
+
+    private static final String[] LOCATION = {"android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"};
+
+    private static boolean locationOn(Context c) {
+        for (String p : LOCATION) {
+            if (Build.VERSION.SDK_INT < 29 && p.endsWith("BACKGROUND_LOCATION")) continue; // not a permission of its own yet
+            if (c.checkSelfPermission(p) != PackageManager.PERMISSION_GRANTED) return false;
+        }
+        return true;
+    }
+
+    /**
+     * LockGuard's own location permission; true when it came on now. What counts is whether the phone really gave it: on a Galaxy A16 with
+     * Android 16, getPermissionGrantState() said "granted" while exact and background location were off, and asking again changed nothing.
+     * So what was written down is cleared first, and then: rough, exact, background. When it does not work: again after an hour.
+     */
+    static synchronized boolean location(Context c, DevicePolicyManager dpm, ComponentName admin) {
+        if (locationOn(c)) return false;
+        android.content.SharedPreferences s = Agent.prefs(c);
+        long now = System.currentTimeMillis(), last = s.getLong("locationTried", 0);
+        if (last <= now && now - last < 3600_000L) return false;
+        s.edit().putLong("locationTried", now).apply();
+        for (int state : new int[]{DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED}) {
+            for (String p : LOCATION) {
+                try {
+                    if (state == DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED && Build.VERSION.SDK_INT >= 29)
+                        c.getPackageManager().addWhitelistedRestrictedPermission(c.getPackageName(), p, PackageManager.FLAG_PERMISSION_WHITELIST_INSTALLER);
+                } catch (Exception ignored) {
+                }
+                try {
+                    dpm.setPermissionGrantState(admin, c.getPackageName(), p, state);
+                } catch (Exception ignored) {
+                }
+            }
+        }
+        return locationOn(c);
     }
 }
