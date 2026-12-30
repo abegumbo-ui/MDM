@@ -92,6 +92,7 @@ const TOPICS=[
  ['time','modes','moon','Modes','time','modes','School, Bedtime, Travel: start one with a tap'],
  ['time','focus','school','Focus times','time','limits','Only calls and a few apps, every week',function(m,d){renderFocusTimes(m,d)}],
  ['time','days','clock','A limit for each day','time','limits','More on Sunday, less on school nights',function(m,d){renderDayLimits(m,d)}],
+ ['time','groups','apps','App groups with hours','time','limits',function(c){return (c.appHours||[]).length?c.appHours.map(function(g){return g.name}).join(', '):'Close a few apps together at night'},function(m,d){renderAppHours(m,d)}],
  ['time','shared','apps','One limit for several apps','time','limits','They share the same minutes',function(m,d){renderSharedTime(m,d)}],
  ['time','phones','device','One limit for several phones','time','limits','A phone and a tablet share the same minutes',function(m,d){renderPhoneShare(m,d)}],
  ['time','exempt','resume','Apps that don’t count','time','limits',function(c){return manyOf(((c.screenTime||{}).exempt||[]).length,'app','apps','None')},function(m,d){renderExempt(m,d)}],
@@ -137,6 +138,19 @@ const TOPICS=[
 const TOPIC_HEADS={'apps.kinds':'What opens','apps.install':'Getting apps','apps.whatsapp':'One thing at a time','web.sites':'Used the most','web.hours':'At set times, or in one app','web.inside':'Rarely needed','time.report':'Used the most','time.focus':'Special limits'};
 let simpleTopic='';
 const inSimple=function(d){return uiMode==='simple'&&!d.isBrowser&&!d.isWindows};
+/** The path at the top of a phone's page: Devices / the phone / Apps / Rules. Every part before the last one is a way back to it. */
+function deviceCrumbs(d){
+ const out=[['Devices','devices'],[d.name,function(){simplePage='';simpleTopic='';backHome();window.scrollTo(0,0)}]],all=['All settings',function(){openSimple('all')}],cat=function(id){const C=catOf(id);if(C[4].indexOf('c:')===0)out.push(all);out.push([C[2],function(){openSimple(C[4])}])};
+ const sec=deviceSection,G=sec&&GROUPS.find(function(g){return g.key===sec});
+ if(G){const sub=getSub(sec),tab=(G.subs.find(function(x){return x[0]===sub})||['',''])[1];
+  if(inSimple(d)){const same=TOPICS.filter(function(t){return t[4]===sec&&t[5]===sub}),t=same.find(function(x){return topicId(x)===simpleTopic})||(same.length===1?same[0]:null);
+   if(t||same.length)cat((t||same[0])[0]);out.push([t?t[3]:tab])}
+  else{out.push([G.label,function(){goTo(sec,G.subs[0][0]);window.scrollTo(0,0)}]);if(G.subs.length>1)out.push([tab])}}
+ else if(uiMode==='simple'&&simplePage){
+  if(simplePage==='all')out.push(all);else if(simplePage==='ask')out.push(['Requests']);
+  else if(simplePage.indexOf('c:')===0&&catOf(simplePage.slice(2)))cat(simplePage.slice(2));
+  else{const r=SIMPLE_ROWS.find(function(x){return x[0]===simplePage});if(r)out.push([r[2]])}}
+ const last=out[out.length-1];out[out.length-1]=[last[0]];return out}
 const topicOpen=function(t){return t[4]==='overview'||can(t[4])};
 const topicId=function(t){return t[0]+'.'+t[1]};
 /** The topic a setting is in, by its name (a search result); none when the whole tab is one topic or it cannot be told. */

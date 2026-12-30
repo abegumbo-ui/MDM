@@ -20,6 +20,7 @@ export const KINDS = [
   ["ai", "AI chats", "AI chat"],
   ["video", "Video and TV", "Video and TV"],
   ["games", "Games", "Game"],
+  ["gambling", "Gambling and casino", "Gambling"],
   ["news", "News", "News"],
   ["shopping", "Shopping", "Shopping"],
   ["music", "Music and audio", "Music and audio"],
@@ -99,6 +100,17 @@ const BASIC_NAME = /^(phone|messages|messaging|contacts|clock|calculator|camera|
 /** A patched app is the app it was made from: "com.reddit.frontpage.morphe", "app.revanced.android.apps.photos". */
 const patchedFrom = (p) => p.replace(/^app\.(?:morphe|revanced|rvx)(?:\.[a-z]+)?\.android\./, "com.google.android.").replace(/\.(?:morphe|revanced|rvx|patched|mod)$/, "");
 
+/**
+ * Casino and betting apps: Google Play files casino games on their own (GAME_CASINO), but sports betting and lotteries among sports or entertainment,
+ * so those are known by their name.
+ */
+const BETTING = /draftkings|fanduel|betmgm|caesars.*(?:casino|sportsbook|palace)|bet365|pokerstars|betrivers|prizepicks|underdog ?(?:fantasy|sports)|espn ?bet|hard ?rock ?bet|bovada|1xbet|betway|william ?hill|paddy ?power|betfair|polymarket|kalshi/i;
+function isGambling(p, l, play) {
+  if (play === "GAME_CASINO" || BETTING.test(p + " " + l)) return true;
+  if (play && !/^(?:GAME|SPORTS|ENTERTAINMENT)/.test(play)) return false; // a book about poker, a bank with a lottery page
+  return /\b(?:casinos?|sportsbook|blackjack|roulette|poker|betting|lottery|lotto|jackpots?)\b/i.test(l) || (play.startsWith("GAME") && /\bslots?\b/i.test(l));
+}
+
 let named = null;
 function kindByName(p) {
   if (!named) {
@@ -127,6 +139,7 @@ export function kindOf(app) {
   if (p === ANDROID_AUTO) return "builtin"; // the car: it only shows apps that are open on the phone anyway
   const known = kindByName(p);
   if (known) return known;
+  if (isGambling(p, l, play)) return "gambling";
   if (/youtube.*music/i.test(p)) return "music"; // patched ones have a name of their own
   if (/youtube/i.test(p)) return "video";
   if (p.startsWith("org.chromium.webapk.")) return "browsers"; // a website put on the home screen: the browser runs it
@@ -279,6 +292,8 @@ const clone = (v) => JSON.parse(JSON.stringify(v));
 const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
 const wanted = (v) => (v && typeof v === "object" && !Array.isArray(v) ? v : {});
 /** Which of these ids are closed: what was asked for, or else what the plan does. */
+/** Is this kind closed? Gambling is, too, as long as games are. */
+const kindShut = (list, k) => list.includes(k) || (k === "gambling" && list.includes("games"));
 const shutOf = (ids, byPlan, want) => ids.filter((k) => (want[k] === "open" || want[k] === "close" ? want[k] === "close" : byPlan.includes(k)));
 
 /** {id, at, look: "hide" (closed apps lose their icon) | "page" (the icon stays and shows our block page)} or null. */
@@ -386,7 +401,7 @@ export function planPreview(before, packages, req, opts = {}) {
   return {
     id: plan.id, name: plan.name, text: plan.text, only: !!plan.only, noInternet: !!plan.set.internetOnlyApps, look: next.phonePlan.look, kindsKnown: kindsKnown(packages), apps, also,
     own: Object.keys(next.apps).filter((p) => !(p in wanted(req.apps))).length,
-    kinds: KINDS.map((k) => ({ id: k[0], name: k[1], n: count[k[0]] || 0, closed: next.blockAppGroups.includes(k[0]), byPlan: plan.closed.includes(k[0]) })),
+    kinds: KINDS.map((k) => ({ id: k[0], name: k[1], n: count[k[0]] || 0, closed: kindShut(next.blockAppGroups, k[0]), byPlan: kindShut(plan.closed, k[0]) })),
     sites: plan.set.filterKinds ? SITE_KINDS.map((s) => ({ id: s[0], name: s[1], closed: next.filterKinds.includes(s[0]), byPlan: plan.set.filterKinds.includes(s[0]) })) : null,
   };
 }
@@ -397,8 +412,8 @@ export function planInfo(cfg, packages, rules) {
   if (!plan) return null;
   const apps = planApps(cfg, packages, rules), known = kindsKnown(packages), n = (s) => apps.filter((a) => a.state === s).length, changes = [];
   for (const k of KIND_IDS) {
-    const shut = cfg.blockAppGroups.includes(k);
-    if (shut !== plan.closed.includes(k)) changes.push({ k: "kind:" + k, text: KIND_NAME[k] + ": " + shutOpen(shut) });
+    const shut = kindShut(cfg.blockAppGroups, k);
+    if (shut !== kindShut(plan.closed, k) && !(k === "gambling" && cfg.blockAppGroups.includes("games") !== plan.closed.includes("games"))) changes.push({ k: "kind:" + k, text: KIND_NAME[k] + ": " + shutOpen(shut) });
   }
   if (plan.set.filterKinds && cfg.browserFilter === plan.set.browserFilter) for (const [k, name] of SITE_KINDS) {
     const shut = cfg.filterKinds.includes(k);

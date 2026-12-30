@@ -111,6 +111,7 @@ function appFacts(dv,a){
  else if(mode.mode==='broken')out.push([mode.onTap==='close'?'Closed, stays on for the car':'Locked: our block page','bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
+ else{const g=(c.appHours||[]).find(function(x){return x.apps.indexOf(a.p)>=0});if(g)out.push([g.name+': closed '+clock12(g.from)+' to '+clock12(g.to),''])}
  if((c.networkBlocklist||{})[a.p])out.push(['No internet','bad']);else if((c.filterSkipApps||[]).indexOf(a.p)>=0)out.push(['Not filtered','']);
  return out}
 /** The quick buttons on an app's tile or row. kind: 'allow' | 'block' | 'schedule'. Schedule = its settings open, to choose the days and hours. */

@@ -75,10 +75,10 @@ function simpleAppsPage(box,d){
   const names=((state&&state.appKinds)||[]).concat([['basic','Parts of the phone'],['builtin','Came with the phone'],['','Not on any list']]);
   for(const k of names){
    const mine=apps.filter(function(a){return (a.kind||'')===k[0]});if(!mine.length)continue;
-   const shut=(c.blockAppGroups||[]).indexOf(k[0])>=0,n=mine.filter(function(a){return appShut(d,a.p)}).length,real=['basic','builtin',''].indexOf(k[0])<0;
+   const withGames=k[0]==='gambling'&&(c.blockAppGroups||[]).indexOf('games')>=0,shut=withGames||(c.blockAppGroups||[]).indexOf(k[0])>=0,n=mine.filter(function(a){return appShut(d,a.p)}).length,real=['basic','builtin',''].indexOf(k[0])<0;
    const det=h('details',{class:'trule kindbox',open:open['sk-'+k[0]]?'':null});det.ontoggle=function(){open['sk-'+k[0]]=det.open};
    const icons=h('span',{class:'kicons'});for(const a of mine.slice(0,4))icons.append(appIconEl(a,26));
-   const s=real?sw(!shut,function(on){const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+(k[0]==='ai'?aiSitesToo(c,!on):'')+' The phone picks it up '+pickup()+'.')}):null;
+   const s=real?sw(!shut,function(on){if(withGames){snack(GAMBLING_TOO,1);render();return}const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+(k[0]==='ai'?aiSitesToo(c,!on):'')+' The phone picks it up '+pickup()+'.')}):null;
    if(s)s.onclick=function(e){e.stopPropagation()};
    det.append(h('summary',null,icons,h('span',{class:'grow'},h('span',{class:'ct'},k[1]),h('span',{class:'mute'},mine.length+(mine.length===1?' app':' apps')+(n?', '+n+' closed':'')+(real?shut?' · all closed, new ones too':'':''))),s,h('span',{class:'chev'},'›')));
    const l=h('div',{class:'tbody'});for(const a of mine)l.append(simpleAppLine(d,a));det.append(l);lists.append(det)}}
@@ -180,7 +180,7 @@ const SIMPLE_ROWS=[
  ['web','globe','Websites','browser',function(d){return wordOf(SIMPLE_WEB,simpleWebNow(d.config),'No filter')},simpleWebPage,'Which websites open?'],
  ['pics','image','Pictures','browser',function(d){return wordOf(SIMPLE_PICS,simplePicsNow(d.config),picturesLine(d.config))},simplePicsPage,'What shows on web pages?'],
  ['yt','play','YouTube','youtube',function(d){return wordOf(SIMPLE_YT,simpleYtNow(d.config),'')},simpleYtPage,'What plays?'],
- ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',st.kindHours?'Some apps closed '+clock12(st.kindHours.from)+' to '+clock12(st.kindHours.to):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
+ ['time','clock','Time','time',function(d){const st=d.config.screenTime||{};return [st.bedtime?'Closed '+bedText(st.bedtime):'',(d.config.appHours||[]).length?d.config.appHours.map(function(g){return g.name+' closed '+clock12(g.from)+' to '+clock12(g.to)}).join(', '):'',st.kindHours?'Some apps closed '+clock12(st.kindHours.from)+' to '+clock12(st.kindHours.to):'',st.dailyLimit?fmtMin(st.dailyLimit)+' a day':''].filter(Boolean).join(' · ')||'Any time'},simpleTimePage,'When does the phone work?']];
 /** What they asked for, in a word each: the app or the site. */
 function simpleAsks(d){return (d.appRequests||[]).map(function(r){return r.label||r.l||r.p||r.pkg||'An app'}).concat((d.siteRequests||[]).map(function(r){return String(r.url||'').replace(/^https?:\/\/(www\.)?/,'').replace(/\/.*$/,'')||'A website'}))}
 /** How long the phone was used today and on what, and the buttons for right now. */

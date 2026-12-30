@@ -48,7 +48,7 @@ function assistantStatus(d,q){
 /** The phone's waiting requests, oldest first, as the assistant reads them. */
 function assistantRequests(d){
  const out=[];
- for(const r of d.appRequests||[])out.push({kind:r.kind,pkg:r.pkg,label:r.label+(r.kind==='fileapp'?' (not from an app store) going online':''),key:'a:'+r.key,rkey:r.key,at:r.at,minutes:r.minutes,note:r.note});
+ for(const r of d.appRequests||[])out.push({kind:r.kind,pkg:r.pkg,label:r.label+(r.kind==='fileapp'?' (not from an app store) going online':''),key:'a:'+r.key,rkey:r.key,group:r.group,at:r.at,minutes:r.minutes,note:r.note});
  for(const r of d.siteRequests||[]){let host='';try{host=new URL(r.url).hostname.replace(/^www\./,'')}catch(e){}out.push({kind:'site',host:host,url:r.url,key:'s:'+r.url,at:r.at,minutes:r.minutes,note:r.note,abe:r.abe||null})}
  return out.sort(function(a,b){return (a.at||0)-(b.at||0)})}
 /** Undo: puts back only what this change touched, so anything changed by hand since then stays. */
@@ -92,13 +92,15 @@ async function runAssistant(d,actions){
    // The same as the buttons on the request's card: allowed (for a while: blocked again by itself after), then answered.
    const q=a.req,mins=Math.max(1,Math.ceil((a.secs||0)/60));
    if(a.answer==='yes'){
-    if(q.kind==='app'){c.apps=c.apps||{};c.apps[q.pkg]=a.secs?{mode:'allow',label:q.label||q.pkg,until:Date.now()+a.secs*1000}:{mode:'allow',label:q.label||q.pkg};if(!a.secs)ytLetThrough(d,q.pkg);save=true}
+    if(q.kind==='app'&&q.group){c.appHoursMore=Object.assign({},c.appHoursMore,{[q.group]:groupMoreUntil(d,q.group,a.secs?mins:q.minutes||15)});save=true}
+    else if(q.kind==='app'){c.apps=c.apps||{};c.apps[q.pkg]=a.secs?{mode:'allow',label:q.label||q.pkg,until:Date.now()+a.secs*1000}:{mode:'allow',label:q.label||q.pkg};if(!a.secs)ytLetThrough(d,q.pkg);save=true}
     else if(q.kind==='site'&&q.host){const strip=function(list){return (list||[]).filter(function(x){x=String(x&&x.host||x);return x!==q.host})};c.dnsBlocklist=strip(c.dnsBlocklist);c.dnsAllowTimed=strip(c.dnsAllowTimed);c.dnsAllowlist=strip(c.dnsAllowlist);
      if(a.secs)c.dnsAllowTimed.push({host:q.host,until:Date.now()+a.secs*1000});else c.dnsAllowlist.push(q.host);save=true}
     else if(q.kind==='store')await call('POST','/api/devices/'+d.id+'/command',{type:'openStore',args:{minutes:a.secs?mins:0}});
     else if(q.kind==='time')await call('POST','/api/devices/'+d.id+'/command',{type:'addTime',args:{minutes:mins}})}
    if(q.kind==='site')await call('DELETE','/api/devices/'+d.id+'/site-requests?url='+encodeURIComponent(q.url)+'&answer='+a.answer);
    else await call('DELETE','/api/devices/'+d.id+'/app-requests?key='+encodeURIComponent(q.rkey)+'&answer='+a.answer+(a.answer==='yes'&&a.secs&&(q.kind==='time'||q.kind==='store')?'&minutes='+mins:''))}
+  else if(a.type==='hoursMore'){c.appHoursMore=Object.assign({},c.appHoursMore,{[a.id]:groupMoreUntil(d,a.id,a.minutes)});save=true}
   else if(a.type==='plan'){c.plans=(c.plans||[]).concat([a.plan]);save=true}
   else if(a.type==='removePlans'){c.plans=(c.plans||[]).filter(function(p){return a.ids.indexOf(p.id)<0});save=true}}
  if(save)await saveConfigFor(d,'Saved. The phone gets it '+pickup()+'.');
@@ -115,6 +117,8 @@ function abeDescribe(a){
  if(a.type==='dailyLimit')return a.minutes?'Screen time: '+fmtMin(a.minutes)+' a day':'No daily screen-time limit';
  if(a.type==='bedtime')return a.schedule?'Bedtime '+a.schedule.from+' to '+a.schedule.to:'Bedtime off';
  if(a.type==='site')return (a.host||a.url||'Site')+' '+(a.allow===false||a.mode==='block'?'blocked':'allowed');
+ if(a.type==='hoursMore')return a.name+': '+fmtMin(a.minutes)+' more tonight';
+ if(a.type==='config'&&a.patch&&a.patch.appHours)return 'App groups: '+(a.patch.appHours.map(function(g){return g.name+', closed '+clock12(g.from)+' to '+clock12(g.to)}).join('; ')||'none');
  if(a.type==='plan')return 'Planned: '+(a.plan&&a.plan.label||'a plan');
  if(a.type==='removePlans')return 'Plan cancelled';
  if(a.type==='answerRequest')return 'Request answered: '+(a.answer==='yes'?'yes':'no');

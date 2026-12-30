@@ -1,6 +1,6 @@
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
@@ -2098,7 +2098,7 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 const filterFor = (env, config) => ({ youtubeKinds: closedVideoKinds(config), askOff: config.blockAppeal === false ? "-" : noAskOf(config).sites.join(), tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", pictureRemove: config.pictureRemove || "nudity", pictureChipOff: !!config.pictureChipOff, coverWhole: !!config.coverWhole, blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
 /** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
 const rulesOpts = (d) => ({
-  known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
+  tz: d.info ? d.info.tz : undefined, known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
   heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
 });
 
@@ -2365,6 +2365,7 @@ async function agentApi(request, env, url, ctx) {
       d.results = [...(d.results || []), ...body.results.slice(0, 20).map((r) => ({ ...r, at: now }))].slice(-30);
       dirty = true;
     }
+    const hoursNow = {}; // more time a group of apps got by itself during this check-in (kept the same way)
     const abeApprovedNow = []; // pages Abe approved during this check-in (kept even if the dashboard saved meanwhile)
     let { cfg: config, seeded } = await configOf(env, d);
     if (seeded) dirty = true;
@@ -2846,6 +2847,25 @@ async function agentApi(request, env, url, ctx) {
           if (at < 0 || ((existing[at].minutes || 0) === (mins || 0) && (existing[at].note || "") === note)) continue;
           existing.splice(at, 1);
         }
+        // Closed by the hours of its group: what they get is the minutes of that group, for the whole group.
+        const grp = kind === "app" ? groupOf(config, r.pkg, now, d.info && d.info.tz) : null;
+        if (grp) {
+          if (!grp.ask) continue;
+          const label = String(r.label || r.pkg).slice(0, 80);
+          if (grp.auto && !grp.given && !hoursNow[grp.id]) {
+            const until = groupUntil(config, grp.id, grp.ask, now, d.info && d.info.tz);
+            hoursNow[grp.id] = until;
+            d.config = { ...d.config, appHoursMore: { ...(d.config.appHoursMore || {}), [grp.id]: until } };
+            noteAnswer(d, label, true, now, { until });
+            toAlert.push({ kind: "requests", text: `${grp.name}: ${grp.ask} more minutes tonight, given by itself (asked for ${label})` });
+            dirty = true;
+            continue;
+          }
+          if (hoursNow[grp.id]) continue; // the same check-in: the group is open already
+          keys.add(reqKey);
+          add({ key: reqKey, kind, pkg: r.pkg, label, at: now, minutes: grp.ask, group: grp.id, groupName: grp.name, ...why });
+          continue;
+        }
         keys.add(reqKey);
         add(kind === "store" && PKG_RE.test(r.pkg || "") ? { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...(r.update === true ? { update: true } : {}), ...why } : kind !== "app" ? { key: reqKey, kind, at: now, ...(mins ? { minutes: mins } : {}), ...why } : { key: reqKey, kind, pkg: r.pkg, label: String(r.label || r.pkg).slice(0, 80), at: now, ...(mins ? { minutes: mins } : {}), ...why });
       }
@@ -2905,9 +2925,10 @@ async function agentApi(request, env, url, ctx) {
       const latest = await getJSON(env, key, null);
       if (latest) mergeDashboardChanges(d, latest, atStart);
       for (const a of abeApprovedNow) { d.config.sites = d.config.sites || {}; if (!d.config.sites[a.key]) d.config.sites[a.key] = a.entry; }
+      if (Object.keys(hoursNow).length) d.config = { ...d.config, appHoursMore: { ...(d.config.appHoursMore || {}), ...hoursNow } };
       await putJSON(env, key, d);
     }
-    if (abeApprovedNow.length) config = normalizeConfig(d.config);
+    if (abeApprovedNow.length || Object.keys(hoursNow).length) config = normalizeConfig(d.config);
     if (toAlert.length) {
       const a = await getAlerts(env);
       const told = toAlert.filter((x) => x.kind === "sos" || a[x.kind]), lines = told.map((x) => x.text); // a call for help always goes out

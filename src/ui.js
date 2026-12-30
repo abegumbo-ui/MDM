@@ -364,7 +364,7 @@ function setCrumbs(parts){
  const c=document.getElementById('crumbs');c.textContent='';
  parts.forEach(function(p,i){
   if(i)c.append(h('span',{class:'sep'},'/'));
-  if(p[1]){const a=h('a',null,p[0]);a.onclick=function(){location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
+  if(p[1]){const a=h('a',{href:typeof p[1]==='string'?'#'+p[1]:'#devices'},p[0]);a.onclick=function(e){if(e&&e.preventDefault)e.preventDefault();if(typeof p[1]==='function')p[1]();else location.hash=p[1]};c.append(a)}else c.append(h('b',null,p[0]))})}
 function pageHead(m,title,sub){m.append(h('div',{class:'pagehead'},h('div',{class:'grow'},h('h1',null,title),sub?h('div',{class:'sub'},sub):null)))}
 function render(){renderPage();renderTabbar();keepTabsInView();switchTexts(document);abeFab()}
 /** "Computer view" (More, on a phone): the page laid out as wide as on a computer and shrunk to fit. Remembered in this browser. */
@@ -504,7 +504,7 @@ function renderPage(){
  const m=document.getElementById('main');m.textContent='';
  const who=document.getElementById('who');if(who&&state&&state.session)who.textContent=state.session.helper?state.session.helper+(state.session.viewOnly?' (view only)':''):'';
  if(inApp&&who){who.textContent='';who.append(h('button',{class:'btn tonal',style:'padding:6px 14px',onclick:function(){if(window.LockGuardApp)window.LockGuardApp.close();else location.href='/logout'}},'Close'))}
- if(tab==='devices'&&openId){const d=devices.find(function(x){return x.id===openId});if(d){setCrumbs([['Devices','devices'],[d.name]]);renderDeviceDetail(m,d);return}openId=null}
+ if(tab==='devices'&&openId){const d=devices.find(function(x){return x.id===openId});if(d){renderDeviceDetail(m,d);setCrumbs(deviceCrumbs(d));return}openId=null}
  if(tab==='devices'&&openBrowserId){const b=browsers.find(function(x){return x.id===openBrowserId});if(b){setCrumbs([['Devices','devices'],[b.name]]);renderBrowserDetail(m,b);return}openBrowserId=null}
  if(tab==='devices'&&openWinId){const w=windevices.find(function(x){return x.id===openWinId});if(w){setCrumbs([['Devices','devices'],[w.name]]);renderWinDetail(m,w);return}openWinId=null}
  if(tab==='server'){setCrumbs([['Devices','devices'],['Server']]);pageHead(m,'Server','The computer that runs this dashboard');renderServer(m);return}

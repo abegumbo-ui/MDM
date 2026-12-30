@@ -949,7 +949,7 @@ export function timeConflicts(cfg) {
 export function hasTimeRules(cfg) {
   const s = (cfg && cfg.screenTime) || {};
   return !!((s.today && s.today.limit) || s.dailyLimit || s.weekendLimit || s.dayLimits || s.bedtime || s.schoolTime || s.kindHours || Object.keys(s.appLimits || {}).length || Object.keys(s.appDayLimits || {}).length ||
-    (s.groups || []).length || Object.keys(s.siteLimits || {}).length || (cfg && cfg.modeNow) || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
+    (s.groups || []).length || ((cfg && cfg.appHours) || []).length || Object.keys(s.siteLimits || {}).length || (cfg && cfg.modeNow) || Object.values((cfg && cfg.apps) || {}).some((a) => a && a.schedule));
 }
 
 // Whole groups of apps that can be blocked with one switch, like other parental-control apps offer.
@@ -1288,6 +1288,54 @@ export function rememberBack(before, next) {
   return next;
 }
 
+/**
+ * Groups of apps that close together every night: [{id, name, apps, from, to, ask, auto}]. Closed from, open again at. ask: how many minutes more they may
+ * ask for (0: they can't ask); auto: the first time each night they get it by itself. An app is in one group only.
+ */
+export function normalizeAppHours(v) {
+  const out = [], ids = new Set(), taken = new Set();
+  for (const g of Array.isArray(v) ? v : []) {
+    if (!g || !/^[a-z0-9]{2,20}$/.test(g.id) || ids.has(g.id) || !HHMM.test(g.from) || !HHMM.test(g.to) || g.from === g.to) continue;
+    const apps = pkgList(g.apps, 100).filter((p) => !taken.has(p));
+    if (!apps.length) continue;
+    ids.add(g.id);
+    for (const p of apps) taken.add(p);
+    const ask = Number.isInteger(g.ask) ? Math.min(Math.max(g.ask, 0), 120) : 15;
+    out.push({ id: g.id, name: String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1), apps, from: g.from, to: g.to, ask, auto: !!ask && g.auto === true });
+    if (out.length >= 20) break;
+  }
+  return out;
+}
+
+/** Until when each group stays open past its hours tonight: {id: ms}. */
+export function normalizeAppHoursMore(v, groups, now = Date.now()) {
+  const out = {};
+  for (const g of groups) { const t = Math.floor(Number(v && v[g.id])); if (t > now - 2 * 86400000 && t < now + 2 * 86400000) out[g.id] = t; }
+  return out;
+}
+
+/** The closed stretch of a group around this moment, by the phone's own clock (tz = its offset from UTC in minutes): {closed, start} (start: when it began last, or begins next when it is open now). */
+export function groupNight(g, now, tz) {
+  const min = Math.floor(now / 60000) + (Number(tz) || 0), m = ((min % 1440) + 1440) % 1440, f = MIN_OF(g.from), len = (MIN_OF(g.to) - f + 1440) % 1440, since = (m - f + 1440) % 1440, closed = since < len;
+  return { closed, start: Math.floor(now / 60000) * 60000 - since * 60000 + (closed ? 0 : 86400000) };
+}
+
+/** The moment this group closes again when it gets some more minutes: from now when it is closed, from its own closing time when it is still open. */
+export function groupUntil(cfg, id, minutes, now, tz) {
+  const g = (cfg.appHours || []).find((x) => x.id === id);
+  if (!g) return 0;
+  const n = groupNight(g, now, tz), had = (cfg.appHoursMore || {})[id] || 0;
+  return Math.max(n.closed ? now : n.start, had > now ? had : 0) + minutes * 60000;
+}
+
+/** The group that keeps this app closed right now, and whether it already got more time tonight; or null. */
+export function groupOf(cfg, pkg, now, tz) {
+  const g = (cfg.appHours || []).find((x) => x.apps.includes(pkg)), a = (cfg.apps || {})[pkg] || {};
+  if (!g || a.schedule || a.mode === "block" || a.mode === "broken") return null;
+  const n = groupNight(g, now, tz);
+  return n.closed ? { ...g, given: ((cfg.appHoursMore || {})[g.id] || 0) > n.start } : null;
+}
+
 export function normalizeConfig(input) {
   const c = input || {};
   const frpAccounts = normalizeFrpAccounts(c.frpAccounts);
@@ -1381,6 +1429,8 @@ export function normalizeConfig(input) {
     pictureLevelApps: normalizePictureLevelApps(c.pictureLevelApps),
     // Websites with an icon of their own on the phone: [{id, url, name, at}] (at: when it was last asked for, so it is put on again).
     siteApps: normalizeSiteApps(c.siteApps),
+    appHours: normalizeAppHours(c.appHours),
+    appHoursMore: normalizeAppHoursMore(c.appHoursMore, normalizeAppHours(c.appHours)),
     siteSchedules: normalizeSiteSchedules(c.siteSchedules),
     appSiteBlocks: normalizeAppSiteBlocks(c.appSiteBlocks),
     chores: normalizeChores(c.chores),
@@ -1812,14 +1862,15 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const storeOk = new Set([...(Array.isArray(opts.storeApps) ? opts.storeApps : []), ...((cfg.store && cfg.store.allowApps) || [])]);
   // What kind of app each one is (plans.js). With a plan, the kinds decide; the basic parts of a phone, and parts of it nobody knows, are left alone,
   // and so are the apps of a kind the parent opened in a plan of chosen apps.
-  const kinds = opts.kinds || {}, plan = cfg.phonePlan ? planOf(cfg.phonePlan.id) : null;
-  const leftAlone = (pkg) => !!plan && !!kinds[pkg] && !cfg.blockAppGroups.includes(kinds[pkg]);
+  // Closed games close gambling with them: casino games were games before they had a kind of their own.
+  const kinds = opts.kinds || {}, shutKind = (k) => cfg.blockAppGroups.includes(k) || (k === "gambling" && cfg.blockAppGroups.includes("games")), plan = cfg.phonePlan ? planOf(cfg.phonePlan.id) : null;
+  const leftAlone = (pkg) => !!plan && !!kinds[pkg] && !shutKind(kinds[pkg]);
   // A basic part that came with the phone (camera, clock, messages) never waits as a "new app": it only looks new when Android shows it again, after
   // an update for example. One that was installed under such a name does wait, like every other app.
   const cameWith = new Set(Array.isArray(opts.system) ? opts.system : []);
   const basicPart = (pkg) => kinds[pkg] === "basic" && cameWith.has(pkg);
   const groupBlocked = {
-    has: (pkg) => (plan && pkg in kinds ? cfg.blockAppGroups.includes(kinds[pkg])
+    has: (pkg) => ((plan && pkg in kinds) || kinds[pkg] === "gambling" ? shutKind(kinds[pkg])
       : cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg]) || (!Object.prototype.hasOwnProperty.call(APP_GROUPS, g) && kinds[pkg] === g))),
   };
   for (const pkg of reportedPackages) {
@@ -1865,9 +1916,25 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   for (const [pkg, a] of Object.entries(apps)) if (a.schedule) schedules[pkg] = a.schedule;
   // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own keeps those, a closed one
   // stays closed, and "stay" is left open. Allow only says that it opens at all. New apps of the kind are in it by themselves.
+  // A group of apps the parent made comes first. More time tonight only moves the moment it closes, so the phone keeps to it offline too.
+  const EVERY = [0, 1, 2, 3, 4, 5, 6], grouped = new Set(), askMinutes = {}, noAskApps = [];
+  for (const g of cfg.appHours || []) {
+    const more = (cfg.appHoursMore || {})[g.id] || 0;
+    let to = g.from;
+    if (more > now) {
+      const m = Math.ceil(more / 60000) + (Number(opts.tz) || 0), at = ((m % 1440) + 1440) % 1440;
+      to = Number.isFinite(opts.tz) && groupNight(g, more - 1, opts.tz).closed ? String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0") : "";
+    }
+    for (const pkg of g.apps) {
+      if (isProtected(pkg) || schedules[pkg] || hide.has(pkg) || crash.has(pkg)) continue;
+      grouped.add(pkg);
+      if (g.ask) askMinutes[pkg] = g.ask; else noAskApps.push(pkg);
+      if (to && to !== g.to && !appsUntil[pkg]) schedules[pkg] = { days: EVERY, from: g.to, to };
+    }
+  }
   const night = cfg.screenTime && cfg.screenTime.kindHours;
   if (night) for (const pkg of reportedPackages) {
-    if (night.kinds.includes(kinds[pkg]) && !isProtected(pkg) && !schedules[pkg] && !hide.has(pkg) && !crash.has(pkg) && !(night.stay || []).includes(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
+    if ((night.kinds.includes(kinds[pkg]) || (kinds[pkg] === "gambling" && night.kinds.includes("games"))) && !grouped.has(pkg) && !appsUntil[pkg] && !isProtected(pkg) && !schedules[pkg] && !hide.has(pkg) && !crash.has(pkg) && !(night.stay || []).includes(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
   }
   // With approval mode on, the phone also gets the approved baseline so it can hold a new app
   // right away, even when it has no connection to the dashboard.
@@ -1889,7 +1956,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.crashPlain = []; // apps that showed only Android's box: none any more (phones on an older build still read it)
   // Closed apps of a kind that can't be asked for, and the kinds of websites.
   const noAsk = noAskOf(cfg);
-  out.askOff = { apps: [...hide, ...crash].filter((p) => kinds[p] && noAsk.apps.includes(kinds[p])), sites: noAsk.sites };
+  out.askOff = { apps: [...hide, ...crash].filter((p) => kinds[p] && noAsk.apps.includes(kinds[p])).concat(noAskApps), sites: noAsk.sites };
+  if (Object.keys(askMinutes).length) out.askMinutes = askMinutes; // closed by its group's hours: this many minutes is what they can ask for
   if (crashClose.size) out.crashClose = [...crashClose];
   out.userMenu = cfg.userMenu;
   out.screenTime = cfg.screenTime;
@@ -2115,6 +2183,8 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
     lines.push("Websites blocked in single apps: " + (Object.entries(after.appSiteBlocks || {}).map(([p, l]) => p + " (" + l.length + ")").join(", ") || "none"));
+  if (JSON.stringify(before.appHours || []) !== JSON.stringify(after.appHours || [])) lines.push("App groups: " + ((after.appHours || []).map((g) => g.name + " (" + g.apps.length + " apps) closed " + SAY_TIME(g.from) + " to " + SAY_TIME(g.to)).join(", ") || "none"));
+  for (const g of after.appHours || []) if (((after.appHoursMore || {})[g.id] || 0) > ((before.appHoursMore || {})[g.id] || 0)) lines.push(g.name + ": more time tonight");
   if (JSON.stringify(before.siteApps || []) !== JSON.stringify(after.siteApps || [])) lines.push("Websites as apps: " + ((after.siteApps || []).map((s) => s.name).join(", ") || "none"));
   if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));
   if ((before.pictureLevel || "normal") !== (after.pictureLevel || "normal") || JSON.stringify(before.pictureLevelApps || {}) !== JSON.stringify(after.pictureLevelApps || {}))

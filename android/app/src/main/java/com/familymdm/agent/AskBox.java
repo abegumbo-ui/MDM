@@ -61,8 +61,11 @@ final class AskBox extends LinearLayout {
         head(icon, (canAsk ? "Ask for " : "Open ") + label);
         if (canAsk) {
             final EditText why = why();
-            final int[] minutes = {60};
-            Ui.add(this, Requests.chips(a, LABELS, MINUTES, minutes), 14);
+            // Closed by the hours of its group: the parent chose how many minutes more they can ask for.
+            JSONObject own = DayView.policy(a).optJSONObject("askMinutes");
+            final int more = own == null || !Protection.scheduleLocked(a, pkg) ? 0 : own.optInt(pkg, 0);
+            final int[] minutes = {more > 0 ? more : 60};
+            Ui.add(this, more > 0 ? Requests.chips(a, new String[]{more + " more min"}, new int[]{more}, minutes) : Requests.chips(a, LABELS, MINUTES, minutes), 14);
             send("Send", () -> {
                 int m = Requests.minutesOf(minutes[0]);
                 MyAppsActivity.request(a, pkg, label, m, why.getText().toString().trim());

@@ -10,6 +10,8 @@
 //          | {type:"plan", plan} | {type:"removePlans", ids}
 // Everything is inside the one function, so the browser gets it as it is (ASSISTANT_JS).
 
+import { abeGroups } from "./abe-groups.js";
+
 export function assistantReply(input0, ctx0) {
   // ---- Abe's outer layer: reads what kind of message it is, checks the phone's real state and the plans already
   // there, then answers. abeCore (below) does the understanding of one request.
@@ -33,6 +35,8 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // ---- What apps there are, and groups of apps that close together (abe-groups.js) ----
+  { const r = abeGroups(textO, ctxO); if (r) return r; }
   // "Keep the icon, just they can't open it" right after an app was blocked or hidden: that app "looks broken".
   {
     const g = textO.toLowerCase().replace(/[’']/g, "'");
@@ -4493,4 +4497,4 @@ export function assistantReply(input0, ctx0) {
 }
 
 /** The browser's copy (inside the dashboard page). */
-export const ASSISTANT_JS = assistantReply.toString();
+export const ASSISTANT_JS = assistantReply.toString() + "\n" + abeGroups.toString();

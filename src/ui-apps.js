@@ -16,7 +16,7 @@ function allApps(dv){
  const seen=new Map();
  for(const a of dv.packages){
   if(a.p===SELF_PACKAGE)continue;
-  const o=seen.get(a.p)||{p:a.p,l:a.l,s:a.s,prot:a.protected,hiddenOn:0,c:a.c,k:a.k,i:a.i};if(a.h)o.hiddenOn++;seen.set(a.p,o)}
+  const o=seen.get(a.p)||{p:a.p,l:a.l,s:a.s,prot:a.protected,hiddenOn:0,c:a.c,k:a.k,i:a.i,kind:a.kind};if(a.h)o.hiddenOn++;seen.set(a.p,o)}
  for(const p in dv.config.apps)if(p!==SELF_PACKAGE&&!seen.has(p))seen.set(p,{p:p,l:dv.config.apps[p].label||p,s:false,prot:false,hiddenOn:0});
  // Allowed apps first (what you actually came here to check), then everything else alphabetically.
  return [...seen.values()].sort(function(a,b){

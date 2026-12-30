@@ -3,6 +3,7 @@
  * request. The answer goes the same way as a press on the dashboard (same checks, same history); it is good for that request alone, for a day.
  */
 import { freshRequests } from "./requests.js";
+import { groupUntil } from "./policy.js";
 
 const DAY = 24 * 3600 * 1000;
 const words = (m) => (m >= 1440 && m % 1440 === 0 ? m / 1440 + (m === 1440 ? " day" : " days") : m >= 60 ? Math.floor(m / 60) + " h" + (m % 60 ? " " + (m % 60) + " min" : "") : m + " min");
@@ -29,6 +30,7 @@ export function quickAnswer(kind, r, full = false, forMin = 0) {
   if (r.kind === "time") return { yes: "Give " + words(m || 15), timed: true, command: "addTime", minutes: m || 15, done: "They get " + words(m || 15) + " more." };
   if (r.kind === "store" && !r.pkg) return { yes: "Open " + words(m || 60), timed: true, command: "openStore", minutes: m || 60, done: "The Play Store opens for " + words(m || 60) + "." };
   if (r.kind === "chore" && r.minutes) return { yes: "Give " + words(r.minutes), command: "addTime", minutes: r.minutes, done: "They get " + words(r.minutes) + " more." };
+  if (r.kind === "app" && r.group) return { yes: "Give " + words(m || 15), timed: true, group: r.group, minutes: m || 15, done: (r.groupName || "The group") + " is open for " + words(m || 15) + " more." };
   if (r.kind === "app" && r.pkg && !/youtube/i.test(r.pkg)) return { yes: m ? "Allow " + words(m) : "Allow", timed: true, app: true, minutes: m, done: (r.label || r.pkg) + " is allowed" + (m ? " for " + words(m) : "") + "." };
   return null;
 }
@@ -73,13 +75,13 @@ export async function answerRequest(env, { dev, kind, key, answer, minutes = 0, 
     else {
       const until = q.minutes ? { until: now + q.minutes * 60000 } : {}, c = d.config || {};
       const over = (old, entry) => ({ ...Object.fromEntries(Object.keys(old || {}).map((k) => [k, null])), ...entry }); // in place of what was there
-      const patch = q.app
+      const patch = q.group ? { appHoursMore: { [q.group]: groupUntil(c, q.group, q.minutes, now, d.info && d.info.tz) } } : q.app
         ? { apps: { [r.pkg]: over((c.apps || {})[r.pkg], { mode: "allow", label: r.label || r.pkg, ...until }) } }
         : { sites: { [q.site[0]]: over((c.sites || {})[q.site[0]], { ...q.site[1], ...until }) } };
       res = await api("PUT", base + "/config", { __mergePatch: patch }, person);
     }
     if (!res.ok) return no(res.status, (await res.json().catch(() => ({}))).error || "That did not work. Open the dashboard to answer.");
   }
-  const gone = await api("DELETE", base + (kind === "site" ? "/site-requests?url=" : "/app-requests?key=") + encodeURIComponent(key) + "&answer=" + answer + (yes && q.command ? "&minutes=" + q.minutes : ""), null, person);
+  const gone = await api("DELETE", base + (kind === "site" ? "/site-requests?url=" : "/app-requests?key=") + encodeURIComponent(key) + "&answer=" + answer + (yes && (q.command || q.group) ? "&minutes=" + q.minutes : ""), null, person);
   return gone.ok ? no(200, yes ? q.done : "You said no.") : no(gone.status, "That did not work. Open the dashboard to answer.");
 }

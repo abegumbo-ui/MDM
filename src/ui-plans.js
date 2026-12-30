@@ -201,12 +201,14 @@ function renderAskRules(m,dv){
 
 /* ---------- whole kinds of apps, on the Apps page (with a plan or without) ---------- */
 let kindsMore=false;
+const GAMBLING_TOO='Gambling is closed as long as Games are. Open Games first, then close Gambling by itself.';
 function renderAppGroups(m,dv){
  const c=dv.config,all=state.appKinds||[],shut=new Set(c.blockAppGroups||[]),groups=state.appGroups||{},here={};if(!all.length)return;
  for(const k of all){const g=!dv.plan&&groups[k[0]]; // without a plan, the five oldest kinds go by their list of names and by what the app tells Android
   here[k[0]]=(dv.packages||[]).filter(function(p){return g?g.packages.includes(p.p)||(g.categories||[]).includes(p.c):p.kind===k[0]}).map(function(p){return p.l||p.p})}
  const card=h('div',{class:'card'},h('h2',null,'Kinds of apps'),h('div',{class:'mute',style:'margin-bottom:12px'},'Tap a kind to close or open it. An app you allowed yourself stays open.'));
- card.append(kindChips(all.map(function(k){return {id:k[0],name:k[1],n:here[k[0]].length,closed:shut.has(k[0])}}),kindsMore,function(){kindsMore=true;render()},async function(k){
+ card.append(kindChips(all.map(function(k){return {id:k[0],name:k[1],n:here[k[0]].length,closed:shut.has(k[0])||k[0]==='gambling'&&shut.has('games')}}),kindsMore,function(){kindsMore=true;render()},async function(k){
+  if(k.id==='gambling'&&shut.has('games')){snack(GAMBLING_TOO,1);return}
   if(k.closed)shut.delete(k.id);else shut.add(k.id);
   c.blockAppGroups=all.map(function(y){return y[0]}).filter(function(y){return shut.has(y)});
   const also=k.id==='ai'?aiSitesToo(c,!k.closed):'';
