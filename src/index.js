@@ -3295,7 +3295,7 @@ export default {
     try {
       // The Raspberry Pi and Cloudflare keep each other up to date here (only when REPLICA_SECRET is set; see pi/README.md).
       if (url.pathname.startsWith("/internal/")) return await handleInternal(request, env, url);
-      if (url.pathname.startsWith("/push/")) return await pushIn(request, env, url, (phone) => wakeOnly([phone]));
+      if (url.pathname.startsWith("/webpush/")) return await pushIn(request, env, url, (phone) => wakeOnly([phone]));
       if (url.pathname.startsWith("/agent/")) return await agentApi(request, env, url, ctx);
       if (url.pathname.startsWith("/browser/")) return await browserApi(request, env, url, ctx);
       if (url.pathname.startsWith("/windows/")) return await windowsApi(request, env, url, ctx);

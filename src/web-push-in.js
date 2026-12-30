@@ -37,11 +37,11 @@ async function signedBy(request, key, origin, now) {
   }
 }
 
-/** POST /push/<address>: from a website's server. */
+/** POST /webpush/<address>: from a website's server. */
 export async function pushIn(request, env, url, wake, now = Date.now()) {
   if (env.RUNTIME !== "pi") return answer(404);
   if (request.method !== "POST") return answer(405);
-  const id = url.pathname.slice("/push/".length);
+  const id = url.pathname.slice("/webpush/".length);
   const site = /^[0-9a-f]{48}$/.test(id) ? await read(env, `webpush:${id}`, null) : null;
   if (!site) return answer(410); // the website takes the address off its list
   if (site.key && !(await signedBy(request, site.key, url.origin, now))) return answer(403);
@@ -56,7 +56,7 @@ export async function pushIn(request, env, url, wake, now = Date.now()) {
     await env.STATE.put(`webpushq:${site.phone}`, JSON.stringify([...waiting, message].slice(-MAX_WAITING)), { expirationTtl: LONGEST });
   });
   wake(site.phone);
-  return answer(201, { location: `${url.origin}/push/m/${message.id}`, ttl: String(ttl) });
+  return answer(201, { location: `${url.origin}/webpush/m/${message.id}`, ttl: String(ttl) });
 }
 
 /** POST /agent/webpush, from the phone: a new address, an address it no longer wants, or the messages that wait for it. */
@@ -71,7 +71,7 @@ export async function pushPhone(env, origin, phone, body, now = Date.now()) {
       for (const old of kept.splice(0, Math.max(0, kept.length - MAX_SITES))) await env.STATE.delete(`webpush:${old}`);
       await env.STATE.put(`webpush:${id}`, JSON.stringify({ phone, key }));
       await env.STATE.put(`webpushs:${phone}`, JSON.stringify(kept));
-      return { id, endpoint: `${origin}/push/${id}` };
+      return { id, endpoint: `${origin}/webpush/${id}` };
     }
     if (body.op === "end") {
       if (!mine.includes(body.id)) return { ok: true };

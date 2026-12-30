@@ -44,7 +44,7 @@ test("nobody else can send to the address", async () => {
   assert.equal((await send(env, endpoint, (await other.sign(good)).replace(other.key, site.key))).status, 403);
   assert.equal((await send(env, endpoint, await site.sign({ ...good, aud: "https://else.example" }))).status, 403);
   assert.equal((await send(env, endpoint, await site.sign({ ...good, exp: 1000 }))).status, 403);
-  assert.equal((await send(env, HERE + "/push/" + "0".repeat(48), await site.sign(good))).status, 410);
+  assert.equal((await send(env, HERE + "/webpush/" + "0".repeat(48), await site.sign(good))).status, 410);
   assert.equal((await pushPhone(env, HERE, "a", { op: "take" })).messages.length, 0);
 });
 
