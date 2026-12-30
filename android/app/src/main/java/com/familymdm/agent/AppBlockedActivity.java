@@ -224,6 +224,7 @@ public class AppBlockedActivity extends Screen {
         super.onResume();
         String pkg = getIntent().getStringExtra("pkg");
         look.removeCallbacks(watch);
+        if (pkg != null && ask != null && AskRules.app(this, pkg)) paintAsk(pkg); // answered since this page was left open: they can ask again
         if (pkg != null && closedNow(pkg)) look.postDelayed(watch, 1500); // closed for another reason: nothing to wait for here
     }
 
