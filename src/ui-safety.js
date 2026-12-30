@@ -99,6 +99,8 @@ function shutAnyway(d,k){
  if(k==='oemUnlockDisabled')return !!r.debuggingDisabled;
  if(k==='networkResetDisabled')return !!r.vpnConfigDisabled;
  return openByPlan(d,k)}
+/** Said instead of a warning: on that plan it is meant to be so, and it is no lock that is missing. */
+const INSTALLS_OK='They can install any app they want, also from outside the Play Store. That is how this plan works.';
 /** Left open by the plan itself: "Only adult sites blocked" lets them install app files. Not a hole to warn about, but not closed either. */
 function openByPlan(d,k){return k==='installUnknownSourcesDisabled'&&!!d.plan&&d.plan.id==='porn'&&!((d.config||{}).restrictions||{})[k]}
 /** The ways that are open: [the ones to tell about, the ones the parent left open on purpose]. */
@@ -114,7 +116,7 @@ function renderProtection(m,d){
  const i=d.info||{},r=(d.config||{}).restrictions||{};
  const parts=[['LockGuard is the phone\'s manager',i.deviceOwner===true],['Accessibility is on',i.accessibility===true],['It can switch accessibility back on by itself',i.secureSettings===true],['Usage access is on',i.usageAccess===true],['The website filter is running',i.filterRunning===true],['Battery saver leaves LockGuard alone',i.batteryUnrestricted===true],['The phone has a screen lock',i.screenLock===true],['An administrator code is set',!!d.masterSet]];
  const ways=openWays(d),openLocks=ways[0],isOpen=function(k){return ways[0].concat(ways[1]).some(function(x){return x[0]===k})};
- const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.map(function(x){return !openLocks.some(function(y){return y[0]===x[0]})}));
+ const all=parts.map(function(p){return p[1]}).concat(CORE_LOCKS.filter(function(x){return !openByPlan(d,x[0])}).map(function(x){return !openLocks.some(function(y){return y[0]===x[0]})}));
  const good=all.filter(Boolean).length,pct=Math.round(100*good/all.length);
  const col=pct>=90?'var(--ok)':pct>=60?'var(--warn)':'var(--error)';
  const card=h('div',{class:'card'},h('h2',null,'Protection'),
@@ -130,7 +132,7 @@ function renderProtection(m,d){
  for(const x of ways[1])done.append(line(true,x[1]+': left open by you'));
  for(const x of CORE_LOCKS)if(!isOpen(x[0])&&!openByPlan(d,x[0]))done.append(line(true,x[1]+(r[x[0]]?'':': nothing to do, the phone or LockGuard sees to it')));
  for(const p of parts)if(p[1])done.append(line(true,p[0]));
- for(const x of CORE_LOCKS)if(openByPlan(d,x[0]))card.append(signLine('ℹ️',x[1]+': open. The plan “'+d.plan.name+'” lets them install what they like. The Play Store is open too, unless you closed it.'));
+ if(CORE_LOCKS.some(function(x){return openByPlan(d,x[0])}))card.append(signLine('ℹ️',INSTALLS_OK));
  card.append(done);
  if(i.setupHold)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Setup is still finishing: Developer options are blocked 10 minutes after LockGuard was installed.'));
  if(can('internet'))card.append(simpleSwitch('Cut the internet if the filter stops','No internet at all without the filter, not even in the seconds it restarts. Apps set to Not filtered still connect.'+(d.config.filterLockdown&&i.filterLockdown===false?' The phone has not switched it on yet.':''),

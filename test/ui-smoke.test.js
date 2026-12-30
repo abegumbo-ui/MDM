@@ -72,8 +72,8 @@ test("every dashboard page, group and tab opens without an error", async () => {
   // Installing app files is open in that plan: it must not stand among the closed things (it did, with a check mark).
   const lockText = "(function(){const d=Object.assign({},devices[0],{plan:{id:'porn',name:'Only adult sites blocked'},config:Object.assign({},devices[0].config,{restrictions:Object.assign({},devices[0].config.restrictions,{installUnknownSourcesDisabled:false})})});const a=h('div',null),b=h('div',null);simpleLocks(a,d);renderProtection(b,d);return [a.textContent,b.textContent]})()";
   const [simpleSays, protectionSays] = run(lockText);
-  assert.ok(simpleSays.includes("Apps from outside the Play Store (open: their plan allows it)"), "the simple page says it is open");
-  assert.ok(protectionSays.includes("Apps from outside the Play Store: open.") && !protectionSays.includes("Apps from outside the Play Store: nothing to do"), "and so does the Protection card");
+  assert.ok(simpleSays.includes("They can install any app they want") && !simpleSays.includes("Apps from outside the Play Store"), "the simple page says they may install apps, not that a lock is open");
+  assert.ok(protectionSays.includes("They can install any app they want") && !protectionSays.includes("Apps from outside the Play Store"), "and so does the Protection card");
   // Inspection: an app that does not work is left alone with one switch, a site with one box; browsers are not offered there.
   const inspect = run("(function(){const d=Object.assign({},devices[0],{packages:[{p:'com.bank.app',l:'My Bank'},{p:'com.android.chrome',l:'Chrome',kind:'browsers'}],config:Object.assign({},devices[0].config,{inspectBypass:['mybank.com'],filterSkipApps:['com.bank.app']})});const a=h('div',null);renderInspection(a,d);return a.textContent})()");
   for (const w of ["Never look inside these sites", "mybank.com", "An app does not work?", "My Bank", "Apps left alone: 1 of 1"]) assert.ok(inspect.includes(w), "Inspection has " + w);

@@ -17,8 +17,9 @@ function simpleLocks(col,d){
  const list=h('ul');
  for(const x of open_)list.append(h('li',{class:'no'},x[1]));
  for(const x of left)list.append(h('li',{class:'no'},x[1]+' (left open by you)'));
- for(const x of CORE_LOCKS)if(!open_.concat(left).some(function(y){return y[0]===x[0]}))list.append(openByPlan(d,x[0])?h('li',{class:'no'},x[1]+' (open: their plan allows it)'):h('li',null,x[1]));
+ for(const x of CORE_LOCKS)if(!open_.concat(left).some(function(y){return y[0]===x[0]}))if(!openByPlan(d,x[0]))list.append(h('li',null,x[1]));
  det.append(list);
+ if(CORE_LOCKS.some(function(x){return openByPlan(d,x[0])}))det.append(h('div',{class:'small'},INSTALLS_OK));
  if((n||left.length)&&can('security')){
   if(n&&open_.some(function(x){return x[0]==='debuggingDisabled'}))det.append(h('div',{class:'small'},'Locking Developer options also stops a computer from working with this phone.'));
   det.append(h('div',{class:'row',style:'gap:8px;flex-wrap:wrap'},n?btn(n===1?'Close it':'Close all '+n,'',function(){return closeWays(d,open_)}):btn(left.length===1?'Close it after all':'Close them after all','tonal',function(){return closeWays(d,left)}),
