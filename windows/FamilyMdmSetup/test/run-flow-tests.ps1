@@ -146,9 +146,6 @@ Check ((Idx $r.Calls 'pm grant') -lt (Idx $r.Calls 'am start .*--es code')) 'the
 Check ($r.Exit -eq 0 -and $r.Log -match 'joined the dashboard as FakePhone') 'setup only says done once the phone is on the dashboard'
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_NO_JOIN = '1' }
 Check ($r.Exit -eq 1 -and $r.Log -match 'has not joined the dashboard yet') 'a phone that never joins: exits 1 and says so'
-$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
-$rough = Idx $r.Calls 'pm grant .*COARSE_LOCATION'; $exact = Idx $r.Calls 'pm grant .*FINE_LOCATION'; $back = Idx $r.Calls 'pm grant .*BACKGROUND_LOCATION'
-Check ($rough -ge 0 -and $exact -gt $rough -and $back -gt $exact) 'location is allowed over the cable: rough, exact, background'
 # Google Play Protect: noticed while it asks, and explained when it refuses.
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_PROTECT = 'ask'; FMS_FOCUS_MS = '300' }
 Check ($r.Exit -eq 0 -and $r.Log -match 'Google Play Protect is asking') 'Play Protect asks: the log says what to tap, and the setup goes on'

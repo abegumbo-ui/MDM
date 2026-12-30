@@ -1019,8 +1019,6 @@ namespace FamilyMdmSetup
         {
             string r = Adb(serial, "shell pm grant " + Package + " android.permission.WRITE_SECURE_SETTINGS", 20000);
             Log(r.Trim().Length == 0 ? "OK  LockGuard may keep its own settings switched on." : "Note: could not give LockGuard the right to change settings: " + r.Trim());
-            // The app gives itself these too, but on a Galaxy A16 that did not take; over the cable it does. In this order: rough, exact, background.
-            foreach (string where in new[] { "COARSE", "FINE", "BACKGROUND" }) Adb(serial, "shell pm grant " + Package + " android.permission.ACCESS_" + where + "_LOCATION", 20000);
             Adb(serial, "shell cmd appops set " + Package + " GET_USAGE_STATS allow", 20000);
             Adb(serial, "shell cmd appops set " + Package + " SYSTEM_ALERT_WINDOW allow", 20000);
             string me = Package + "/.BlockAccessibilityService";

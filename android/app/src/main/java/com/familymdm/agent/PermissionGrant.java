@@ -116,6 +116,9 @@ final class PermissionGrant {
             }
             boolean ok = false;
             try {
+                // Written down as given, but it is not (see location()): Android does nothing when asked for the same again, so clear it first.
+                if (dpm.getPermissionGrantState(admin, pkg, perm) == DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED)
+                    dpm.setPermissionGrantState(admin, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_DEFAULT);
                 ok = dpm.setPermissionGrantState(admin, pkg, perm, DevicePolicyManager.PERMISSION_GRANT_STATE_GRANTED);
             } catch (Exception ignored) {
             }
@@ -621,6 +624,15 @@ final class PermissionGrant {
 
     private static final String[] LOCATION = {"android.permission.ACCESS_COARSE_LOCATION", "android.permission.ACCESS_FINE_LOCATION", "android.permission.ACCESS_BACKGROUND_LOCATION"};
 
+    private static boolean asksForLocation(Context c) {
+        try {
+            String[] asked = c.getPackageManager().getPackageInfo(c.getPackageName(), PackageManager.GET_PERMISSIONS).requestedPermissions;
+            return asked != null && java.util.Arrays.asList(asked).contains(LOCATION[1]);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static boolean locationOn(Context c) {
         for (String p : LOCATION) {
             if (Build.VERSION.SDK_INT < 29 && p.endsWith("BACKGROUND_LOCATION")) continue; // not a permission of its own yet
@@ -630,12 +642,13 @@ final class PermissionGrant {
     }
 
     /**
-     * LockGuard's own location permission; true when it came on now. What counts is whether the phone really gave it: on a Galaxy A16 with
-     * Android 16, getPermissionGrantState() said "granted" while exact and background location were off, and asking again changed nothing.
-     * So what was written down is cleared first, and then: rough, exact, background. When it does not work: again after an hour.
+     * LockGuard's own location permission; true when it came on now. What counts is whether the phone really gave it, not what is written down.
+     * A new phone starts with the small "enroll" build, which does not ask for location. Granting it there made Android 16 write down "granted"
+     * for a permission the app did not have, and after the update to the full build asking for the same again changed nothing (Galaxy A16).
+     * So: not in the small build, and what was written down is cleared first. When it does not work: again after an hour.
      */
     static synchronized boolean location(Context c, DevicePolicyManager dpm, ComponentName admin) {
-        if (locationOn(c)) return false;
+        if (locationOn(c) || !asksForLocation(c)) return false;
         android.content.SharedPreferences s = Agent.prefs(c);
         long now = System.currentTimeMillis(), last = s.getLong("locationTried", 0);
         if (last <= now && now - last < 3600_000L) return false;
