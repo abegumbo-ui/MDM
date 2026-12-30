@@ -240,3 +240,19 @@ test("an hour if he asks: one choice, at once; only till 11: what is left until 
   assert.equal(build(till, at(23, 5)).askNow, undefined, "once a night");
   assert.deepEqual(build(till, at(46, 5)).askNow, [CH], "and the next night again");
 });
+
+test("Abe asks what a new group is called, and a group can be renamed", () => {
+  const apps = [{ p: CH, l: "Chrome", kind: "browsers" }, { p: IG, l: "Instagram", kind: "social" }], kindNames = [["browsers", "Browsers"], ["social", "Social media"]], config = normalizeConfig({}), history = [];
+  const say = (t) => { const r = assistantReply(t, { apps, kindNames, config, history }); history.push({ me: 1, text: t }, { text: r.say, ask: r.ask }); for (const a of r.actions || []) if (a.type === "config") Object.assign(config, normalizeConfig({ ...config, ...a.patch })); return r; };
+  const names = () => config.appHours.map((g) => g.name).join(), block = "block chrome and instagram from 10 pm to 7 am";
+  assert.match(say(block).ask.question, /call it/); assert.equal(names(), "Night apps", "it works before it has a name");
+  assert.match(say("Shabbos night").say, /Shabbos night/); assert.equal(names(), "Shabbos night");
+  say("rename Shabbos night to Quiet time"); assert.equal(names(), "Quiet time");
+  say("call it School"); assert.equal(names(), "School");
+  assert.deepEqual(config.appHours[0].apps.slice().sort(), [CH, IG].sort());
+  for (const [t, n] of [["school", "school"], ["Bedtime apps", "Bedtime apps"], ["games", "games"], ["Yossi's phone", "Yossi's phone"], ["keep the name", "Night apps"], ["block chrome", "Night apps"], ["where is he?", "Night apps"], ["thanks", "Night apps"], ["never mind", "Night apps"], ["lock the phone", "Night apps"]]) {
+    config.appHours = []; history.length = 0; say(block); say(t); assert.equal(names(), n, t);
+  }
+  config.appHours = []; history.length = 0;
+  assert.equal(say("make a group called homework with chrome from 4 pm to 6 pm").ask.question, "", "named already: not asked");
+});

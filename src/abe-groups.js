@@ -202,6 +202,18 @@ export function abeGroups(input, ctx, guess) {
   }
   function moved(found, id) { const l = found.map((a) => [a, groups.find((y) => y.id !== id && y.apps.includes(a.p))]).filter((x) => x[1]); return l.length ? " " + l.map((x) => x[0].l + " was in " + x[1].name + " before, and moved over").join("; ") + ". (An app can only be in one group.)" : ""; }
   function hourChoices(keep) { return [["10 PM to 7 AM", "10 pm to 7 am"], ["11 PM to 7 AM", "11 pm to 7 am"], ["Midnight to 7 AM", "midnight to 7 am"], ["12:45 AM to 7 AM", "12:45 am to 7 am"], ["1 AM to 6 AM", "1 am to 6 am"]].map(([label, t]) => ({ label, text: keep + " from " + t })); }
+  // "What do you want to call it?" was the last thing said: these words are the name. Also "rename Night apps to Shabbos".
+  {
+    const lastAsk = past.find((e) => !e.me), wantName = lastAsk && lastAsk.ask && lastAsk.ask.groupName ? groups.find((x) => x.id === lastAsk.ask.groupName) : null, typed = said0.trim().replace(/^["“”']+|["“”'.!]+$/g, "").trim();
+    const tidy = (n) => n.trim().replace(/^["“”']+|["“”'.!]+$/g, "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40), call = /^(?:please |ok |okay |just )*(?:call|name) (?:it|this|that|them|the group|this group|that group) (.+)$/i.exec(typed) || /^(?:the |its |it's )?name (?:is|should be|will be) (.+)$/i.exec(typed);
+    const to = /^(?:please |can you |could you )*(?:rename|change the name of|change the name for) (?:the )?(?:group )?(.+?) (?:to|into|as) (.+)$/i.exec(typed), from = to && (groups.find((x) => plain(x.name) === plain(to[1].replace(/ group$/i, ""))) || (/^(?:it|this|that|the group|group|this group|that group)$/i.test(to[1].trim()) ? wantName || made || (groups.length === 1 ? groups[0] : null) : null));
+    const rename = (x, n) => { n = tidy(n); const same = groups.find((y) => y.id !== x.id && y.name.toLowerCase() === n.toLowerCase()); if (!n) return null; if (same) return { say: "You already have a group called " + same.name + ".", actions: [], ask: { question: "What do you want to call this one?", options: [{ label: "Keep “" + x.name + "”", text: "keep the name" }], ...remember({ groupMade: x.id, groupName: x.id }) } }; return save(put({ ...x, name: n }), "It’s called “" + n + "” now: closed " + say12(x.from) + " to " + say12(x.to) + ".", { groupMade: x.id }); };
+    if (from) return rename(from, to[2]);
+    if (to && /\bgroup\b/i.test(typed)) return { say: "I don’t see a group called " + to[1].replace(/ group$/i, "") + "." + (groups.length ? " There is: " + groups.map((x) => x.name).join(", ") + "." : ""), actions: [], links: link };
+    if (call && (wantName || made)) return rename(wantName || made, call[1]);
+    if (wantName && /^(?:keep (?:the|that|this) name|keep it|(?:its|thats|it is|that is) fine|no|nothing|leave it|skip|dont care|whatever)$/.test(g)) return { say: "OK, it stays “" + wantName.name + "”.", actions: [], links: link };
+    if (wantName && typed && typed.length <= 40 && typed.split(/\s+/).length <= 5 && !own && !/[?\n]/.test(typed) && !runs(g).length && !/^(?:please |ok |okay |and |also |now |abe )*(?:block|unblock|allow|open|close|lock|unlock|give|make|create|add|remove|delete|undo|cancel|stop|turn|set|put|let|show|list|take|find|call|ring|change|limit|install|uninstall|hide|what|whats|how|where|why|who|when|which|can|could|is|are|do|does|did|will|he|she|they|i|im|never ?mind|yes|yeah|yep|ok|okay|sure|thanks?|thank|hi|hello|help|wait|back)\b/.test(g)) return rename(wantName, typed);
+  }
   const T = times(g), span = T.from ? { from: T.from, to: T.to } : null, fixes = (MEANT.lastIndex = 0, MEANT.test(g));
   // "I really meant 12:45 AM to 7 AM", about the group just made or the one that is being made.
   if (!own && fixes && span && !MAKES.test(g) && !meant.length) {
@@ -286,7 +298,8 @@ export function abeGroups(input, ctx, guess) {
     const what = twin ? "Added to " + twin.name + ", closed " + say12(x.from) + " to " + say12(x.to) + ": " + (names(found.filter((a) => !twin.apps.includes(a.p))) || whole.map(title).join(", ") || "nothing new") + "." + (whole.length ? " Any new app of that kind joins by itself." : "") : "Done. The group “" + x.name + "” closes " + each(hrs) + " from " + say12(hrs.from) + " to " + say12(hrs.to) + (found.length ? ": " + names(found) : "") + ". " + (whole.length ? "Any new app of that kind joins by itself. " : "") + "The rest of the phone keeps working. " + askWords(x);
     const r = save(rest, what + moved(found, x.id) + later(coming));
     const opts = (waiting ? [{ label: "Back to the other group", text: "back to the other group" }] : []).concat(x.ask && !x.auto ? [{ label: "Open by itself when they ask", text: "the group " + x.name + " opens by itself" }] : []);
-    r.ask = { question: "", optional: true, options: opts, groupMade: x.id, ...(list && byRefs ? { groupList: list, groupKind: listKind } : {}), ...(waiting ? { groupHeld: waiting } : {}) };
+    const nameIt = !twin && !said && !waiting; // it works already; only the name is still asked
+    r.ask = { question: nameIt ? "What do you want to call it? Type a name." : "", optional: true, options: (nameIt ? [{ label: "Keep “" + x.name + "”", text: "keep the name" }] : []).concat(opts), groupMade: x.id, ...(nameIt ? { groupName: x.id } : {}), ...(list && byRefs ? { groupList: list, groupKind: listKind } : {}), ...(waiting ? { groupHeld: waiting } : {}) };
     return r;
   }
 
