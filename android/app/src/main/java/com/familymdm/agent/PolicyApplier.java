@@ -421,6 +421,7 @@ final class PolicyApplier {
         QuietMode.apply(c, policy); // Shabbos mode
         DataLimits.apply(c, policy); // daily data per app
         SiteSchedules.apply(c, policy); // websites open only (or closed) at set hours
+        SiteApps.apply(c); // websites with an icon of their own
         PictureLevel.apply(c, policy); // how strict the picture check is, per app
         AppSiteBlocks.apply(c, policy); // websites blocked inside single apps
         AppOrigin.apply(c, policy); // apps that did not come from an app store: no internet until the parent lets them online

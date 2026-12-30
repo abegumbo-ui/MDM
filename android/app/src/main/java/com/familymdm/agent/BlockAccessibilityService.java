@@ -369,6 +369,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         return iconIn(event, pkg, all);
     }
 
+    void main(Runnable r) {
+        main.post(r);
+    }
+
     /** Is the home screen in front right now? */
     boolean atHome() {
         return isHome(frontPkg());
@@ -1017,6 +1021,7 @@ public class BlockAccessibilityService extends AccessibilityService {
             PermissionGrant.onScreen(this, pkgCs.toString());
             return;
         }
+        if (SiteApps.adding()) SiteApps.onScreen(this); // Android's "Add to home screen?"
         if (SelfRights.busy()) return; // LockGuard is working in Settings for itself: nothing is closed meanwhile
         // While the parent controls the phone from the dashboard, nothing is closed or covered: they may open anything (Settings too).
         if (RemoteControl.active()) return;
@@ -1113,6 +1118,7 @@ public class BlockAccessibilityService extends AccessibilityService {
         }
         if (event.getEventType() == AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED) {
             PermissionGrant.kick(this); // waiting switches start once the phone is unlocked
+            SiteApps.kick(this); // a website from the dashboard that still needs its icon
             FgLog.front(this, pkg); // screen time keeps counting even without usage access
             if (!Protection.isOverlayPackage(pkg)) AppOrigin.front(this, pkg);
         }

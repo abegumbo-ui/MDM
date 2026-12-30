@@ -58,7 +58,7 @@ final class PermissionGrant {
             {NOTES, null, "android.settings.NOTIFICATION_LISTENER_DETAIL_SETTINGS", "notification access"},
     };
 
-    private static final ArrayDeque<String[]> todo = new ArrayDeque<>(); // {pkg, permission, action, label}
+    private static final ArrayDeque<String[]> todo = new ArrayDeque<>(); // {pkg, permission, action, label, "now" or "calm"}
     private static volatile String[] current;
     private static volatile long currentSince;
     private static long lastTapAt;
@@ -141,6 +141,8 @@ final class PermissionGrant {
         if (withSpecial) {
             for (String[] s : SPECIAL) {
                 if (NOTES.equals(s[0]) ? !pkg.equals(c.getPackageName()) || Build.VERSION.SDK_INT < 30 || !QuietSystem.wanted(c) || hasSpecial(c, pkg, s) : !askedSet.contains(s[0]) || hasSpecial(c, pkg, s)) continue;
+                // Its own: the phone's manager installs without that switch, so Settings is not opened for it.
+                if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && pkg.equals(c.getPackageName())) continue;
                 if (!explicit && System.currentTimeMillis() - Agent.prefs(c).getLong("specialFail:" + pkg + ":" + s[0], 0) < 86400_000L) continue;
                 if (s[0].endsWith("REQUEST_INSTALL_PACKAGES") && blockedByPolicy(c)) {
                     out.append("; \"install apps\" stays off (your Block installing apps setting)");
@@ -150,7 +152,7 @@ final class PermissionGrant {
                     // Not twice: a second request for the same switch while one is queued or being worked is dropped.
                     boolean dup = current != null && pkg.equals(current[0]) && s[0].equals(current[1]);
                     for (String[] q : todo) if (pkg.equals(q[0]) && s[0].equals(q[1])) dup = true;
-                    if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3]});
+                    if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3], explicit || s[0].endsWith("PACKAGE_USAGE_STATS") ? "now" : "calm"});
                 }
                 queued.add(s[3]);
             }
@@ -182,7 +184,7 @@ final class PermissionGrant {
             synchronized (todo) {
                 boolean dup = current != null && pkg.equals(current[0]) && s[0].equals(current[1]);
                 for (String[] q : todo) if (pkg.equals(q[0]) && s[0].equals(q[1])) dup = true;
-                if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3]});
+                if (!dup) todo.add(new String[]{pkg, s[0], s[2], s[3], "calm"});
             }
             kick(c);
         }
@@ -295,10 +297,14 @@ final class PermissionGrant {
                 return;
             }
         }
+        boolean calm;
+        synchronized (todo) {
+            calm = !todo.isEmpty() && "calm".equals(todo.peek()[4]);
+        }
         if (BlockAccessibilityService.instance == null) { android.util.Log.i("PermissionGrant", "waiting: accessibility not running"); return; }
         try {
-            if (!c.getSystemService(PowerManager.class).isInteractive() || c.getSystemService(KeyguardManager.class).isKeyguardLocked()) {
-                android.util.Log.i("PermissionGrant", "waiting: screen off or locked");
+            if (!c.getSystemService(PowerManager.class).isInteractive() || c.getSystemService(KeyguardManager.class).isKeyguardLocked() || calm && inUse(c)) {
+                android.util.Log.i("PermissionGrant", "waiting: screen off, locked or in use");
                 // Look again in 5 seconds: the phone may be unlocked without any new screen opening.
                 if (!retryPosted) {
                     retryPosted = true;
@@ -312,6 +318,13 @@ final class PermissionGrant {
         }
         final Context app = c.getApplicationContext();
         main.post(() -> next(app));
+    }
+
+    /** Is somebody in an app right now? What LockGuard wants by itself waits for the home screen (Settings opened over Instagram, 2026-12-29). */
+    private static boolean inUse(Context c) {
+        BlockAccessibilityService s = BlockAccessibilityService.instance;
+        String front = s == null ? "" : s.frontApp();
+        return !front.isEmpty() && !front.equals(c.getPackageName()) && !front.equals("com.android.settings") && !s.atHome();
     }
 
     private static void next(Context c) {
@@ -408,7 +421,7 @@ final class PermissionGrant {
             BlockAccessibilityService s = BlockAccessibilityService.instance;
             if (s != null) s.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK);
         }
-        main.postDelayed(() -> next(c), 700);
+        main.postDelayed(() -> kick(c), 700);
     }
 
     /** For the accessibility service, on every screen change: works the switch on the screen the agent opened. */
