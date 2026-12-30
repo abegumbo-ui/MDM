@@ -187,7 +187,10 @@ final class SiteApps {
                 if (!t.equals("add") && !t.equals("add to home screen") && !t.equals("add automatically")) continue;
                 AccessibilityNodeInfo n = b;
                 for (int up = 0; up < 3 && n != null && !n.isClickable(); up++) n = n.getParent();
-                if (n != null && n.isClickable() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) return;
+                if (n != null && n.isClickable() && n.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                    askedName = null; // once only: every further press puts one more icon on the home screen
+                    return;
+                }
             }
         } catch (Exception ignored) {
         }
