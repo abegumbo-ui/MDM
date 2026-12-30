@@ -69,6 +69,11 @@ test("every dashboard page, group and tab opens without an error", async () => {
   assert.ok(tryRender("simple look, choosing a plan", "openSimple('');planOpen(devices[0],'pick')").includes("Only adult sites blocked"), "and there they all are");
   const planned = tryRender("simple look, with a plan", "openSimple('');devices[0].plan={id:'porn',name:'Only adult sites blocked',open:3,closed:1,decide:0,changes:[{k:'a',text:'x'}],more:0};render()");
   assert.ok(planned.includes("Only adult sites blocked · 1 change by you"), "the simple page names the plan");
+  // Installing app files is open in that plan: it must not stand among the closed things (it did, with a check mark).
+  const lockText = "(function(){const d=Object.assign({},devices[0],{plan:{id:'porn',name:'Only adult sites blocked'},config:Object.assign({},devices[0].config,{restrictions:Object.assign({},devices[0].config.restrictions,{installUnknownSourcesDisabled:false})})});const a=h('div',null),b=h('div',null);simpleLocks(a,d);renderProtection(b,d);return [a.textContent,b.textContent]})()";
+  const [simpleSays, protectionSays] = run(lockText);
+  assert.ok(simpleSays.includes("Apps from outside the Play Store (open: their plan allows it)"), "the simple page says it is open");
+  assert.ok(protectionSays.includes("Apps from outside the Play Store: open.") && !protectionSays.includes("Apps from outside the Play Store: nothing to do"), "and so does the Protection card");
   const page = tryRender("the page of a plan, from the simple page", "goTo('overview','setup')");
   assert.ok(page.includes("Change plan"), "and opens its page");
   // A site the phone closed because of its own words is listed with a button to open it, until it is open.

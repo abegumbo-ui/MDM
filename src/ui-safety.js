@@ -98,8 +98,9 @@ function shutAnyway(d,k){
  if(k==='addManagedProfileDisabled'||k==='addCloneProfileDisabled'||k==='addPrivateProfileDisabled')return i.deviceOwner===true;
  if(k==='oemUnlockDisabled')return !!r.debuggingDisabled;
  if(k==='networkResetDisabled')return !!r.vpnConfigDisabled;
- if(k==='installUnknownSourcesDisabled')return !!d.plan&&d.plan.id==='porn'; // that plan lets them install app files
- return false}
+ return openByPlan(d,k)}
+/** Left open by the plan itself: "Only adult sites blocked" lets them install app files. Not a hole to warn about, but not closed either. */
+function openByPlan(d,k){return k==='installUnknownSourcesDisabled'&&!!d.plan&&d.plan.id==='porn'&&!((d.config||{}).restrictions||{})[k]}
 /** The ways that are open: [the ones to tell about, the ones the parent left open on purpose]. */
 function openWays(d){
  const c=d.config||{},r=c.restrictions||{},left=c.waysLeft||[],all=CORE_LOCKS.filter(function(x){return !r[x[0]]&&!shutAnyway(d,x[0])});
@@ -127,8 +128,9 @@ function renderProtection(m,d){
  for(const p of parts)if(!p[1])card.append(line(false,'Not yet: '+p[0]));
  const done=h('details',{class:'more',style:'margin-top:10px'},h('summary',null,'Closed ('+good+')'));
  for(const x of ways[1])done.append(line(true,x[1]+': left open by you'));
- for(const x of CORE_LOCKS)if(!isOpen(x[0]))done.append(line(true,x[1]+(r[x[0]]?'':': nothing to do, the phone or LockGuard sees to it')));
+ for(const x of CORE_LOCKS)if(!isOpen(x[0])&&!openByPlan(d,x[0]))done.append(line(true,x[1]+(r[x[0]]?'':': nothing to do, the phone or LockGuard sees to it')));
  for(const p of parts)if(p[1])done.append(line(true,p[0]));
+ for(const x of CORE_LOCKS)if(openByPlan(d,x[0]))card.append(signLine('ℹ️',x[1]+': open. The plan “'+d.plan.name+'” lets them install what they like. The Play Store is open too, unless you closed it.'));
  card.append(done);
  if(i.setupHold)card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Setup is still finishing: Developer options are blocked 10 minutes after LockGuard was installed.'));
  if(can('internet'))card.append(simpleSwitch('Cut the internet if the filter stops','No internet at all without the filter, not even in the seconds it restarts. Apps set to Not filtered still connect.'+(d.config.filterLockdown&&i.filterLockdown===false?' The phone has not switched it on yet.':''),
