@@ -981,6 +981,10 @@ public class BlockAccessibilityService extends AccessibilityService {
         return Protection.closedOnly(this, owner) && InCar.now(this) && !inFront(pkg) && !panelOpen();
     }
 
+    String frontApp() {
+        return frontPkg();
+    }
+
     boolean inFront(String pkg) {
         return pkg.equals(frontPkg());
     }

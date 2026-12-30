@@ -77,6 +77,31 @@ final class BrowserSites {
     }
 
     /**
+     * Does the browser in front show its own "no such site" page for this site? For a browser whose address bar cannot be read (its parts are named
+     * differently in another version). The browser's own code for it is the same in every language; an allowed page with a refused ad in it has none.
+     */
+    static boolean noSuchSite(AccessibilityService s, String host) {
+        try {
+            AccessibilityNodeInfo root = s.getRootInActiveWindow();
+            if (host == null || root == null || root.getPackageName() == null || !isBrowser(root.getPackageName().toString())) return false;
+            for (String id : BARS.get(root.getPackageName().toString())) {
+                List<AccessibilityNodeInfo> bar = root.findAccessibilityNodeInfosByViewId(id);
+                if (bar != null && !bar.isEmpty() && bar.get(0).isFocused()) return false; // the next address is being typed
+            }
+            boolean code = false;
+            for (String c : new String[]{"DNS_PROBE_FINISHED_NXDOMAIN", "ERR_NAME_NOT_RESOLVED"}) {
+                List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByText(c);
+                code |= found != null && !found.isEmpty();
+            }
+            if (!code) return false;
+            List<AccessibilityNodeInfo> named = root.findAccessibilityNodeInfosByText(host);
+            return named != null && !named.isEmpty();
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
+    /**
      * The YouTube apps: their time counts as time on youtube.com, so one allowance ("YouTube 2 hours a day") covers the app,
      * Morphe/ReVanced YouTube, our YouTube icon, our Browser and every browser. YouTube Music and YouTube Kids are not in it.
      */
