@@ -173,3 +173,35 @@ test("Abe never gives a day of screen time by mistake, and shows the icons of a 
   const only = assistantReply("he can play games only from 7 am to 10 pm", ctx).actions;
   assert.ok(!only.length || (only[0].patch && only[0].patch.appHours[0].from === "22:00"), "only open from 7 to 10 is closed from 10 to 7");
 });
+
+test("groups hold whole kinds: a browser installed later is closed too, one that was taken out is not", async () => {
+  const { buildAgentPolicy, normalizeConfig, groupOf } = await import("../src/policy.js"), { kindOf } = await import("../src/plans.js");
+  const cfg = normalizeConfig({ appHours: [{ id: "gk", name: "Browsers", apps: [], kinds: ["browsers", "nonsense"], not: ["com.keep.me"], from: "00:45", to: "07:00", ask: 15 }] });
+  assert.deepEqual(cfg.appHours[0].kinds, ["browsers"]);
+  const pk = ["com.new.surf", "com.keep.me", "com.some.game"], out = buildAgentPolicy(cfg, pk, { tz: 0, kinds: { "com.new.surf": "browsers", "com.keep.me": "browsers", "com.some.game": "games" } });
+  assert.deepEqual(Object.keys(out.schedules), ["com.new.surf"]);
+  assert.equal(groupOf(cfg, "com.new.surf", Date.UTC(2026, 11, 30, 2), 0, "Surf", "browsers").id, "gk");
+  assert.equal(groupOf(cfg, "com.keep.me", Date.UTC(2026, 11, 30, 2), 0, "Keep", "browsers"), null);
+  assert.equal(kindOf({ p: "com.innocent.notes", l: "My Notes", k: "PRODUCTIVITY", w: 1 }), "browsers", "it opens any website, whatever its name");
+  assert.equal(kindOf({ p: "com.innocent.notes", l: "My Notes", k: "PRODUCTIVITY" }), "work");
+});
+
+test("Abe: the whole kind goes in the group, nearly all of a kind is asked about, and groups are shown to choose from", () => {
+  const ctx = { apps: WAYS_APPS, kindNames: WAYS_KINDS, config: { appHours: [] }, now: at(2), history: [] };
+  const go = (t, c) => assistantReply(t, { ...ctx, config: { appHours: c || [] } }), hours = (r) => r.actions[0].patch.appHours;
+  const one = hours(go("block all games from 12:45 am to 7 am"));
+  assert.deepEqual(one[0].kinds, ["games"]);
+  let r = go("make a group from 1 am to 7 am group-apps:g.a|g.b");
+  assert.equal(r.actions.length, 0);
+  assert.match(r.ask.question, /Games \(all but Hole\.io\)/);
+  const besides = hours(go(r.ask.options[0].text))[0];
+  assert.deepEqual([besides.kinds, besides.not], [["games"], ["g.c"]]);
+  assert.equal(hours(go(r.ask.options[2].text))[0].kinds, undefined);
+  r = go("block instagram and facebook from 12:45 am to 8 am", one);
+  assert.equal(r.actions.length, 0);
+  assert.deepEqual(r.ask.options.map((o) => o.label.split(" ")[0]), ["Into", "Into", "A"]);
+  const joined = hours(go(r.ask.options[0].text, one)), wider = hours(go(r.ask.options[1].text, one)), apart = hours(go(r.ask.options[2].text, one));
+  assert.deepEqual([joined.length, joined[0].to, joined[0].apps.includes(IG)], [1, "07:00", true]);
+  assert.deepEqual([wider.length, wider[0].to], [1, "08:00"]);
+  assert.deepEqual([apart.length, apart[1].to], [2, "08:00"]);
+});

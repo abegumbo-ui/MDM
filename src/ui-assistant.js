@@ -219,7 +219,7 @@ function assistantCard(d){
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
  const send=async function(text,pre,shown){
   text=String(text||'').trim();if(!text)return;input.value='';mem.draft='';mem.atEnd=true;
-  if(!pre&&!shown&&await pageIsOld()){stash('abeSay',JSON.stringify([d.id,text]));location.reload();return} // answered by the newest Abe
+  if(!pre&&!shown&&!window.__sending&&await pageIsOld()){stash('abeSay',JSON.stringify([d.id,text]));location.reload();return} // answered by the newest Abe
   const history=mem.log.slice();
   mem.log.push({me:1,text:shown||text,at:Date.now()});
   let r,abeCtx=null;

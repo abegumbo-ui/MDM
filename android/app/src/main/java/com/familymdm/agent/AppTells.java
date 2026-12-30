@@ -27,6 +27,19 @@ final class AppTells {
         return AI.matcher(s.substring(0, Math.min(500, s.length()))).find() || BOT.matcher(s.substring(0, Math.min(name.length() + 100, s.length()))).find();
     }
 
+    /**
+     * It tells Android that it opens every website, not only its own: a browser, whatever its name or its place on Google Play. Android does not
+     * answer that for a hidden app, so what was found is kept (else closing it would make it "no browser" and open it again).
+     */
+    static boolean browser(Context c, String pkg) {
+        android.content.SharedPreferences p = c.getSharedPreferences("appKinds", Context.MODE_PRIVATE);
+        if (BrowserCategoryFilter.isBrowser(c, pkg)) {
+            if (!p.getBoolean("w:" + pkg, false)) p.edit().putBoolean("w:" + pkg, true).apply();
+            return true;
+        }
+        return p.getBoolean("w:" + pkg, false);
+    }
+
     private static final Map<String, Boolean> VPN = new ConcurrentHashMap<>();
 
     static void changed(String pkg) {

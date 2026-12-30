@@ -128,19 +128,22 @@ function renderApkInstall(m,dv){
   const file=h('input',{type:'file',accept:'.apk,application/vnd.android.package-archive',style:'display:none'});
   file.onchange=async function(){const f=file.files[0];file.value='';if(!f)return;
    try{const room=await call('GET','/api/apk/room');if(f.size>2*1024*1024*1024){snack('That app is '+Math.round(f.size/1048576)+' MB; the most the Pi takes is 2 GB.',1);return}if(typeof room.free==='number'&&f.size>room.free){snack('Not enough room on the Pi: the app is '+Math.round(f.size/1048576)+' MB and '+Math.max(0,Math.round(room.free/1048576))+' MB is free. Uploads older than a week are removed by themselves.',1);return}}catch(e){}
-   snack('Uploading '+f.name+'…');
-   try{const j=await new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
-     x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;snack('Uploading '+f.name+': '+p+'%')}};
+   const say=function(t,bad){note.textContent=t;note.style.color=bad?'var(--error)':'';snack(t,bad)};
+   say('Uploading '+f.name+'… Keep this page open.');window.__sending=(window.__sending||0)+1;
+   const put=function(){return new Promise(function(ok,bad){const x=new XMLHttpRequest();x.open('PUT','/api/apk?name='+encodeURIComponent(f.name));let shown=-1;
+     x.upload.onprogress=function(e){if(!e.lengthComputable)return;const p=Math.floor(e.loaded*100/e.total);if(p>=shown+10||p===100){shown=p;say('Uploading '+f.name+': '+p+'%. Keep this page open.')}};
      x.onload=function(){let r={};try{r=JSON.parse(x.responseText)}catch(e){}if(x.status>=200&&x.status<300)ok(r);else bad(new Error(r.error||('Upload failed (HTTP '+x.status+')')))};
-     x.onerror=function(){bad(new Error('Upload failed: the connection to the Pi dropped.'))};x.send(f)});
-    await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}catch(e){snack(e.message,1)}};
+     x.onerror=function(){const e=new Error('Upload failed: the connection to the Pi dropped.');e.dropped=true;bad(e)};x.send(f)})};
+   try{let j=null;for(let t=0;!j;t++){try{j=await put()}catch(e){if(!e.dropped||t>=3)throw e;say('The connection dropped. Trying again…');await new Promise(function(r){setTimeout(r,8000)})}}
+    await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{apkId:j.id,grantAll:grantChk.checked}});say(f.name+' was sent. The phone installs it '+pickupNext()+'.');load()}catch(e){say(f.name+' was not sent to the phone. '+e.message,1)}finally{window.__sending--}};
+  const note=h('div',{class:'small',role:'status',style:'margin-top:8px'});
   const grantChk=h('input',{type:'checkbox'});grantChk.checked=true;
   const onPi=!state.server||state.server.runtime==='pi'||!state.server.primary;
   if(onPi)ar.append(file,btn('Upload APK from this computer…','',async function(){file.click()}));
   else appBox.append(h('div',{class:'mute',style:'margin-top:6px'},'Uploading an app (any size) works on the Raspberry Pi dashboard. Open the Pi from the Server page, or install from a link below.'));
   ar.append(btn('Install from link…','tonal',async function(){const url=prompt('Direct https:// link to an APK file');if(!url)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'install',args:{url:url,grantAll:grantChk.checked}});snack('Install queued. The phone runs it '+pickupNext()+'.');load()}));
   ar.append(btn('Uninstall by package…','outline',async function(){const p=prompt('Package name to uninstall');if(!p)return;await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:p}});snack('Uninstall queued. The phone runs it '+pickupNext()+'.');load()}));
-  appBox.append(ar,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
+  appBox.append(ar,note,h('label',{class:'row',style:'margin-top:10px;gap:8px;align-items:center;cursor:pointer'},grantChk,h('span',null,'Give it every permission it asks for (nothing to tap on the phone)')),
    h('div',{class:'mute small',style:'margin-top:8px'},'Upload an app file (up to 2 GB) or paste a link. The phone installs it by itself. Uploads are kept for a week.'));
   m.append(appBox);
 }

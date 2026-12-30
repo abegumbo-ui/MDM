@@ -471,7 +471,7 @@ function renderRemote(m,dv){
 if(typeof navigator!=='undefined'&&navigator.serviceWorker&&navigator.serviceWorker.getRegistration)navigator.serviceWorker.getRegistration('/sw.js').then(function(r){if(r)return r.update()}).catch(function(){});
 async function enablePush(){
  try{
-  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){snack('This browser cannot show notifications. On iPhone: Share → Add to Home Screen first, then open the dashboard from that icon.',1);return}
+  if(!('serviceWorker' in navigator)||!('PushManager' in window)||!('Notification' in window)){snack(/iPhone|iPad/.test(navigator.userAgent)?'On an iPhone: Share → Add to Home Screen first, then open the dashboard from that icon.':'This window can’t show notifications. Open the dashboard in Chrome to switch them on.',1);return}
   const reg=await navigator.serviceWorker.register('/sw.js');await navigator.serviceWorker.ready;
   const perm=await Notification.requestPermission();
   if(perm!=='granted'){snack('Notifications were not allowed. Allow them for this site in the browser settings and try again.',1);return}

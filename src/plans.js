@@ -127,7 +127,7 @@ function kindByName(p) {
  * it is: open unless the parent closes it); or "" when it was put on the phone and nobody knows what it is.
  * a = what the phone reports: {p: package, l: name, s: came with the phone, c: Android's category, k: Google Play's category, u: 1 when the phone
  * works with it now: its keyboard, phone, texting or home screen app, v: 1 when Android has it down as a VPN, a: 1 when its own page on Google Play
- * says first of all that it is an AI}.
+ * says first of all that it is an AI, w: 1 when Android has it down as an app that opens any website: a browser, whatever its name}.
  */
 export function kindOf(app) {
   const a = app || {}, p = String(a.p || ""), l = String(a.l || ""), play = String(a.k || "");
@@ -139,6 +139,7 @@ export function kindOf(app) {
   if (p === ANDROID_AUTO) return "builtin"; // the car: it only shows apps that are open on the phone anyway
   const known = kindByName(p);
   if (known) return known;
+  if (a.w && !a.s && !/youtube/i.test(p)) return "browsers"; // it opens any website: a browser, whatever it calls itself
   if (isGambling(p, l, play)) return "gambling";
   if (/youtube.*music/i.test(p)) return "music"; // patched ones have a name of their own
   if (/youtube/i.test(p)) return "video";

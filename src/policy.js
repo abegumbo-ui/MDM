@@ -1293,19 +1293,22 @@ export function rememberBack(before, next) {
  * ask for (0: they can't ask); auto: the first time each night they get it by itself. An app is in one group only.
  * askTo ("01:00"): they can only ask from the closing time until then, and it opens exactly until then; ask is then the minutes in between.
  * later: names of apps that are not on the phone yet; such an app is in the group from the moment it is installed.
+ * kinds: whole kinds of apps ("browsers"): every app of the kind is in it, also one that is installed next year; not: the ones the parent took out.
  */
 export function normalizeAppHours(v) {
-  const out = [], ids = new Set(), taken = new Set();
+  const out = [], ids = new Set(), taken = new Set(), takenKinds = new Set();
   for (const g of Array.isArray(v) ? v : []) {
     if (!g || !/^[a-z0-9]{2,20}$/.test(g.id) || ids.has(g.id) || !HHMM.test(g.from) || !HHMM.test(g.to) || g.from === g.to) continue;
     const apps = pkgList(g.apps, 100).filter((p) => !taken.has(p));
     const later = [...new Set((Array.isArray(g.later) ? g.later : []).filter((n) => typeof n === "string").map((n) => n.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40)).filter((n) => n.length > 1))].slice(0, 20);
-    if (!apps.length && !later.length) continue;
+    const kinds = KIND_IDS.filter((k) => Array.isArray(g.kinds) && g.kinds.includes(k) && !takenKinds.has(k)), not = kinds.length ? pkgList(g.not, 100).filter((p) => !apps.includes(p)) : [];
+    if (!apps.length && !later.length && !kinds.length) continue;
+    for (const k of kinds) takenKinds.add(k);
     ids.add(g.id);
     for (const p of apps) taken.add(p);
     const span = (t) => (MIN_OF(t) - MIN_OF(g.from) + 1440) % 1440, askTo = g.ask !== 0 && HHMM.test(g.askTo) && span(g.askTo) > 0 && span(g.askTo) <= Math.min(180, span(g.to)) ? g.askTo : "";
     const ask = askTo ? span(askTo) : Number.isInteger(g.ask) ? Math.min(Math.max(g.ask, 0), 120) : 15;
-    out.push({ id: g.id, name: String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1), apps, from: g.from, to: g.to, ask, auto: !!ask && g.auto === true, ...(askTo ? { askTo } : {}), ...(later.length ? { later } : {}) });
+    out.push({ id: g.id, name: String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1), apps, from: g.from, to: g.to, ask, auto: !!ask && g.auto === true, ...(askTo ? { askTo } : {}), ...(later.length ? { later } : {}), ...(kinds.length ? { kinds } : {}), ...(not.length ? { not } : {}) });
     if (out.length >= 20) break;
   }
   return out;
@@ -1339,9 +1342,15 @@ export function namedLater(g, label, system = false) {
   return !!l && (g.later || []).some((n) => w(n) && (l === w(n) || (!system && w(n).length > 3 && l.startsWith(w(n) + " "))));
 }
 
+/** Is this app in the group because of what kind of app it is? */
+export function inGroupKind(g, pkg, kind) {
+  const k = g.kinds || [];
+  return !!kind && (k.includes(kind) || (kind === "gambling" && k.includes("games"))) && !(g.not || []).includes(pkg);
+}
+
 /** The group that keeps this app closed right now, and whether it already got more time tonight; or null. */
-export function groupOf(cfg, pkg, now, tz, label = "") {
-  const g = (cfg.appHours || []).find((x) => x.apps.includes(pkg)) || (cfg.appHours || []).find((x) => namedLater(x, label)), a = (cfg.apps || {})[pkg] || {};
+export function groupOf(cfg, pkg, now, tz, label = "", kind = "") {
+  const g = (cfg.appHours || []).find((x) => x.apps.includes(pkg)) || (cfg.appHours || []).find((x) => namedLater(x, label) || inGroupKind(x, pkg, kind)), a = (cfg.apps || {})[pkg] || {};
   if (!g || a.schedule || a.mode === "block" || a.mode === "broken") return null;
   const n = groupNight(g, now, tz);
   return n.closed ? { ...g, given: ((cfg.appHoursMore || {})[g.id] || 0) > n.start, askEnd: g.askTo ? n.start + g.ask * 60000 : 0 } : null;
@@ -1937,7 +1946,8 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       to = Number.isFinite(opts.tz) && groupNight(g, more - 1, opts.tz).closed ? String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0") : "";
     }
     const arrived = (g.later || []).length ? Object.keys(labels).filter((p) => !inGroups.has(p) && namedLater(g, labels[p], (opts.system || []).includes(p))) : [];
-    for (const pkg of g.apps.concat(arrived)) {
+    const ofKind = (g.kinds || []).length ? reportedPackages.filter((p) => !inGroups.has(p) && inGroupKind(g, p, kinds[p])) : [];
+    for (const pkg of g.apps.concat(arrived, ofKind)) {
       if (isProtected(pkg) || schedules[pkg] || hide.has(pkg) || crash.has(pkg) || grouped.has(pkg)) continue;
       grouped.add(pkg);
       groupHours[pkg] = g.askTo ? { from: g.from, to: g.askTo } : {};
@@ -2197,7 +2207,7 @@ export function summarizeConfigChange(before, after) {
   if (JSON.stringify(before.chores || []) !== JSON.stringify(after.chores || [])) lines.push("Chores for extra time: " + ((after.chores || []).map((ch) => ch.name + " " + ch.minutes + " min").join(", ") || "none"));
   if (JSON.stringify(before.appSiteBlocks || {}) !== JSON.stringify(after.appSiteBlocks || {}))
     lines.push("Websites blocked in single apps: " + (Object.entries(after.appSiteBlocks || {}).map(([p, l]) => p + " (" + l.length + ")").join(", ") || "none"));
-  if (JSON.stringify(before.appHours || []) !== JSON.stringify(after.appHours || [])) lines.push("App groups: " + ((after.appHours || []).map((g) => g.name + " (" + g.apps.length + " apps) closed " + SAY_TIME(g.from) + " to " + SAY_TIME(g.to)).join(", ") || "none"));
+  if (JSON.stringify(before.appHours || []) !== JSON.stringify(after.appHours || [])) lines.push("App groups: " + ((after.appHours || []).map((g) => g.name + " (" + ((g.kinds || []).length ? "all " + g.kinds.map((k) => (KINDS.find((x) => x[0] === k) || [k, k])[1]).join(", ") + (g.apps.length ? " and " : "") : "") + (g.apps.length || !(g.kinds || []).length ? g.apps.length + " apps" : "") + ") closed " + SAY_TIME(g.from) + " to " + SAY_TIME(g.to)).join(", ") || "none"));
   for (const g of after.appHours || []) if (((after.appHoursMore || {})[g.id] || 0) > ((before.appHoursMore || {})[g.id] || 0)) lines.push(g.name + ": more time tonight");
   if (JSON.stringify(before.siteApps || []) !== JSON.stringify(after.siteApps || [])) lines.push("Websites as apps: " + ((after.siteApps || []).map((s) => s.name).join(", ") || "none"));
   if (JSON.stringify(before.siteSchedules || []) !== JSON.stringify(after.siteSchedules || [])) lines.push("Website hours: " + ((after.siteSchedules || []).map((s) => s.host).join(", ") || "none"));

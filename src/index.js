@@ -2333,7 +2333,7 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.packages)) {
       const pk = body.packages
         .filter((p) => p && typeof p.p === "string")
-        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }), ...(p.u === 1 && { u: 1 }), ...(p.v === 1 && { v: 1 }), ...(p.a === 1 && { a: 1 }) }))
+        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }), ...(p.u === 1 && { u: 1 }), ...(p.v === 1 && { v: 1 }), ...(p.w === 1 && { w: 1 }), ...(p.a === 1 && { a: 1 }) }))
         .sort((a, b) => a.p.localeCompare(b.p));
       if (JSON.stringify(pk) !== JSON.stringify(d.packages)) {
         // A new app on a phone that already reported its apps: tell the parent.
@@ -2362,7 +2362,10 @@ async function agentApi(request, env, url, ctx) {
         if (r.type === "setPin") d.adminPin = r.ok && d.adminPin ? { ...d.adminPin, ok: true } : null;
         if (r.type === "clearPin" && r.ok) d.adminPin = null;
       }
-      d.results = [...(d.results || []), ...body.results.slice(0, 20).map((r) => ({ ...r, at: now }))].slice(-30);
+      d.results = [...(d.results || []), ...body.results.slice(0, 20).map((r) => ({ ...r, at: now }))];
+      // LockGuard's own updates may not push out what happened to an app the parent sent: only the last two of them are kept.
+      const own = d.results.filter((r) => r.type === "updateAgent" || (r.type === "install-result" && /^com\.familymdm\.agent: done$/.test(String(r.msg || "")))).slice(0, -4);
+      d.results = d.results.filter((r) => !own.includes(r)).slice(-30);
       dirty = true;
     }
     const hoursNow = {}; // more time a group of apps got by itself during this check-in (kept the same way)
@@ -2848,7 +2851,7 @@ async function agentApi(request, env, url, ctx) {
           existing.splice(at, 1);
         }
         // Closed by the hours of its group: what they get is the minutes of that group, for the whole group.
-        const grp = kind === "app" ? groupOf(config, r.pkg, now, d.info && d.info.tz, r.label) : null;
+        const grp = kind === "app" ? groupOf(config, r.pkg, now, d.info && d.info.tz, r.label, appKinds(phoneApps(d))[r.pkg]) : null;
         if (grp) {
           if (!grp.ask) continue;
           const label = String(r.label || r.pkg).slice(0, 80);
