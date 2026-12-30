@@ -2,7 +2,7 @@ import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
 import { groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
-import { loginPage, dashboardPage, dashboardShell, dashboardPiece } from "./ui.js";
+import { loginPage, dashboardPage, dashboardShell, dashboardPiece, dashboardTag } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
 import { normalizeShares, shareLimit, withShare } from "./time-shares.js";
 import { newTexters } from "./texters.js";
@@ -2098,7 +2098,7 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 const filterFor = (env, config) => ({ youtubeKinds: closedVideoKinds(config), askOff: config.blockAppeal === false ? "-" : noAskOf(config).sites.join(), tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", pictureRemove: config.pictureRemove || "nudity", pictureChipOff: !!config.pictureChipOff, coverWhole: !!config.coverWhole, blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
 /** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
 const rulesOpts = (d) => ({
-  tz: d.info ? d.info.tz : undefined, known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
+  labels: Object.fromEntries((d.packages || []).filter((p) => p && p.p && p.l).map((p) => [p.p, p.l])), tz: d.info ? d.info.tz : undefined, known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
   heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
 });
 
@@ -2848,22 +2848,27 @@ async function agentApi(request, env, url, ctx) {
           existing.splice(at, 1);
         }
         // Closed by the hours of its group: what they get is the minutes of that group, for the whole group.
-        const grp = kind === "app" ? groupOf(config, r.pkg, now, d.info && d.info.tz) : null;
+        const grp = kind === "app" ? groupOf(config, r.pkg, now, d.info && d.info.tz, r.label) : null;
         if (grp) {
           if (!grp.ask) continue;
           const label = String(r.label || r.pkg).slice(0, 80);
+          if (grp.askEnd && now >= grp.askEnd) { // asked just too late: the time to ask is over for tonight
+            noteAnswer(d, label, false, now);
+            dirty = true;
+            continue;
+          }
           if (grp.auto && !grp.given && !hoursNow[grp.id]) {
             const until = groupUntil(config, grp.id, grp.ask, now, d.info && d.info.tz);
             hoursNow[grp.id] = until;
             d.config = { ...d.config, appHoursMore: { ...(d.config.appHoursMore || {}), [grp.id]: until } };
             noteAnswer(d, label, true, now, { until });
-            toAlert.push({ kind: "requests", text: `${grp.name}: ${grp.ask} more minutes tonight, given by itself (asked for ${label})` });
+            toAlert.push({ kind: "requests", text: `${grp.name}: ${grp.askTo ? "open a little longer" : grp.ask + " more minutes"} tonight, given by itself (asked for ${label})` });
             dirty = true;
             continue;
           }
           if (hoursNow[grp.id]) continue; // the same check-in: the group is open already
           keys.add(reqKey);
-          add({ key: reqKey, kind, pkg: r.pkg, label, at: now, minutes: grp.ask, group: grp.id, groupName: grp.name, ...why });
+          added.push({ key: reqKey, kind, pkg: r.pkg, label, at: now, minutes: grp.ask, group: grp.id, groupName: grp.name, ...why, ...end, ...(grp.askEnd ? { askTo: grp.askTo, until: grp.askEnd } : {}) });
           continue;
         }
         keys.add(reqKey);
@@ -3306,6 +3311,7 @@ export default {
       if (url.pathname === "/sw.js") return new Response(SERVICE_WORKER, { headers: { "content-type": "text/javascript", "cache-control": "no-cache" } });
       if (url.pathname.startsWith("/app/") && request.method === "GET") {
         // The dashboard's own script and style, the same for everybody and as public as the project itself. The Pi's page takes them from Cloudflare too.
+        if (url.pathname === "/app/now") return new Response(await dashboardTag(), { headers: { "content-type": "text/plain;charset=utf-8", "cache-control": "no-store" } });
         const piece = await dashboardPiece(url.pathname);
         const head = { "access-control-allow-origin": "*" };
         return piece ? new Response(piece.text, { headers: { ...head, "content-type": piece.type, "cache-control": "public, max-age=31536000, immutable" } }) : new Response("Not found", { status: 404, headers: { ...head, "cache-control": "no-store" } });

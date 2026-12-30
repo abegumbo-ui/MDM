@@ -152,7 +152,7 @@ public class MyAppsActivity extends Screen {
     }
 
     static void noteAsked(Context c, String pkg) {
-        Agent.prefs(c).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).putLong("askedEnd." + pkg, AskLog.until(c, "app", pkg)).apply();
+        Agent.prefs(c).edit().putLong("askedApp." + pkg, System.currentTimeMillis()).putLong("askedEnd." + pkg, AskRules.askEnd(c, pkg) > 0 ? AskRules.askEnd(c, pkg) : AskLog.until(c, "app", pkg)).apply();
     }
 
     /** The user code opens it for a while (when the parent lets it); otherwise the administrator code on the Administrator screen. */

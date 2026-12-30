@@ -30,6 +30,7 @@ export function quickAnswer(kind, r, full = false, forMin = 0) {
   if (r.kind === "time") return { yes: "Give " + words(m || 15), timed: true, command: "addTime", minutes: m || 15, done: "They get " + words(m || 15) + " more." };
   if (r.kind === "store" && !r.pkg) return { yes: "Open " + words(m || 60), timed: true, command: "openStore", minutes: m || 60, done: "The Play Store opens for " + words(m || 60) + "." };
   if (r.kind === "chore" && r.minutes) return { yes: "Give " + words(r.minutes), command: "addTime", minutes: r.minutes, done: "They get " + words(r.minutes) + " more." };
+  if (r.kind === "app" && r.group && r.askTo && !(forMin && forMin !== r.minutes)) { const [h, mm] = r.askTo.split(":"), t = (h % 12 || 12) + ":" + mm + (h < 12 ? " AM" : " PM"); return { yes: "Open till " + t, timed: true, group: r.group, minutes: r.minutes, done: (r.groupName || "The group") + " is open till " + t + "." }; }
   if (r.kind === "app" && r.group) return { yes: "Give " + words(m || 15), timed: true, group: r.group, minutes: m || 15, done: (r.groupName || "The group") + " is open for " + words(m || 15) + " more." };
   if (r.kind === "app" && r.pkg && !/youtube/i.test(r.pkg)) return { yes: m ? "Allow " + words(m) : "Allow", timed: true, app: true, minutes: m, done: (r.label || r.pkg) + " is allowed" + (m ? " for " + words(m) : "") + "." };
   return null;

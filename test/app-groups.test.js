@@ -4,6 +4,7 @@ import { buildAgentPolicy, groupOf, groupUntil, hasTimeRules, normalizeConfig, s
 import { kindOf } from "../src/plans.js";
 import { quickAnswer } from "../src/push-answer.js";
 import { assistantReply } from "../src/assistant.js";
+import { abeGroups } from "../src/abe-groups.js";
 
 const IG = "com.instagram.android", FB = "com.facebook.katana", CH = "com.android.chrome", tz = -300;
 const at = (h, m = 0) => Date.UTC(2026, 11, 30, h + 5, m); // that time on the phone's clock (5 hours behind UTC)
@@ -73,7 +74,7 @@ test("gambling is a kind of its own, and closed with the games as before", () =>
 test("Abe: what is on the phone, and a group in one go", () => {
   const apps = [{ p: IG, l: "Instagram", kind: "social" }, { p: "yt", l: "YouTube", kind: "video", s: true }, { p: "g.g", l: "Subway Surf", kind: "games" }, { p: "d.d", l: "Phone", kind: "basic", s: true }], kindNames = [["social", "Social media"], ["video", "Video and TV"], ["games", "Games"], ["gambling", "Gambling and casino"]];
   const say = (t, more) => assistantReply(t, { apps, kindNames, config: { appHours: [] }, now: at(12), history: [], ...more });
-  assert.equal(say("what gemes does he ave on the device").say, "Games (1): Subway Surf.");
+  assert.equal(say("what gemes does he ave on the device").say, "Games (1):\n1. Subway Surf");
   assert.ok(say("is youtube social media").say.includes("under Video and TV, not Social media"));
   assert.ok(say("list me all the apps on the phone").say.startsWith("3 apps on this phone:"));
   const ask = say("make a group that should go off from 12:45 a.m. to 7:00 a.m., and he is allowed to ask for 15 minutes more every night").ask;
@@ -84,4 +85,72 @@ test("Abe: what is on the phone, and a group in one go", () => {
   const later = say("12:45 am to 7 am", { history: [{ ask: when.ask }] }).actions[0].patch.appHours[0];
   assert.deepEqual([later.name, later.apps.length, later.from, later.to], ["Night", 2, "00:45", "07:00"]);
   assert.deepEqual(say("block gambling", { config: { browserFilter: "custom", filterKinds: ["adult"] } }).actions[0].patch, { blockAppGroups: ["gambling"], filterKinds: ["adult", "gambling"] });
+});
+
+test("open till a set time: asked only until then, and open exactly until then", () => {
+  const c = cfg({}, { askTo: "01:00" }), g = c.appHours[0];
+  assert.deepEqual([g.ask, g.askTo], [15, "01:00"]);
+  assert.equal(cfg({}, { askTo: "00:30" }).appHours[0].askTo, undefined, "before it closes: not a time to ask");
+  assert.equal(groupUntil(c, "g1", 15, at(0, 50), tz), at(1), "not 15 minutes from now: till 1:00");
+  assert.equal(groupUntil(c, "g1", 30, at(0, 50), tz), at(1, 20), "the parent can still give more");
+  assert.equal(groupUntil(c, "g1", 15, at(2), tz), at(2, 15), "after 1:00 the parent's own press still gives minutes");
+  assert.equal(groupOf(c, IG, at(0, 50), tz).askEnd, at(1));
+  assert.deepEqual(build(c, at(0, 50)).groupHours, { [IG]: { from: "00:45", to: "01:00" }, [FB]: { from: "00:45", to: "01:00" } });
+  assert.deepEqual(build(cfg(), at(0, 50)).groupHours[IG], {});
+  assert.equal(quickAnswer("app", { kind: "app", pkg: IG, group: "g1", minutes: 15, askTo: "01:00" }).yes, "Open till 1:00 AM");
+});
+
+test("an app that is not on the phone yet joins its group when it is installed", () => {
+  const c = cfg({}, { later: ["Roblox", "Call of Duty"] }), of = (labels, system = []) => Object.keys(buildAgentPolicy(c, Object.keys(labels), { now: at(22), tz, labels, system }).schedules).sort();
+  assert.deepEqual(of({}), [FB, IG].sort());
+  assert.deepEqual(of({ "r.b": "Roblox", "c.d": "Call of Duty: Mobile", "x.y": "Robloxia" }), [FB, IG, "r.b", "c.d"].sort());
+  assert.equal(groupOf(c, "r.b", at(2), tz, "Roblox").id, "g1");
+  assert.equal(normalizeConfig({ appHours: [{ ...G, apps: [], later: ["Roblox"] }] }).appHours.length, 1, "only names is a group too");
+});
+
+test("Abe keeps the thread, with everything said the messy way", () => {
+  const A = (p, l, kind, s) => ({ p, l, kind, s });
+  const apps = [A(IG, "Instagram", "social"), A(FB, "Facebook", "social"), A("yt", "YouTube", "video", true), A(CH, "Chrome", "browsers", true), A("g.a", "Angry Birds", "games"), A("g.b", "Chess", "games"), A("g.c", "Hole.io", "games"), A("g.d", "Subway Surf", "games"), A("d.d", "Phone", "basic", true)];
+  const kindNames = [["browsers", "Browsers"], ["social", "Social media"], ["video", "Video and TV"], ["games", "Games"]];
+  let hist = [], c = { appHours: [] }, n = 0;
+  const say = (text) => {
+    const r = assistantReply(text, { apps, kindNames, config: c, now: at(12) + ++n * 1000, history: hist.slice() });
+    hist.push({ me: 1, text }, { text: r.say, ask: r.ask || null });
+    for (const a of r.actions) if (a.type === "config") c = normalizeConfig({ ...c, ...a.patch });
+    return r;
+  };
+  const P = "I want you to make app list that will only be closed, from 11 p.m. to 6:30 a.m.";
+  say(say(P).ask.multi.text.replace("{list}", [IG, "yt", CH].join("|")));
+  assert.deepEqual([c.appHours[0].from, c.appHours[0].to, c.appHours[0].apps], ["23:00", "06:30", [IG, "yt", CH]]);
+  const second = say(P);
+  assert.ok(!second.ask.options.some((o) => [IG, "yt", CH].includes(o.value)), "what is in a group already is not shown again");
+  assert.ok(second.say.includes("Instagram, YouTube, Chrome"), "but said");
+  const games = say("however, all the stuff in the games category that I just listed, could you tell me while you put the other ones on hold?").say;
+  assert.ok(games.includes("1. Angry Birds\n2. Chess\n3. Hole.io") && games.includes("on hold"));
+  say("oh, okay, so the first 3 of the games that you listed, I want it that if he tries opening it from 12:45 to 1 o'clock, it should give him the option to open it for 15 minutes. Meaning, it should be locked from 12:45 to 12:45 p.m. to 7 p.m. to 7 a.m. Everything's a.m.");
+  const g = c.appHours[1];
+  assert.deepEqual([g.name, g.apps, g.from, g.to, g.askTo], ["Games", ["g.a", "g.b", "g.c"], "00:45", "07:00", "01:00"]);
+  assert.equal(say("back to the other group").ask.options.length, 2, "the first one waited");
+  say("Before I said 11 p.m. to 6:30 a.m. I really meant to say 12:45 a.m. to 7 a.m.");
+  assert.deepEqual([c.appHours[0].from, c.appHours[0].to, c.appHours[1].from], ["00:45", "07:00", "00:45"], "the group with the wrong hours is put right");
+
+  hist = []; c = normalizeConfig({ appHours: [{ ...G, apps: ["yt"], askTo: "01:00" }] });
+  say("list all the apps on the phone");
+  assert.ok(say("okay so the second app on the list, what's the name again?").say.startsWith("2. Facebook"));
+  say("okay add that in the group, but that specific app should open till 1:15");
+  assert.deepEqual(c.appHours.map((x) => [x.apps, x.from, x.askTo]), [[["yt"], "00:45", "01:00"], [[FB], "00:45", "01:15"]]);
+  say("add roblox to the night group");
+  assert.deepEqual(c.appHours[0].later, ["Roblox"]);
+  assert.equal(say("add instgram to the night group").ask.question, "Did you mean Instagram?");
+  assert.ok(say("make the third one do the thing").ask.question.includes("Did you mean one of these?"));
+  hist = hist.map((x) => ({ me: x.me, text: x.text })).slice(0, 2);
+  assert.ok(say("what's the third app on the list called").say.startsWith("3. Instagram"), "also after the page was loaded again");
+
+  hist = []; c = { appHours: [] };
+  assert.deepEqual(say("open the apps screen").open, { g: "apps", s: "main" });
+  assert.ok(say("make a group with instagram from 11 pm to 7 am and lock it 10 pm to 6 am").ask.question.includes("Which one did you mean?"));
+  say("make a group with chess between 11 and 7, he can ask from 11 to 11:30");
+  assert.deepEqual([c.appHours[0].from, c.appHours[0].to, c.appHours[0].askTo], ["23:00", "07:00", "23:30"]);
+  const lost = say("blorp the zork");
+  assert.ok(abeGroups("blorp the zork", { apps, kindNames, config: c, history: [] }, true).ask.options.length > 1, "not understood: something to pick from (" + lost.say.slice(0, 20) + ")");
 });

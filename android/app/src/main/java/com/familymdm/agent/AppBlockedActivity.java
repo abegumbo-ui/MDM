@@ -200,6 +200,7 @@ public class AppBlockedActivity extends Screen {
 
     private Stage page;
     private Button ask;
+    private boolean couldAsk;
     private final android.os.Handler look = new android.os.Handler(android.os.Looper.getMainLooper());
     /** While this page is open: the parent said yes, or its time began. Then it says so by itself. */
     private final Runnable watch = new Runnable() {
@@ -210,6 +211,7 @@ public class AppBlockedActivity extends Screen {
                 nowOpen(pkg);
                 return;
             }
+            if (pkg != null && couldAsk != AskRules.app(AppBlockedActivity.this, pkg)) build(); // the time to ask is over
             look.postDelayed(this, 1500);
         }
     };
@@ -252,6 +254,7 @@ public class AppBlockedActivity extends Screen {
         page = s;
 
         boolean canAsk = AskRules.app(this, pkg);
+        couldAsk = canAsk;
         boolean canCode = pkg != null && UserActivity.menuOn(this, "codes") && !look.optBoolean("noCode", false);
         ask = null;
         if (canAsk || canCode) {
@@ -259,7 +262,7 @@ public class AppBlockedActivity extends Screen {
                 page.pushUp();
                 paintAsk(pkg);
             }));
-            ask = s.mainOrClose(canAsk ? "Ask to open it" : "I have a code", v -> page.pull(), v -> leave());
+            ask = s.mainOrClose(canAsk ? AskRules.word(this, pkg) : "I have a code", v -> page.pull(), v -> leave());
             if (canAsk) paintAsk(pkg);
         } else if (pkg == null && !MyAppsActivity.Lists.of(this).locked.isEmpty()) {
             s.mainOrClose("See the locked apps", v -> {
@@ -303,7 +306,7 @@ public class AppBlockedActivity extends Screen {
             Stage s = face(t, pkg);
             boolean ask = AskRules.app(c, pkg), code = pkg != null && UserActivity.menuOn(c, "codes") && !look(c, pkg).optBoolean("noCode", false);
             if (ask || code) {
-                Button b = s.mainOrClose(ask ? "Ask to open it" : "I have a code", v -> { }, v -> { });
+                Button b = s.mainOrClose(ask ? AskRules.word(c, pkg) : "I have a code", v -> { }, v -> { });
                 if (ask && MyAppsActivity.asked(c, pkg)) s.rest(b, "Asked", R.drawable.ic_check);
             } else s.main("OK", v -> { });
             android.view.View v = s.view(true);
@@ -323,7 +326,7 @@ public class AppBlockedActivity extends Screen {
     private void paintAsk(String pkg) {
         if (ask == null) return;
         if (MyAppsActivity.asked(this, pkg)) page.rest(ask, "Asked", R.drawable.ic_check);
-        else page.wake(ask, "Ask to open it");
+        else page.wake(ask, AskRules.word(this, pkg));
     }
 
     /** It opened while this page was up. */

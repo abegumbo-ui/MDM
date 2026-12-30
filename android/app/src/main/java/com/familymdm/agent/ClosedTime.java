@@ -85,6 +85,11 @@ final class ClosedTime {
             if (w != null && !PolicyApplier.withinSchedule(w)) {
                 long opens = edge(w, true, now), closed = edge(w, false, now);
                 String days = SchedulesActivity.daysText(w.optJSONArray("days"));
+                if (AskRules.byGroup(c, pkg)) {
+                    long ask = AskRules.askEnd(c, pkg);
+                    return new ClosedTime("Your time is up for the day", "You can use " + label + " again at " + Ui.clock(c, w.optString("from")) + "."
+                            + (ask > 0 && AskRules.app(c, pkg) ? " You can ask for more time until " + Ui.time(c, ask) + "." : ""), closed, opens);
+                }
                 return new ClosedTime(label + " is closed now", "It can be used from " + Ui.clock(c, w.optString("from")) + " to " + Ui.clock(c, w.optString("to"))
                         + ("every day".equals(days) ? " every day." : ", " + days + "."), closed, opens);
             }

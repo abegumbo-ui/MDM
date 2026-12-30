@@ -1291,17 +1291,21 @@ export function rememberBack(before, next) {
 /**
  * Groups of apps that close together every night: [{id, name, apps, from, to, ask, auto}]. Closed from, open again at. ask: how many minutes more they may
  * ask for (0: they can't ask); auto: the first time each night they get it by itself. An app is in one group only.
+ * askTo ("01:00"): they can only ask from the closing time until then, and it opens exactly until then; ask is then the minutes in between.
+ * later: names of apps that are not on the phone yet; such an app is in the group from the moment it is installed.
  */
 export function normalizeAppHours(v) {
   const out = [], ids = new Set(), taken = new Set();
   for (const g of Array.isArray(v) ? v : []) {
     if (!g || !/^[a-z0-9]{2,20}$/.test(g.id) || ids.has(g.id) || !HHMM.test(g.from) || !HHMM.test(g.to) || g.from === g.to) continue;
     const apps = pkgList(g.apps, 100).filter((p) => !taken.has(p));
-    if (!apps.length) continue;
+    const later = [...new Set((Array.isArray(g.later) ? g.later : []).filter((n) => typeof n === "string").map((n) => n.replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40)).filter((n) => n.length > 1))].slice(0, 20);
+    if (!apps.length && !later.length) continue;
     ids.add(g.id);
     for (const p of apps) taken.add(p);
-    const ask = Number.isInteger(g.ask) ? Math.min(Math.max(g.ask, 0), 120) : 15;
-    out.push({ id: g.id, name: String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1), apps, from: g.from, to: g.to, ask, auto: !!ask && g.auto === true });
+    const span = (t) => (MIN_OF(t) - MIN_OF(g.from) + 1440) % 1440, askTo = g.ask !== 0 && HHMM.test(g.askTo) && span(g.askTo) > 0 && span(g.askTo) <= Math.min(180, span(g.to)) ? g.askTo : "";
+    const ask = askTo ? span(askTo) : Number.isInteger(g.ask) ? Math.min(Math.max(g.ask, 0), 120) : 15;
+    out.push({ id: g.id, name: String(g.name || "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, 40) || "Group " + (out.length + 1), apps, from: g.from, to: g.to, ask, auto: !!ask && g.auto === true, ...(askTo ? { askTo } : {}), ...(later.length ? { later } : {}) });
     if (out.length >= 20) break;
   }
   return out;
@@ -1325,15 +1329,22 @@ export function groupUntil(cfg, id, minutes, now, tz) {
   const g = (cfg.appHours || []).find((x) => x.id === id);
   if (!g) return 0;
   const n = groupNight(g, now, tz), had = (cfg.appHoursMore || {})[id] || 0;
+  if (g.askTo && minutes === g.ask && n.start + g.ask * 60000 > now) return Math.max(had, n.start + g.ask * 60000); // "open till 1:00", whenever they asked
   return Math.max(n.closed ? now : n.start, had > now ? had : 0) + minutes * 60000;
 }
 
+/** Is this the app the parent named before it was on the phone ("Roblox")? A longer name counts too ("Call of Duty: Mobile"), but not for an app that came with the phone. */
+export function namedLater(g, label, system = false) {
+  const w = (s) => String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim(), l = w(label);
+  return !!l && (g.later || []).some((n) => w(n) && (l === w(n) || (!system && w(n).length > 3 && l.startsWith(w(n) + " "))));
+}
+
 /** The group that keeps this app closed right now, and whether it already got more time tonight; or null. */
-export function groupOf(cfg, pkg, now, tz) {
-  const g = (cfg.appHours || []).find((x) => x.apps.includes(pkg)), a = (cfg.apps || {})[pkg] || {};
+export function groupOf(cfg, pkg, now, tz, label = "") {
+  const g = (cfg.appHours || []).find((x) => x.apps.includes(pkg)) || (cfg.appHours || []).find((x) => namedLater(x, label)), a = (cfg.apps || {})[pkg] || {};
   if (!g || a.schedule || a.mode === "block" || a.mode === "broken") return null;
   const n = groupNight(g, now, tz);
-  return n.closed ? { ...g, given: ((cfg.appHoursMore || {})[g.id] || 0) > n.start } : null;
+  return n.closed ? { ...g, given: ((cfg.appHoursMore || {})[g.id] || 0) > n.start, askEnd: g.askTo ? n.start + g.ask * 60000 : 0 } : null;
 }
 
 export function normalizeConfig(input) {
@@ -1917,7 +1928,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // Whole kinds closed at night: open from the end of those hours until they begin again. An app with hours of its own keeps those, a closed one
   // stays closed, and "stay" is left open. Allow only says that it opens at all. New apps of the kind are in it by themselves.
   // A group of apps the parent made comes first. More time tonight only moves the moment it closes, so the phone keeps to it offline too.
-  const EVERY = [0, 1, 2, 3, 4, 5, 6], grouped = new Set(), askMinutes = {}, noAskApps = [];
+  const EVERY = [0, 1, 2, 3, 4, 5, 6], grouped = new Set(), askMinutes = {}, groupHours = {}, noAskApps = [], labels = opts.labels || {}, inGroups = new Set((cfg.appHours || []).flatMap((g) => g.apps));
   for (const g of cfg.appHours || []) {
     const more = (cfg.appHoursMore || {})[g.id] || 0;
     let to = g.from;
@@ -1925,9 +1936,11 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
       const m = Math.ceil(more / 60000) + (Number(opts.tz) || 0), at = ((m % 1440) + 1440) % 1440;
       to = Number.isFinite(opts.tz) && groupNight(g, more - 1, opts.tz).closed ? String(Math.floor(at / 60)).padStart(2, "0") + ":" + String(at % 60).padStart(2, "0") : "";
     }
-    for (const pkg of g.apps) {
-      if (isProtected(pkg) || schedules[pkg] || hide.has(pkg) || crash.has(pkg)) continue;
+    const arrived = (g.later || []).length ? Object.keys(labels).filter((p) => !inGroups.has(p) && namedLater(g, labels[p], (opts.system || []).includes(p))) : [];
+    for (const pkg of g.apps.concat(arrived)) {
+      if (isProtected(pkg) || schedules[pkg] || hide.has(pkg) || crash.has(pkg) || grouped.has(pkg)) continue;
       grouped.add(pkg);
+      groupHours[pkg] = g.askTo ? { from: g.from, to: g.askTo } : {};
       if (g.ask) askMinutes[pkg] = g.ask; else noAskApps.push(pkg);
       if (to && to !== g.to && !appsUntil[pkg]) schedules[pkg] = { days: EVERY, from: g.to, to };
     }
@@ -1958,6 +1971,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   const noAsk = noAskOf(cfg);
   out.askOff = { apps: [...hide, ...crash].filter((p) => kinds[p] && noAsk.apps.includes(kinds[p])).concat(noAskApps), sites: noAsk.sites };
   if (Object.keys(askMinutes).length) out.askMinutes = askMinutes; // closed by its group's hours: this many minutes is what they can ask for
+  if (grouped.size) out.groupHours = groupHours; // the page says "Your time is up for the day"; from/to: the only time they can ask for more
   if (crashClose.size) out.crashClose = [...crashClose];
   out.userMenu = cfg.userMenu;
   out.screenTime = cfg.screenTime;

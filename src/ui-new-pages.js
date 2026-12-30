@@ -689,4 +689,11 @@ setInterval(function(){if(document.hidden||remoteOn||busyHand())return;
  askList('/api/windevices',WINDEVICES).then(function(w){if(remoteOn||w===windevices)return;windevices=w;if(tab==='devices')render()}).catch(function(){});
 },300000);
 // The Raspberry Pi has no limits, so there the dashboard keeps itself fresh every few seconds (see liveRefresh).
-setInterval(liveRefresh,5000);`;
+setInterval(liveRefresh,5000);
+// After an update an open page loads itself again, when nothing is being typed, picked or edited.
+async function freshPage(){
+ if(document.hidden||remoteOn||busyHand()||grpEdit||planUi||tab!=='devices'||Object.keys(saving).some(function(k){return saving[k]}))return;
+ const ae=document.activeElement;if(ae&&/^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName||'')||document.querySelector('dialog[open]')||abeOpen)return;
+ if(await pageIsOld())location.reload()}
+setInterval(freshPage,60000);
+document.addEventListener('visibilitychange',function(){if(!document.hidden)freshPage()});`;

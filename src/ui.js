@@ -415,7 +415,14 @@ function moreSheet(d){
  document.body.append(sheet)}
 /** Abe's face: a drawn likeness (short brown hair, clear glasses, smile, navy shirt) on black. */
 const ABE_SVG='<svg viewBox="8 7 48 48" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><rect x="0" y="0" width="64" height="64" fill="#111"/><path d="M9 64c2-11 11-16 23-16s21 5 23 16z" fill="#22315f"/><path d="M24 49.5c2.4 1.6 5 2.3 8 2.3s5.6-.7 8-2.3" stroke="#1a254a" stroke-width="1.4" fill="none"/><rect x="27" y="39" width="10" height="10" rx="4" fill="#e3b08c"/><circle cx="20" cy="31" r="3.2" fill="#e9b896"/><circle cx="44" cy="31" r="3.2" fill="#e9b896"/><ellipse cx="32" cy="30" rx="12" ry="13.5" fill="#f0c4a2"/><path d="M19.6 27.5c-.6-9.5 5.4-15.3 12.6-15.3 7.6 0 13.3 5 12.2 14.6-1.6-3.6-5.4-6.4-12.3-6.4-6.4 0-10.4 2.6-12.5 7.1z" fill="#5b3a25"/><path d="M23.5 25.6c1.6-.7 3.5-.8 5.2-.3M35.3 25.3c1.7-.5 3.6-.4 5.2.3" stroke="#4a2f1f" stroke-width="1.3" stroke-linecap="round" fill="none"/><rect x="21.8" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><rect x="33.2" y="27" width="9" height="6.6" rx="2.4" fill="rgba(255,255,255,.12)" stroke="#e8eef3" stroke-width="1.05"/><path d="M30.8 29.4h2.4" stroke="#eef3f7" stroke-width="1.3"/><circle cx="26.3" cy="30.4" r="1.1" fill="#2b1d14"/><circle cx="37.7" cy="30.4" r="1.1" fill="#2b1d14"/><path d="M31.2 33.2c-.4 1.3-.2 2.3.9 2.5" stroke="#d39c7b" stroke-width="1.1" fill="none" stroke-linecap="round"/><path d="M26.6 37.4c3.1 2.9 7.7 2.9 10.8 0" stroke="#8d4a3c" stroke-width="1.6" fill="#fff" stroke-linecap="round"/></svg>';
-let abeOpen=!!window.AbeAiApp; // the Abe AI app opens straight to Abe
+let abeOpen=!!window.AbeAiApp||!!stash('abeSay'); // the Abe AI app opens straight to Abe
+/** A few words kept over a reload of this tab. Read without a second value. */
+function stash(k,v){try{if(v===undefined)return sessionStorage.getItem(k)||'';if(v)sessionStorage.setItem(k,v);else sessionStorage.removeItem(k)}catch(e){}return ''}
+/** Is there a newer version of this page on the server? A page left open for hours kept the old Abe. Once per version, so it can never go round and round. */
+async function pageIsOld(){
+ if(!window.__page||typeof fetch!=='function')return false;
+ try{const r=await Promise.race([fetch('/app/now',{cache:'no-store'}),new Promise(function(x){setTimeout(function(){x(null)},1500)})]);if(!r||!r.ok)return false;
+  const now=(await r.text()).trim();if(!now||now===window.__page||stash('pageFor')===now)return false;stash('pageFor',now);return true}catch(e){return false}}
 window.__abeToggle=function(){abeOpen=!abeOpen;abeFab()};
 /** Abe's own script is a third of everything and only needed for talking to him: fetched when his chat is opened. */
 function needAbe(){return typeof assistantReply==='function'||!window.__late?Promise.resolve():window.__late()}
@@ -546,6 +553,11 @@ async function makePieces() {
 }
 /** Made once. A failed try is not kept. */
 const getPieces = () => (pieces = pieces || makePieces().catch((e) => { pieces = null; throw e; }));
+/** Which version of the page this is: an open page compares it with its own, and loads itself again after an update. */
+export async function dashboardTag() {
+  const p = await getPieces();
+  return p.late.slice(0, 12) + p.list.map((x) => x.slice(0, 6)).join("") + p.style.slice(0, 6);
+}
 /** One piece by its address, or null. */
 export async function dashboardPiece(path) {
   return (await getPieces()).files[path] || null;
@@ -558,7 +570,7 @@ export async function dashboardShell(cdn = "") {
 #boot svg{width:56px;height:56px;padding:12px;border-radius:18px;background:#1b62c4;box-sizing:border-box}#boot button{font:inherit;padding:10px 20px;border:0;border-radius:10px;background:#1b62c4;color:#fff}
 @media (prefers-color-scheme:dark){#boot{background:#0f1113;color:#a8adb7}#boot i{background:#2b2f36}}</style></head>
 <body><div id="boot"><svg viewBox="0 0 24 24" fill="#fff"><path d="M12,1L3,5v6c0,5.55 3.84,10.74 9,12 5.16,-1.26 9,-6.45 9,-12L21,5l-9,-4z"/></svg><i></i><span></span></div>${p.body}
-<script>(function(){var CDN=${JSON.stringify(cdn)},LIST=${JSON.stringify(p.list)},E=window.__early={};
+<script>window.__page=${JSON.stringify(await dashboardTag())};(function(){var CDN=${JSON.stringify(cdn)},LIST=${JSON.stringify(p.list)},E=window.__early={};
 ['/api/state','/api/devices','/api/browsers','/api/windevices'].forEach(function(u){E[u]=fetch(u);E[u].catch(function(){})});
 var text=function(r){if(!r.ok)throw new Error(r.status);return r.text()};
 function get(n){var u='/app/'+n,own=function(){return fetch(u).then(text)};if(!CDN)return own();

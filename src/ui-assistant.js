@@ -216,12 +216,15 @@ function assistantCard(d){
  input.value=mem.draft||'';input.addEventListener('input',function(){mem.draft=input.value});
  const send=async function(text,pre,shown){
   text=String(text||'').trim();if(!text)return;input.value='';mem.draft='';mem.atEnd=true;
+  if(!pre&&!shown&&await pageIsOld()){stash('abeSay',JSON.stringify([d.id,text]));location.reload();return} // answered by the newest Abe
   const history=mem.log.slice();
   mem.log.push({me:1,text:shown||text,at:Date.now()});
   let r,abeCtx=null;
   try{if(!pre)await needAbe()}catch(e){}
   try{if(!pre&&typeof assistantReply!=='function')throw new Error('no connection, try again');r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,abeCtx={plan:d.plan||null,planList:state.plans||[],kindNames:state.appKinds||[],videoKinds:state.videoKinds||[],siteKinds:state.siteKinds||[],noAskByPlan:d.noAskByPlan||null,apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i,kind:a.kind}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),waiting:((d.applied&&d.applied.pending)||[]).map(function(p){const a=(d.packages||[]).find(function(x){return x.p===p});return {p:p,l:(a&&a.l)||p}}),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
+  // Never just "I don't understand": the closest things it can do, to pick from.
+  if(abeCtx&&!(r.actions||[]).length&&!(r.ask&&r.ask.options&&r.ask.options.length)&&!abeAiBridge()&&/I’m not sure what you mean|I didn’t understand|say it another way/.test(r.say||''))try{const q=abeGroups(text,abeCtx,true);if(q)r=q}catch(e){}
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
   // The phone is off or out of reach: say so, and that it happens the moment it's back.
@@ -235,6 +238,7 @@ function assistantCard(d){
   if(acts.some(function(a){return a.type==='site'||a.type==='siteMedia'}))links.push({label:'See it in Browser',g:'browser'});
   if(acts.some(function(a){return a.type==='config'&&('internetOffUntil' in a.patch)}))links.push({label:'See it in Internet',g:'internet'});
   const entry={text:r.say||'',ask:r.ask||null,links:links,why:r.why||'',at:Date.now(),asked:r.asked||text,acts:acts.slice(0,6).map(function(a){return a.type}),list:r.list||null};mem.log.push(entry);draw();
+  if(r.open)setTimeout(function(){abeOpen=false;goTo(r.open.g,r.open.s);window.scrollTo(0,0)},900);
   // Abe's rules weren't sure: ask Abe AI (if it's on this phone) to reword it, then Abe's own rules check the result.
   // Nothing it suggests happens until the parent taps Yes.
   if(!pre&&abeCtx&&!acts.length&&!r.lookup&&abeUnsure(r)&&abeAiBridge()){
@@ -333,8 +337,9 @@ function assistantCard(d){
  const SR=window.SpeechRecognition||window.webkitSpeechRecognition;
  if(SR)row.append(btn('🎤 Say it','outline',function(){try{const rec=new SR();rec.lang='en-US';rec.interimResults=false;rec.onresult=function(ev){send(ev.results[0][0].transcript)};rec.onerror=function(ev){snack('Didn’t hear that ('+ev.error+').',1)};rec.start();snack('Listening…')}catch(e){snack(e.message,1)}}));
  row.append(btn('Send','',function(){send(input.value)}));
+ const sayKept=function(){let k=null;try{k=JSON.parse(stash('abeSay')||'null')}catch(e){}if(k&&k[0]===d.id){stash('abeSay','');send(k[1])}};
  plansBox.className='abePlans';card.append(plansBox,log,row);draw();drawPlans();
- if(!mem.loaded){mem.loaded=true;mem.ready=false;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){mem.ready=true;if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}}).catch(function(){mem.ready=true})}
+ if(!mem.loaded){mem.loaded=true;mem.ready=false;call('GET','/api/devices/'+d.id+'/assistant').then(function(r){mem.ready=true;if(r&&Array.isArray(r.log)&&r.log.length){mem.log=r.log.concat(mem.log);draw();if(abeOpen)abeFab()}sayKept()}).catch(function(){mem.ready=true;sayKept()})}
  return card}
 
 /** The cards of a phone's Home page (New look), in the order chosen on this device. What waits for an answer always stays on top. */

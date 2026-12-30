@@ -34,7 +34,34 @@ final class AskRules {
     static boolean app(Context c, String pkg) {
         if (pkg == null || !any(c)) return false;
         if (StoreAccess.PKG.equals(pkg)) return UserActivity.menuOn(c, "store");
+        if (askEnd(c, pkg) == 0) return false; // its group has a time to ask, and that is over for tonight
         return (UserActivity.menuOn(c, "app") || groupAsk(c, pkg)) && !AppBlockedActivity.look(c, pkg).optBoolean("noAsk", false) && !has(off(c, "apps"), pkg);
+    }
+
+    /** Closed right now by the hours of its group (policy groupHours)? */
+    static boolean byGroup(Context c, String pkg) {
+        JSONObject o = pkg == null ? null : DayView.policy(c).optJSONObject("groupHours");
+        return o != null && o.has(pkg) && Protection.scheduleLocked(c, pkg);
+    }
+
+    /**
+     * They can ask only from the closing time until a set time ("open till 1:00"): that moment, or 0 when it is not now. -1: no such rule for this app now.
+     */
+    static long askEnd(Context c, String pkg) {
+        if (!byGroup(c, pkg)) return -1;
+        JSONObject w = DayView.policy(c).optJSONObject("groupHours").optJSONObject(pkg);
+        int from = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("from")), to = w == null ? -1 : SchedulesActivity.minutesOf(w.optString("to"));
+        if (from < 0 || to < 0) return -1;
+        java.util.Calendar cal = java.util.Calendar.getInstance();
+        int now = cal.get(java.util.Calendar.HOUR_OF_DAY) * 60 + cal.get(java.util.Calendar.MINUTE);
+        if ((now - from + 1440) % 1440 >= (to - from + 1440) % 1440) return 0;
+        long t = System.currentTimeMillis();
+        return t - t % 60_000L + ((to - now + 1440) % 1440) * 60_000L;
+    }
+
+    /** What the button on its page says. */
+    static String word(Context c, String pkg) {
+        return byGroup(c, pkg) ? "Ask for more time" : "Ask to open it";
     }
 
     /** Closed by the hours of its group, and the parent said they may ask for more minutes: that counts, also when asking for apps is switched off in general. */
