@@ -1,5 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Only this one: styles in here would take over on a phone in dark mode whatever look was chosen. -->
-<resources>
-    <color name="start_window">#0B0C0F</color>
-</resources>

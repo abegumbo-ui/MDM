@@ -22,7 +22,7 @@ function Check($ok, $what) { if ($ok) { "PASS  $what" } else { "FAIL  $what"; $s
 
 function RunExe([string[]]$exeArgs, [hashtable]$envv) {
     Remove-Item (Join-Path $work 'fake-state.txt'), (Join-Path $work 'fake-adb.log'), (Join-Path $work 'fake-testonly.txt'), (Join-Path $work 'fake-dropped.txt'), (Join-Path $work 'fake-acc-calls.txt'), (Join-Path $work 'fake-enrolled.txt'), (Join-Path $work 'fake-removed.txt') -ErrorAction SilentlyContinue
-    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES', 'FAKE_NO_JOIN') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
+    foreach ($k in 'FAKE_SDK', 'FAKE_OWNER', 'FAKE_FAIL', 'FAKE_USERS', 'FAKE_REFUSE', 'FAKE_TESTONLY', 'FAKE_STALE', 'FAKE_USERS_OK', 'FAKE_SAMSUNG_GONE_AFTER', 'FAKE_DEVICES', 'FAKE_NO_JOIN', 'FAKE_PROTECT', 'FMS_FOCUS_MS') { Remove-Item "Env:$k" -ErrorAction SilentlyContinue }
     foreach ($k in $envv.Keys) { Set-Item "Env:$k" $envv[$k] }
     Remove-Item (Join-Path $logDir 'setup.log') -ErrorAction SilentlyContinue
     $p = Start-Process -FilePath (Join-Path $work 'FamilyMdmSetup.exe') -ArgumentList $exeArgs -Wait -PassThru -WorkingDirectory $work
@@ -141,6 +141,14 @@ Check ((Idx $r.Calls 'pm grant') -lt (Idx $r.Calls 'am start .*--es code')) 'the
 Check ($r.Exit -eq 0 -and $r.Log -match 'joined the dashboard as FakePhone') 'setup only says done once the phone is on the dashboard'
 $r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_NO_JOIN = '1' }
 Check ($r.Exit -eq 1 -and $r.Log -match 'has not joined the dashboard yet') 'a phone that never joins: exits 1 and says so'
+# Google Play Protect: noticed while it asks, and explained when it refuses.
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_PROTECT = 'ask'; FMS_FOCUS_MS = '300' }
+Check ($r.Exit -eq 0 -and $r.Log -match 'Google Play Protect is asking') 'Play Protect asks: the log says what to tap, and the setup goes on'
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1'; FAKE_PROTECT = 'block'; FMS_FOCUS_MS = '300' }
+Check ($r.Exit -eq 1 -and $r.Log -match 'Play Protect stopped the install' -and (Idx $r.Calls 'set-device-owner') -lt 0) 'Play Protect refuses: stops there and says what to do'
+Check (-not ($r.Calls -match 'verifier|package_verifier')) 'Play Protect is never switched off'
+$r = RunExe $common @{ FAKE_SDK = '36'; FAKE_TESTONLY = '1' }
+Check ($r.Log -notmatch 'Play Protect') 'Play Protect silent: not mentioned'
 # 6. Only checking: no install, nothing switched off.
 $r = RunExe @('--cli', '--dry-run', '--serial', 'FAKE') @{}
 Check ($r.Exit -eq 0 -and (Idx $r.Calls '^(-s FAKE )?install') -lt 0 -and (Idx $r.Calls 'disable-user') -lt 0 -and (Idx $r.Calls 'set-device-owner') -lt 0) 'only checking: changes nothing'

@@ -17,7 +17,7 @@ function lookColors(L){
   o.text='#131416';o.muted='#63666a';const strong=lookContrast(c,o.bg)>=4;o.accent=strong?c:'#17181a';o.link=strong?c:lookToward(c,K,o.bg,4.6);
  }else{
   o.bg=L.base==='black'?K:lookMix(c,'#0b0c0f',0.03);o.surface=lookMix(W,o.bg,0.09);o.text='#f3f5f8';o.muted=lookMix(W,o.bg,0.6);
-  o.link=lookToward(c,W,o.bg,7.5);o.accent=L.base==='black'?W:o.link}
+  o.link=lookToward(c,W,o.bg,7.5);o.accent=o.link}
  o.onAccent=lookInk(o.accent);o.hero=quiet?(light?o.surface:lookMix(W,o.bg,0.08)):c;o.onHero=quiet?o.text:lookInk(c);o.bar=quiet?o.link:o.onHero;
  o.r=L.corners==='round'?16:L.corners==='square'?2:7;
  o.font=L.letters==='phone'?'system-ui,sans-serif':L.letters==='serif'?'Georgia,serif':L.letters==='typewriter'?'ui-monospace,monospace':L.letters==='hand'?'"Comic Sans MS",cursive':'Inter,system-ui,sans-serif';
@@ -58,7 +58,7 @@ function renderAppLook(m,dv){
  const c=dv.config,on=!!c.appLook,card=h('div',{class:'card'},h('h2',null,'LockGuard\'s own look'),
   h('div',{class:'mute'},'How the LockGuard app looks on this phone. They can also change it there: three dots, Customize.'));
  const save=async function(note){try{await saveConfigFor(dv,note)}catch(e){snack(e.message,1)}render()};
- card.append(simpleSwitch('I choose how LockGuard looks on this phone','Off: it looks the way they chose on the phone.',on,function(v){delete lookDraft[dv.id];c.appLook=v?readyLook('forest'):null;save(v?'Pick a look below. The phone already has the first one.':'They choose it on the phone.')}));
+ card.append(simpleSwitch('I choose how LockGuard looks on this phone','Off: it looks the way they chose on the phone.',on,function(v){delete lookDraft[dv.id];c.appLook=v?readyLook('carbon'):null;save(v?'Pick a look below. The phone already has the first one.':'They choose it on the phone.')}));
  if(!on){m.append(card);return}
  card.append(simpleSwitch('They cannot change it','The Customize page on the phone only shows your choice.',!!c.appLook.lock,function(v){c.appLook.lock=v;if(lookDraft[dv.id])lookDraft[dv.id].lock=v;save(v?'Only you can change the look now.':'They can change the look on the phone.')}));
  const L=lookDraft[dv.id]=lookDraft[dv.id]||JSON.parse(JSON.stringify(c.appLook));

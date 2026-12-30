@@ -8,6 +8,7 @@
 //   FAKE_DEVICES=2 (a second phone is plugged in too),
 //   FAKE_STALE=1 (an earlier failed hand-over left a non-test admin: set-device-owner is refused until "am start ... dropAdmin" is sent),
 //   FAKE_NO_JOIN=1 (the app is started with the code but never joins the dashboard),
+//   FAKE_PROTECT=ask (Google Play Protect asks during the install, then lets it through) or block (it refuses the app),
 //   FAKE_TESTONLY=1 (like Android 16: an app installed with "install -t" may become the device owner even with accounts present).
 using System;
 using System.Collections.Generic;
@@ -35,6 +36,14 @@ public static class FakeAdb
         if (cmd == "devices") { Console.WriteLine("List of devices attached\nFAKE\tdevice\n" + (Environment.GetEnvironmentVariable("FAKE_DEVICES") == "2" ? "FAKE2\tdevice\n" : "")); return 0; }
         if (cmd == "install")
         {
+            string protect = Environment.GetEnvironmentVariable("FAKE_PROTECT");
+            if (protect != null)
+            {
+                File.WriteAllText(Path.Combine(dir, "fake-asking.txt"), "a");
+                System.Threading.Thread.Sleep(2500);
+                File.Delete(Path.Combine(dir, "fake-asking.txt"));
+                if (protect == "block") { Console.WriteLine("adb: failed to install fake.apk: Failure [INSTALL_FAILED_VERIFICATION_FAILURE: Install not allowed]"); return 1; }
+            }
             if (list.Contains("-t")) File.WriteAllText(Path.Combine(dir, "fake-testonly.txt"), "t");
             Console.WriteLine("Performing Streamed Install\nSuccess");
             return 0;
@@ -44,6 +53,7 @@ public static class FakeAdb
         if (rest == "getprop ro.product.model") Console.WriteLine("FakePhone");
         else if (rest == "getprop ro.build.version.release") Console.WriteLine("15");
         else if (rest == "getprop ro.build.version.sdk") Console.WriteLine(sdk);
+        else if (rest.StartsWith("dumpsys window")) Console.WriteLine("  mCurrentFocus=Window{1a u0 " + (File.Exists(Path.Combine(dir, "fake-asking.txt")) ? "com.android.vending/com.google.android.finsky.protect.Dialog}" : "com.android.launcher/.Home}"));
         else if (rest == "getprop sys.boot_completed") Console.WriteLine("1");
         else if (rest == "dumpsys device_policy")
         {

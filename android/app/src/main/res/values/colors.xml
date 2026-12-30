@@ -1,7 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- The window before the look has painted it: like the phone, light or dark (values-night). -->
-    <color name="start_window">#FFFFFF</color>
+    <!-- The window before the look has painted it: black, like the usual look. -->
+    <color name="start_window">#000000</color>
     <color name="m3_primary">#8AB8FF</color>
     <color name="m3_on_primary">#05203F</color>
     <color name="m3_primary_container">#1B3050</color>

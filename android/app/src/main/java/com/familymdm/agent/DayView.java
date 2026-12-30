@@ -94,7 +94,7 @@ final class DayView {
 
         LinearLayout top = new LinearLayout(a);
         top.setGravity(Gravity.CENTER_VERTICAL);
-        if (t.look.sign.isEmpty()) top.addView(Ui.icon(a, R.drawable.ic_mark, ink), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
+        if (t.look.sign.isEmpty()) top.addView(Ui.icon(a, R.drawable.ic_mark, bars), new LinearLayout.LayoutParams(Ui.dp(a, 22), Ui.dp(a, 22)));
         else top.addView(Ui.text(a, t.look.sign, 20, false, ink));
         TextView name = Ui.oneLine(Ui.text(a, called, 17, true, ink));
         name.setLetterSpacing(-0.01f);

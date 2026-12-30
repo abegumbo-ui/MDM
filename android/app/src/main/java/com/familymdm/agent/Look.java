@@ -21,13 +21,13 @@ final class Look {
     static final String[] PARTS = {"most", "next", "ask", "asked"};
 
     /** The ready-made one it started from, or "own". */
-    String id = "forest";
+    String id = "carbon";
     /** The page behind everything: "light", "tint" (a little of the color), "dark", "black", or "auto" (light by day, dark when the phone is dark). */
-    String base = "auto";
+    String base = "black";
     /** The strong color. */
-    int color = 0xFF0A6847;
+    int color = 0xFFF5A524;
     /** The top of Home and the full-screen pages: "full" in the strong color, or "quiet" with only the bars in it. */
-    String top = "full";
+    String top = "quiet";
     /** The hours of the day at the top of Home: "bars", a "clock", or "none" (only the figure). */
     String chart = "bars";
     /** "one" color for the icons, or "colored". */
@@ -46,9 +46,9 @@ final class Look {
     /** Ready-made ones to start from. */
     static final String[][] READY = {
             // id, name, page, color, top, icons
+            {"carbon", "Carbon", "black", "#F5A524", "quiet", "one"}, // the usual one: the colors of the logo
             {"forest", "Forest", "auto", "#0A6847", "full", "one"},
             {"ocean", "Ocean", "auto", "#1A4796", "full", "one"},
-            {"carbon", "Carbon", "black", "#F5A524", "quiet", "one"},
             {"sunny", "Sunny", "light", "#FFC233", "full", "colored"},
             {"berry", "Berry", "auto", "#A8174F", "full", "one"},
             {"sky", "Sky", "tint", "#9CD2FF", "full", "colored"},
@@ -100,7 +100,7 @@ final class Look {
             l.color = Color.parseColor(o.optString("color")) | 0xFF000000;
         } catch (Exception ignored) {
         }
-        l.top = one(o, "top", "full", "full", "quiet");
+        l.top = one(o, "top", l.top, "full", "quiet");
         l.chart = one(o, "chart", "bars", CHARTS);
         l.icons = one(o, "icons", "one", "one", "colored");
         l.corners = one(o, "corners", "soft", "soft", "round", "square");

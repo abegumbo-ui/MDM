@@ -252,7 +252,7 @@ namespace FamilyMdmSetup
     }
 
     /// <summary>The setup itself.</summary>
-    public class Setup
+    public partial class Setup
     {
         string usersAdvice = ""; // filled when the phone has more than one "user"; shown if Android then refuses the hand-over
         public const string Package = "com.familymdm.agent";
@@ -540,21 +540,33 @@ namespace FamilyMdmSetup
         /// <summary>Every phone adb can see, as {serial, state, model}: for the window's "Phone" box, so the right one can be picked when more than one is plugged in.</summary>
         public List<string[]> ListPhones()
         {
+            if (!EnsureAdb()) return new List<string[]>();
+            return Seen();
+        }
+
+        List<string[]> Seen()
+        {
             var list = new List<string[]>();
-            if (!EnsureAdb()) return list;
+            var wifi = new List<string>(); // one phone on the Wi-Fi can be listed twice: by its address and by its name
             foreach (string[] d in Parse.Devices(Adb(null, "devices", 15000)))
-                list.Add(new string[] { d[0], d[1], d[1] == "device" ? Prop(d[0], "ro.product.model") : "" });
+            {
+                bool ready = d[1] == "device";
+                if (WifiText.IsWifi(d[0]))
+                {
+                    if (!ready) continue; // a Wi-Fi phone that went away stays listed as "offline"
+                    string id = Prop(d[0], "ro.serialno");
+                    if (wifi.Contains(id)) continue;
+                    wifi.Add(id);
+                }
+                list.Add(new string[] { d[0], d[1], ready ? Prop(d[0], "ro.product.model") : "" });
+            }
             return list;
         }
 
         /// <summary>The same, for the look every few seconds: writes nothing in the log and never downloads adb. null = adb is not there yet.</summary>
         public List<string[]> PollPhones()
         {
-            if (string.IsNullOrEmpty(adb) || !File.Exists(adb)) return null;
-            var list = new List<string[]>();
-            foreach (string[] d in Parse.Devices(Adb(null, "devices", 15000)))
-                list.Add(new string[] { d[0], d[1], d[1] == "device" ? Prop(d[0], "ro.product.model") : "" });
-            return list;
+            return string.IsNullOrEmpty(adb) || !File.Exists(adb) ? null : Seen();
         }
 
         // ---------------- the "switched off" list (written first, read back to put things right) ----------------
@@ -748,9 +760,15 @@ namespace FamilyMdmSetup
                 if (apk == null) return false;
                 Log("Installing the app on the phone...");
                 int exit;
-                string inst = Adb(serial, "install -t -r \"" + apk + "\"", 180000, out exit);
+                string inst = InstallWatched(serial, apk, out exit);
                 if (inst.IndexOf("Success", StringComparison.OrdinalIgnoreCase) < 0)
                 {
+                    if (inst.IndexOf("VERIFICATION_FAILURE", StringComparison.OrdinalIgnoreCase) >= 0)
+                    {
+                        Log("PROBLEM: Google Play Protect stopped the install.");
+                        Log("Press Try again. When Google's box comes up on the phone, tap More details, then Install anyway.");
+                        return false;
+                    }
                     Log("PROBLEM: the phone refused the app: " + inst.Trim());
                     if (inst.IndexOf("USER_RESTRICTED", StringComparison.OrdinalIgnoreCase) >= 0)
                         Log("On Samsung: switch off Settings > Security and privacy > Auto Blocker, and on Xiaomi switch on 'Install via USB' in Developer options, then run this again.");
@@ -909,6 +927,12 @@ namespace FamilyMdmSetup
                 }
                 Log("The phone said: " + r.Trim());
                 if (attempt == 3 || sdk < 34) break;
+                if (WifiText.IsWifi(serial))
+                {
+                    Log("PROBLEM: this phone has to restart during the setup, and a restart turns Wireless debugging off.");
+                    Log("Connect the phone with a USB cable and run the setup again.");
+                    return false;
+                }
                 // Android 14 and newer sometimes need a restart before they notice the accounts are gone.
                 Log("Restarting the phone and trying again (Android 14 and newer need this). Unlock it with its PIN when it asks.");
                 Thread.Sleep(15000);
@@ -1044,6 +1068,14 @@ namespace FamilyMdmSetup
             }
             Application.EnableVisualStyles();
 #if TESTHOOKS
+            if (args.Length >= 2 && args[0] == "--pair-code")
+            {
+                var ps = new Setup(Console.WriteLine);
+                string why, got = ps.PairByCode(args[1], args.Length > 2 ? args[2] : "", new PairTry(), m => ps.Log(m), out why);
+                ps.Log("PAIR RESULT: " + (got.Length > 0 ? got : "none, " + why));
+                return got.Length > 0 ? 0 : 1;
+            }
+            if (args.Length == 2 && args[0] == "--qr") { using (Bitmap b = Qr.Picture(PairTry.New().QrText, 190)) b.Save(args[1]); return 0; }
             if (args.Length == 2 && args[0] == "--preview") { var shown = new MainForm(); shown.Preview(args[1]); Application.Run(shown); return 0; }
 #endif
             Application.Run(new MainForm(o.Code));
@@ -1090,6 +1122,23 @@ namespace FamilyMdmSetup
             string hex = BitConverter.ToString(sha).Replace("-", "").ToLowerInvariant();
             string b64url = Convert.ToBase64String(sha).Replace('+', '-').Replace('/', '_').TrimEnd('=');
             check("checksum hex / base64url / wrong", Parse.ChecksumMatches(sha, hex) && Parse.ChecksumMatches(sha, b64url) && !Parse.ChecksumMatches(sha, "00" + hex.Substring(2)));
+            string mdns = "List of discovered mdns services\nlockguard-abc234\t_adb-tls-pairing._tcp\t192.168.0.246:41235\nadb-R5G L-x1 (2)\t_adb-tls-connect._tcp.\t192.168.0.246:37747\nadb-PUSA\t_adb._tcp\t192.168.0.102:5555\n";
+            List<string[]> pairs = WifiText.Services(mdns, WifiText.Pairing), conns = WifiText.Services(mdns, WifiText.Connect);
+            check("wireless: finds the phone's two addresses", pairs.Count == 1 && pairs[0][0] == "lockguard-abc234" && pairs[0][1] == "192.168.0.246:41235" && conns.Count == 1 && conns[0][1] == "192.168.0.246:37747");
+            check("wireless: paired / not paired", WifiText.Paired("Successfully paired to 192.168.0.246:41235 [guid=adb-R5G-x1]\n") == "adb-R5G-x1" && WifiText.Paired("Failed: Wrong password or connection was dropped.") == "");
+            check("wireless: cable and Wi-Fi are told apart", WifiText.IsWifi("192.168.0.246:37747") && WifiText.IsWifi("adb-R5G-x1._adb-tls-connect._tcp") && !WifiText.IsWifi("R5GL40JLNTY"));
+            string play = "mCurrentFocus=Window{1 u0 com.android.vending/com.google.android.finsky.X}", home = "mCurrentFocus=Window{2 u0 com.sec.android.app.launcher/x}";
+            check("Play Protect: noticed when it comes up, not when the Play Store was open already", WifiText.GoogleAsks(home, play) && !WifiText.GoogleAsks(play, play) && !WifiText.GoogleAsks(home, home));
+            PairTry pt = PairTry.New();
+            check("QR code: fits, and every one is different", Qr.Make(pt.QrText).GetLength(0) == 29 && pt.QrText != PairTry.New().QrText);
+            bool steps = true;
+            for (int b = 0; b < Guide.Brands.Length; b++) foreach (bool w in new[] { false, true })
+            {
+                List<GuideStep> gs = Guide.Steps(b, w);
+                steps &= gs.Count == 5;
+                foreach (GuideStep one in gs) steps &= Array.Exists(one.Picture.Rows, x => x.StartsWith("*"));
+            }
+            check("every brand has its 5 steps, each with a place to tap", steps);
             s.Log(bad == 0 ? "SELFTEST OK" : "SELFTEST FAILED (" + bad + ")");
             return bad == 0 ? 0 : 1;
         }

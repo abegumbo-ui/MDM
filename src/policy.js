@@ -460,7 +460,7 @@ export function normalizeModeNow(v, now = Date.now()) {
   if (!Number.isFinite(until) || until <= now) return null;
   return { name: modeName(v.name), until: Math.min(until, now + 31 * 86400000), allowApps: pkgList(v.allowApps, 50), noInternet: v.noInternet === true };
 }
-/** What can be chosen for the way LockGuard itself looks on a phone (the same names as Look.java); the first of each is the usual one. */
+/** What can be chosen for the way LockGuard itself looks on a phone (the same names as Look.java); the first of ready is the usual one. */
 export const LOOK = {
   base: ["auto", "light", "tint", "dark", "black"],
   top: ["full", "quiet"],
@@ -472,7 +472,8 @@ export const LOOK = {
   colors: ["#0A6847", "#0F766E", "#0C7C9C", "#1A4796", "#2563EB", "#5B37BF", "#8A2BA8", "#A8174F", "#C2263A", "#B3401F", "#FF7F61", "#F5A524", "#FFC233", "#C6F24E", "#7FDDB4", "#9CD2FF", "#17181B", "#5B6472"],
   // id, name, page, color, top, icons
   ready: [
-    ["forest", "Forest", "auto", "#0A6847", "full", "one"], ["ocean", "Ocean", "auto", "#1A4796", "full", "one"], ["carbon", "Carbon", "black", "#F5A524", "quiet", "one"],
+    ["carbon", "Carbon", "black", "#F5A524", "quiet", "one"], // the usual one: the colors of the logo
+    ["forest", "Forest", "auto", "#0A6847", "full", "one"], ["ocean", "Ocean", "auto", "#1A4796", "full", "one"],
     ["sunny", "Sunny", "light", "#FFC233", "full", "colored"], ["berry", "Berry", "auto", "#A8174F", "full", "one"], ["sky", "Sky", "tint", "#9CD2FF", "full", "colored"],
     ["grape", "Grape", "dark", "#5B37BF", "full", "one"], ["coral", "Coral", "tint", "#FF7F61", "full", "one"], ["ink", "Ink", "light", "#17181B", "full", "one"],
     ["lime", "Lime", "black", "#C6F24E", "full", "one"], ["paper", "Paper", "light", "#1F4FD8", "quiet", "one"], ["brick", "Brick", "dark", "#B3401F", "full", "one"],
@@ -484,11 +485,12 @@ const emojiOnly = (v, n) => { const s = String(v || "").trim(); return s && [...
 /** The look the parent chose for LockGuard on this phone, or null: then it looks the way it was chosen on the phone. lock = it cannot be changed there. */
 export function normalizeAppLook(v) {
   if (!v || typeof v !== "object" || Array.isArray(v) || v.on === false) return null;
-  const one = (k) => (LOOK[k].includes(v[k]) ? v[k] : LOOK[k][0]);
+  const usual = { base: LOOK.ready[0][2], top: LOOK.ready[0][4] };
+  const one = (k) => (LOOK[k].includes(v[k]) ? v[k] : usual[k] || LOOK[k][0]);
   return {
     id: LOOK.ready.some((r) => r[0] === v.id) ? v.id : "own",
     base: one("base"),
-    color: isHexColor(v.color) ? String(v.color).toUpperCase() : LOOK.colors[0],
+    color: isHexColor(v.color) ? String(v.color).toUpperCase() : LOOK.ready[0][3],
     top: one("top"), chart: one("chart"), icons: one("icons"), corners: one("corners"), letters: one("letters"),
     text: Math.min(130, Math.max(85, Math.round(Number(v.text)) || 100)),
     name: [...String(v.name || "").replace(/[\u0000-\u001f]/g, " ").replace(/\s+/g, " ").trim()].slice(0, 24).join("").trim(),

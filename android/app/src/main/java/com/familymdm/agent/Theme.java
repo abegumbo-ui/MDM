@@ -72,7 +72,7 @@ final class Theme {
             text = black ? WHITE : 0xFFF3F5F8;
             muted = toward(Ui.mix(WHITE, bg, 0.6f), WHITE, bg, 6.4f);
             int pale = toward(c, WHITE, bg, 7.5f);
-            accent = black ? WHITE : pale;
+            accent = pale;
             link = data = pale;
             accentContainer = Ui.mix(c, bg, 0.32f);
             onAccentContainer = toward(pale, WHITE, accentContainer, 7f);

@@ -238,7 +238,7 @@ public class LookActivity extends Screen implements Ui.SubPage {
         sign.setGravity(Gravity.CENTER);
         sign.setBackground(Ui.press(this, Ui.soft(this), t.buttonRadius));
         sign.setContentDescription("The sign in front of the name");
-        if (look.sign.isEmpty()) sign.addView(Ui.icon(this, R.drawable.ic_mark, t.text), new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+        if (look.sign.isEmpty()) sign.addView(Ui.icon(this, R.drawable.ic_mark, t.link), new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
         else sign.addView(emoji(look.sign, 22));
         sign.setOnClickListener(v -> pickSign());
         line.addView(Ui.springy(sign), new LinearLayout.LayoutParams(Ui.dp(this, 52), Ui.dp(this, 52)));
@@ -441,7 +441,7 @@ public class LookActivity extends Screen implements Ui.SubPage {
             LinearLayout b = new LinearLayout(this);
             b.setGravity(Gravity.CENTER);
             b.setBackground(Ui.press(this, s.equals(look.sign) ? t.accentContainer : t.light ? t.surface : t.surfaceHigh, t.buttonRadius));
-            if (s.isEmpty()) b.addView(Ui.icon(this, R.drawable.ic_mark, t.text), new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
+            if (s.isEmpty()) b.addView(Ui.icon(this, R.drawable.ic_mark, t.link), new LinearLayout.LayoutParams(Ui.dp(this, 24), Ui.dp(this, 24)));
             else b.addView(emoji(s, 22));
             b.setMinimumWidth(Ui.dp(this, 45));
             b.setMinimumHeight(Ui.dp(this, 46));

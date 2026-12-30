@@ -1,4 +1,4 @@
-// The window of the phone-setup program: one step at a time (the code, the phone, set it up), with the steps listed on the left. Drawn in
+// The window of the phone-setup program: one step at a time (the code, Developer options, the phone, set it up), with the steps listed on the left. Drawn in
 // plain WinForms so the compiler that ships with Windows can build it. All the work is done by Setup (FamilyMdmSetup.cs); this only shows it.
 using System;
 using System.Collections.Generic;
@@ -70,7 +70,9 @@ namespace FamilyMdmSetup
     {
         public const int Main = 0, Danger = 1, Plain = 2;
         readonly int kind;
-        bool over, down;
+        bool over, down, on;
+        /// <summary>The chosen one of a few buttons.</summary>
+        public bool On { get { return on; } set { on = value; Invalidate(); } }
         public RoundButton(string text, int kind)
         {
             this.kind = kind;
@@ -91,7 +93,7 @@ namespace FamilyMdmSetup
             if (!Enabled) { fill = Color.FromArgb(236, 236, 232); ink = Color.FromArgb(140, 140, 140); }
             else if (kind == Main) { fill = over ? Look.AmberDark : Look.Amber; ink = Look.Ink; }
             else if (kind == Danger) { fill = over ? Color.FromArgb(165, 22, 22) : Look.Red; ink = Color.White; }
-            else { fill = over ? Look.Soft : Color.White; ink = Look.Ink; line = Look.Line; }
+            else { fill = on ? Color.FromArgb(255, 249, 238) : over ? Look.Soft : Color.White; ink = Look.Ink; line = on ? Look.Amber : Look.Line; }
             Graphics g = e.Graphics;
             Control back = Parent;
             while (back != null && back.BackColor == Color.Transparent) back = back.Parent; // a see-through row: the color behind it
@@ -101,7 +103,7 @@ namespace FamilyMdmSetup
             using (GraphicsPath p = Logo.Rounded(r, Look.S(8)))
             {
                 using (var b = new SolidBrush(fill)) g.FillPath(b, p);
-                if (line != Color.Empty) using (var pen = new Pen(line)) g.DrawPath(pen, p);
+                if (line != Color.Empty) using (var pen = new Pen(line, on ? Look.S(2) : 1)) g.DrawPath(pen, p);
                 if (Focused && ShowFocusCues) using (var pen = new Pen(Look.Ink, Look.S(2))) g.DrawPath(pen, p);
             }
             var tr = new Rectangle(0, down ? 1 : 0, Width, Height);
@@ -164,12 +166,12 @@ namespace FamilyMdmSetup
         }
     }
 
-    /// <summary>The black strip on the left: the logo and the three steps.</summary>
+    /// <summary>The black strip on the left: the logo and the four steps.</summary>
     class Rail : Panel
     {
         public int Current;
-        public readonly bool[] Complete = new bool[3];
-        static readonly string[] Names = { "Enter the code", "Connect the phone", "Set it up" };
+        public readonly bool[] Complete = new bool[4];
+        static readonly string[] Names = { "Enter the code", "Prepare the phone", "Connect the phone", "Set it up" };
         public Rail()
         {
             DoubleBuffered = true;
@@ -184,7 +186,7 @@ namespace FamilyMdmSetup
             using (var name = new Font("Segoe UI Semibold", 17f)) TextRenderer.DrawText(g, "LockGuard", name, new Point(x - Look.S(5), Look.S(100)), Color.White);
             TextRenderer.DrawText(g, "Phone setup", Look.Body, new Point(x - Look.S(3), Look.S(133)), Look.RailText);
             int y = Look.S(196), d = Look.S(28), gap = Look.S(54);
-            using (var pen = new Pen(Color.FromArgb(62, 62, 62), Look.S(2))) g.DrawLine(pen, x + d / 2, y + d / 2, x + d / 2, y + 2 * gap + d / 2);
+            using (var pen = new Pen(Color.FromArgb(62, 62, 62), Look.S(2))) g.DrawLine(pen, x + d / 2, y + d / 2, x + d / 2, y + (Names.Length - 1) * gap + d / 2);
             for (int i = 0; i < Names.Length; i++, y += gap)
             {
                 bool here = i == Current, done = Complete[i];
@@ -247,10 +249,11 @@ namespace FamilyMdmSetup
 
     public class MainForm : Form
     {
-        const int CodePage = 0, PhonePage = 1, RunPage = 2;
-        static readonly int W = Look.S(520); // the width of what is on a page
+        const int CodePage = 0, PrepPage = 1, PhonePage = 2, RunPage = 3;
+        static readonly int W = Look.S(600), ArtW = Look.S(200), Beside = W - ArtW - Look.S(24); // Beside: what is left next to a picture
+         // the width of what is on a page
         readonly Rail rail = new Rail();
-        readonly Panel[] pages = new Panel[3];
+        readonly Panel[] pages = new Panel[4];
         readonly Panel footer = new Panel();
         readonly RoundButton back = new RoundButton("Back", RoundButton.Plain), next = new RoundButton("Next", RoundButton.Main);
         int page;
@@ -262,7 +265,27 @@ namespace FamilyMdmSetup
         readonly RoundButton checkAgain = new RoundButton("Check again", RoundButton.Plain);
         CodeResult code;
 
-        // 2: the phone
+        // 2: Developer options
+        readonly Label prepIntro;
+        readonly RoundButton byCable = new RoundButton("USB cable", RoundButton.Plain), byWifi = new RoundButton("Wireless", RoundButton.Plain);
+        readonly RoundButton[] brands = new RoundButton[Guide.Brands.Length];
+        readonly StepButton[] guide = new StepButton[5];
+        readonly PhoneArt guideArt = new PhoneArt();
+        List<GuideStep> guideSteps;
+        int brand, guideAt;
+        bool wireless;
+
+        // 3: the phone
+        readonly PhoneArt phoneArt = new PhoneArt(), runArt = new PhoneArt();
+        readonly Panel wifi = new Panel(), byDigits = new Panel();
+        readonly PictureBox qr = new PictureBox();
+        readonly Label wifiHow;
+        readonly TextBox digits = new TextBox(), address = new TextBox();
+        readonly RoundButton pair = new RoundButton("Connect", RoundButton.Plain);
+        readonly LinkLabel otherWay = new LinkLabel();
+        bool useDigits;
+        PairTry pairing;
+        string wifiSays = "", wifiProblem = "";
         readonly Label phoneIntro;
         readonly Box help = new Box(), found = new Box();
         readonly Row looking = new Row(W);
@@ -274,7 +297,7 @@ namespace FamilyMdmSetup
         bool searching, inspecting, removing;
         PhoneReport report;
 
-        // 3: set it up
+        // 4: set it up
         readonly Label runIntro;
         readonly Row[] steps = new Row[5];
         readonly string[] stepNames = { "Check the code", "Check the phone", "Install LockGuard", "Give LockGuard control of the phone", "Join your dashboard" };
@@ -305,14 +328,14 @@ namespace FamilyMdmSetup
             MaximizeBox = false;
             StartPosition = FormStartPosition.CenterScreen;
             int railW = Look.S(236), pad = Look.S(36), foot = Look.S(76);
-            int h = Math.Min(Look.S(590), Screen.PrimaryScreen.WorkingArea.Height - SystemInformation.CaptionHeight - Look.S(24));
+            int h = Math.Min(Look.S(600), Screen.PrimaryScreen.WorkingArea.Height - SystemInformation.CaptionHeight - Look.S(24));
             ClientSize = new Size(railW + W + 2 * pad + SystemInformation.VerticalScrollBarWidth, h);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch (Exception) { }
 
             rail.SetBounds(0, 0, railW, h);
             Controls.Add(rail);
             int rightW = ClientSize.Width - railW;
-            string[] titles = { "Enter your setup code", "Connect the phone", "Set up the phone" };
+            string[] titles = { "Enter your setup code", "Turn on Developer options", "Connect the phone", "Set up the phone" };
             for (int i = 0; i < pages.Length; i++)
             {
                 pages[i] = new Panel();
@@ -330,6 +353,7 @@ namespace FamilyMdmSetup
             back.SetBounds(next.Left - Look.S(112), Look.S(17), Look.S(100), Look.S(42));
             next.Click += (s, e) => PressNext();
             back.Click += (s, e) => { if (page == RunPage && finished) Close(); else Go(page - 1); };
+            next.TabIndex = 0; back.TabIndex = 1;
             footer.Controls.Add(back); footer.Controls.Add(next);
             Controls.Add(footer);
             AcceptButton = next;
@@ -357,24 +381,74 @@ namespace FamilyMdmSetup
             codeState.Location = new Point(pad, codeFrame.Bottom + Look.S(18));
             pages[CodePage].Controls.Add(codeState);
 
-            // ---- 2: the phone ----
+            // ---- 2: Developer options ----
+            Panel prep = pages[PrepPage];
+            prepIntro = Look.Text("Choose how to connect and the brand of the phone. Press a step to see it.", Look.Body, Look.Muted, pad, top, W);
+            prep.Controls.Add(prepIntro);
+            int by = top + Look.S(32), bh = Look.S(36);
+            byCable.SetBounds(pad, by, Look.S(120), bh); byWifi.SetBounds(pad + Look.S(128), by, Look.S(120), bh);
+            byCable.Click += (s, e) => SetWireless(false); byWifi.Click += (s, e) => SetWireless(true);
+            prep.Controls.Add(byCable); prep.Controls.Add(byWifi);
+            by += bh + Look.S(10);
+            int bx = pad;
+            for (int i = 0; i < brands.Length; i++)
+            {
+                int which = i;
+                brands[i] = new RoundButton(Guide.Brands[i], RoundButton.Plain);
+                brands[i].Font = Look.Small;
+                int bw = TextRenderer.MeasureText(Guide.Brands[i], Look.Small).Width + Look.S(16);
+                brands[i].SetBounds(bx, by, bw, Look.S(34));
+                bx += bw + Look.S(6);
+                brands[i].Click += (s, e) => { brand = which; guideAt = 0; ShowGuide(); };
+                prep.Controls.Add(brands[i]);
+            }
+            for (int i = 0; i < guide.Length; i++)
+            {
+                int which = i;
+                guide[i] = new StepButton();
+                guide[i].Click += (s, e) => { guideAt = which; ShowGuide(); };
+                prep.Controls.Add(guide[i]);
+            }
+            guideArt.SetBounds(pad + W - ArtW, top + Look.S(30), ArtW, Look.S(390));
+            prep.Controls.Add(guideArt);
+
+            // ---- 3: the phone ----
             phoneIntro = Look.Text("Use a USB cable that can carry data. Some cables only charge.", Look.Body, Look.Muted, pad, top, W);
             pages[PhonePage].Controls.Add(phoneIntro);
+            phoneArt.SetBounds(pad + W - ArtW, top + Look.S(30), ArtW, Look.S(390));
+            pages[PhonePage].Controls.Add(phoneArt);
+            wifi.BackColor = Color.White; wifi.Width = Beside;
+            wifiHow = Look.Text("", Look.Body, Look.Ink, 0, 0, Beside);
+            wifi.Controls.Add(wifiHow);
+            qr.SizeMode = PictureBoxSizeMode.AutoSize; qr.AccessibleName = "QR code to scan with the phone";
+            wifi.Controls.Add(qr);
+            byDigits.BackColor = Color.White; byDigits.Size = new Size(Beside, Look.S(128));
+            byDigits.Controls.Add(Look.Text("6-digit code", Look.Small, Look.Muted, 0, 0, Look.S(130)));
+            digits.Font = new Font("Consolas", 16f); digits.MaxLength = 6; digits.SetBounds(0, Look.S(22), Look.S(120), Look.S(32)); digits.AccessibleName = "6-digit pairing code";
+            byDigits.Controls.Add(digits);
+            pair.SetBounds(Look.S(134), Look.S(20), Look.S(110), Look.S(36));
+            pair.Click += (s, e) => PairDigits();
+            byDigits.Controls.Add(pair);
+            byDigits.Controls.Add(Look.Text("Address (only if the phone is not found)", Look.Small, Look.Muted, 0, Look.S(68), Beside));
+            address.Font = Look.Body; address.SetBounds(0, Look.S(90), Look.S(244), Look.S(28)); address.AccessibleName = "Address of the phone";
+            byDigits.Controls.Add(address);
+            wifi.Controls.Add(byDigits);
+            SetupLink(otherWay, "Use a 6-digit code instead", (s, e) => { useDigits = !useDigits; wifiProblem = ""; StopPairing(); ShowPhones(new List<string[]>()); StartPairing(); });
+            wifi.Controls.Add(otherWay);
+            pages[PhonePage].Controls.Add(wifi);
             help.Paint2(Look.Soft, Look.Line, 1);
             string[] how = {
-                "On the phone, open Settings → About phone → Software information.",
-                "Tap Build number 7 times. This turns on Developer options.",
-                "Go back to Settings → Developer options and turn on USB debugging.",
-                "Plug the phone into this computer. When it asks, tap Allow." };
-            int hy = Look.S(18), inBox = W - Look.S(36);
+                "Plug the phone into this computer and unlock it.",
+                "When the phone asks “Allow USB debugging?”, tick Always allow and tap Allow." };
+            int hy = Look.S(18), inBox = Beside - Look.S(36);
             for (int i = 0; i < how.Length; i++)
             {
-                help.Controls.Add(Look.Text((i + 1) + ".", Look.Bold, Look.AmberText, Look.S(18), hy, Look.S(24)));
+                help.Controls.Add(Look.Text((i + 1) + ".", Look.Bold, Look.AmberText, Look.S(16), hy, Look.S(28)));
                 Label l = Look.Text(how[i], Look.Body, Look.Ink, Look.S(44), hy, inBox - Look.S(26));
                 help.Controls.Add(l);
                 hy = l.Bottom + Look.S(9);
             }
-            help.SetBounds(pad, phoneIntro.Bottom + Look.S(18), W, hy + Look.S(8));
+            help.SetBounds(pad, phoneIntro.Bottom + Look.S(18), Beside, hy + Look.S(8));
             pages[PhonePage].Controls.Add(help);
             pages[PhonePage].Controls.Add(looking);
             phones.DropDownStyle = ComboBoxStyle.DropDownList;
@@ -390,12 +464,15 @@ namespace FamilyMdmSetup
             lookAgain.Click += (s, e) => { if (Chosen() != null) InspectChosen(); else FindPhones(false); };
             pages[PhonePage].Controls.Add(lookAgain);
             poll.Interval = 2500;
-            poll.Tick += (s, e) => { if (page == PhonePage && !Running && !inspecting && !removing) FindPhones(true); };
+            poll.Tick += (s, e) => { if ((page == PhonePage || page == PrepPage) && !Running && !inspecting && !removing) FindPhones(true); };
 
-            // ---- 3: set it up ----
-            runIntro = Look.Text("Keep the phone plugged in and unlocked. This takes about a minute.", Look.Body, Look.Muted, pad, top, W);
+            // ---- 4: set it up ----
+            runArt.SetBounds(pad + W - ArtW, top + Look.S(30), ArtW, Look.S(390));
+            runArt.Shown = new Screen2 { Title = "Google Play Protect asks about LockGuard", Dialog = Screen2.PlayProtect };
+            pages[RunPage].Controls.Add(runArt);
+            runIntro = Look.Text("Keep the phone unlocked and near you. If Google Play Protect asks about LockGuard, tap More details, then Install anyway.", Look.Body, Look.Muted, pad, top, Beside);
             pages[RunPage].Controls.Add(runIntro);
-            for (int i = 0; i < steps.Length; i++) { steps[i] = new Row(W); steps[i].Left = pad; pages[RunPage].Controls.Add(steps[i]); }
+            for (int i = 0; i < steps.Length; i++) { steps[i] = new Row(Beside); steps[i].Left = pad; pages[RunPage].Controls.Add(steps[i]); }
             noteText.Font = Look.Body; noteText.BackColor = Color.Transparent; noteText.Location = new Point(Look.S(16), Look.S(12));
             note.Controls.Add(noteText); note.Show2(false);
             pages[RunPage].Controls.Add(note);
@@ -419,6 +496,7 @@ namespace FamilyMdmSetup
             setup.Step = (i, st, text) => Ui(() => SetStep(i, st, text));
             ClearSteps();
             ShowCode(null, false);
+            ShowGuide();
             ShowPhones(null);
             Go(CodePage);
             Shown += (s, e) => { FindPhones(false); poll.Start(); codeBox.Focus(); if (!string.IsNullOrEmpty(startCode)) codeBox.Text = startCode.Trim(); };
@@ -428,6 +506,7 @@ namespace FamilyMdmSetup
                 if (MessageBox.Show("The setup is still running. Closing now could leave the phone's account services switched off (they are put back the next time you run this).\r\n\r\nClose anyway?", Text, MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == DialogResult.No) e.Cancel = true;
                 else setup.Cancel = true;
             };
+            FormClosed += (s, e) => StopPairing();
         }
 
         bool Running { get { return worker != null; } }
@@ -454,13 +533,16 @@ namespace FamilyMdmSetup
         {
             page = Math.Max(CodePage, Math.Min(RunPage, to));
             for (int i = 0; i < pages.Length; i++) pages[i].Visible = i == page;
+            StopPairing();
+            if (page == PhonePage && Chosen() == null) { wifiProblem = ""; ShowPhones(new List<string[]>()); StartPairing(); }
             Refresh2();
             if (page == CodePage) codeBox.Focus(); else if (next.Enabled) next.Focus();
         }
 
         void PressNext()
         {
-            if (page == CodePage && CodeGood) Go(PhonePage);
+            if (page == CodePage && CodeGood) Go(PrepPage);
+            else if (page == PrepPage) Go(PhonePage);
             else if (page == PhonePage && PhoneGood) Go(RunPage);
             else if (page == RunPage && finished) StartOver();
             else if (page == RunPage && NeedsCode) Go(CodePage);
@@ -478,7 +560,7 @@ namespace FamilyMdmSetup
         void Refresh2()
         {
             next.Text = page != RunPage ? "Next" : Running ? "Setting up..." : finished ? "Set up another phone" : NeedsCode ? "Enter a new code" : NeedsPhone ? "Check the phone" : problem.Length > 0 ? "Try again" : "Set up the phone";
-            next.Enabled = page == CodePage ? CodeGood : page == PhonePage ? PhoneGood : !Running && (finished || NeedsCode || NeedsPhone || (CodeGood && PhoneGood));
+            next.Enabled = page == CodePage ? CodeGood : page == PrepPage ? true : page == PhonePage ? PhoneGood : !Running && (finished || NeedsCode || NeedsPhone || (CodeGood && PhoneGood));
             back.Text = page == RunPage && finished ? "Close" : "Back";
             back.Visible = page != CodePage;
             back.Enabled = !Running;
@@ -486,7 +568,8 @@ namespace FamilyMdmSetup
             rail.Current = page;
             rail.Complete[0] = CodeGood || finished;
             rail.Complete[1] = PhoneGood || finished;
-            rail.Complete[2] = finished;
+            rail.Complete[2] = PhoneGood || finished;
+            rail.Complete[3] = finished;
             rail.Invalidate();
             Relayout();
         }
@@ -498,6 +581,16 @@ namespace FamilyMdmSetup
             // Placed from the top of the page's contents, also while it is scrolled down.
             int off = pages[PhonePage].AutoScrollPosition.Y;
             int y = phoneIntro.Bottom + Look.S(18);
+            if (wifi.Visible2())
+            {
+                wifi.Location = new Point(pad, y - Look.S(4));
+                int wy = wifiHow.Bottom + Look.S(10);
+                if (qr.Visible2()) { qr.Location = new Point(0, wy); wy = qr.Bottom + Look.S(6); }
+                if (byDigits.Visible2()) { byDigits.Location = new Point(0, wy); wy = byDigits.Bottom + Look.S(4); }
+                otherWay.Location = new Point(-Look.S(3), wy);
+                wifi.Height = otherWay.Bottom + Look.S(2);
+                y = wifi.Bottom + Look.S(12);
+            }
             if (help.Visible2()) { help.Location = new Point(pad, y); y = help.Bottom + Look.S(16); }
             if (looking.Visible2()) { looking.Location = new Point(pad, y); y = looking.Bottom + Look.S(12); }
             if (phones.Visible2()) { phones.SetBounds(pad, y, W, phones.Height); y = phones.Bottom + Look.S(14); }
@@ -509,14 +602,14 @@ namespace FamilyMdmSetup
                 found.SetBounds(pad, y, W, fh + Look.S(26));
                 y = found.Bottom + Look.S(14);
             }
-            lookAgain.Location = new Point(pad, y);
-            pages[PhonePage].AutoScrollMinSize = new Size(0, lookAgain.Bottom - off + Look.S(16));
+            if (lookAgain.Visible2()) { lookAgain.Location = new Point(pad, y); y = lookAgain.Bottom + Look.S(16); }
+            pages[PhonePage].AutoScrollMinSize = new Size(0, y - off);
 
             off = pages[RunPage].AutoScrollPosition.Y;
             y = runIntro.Bottom + Look.S(16);
             for (int i = 0; i < steps.Length; i++) { steps[i].Top = y; y = steps[i].Bottom + Look.S(7); }
             y += Look.S(6);
-            if (note.Visible2()) { note.SetBounds(pad, y, W, noteText.Bottom + Look.S(12)); y = note.Bottom + Look.S(14); }
+            if (note.Visible2()) { note.SetBounds(pad, y, NoteW, noteText.Bottom + Look.S(12)); y = note.Bottom + Look.S(14); }
             details.Location = new Point(pad - Look.S(3), y);
             openLog.Location = new Point(details.Right + Look.S(14), y);
             putBack.Location = new Point(openLog.Right + Look.S(14), y);
@@ -569,7 +662,111 @@ namespace FamilyMdmSetup
             Refresh2();
         }
 
-        // ---------------- 2: the phone ----------------
+        // ---------------- 2: Developer options ----------------
+
+        void ShowGuide()
+        {
+            byCable.On = !wireless; byWifi.On = wireless;
+            for (int i = 0; i < brands.Length; i++) brands[i].On = i == brand;
+            guideSteps = Guide.Steps(brand, wireless);
+            int y = brands[0].Bottom + Look.S(14);
+            for (int i = 0; i < guide.Length; i++)
+            {
+                guide[i].On = i == guideAt;
+                guide[i].Set(i + 1, guideSteps[i].Text, Beside);
+                guide[i].Location = new Point(Look.S(36), y);
+                y = guide[i].Bottom + Look.S(7);
+                guide[i].Invalidate();
+            }
+            guideArt.Shown = guideSteps[guideAt].Picture;
+        }
+
+        void SetWireless(bool on)
+        {
+            if (wireless == on) return;
+            wireless = on;
+            guideAt = 0;
+            ShowGuide();
+            ShowHow();
+            ShowPhones(null);
+            FindPhones(false);
+        }
+
+        void ShowHow()
+        {
+            Look.Fit(phoneIntro, wireless ? "Use the same Wi-Fi on both. On guest or public Wi-Fi, use a cable instead."
+                : "Use a USB cable that can carry data. Some cables only charge.", W);
+        }
+
+        // ---------------- 3: the phone, over the Wi-Fi ----------------
+
+        void StopPairing()
+        {
+            if (pairing != null) pairing.Stop = true;
+            pairing = null;
+        }
+
+        /// <summary>Shows a new QR code and waits for a phone to scan it.</summary>
+        void StartPairing()
+        {
+            if (!wireless || useDigits || page != PhonePage || pairing != null || preview) return;
+            PairTry t = pairing = PairTry.New();
+            ShowQr(t);
+            wifiSays = "";
+            ShowWifiState();
+            Background(() =>
+            {
+                string problem, serial;
+                try { serial = setup.PairByQr(t, s => Ui(() => { if (pairing == t) { wifiSays = s; ShowWifiState(); } }), out problem); }
+                catch (Exception e) { serial = ""; problem = e.Message; }
+                Ui(() => Paired(t, serial, problem));
+            });
+        }
+
+        void ShowQr(PairTry t)
+        {
+            Image old = qr.Image;
+            qr.Image = Qr.Picture(t.QrText, Look.S(190));
+            if (old != null) old.Dispose();
+        }
+
+        void PairDigits()
+        {
+            if (pairing != null) return;
+            PairTry t = pairing = new PairTry();
+            string code6 = digits.Text.Trim(), at = address.Text.Trim();
+            wifiProblem = "";
+            pair.Enabled = false;
+            Background(() =>
+            {
+                string problem, serial;
+                try { serial = setup.PairByCode(code6, at, t, s => Ui(() => { if (pairing == t) { wifiSays = s; ShowWifiState(); } }), out problem); }
+                catch (Exception e) { serial = ""; problem = e.Message; }
+                Ui(() => { pair.Enabled = true; Paired(t, serial, problem); });
+            });
+        }
+
+        void Paired(PairTry t, string serial, string problem)
+        {
+            if (pairing != t) return; // another page or way was chosen meanwhile
+            pairing = null;
+            wifiSays = "";
+            wifiProblem = serial.Length > 0 ? "" : problem;
+            if (serial.Length > 0) { digits.Text = ""; address.Text = ""; FindPhones(false); }
+            else if (problem.Length > 0) { ShowWifiState(); if (!problem.StartsWith("Could not get")) StartPairing(); }
+        }
+
+        /// <summary>The line under the QR code: waiting, what it is doing, or what went wrong.</summary>
+        void ShowWifiState()
+        {
+            int w = Beside - Look.S(40);
+            if (wifiProblem.Length > 0 && wifiSays.Length == 0) looking.Set("⚠", Look.Red, wifiProblem, null, w);
+            else if (wifiSays.Length > 0) looking.Set("◔", Look.AmberText, wifiSays, null, w);
+            else looking.Set("◔", Look.AmberText, useDigits ? "Type the 6 digits and press Connect." : "Waiting for the phone to scan...", null, w);
+            Relayout();
+        }
+
+        // ---------------- 3: the phone ----------------
 
         sealed class PhoneItem
         {
@@ -591,6 +788,7 @@ namespace FamilyMdmSetup
                 {
                     searching = false;
                     if (list == null || Running) return;
+                    list = list.FindAll(d => WifiText.IsWifi(d[0]) == wireless); // only the phones that are connected the chosen way
                     var key = new StringBuilder();
                     foreach (string[] d in list) key.Append(d[0] + " " + d[1] + "\n");
                     if (key.ToString() == seen) return; // the same phones as before: leave the page alone
@@ -608,16 +806,33 @@ namespace FamilyMdmSetup
             bool ask = false;
             if (list != null) foreach (string[] d in list)
             {
+                if (WifiText.IsWifi(d[0]) != wireless) continue;
                 if (d[1] == "device") ready.Add(new PhoneItem { Serial = d[0], Text = (string.IsNullOrEmpty(d[2]) ? "Phone" : d[2]) + "   (" + d[0] + ")" });
                 else if (d[1] == "unauthorized") ask = true;
             }
-            int w = W - Look.S(40);
+            bool none = ready.Count == 0;
+            int w = (none ? Beside : W) - Look.S(40);
             if (list == null) looking.Set("◔", Look.AmberText, "Looking for the phone...", null, w);
             else if (ask) looking.Set("⚠", Look.AmberText, "Tap Allow on the phone.", "Its screen asks “Allow USB debugging?”. Tick “Always allow from this computer”.", w);
             else if (ready.Count > 1) looking.Set("⚠", Look.AmberText, "More than one phone is plugged in. Choose the one to set up:", null, w);
             else looking.Set("◔", Look.AmberText, "Waiting for the phone...", "It shows up here by itself once it is plugged in.", w);
             looking.Show2(ready.Count != 1);
-            help.Show2(ready.Count == 0);
+            help.Show2(none && !wireless);
+            wifi.Show2(none && wireless);
+            lookAgain.Show2(!(none && wireless));
+            phoneArt.Show2(none);
+            if (none)
+            {
+                phoneArt.Shown = !wireless ? new Screen2 { Title = "Allow USB debugging?", Dialog = Screen2.AllowUsb } : useDigits ? Guide.PairCode() : Guide.PairQr();
+                Look.Fit(wifiHow, useDigits ? "On the phone, open Wireless debugging (tap its name, not the switch). Tap Pair device with pairing code, and leave that box open."
+                    : "On the phone, open Wireless debugging (tap its name, not the switch). Tap Pair device with QR code, and point the phone here:", Beside);
+                qr.Show2(!useDigits);
+                byDigits.Show2(useDigits);
+                otherWay.Text = useDigits ? "Use a QR code instead" : "Use a 6-digit code instead";
+                if (wireless) { ShowWifiState(); if (list != null) StartPairing(); }
+            }
+            else StopPairing();
+            prepIntro.Text = none ? "Choose how to connect and the brand of the phone. Press a step to see it." : "The phone is already connected, so this is done. Press Next.";
             phones.Items.Clear();
             foreach (PhoneItem p in ready) phones.Items.Add(p);
             phones.Show2(ready.Count > 1);
@@ -758,7 +973,7 @@ namespace FamilyMdmSetup
             Color color = state == Setup.Done ? Look.Green : state == Setup.Failed ? Look.Red : state == Setup.Working ? Look.AmberText : Color.FromArgb(170, 170, 166);
             // Only what the name does not say already: the phone's model, or what is wrong.
             string sub = state == Setup.Failed || (i == Setup.StepPhone && state == Setup.Done) ? text : null;
-            steps[i].Set(icon, color, stepNames[i], sub, W - Look.S(40));
+            steps[i].Set(icon, color, stepNames[i], sub, Beside - Look.S(40));
             steps[i].Main.ForeColor = state == Setup.Waiting ? Look.Muted : Look.Ink;
             steps[i].Main.Font = state == Setup.Working ? Look.Bold : Look.Body;
             Relayout();
@@ -781,16 +996,21 @@ namespace FamilyMdmSetup
             {
                 if (first.StartsWith("Sign in to your Samsung account")) signIn = first;
                 now = first;
+                if (now == Setup.GoogleNote) { ShowNote(Color.FromArgb(255, 246, 225), Look.Amber, Look.Ink, now); return; }
                 ShowNote(Look.Soft, Look.Line, Look.Ink, now); // what it is doing, or what the person has to do on the phone
             }
         }
 
+        /// <summary>The picture of Google's question: before and during the setup. Afterwards the note gets its room.</summary>
+        int NoteW { get { return runArt.Visible2() ? Beside : W; } }
+
         void ShowNote(Color fill, Color border, Color ink, string text)
         {
+            runArt.Show2(!finished && (problem.Length == 0 || problem.Contains("Play Protect")));
             note.Show2(text.Length > 0);
             note.Paint2(fill, border, 1);
             noteText.ForeColor = ink;
-            Look.Fit(noteText, text, W - Look.S(32));
+            Look.Fit(noteText, text, NoteW - Look.S(32));
             Relayout();
         }
 
@@ -876,6 +1096,19 @@ namespace FamilyMdmSetup
                 codeBox.Text = "3F9A12C";
                 ShowCode(code = new CodeResult { Kind = what == "code-bad" ? CodeResult.Unknown : CodeResult.Good, SecondsLeft = 3500 }, false);
                 if (what.StartsWith("code")) return;
+                if (what.StartsWith("prep"))
+                {
+                    if (what == "prep-wifi") { wireless = true; guideAt = 4; }
+                    if (what == "prep-pixel") { brand = 1; guideAt = 1; }
+                    if (what == "prep-samsung") guideAt = 2;
+                    ShowPhones(new List<string[]>()); ShowGuide(); Go(PrepPage); return;
+                }
+                if (what == "wifi-qr" || what == "wifi-code")
+                {
+                    wireless = true; useDigits = what == "wifi-code"; ShowHow();
+                    ShowQr(new PairTry { Name = "lockguard-abc234", Password = "testtest23" });
+                    ShowPhones(new List<string[]>()); Go(PhonePage); return;
+                }
                 if (what == "phone-none") { ShowPhones(new List<string[]>()); Go(PhonePage); return; }
                 ShowPhones(new List<string[]> { new[] { "TEST0001", "device", "SM-S166V" } });
                 inspecting = false;
@@ -891,6 +1124,7 @@ namespace FamilyMdmSetup
                 if (what == "run-ready") return;
                 for (int i = 0; i < 2; i++) SetStep(i, Setup.Done, i == 1 ? "SM-S166V, Android 16" : "");
                 SetStep(2, Setup.Working, "");
+                if (what == "run-google") { ShowNote(Color.FromArgb(255, 246, 225), Look.Amber, Look.Ink, Setup.GoogleNote); return; }
                 if (what == "run-busy") { worker = new Thread(() => { }); ShowNote(Look.Soft, Look.Line, Look.Ink, "Installing the app on the phone..."); Refresh2(); worker = null; return; }
                 if (what == "run-done") { SetStep(2, Setup.Done, ""); SetStep(3, Setup.Done, ""); SetStep(4, Setup.Done, ""); Finished(true); return; }
                 problem = "The phone refused the app: INSTALL_FAILED_USER_RESTRICTED";

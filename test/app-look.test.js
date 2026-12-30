@@ -11,7 +11,7 @@ test("LockGuard's own look: off = chosen on the phone; anything odd falls back t
   assert.equal(normalizeConfig({}).appLook, null);
   assert.equal("appLook" in buildAgentPolicy(normalizeConfig({})), false, "the phone keeps its own choice");
   const l = normalizeAppLook({ id: "nope", base: "purple", color: "red", top: 3, chart: "clock", icons: "colored", corners: "round", letters: "hand", text: 400, name: "  Mendy's\nphone and a very long name  ", sign: "🦁", home: ["ask", "ask", "bad", "most"], lock: "yes" });
-  assert.deepEqual(l, { id: "own", base: "auto", color: "#0A6847", top: "full", chart: "clock", icons: "colored", corners: "round", letters: "hand", text: 130, name: "Mendy's phone and a very", sign: "🦁", home: ["ask", "most"], lock: false });
+  assert.deepEqual(l, { id: "own", base: "black", color: "#F5A524", top: "quiet", chart: "clock", icons: "colored", corners: "round", letters: "hand", text: 130, name: "Mendy's phone and a very", sign: "🦁", home: ["ask", "most"], lock: false });
   assert.equal(normalizeAppLook({ sign: "<b>" }).sign, "");
   assert.deepEqual(normalizeAppLook({ home: [] }).home, [], "a Home with only the top is fine");
   const p = buildAgentPolicy(normalizeConfig({ appLook: { id: "ocean", color: "#1a4796", lock: true } }));
@@ -29,6 +29,16 @@ test("the ready-made looks are the same on the phone and on the dashboard", () =
   assert.deepEqual(list("LETTERS"), LOOK.letters);
   assert.deepEqual(list("PARTS"), LOOK.parts);
   assert.deepEqual(list("COLORS"), LOOK.colors);
+});
+
+test("black with the orange logo is the usual look, on the phone and on the dashboard", () => {
+  const java = fs.readFileSync(new URL("../android/app/src/main/java/com/familymdm/agent/Look.java", import.meta.url), "utf8");
+  const [id, , base, color, top, icons] = LOOK.ready[0];
+  assert.deepEqual([id, base, color, top], ["carbon", "black", "#F5A524", "quiet"]);
+  for (const [k, v] of Object.entries({ id, base, top, icons })) assert.match(java, new RegExp("String " + k + ' = "' + v + '";'));
+  assert.ok(java.includes("int color = 0xFF" + color.slice(1) + ";"));
+  const l = normalizeAppLook({});
+  assert.deepEqual([l.base, l.color, l.top], [base, color, top]);
 });
 
 test("the block page may be any color now", () => {

@@ -213,7 +213,7 @@ function renderBlockMessages(m,dv,only){
  const paint=function(){
   const v=Object.assign({},who==='*'?{}:(looks['*']||{}),L),app=who==='*'?'YouTube':label(who);
   prev.textContent='';
-  const look=c.appLook||readyLook('forest'),fill=v.color||lookColors(look).hero,ink=v.color?lookInk(v.color):lookColors(look).onHero;
+  const look=c.appLook||readyLook('carbon'),fill=v.color||lookColors(look).hero,ink=v.color?lookInk(v.color):lookColors(look).onHero;
   prev.style.background=fill;prev.style.color=ink;
   if(v.icon!=='none')prev.append(h('div',{style:'font-size:44px;line-height:1.1'},v.icon||'📱'));
   prev.append(h('div',{style:'font-size:24px;line-height:1.1;font-weight:600;letter-spacing:-.02em;margin-top:14px'},(v.title||'{app} is blocked').split('{app}').join(app)),
