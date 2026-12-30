@@ -1,3 +1,4 @@
+import { pushIn, pushPhone } from "./web-push-in.js";
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
 import { groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
@@ -2207,6 +2208,12 @@ async function agentApi(request, env, url, ctx) {
     if (!waiter) return json({ error: "Unauthorized" }, 401);
     return json({ wake: await waitForWake(WAIT_MS, waiter.d.id) });
   }
+  // Website notifications for LockGuard Browser.
+  if (url.pathname === "/agent/webpush") {
+    const phone = await authDevice(request, env);
+    if (!phone) return json({ error: "Unauthorized" }, 401);
+    return json(await pushPhone(env, url.origin, phone.d.id, body));
+  }
 
   if (
     url.pathname === "/agent/sync" ||
@@ -3288,6 +3295,7 @@ export default {
     try {
       // The Raspberry Pi and Cloudflare keep each other up to date here (only when REPLICA_SECRET is set; see pi/README.md).
       if (url.pathname.startsWith("/internal/")) return await handleInternal(request, env, url);
+      if (url.pathname.startsWith("/webpush/")) return await pushIn(request, env, url, (phone) => wakeOnly([phone]));
       if (url.pathname.startsWith("/agent/")) return await agentApi(request, env, url, ctx);
       if (url.pathname.startsWith("/browser/")) return await browserApi(request, env, url, ctx);
       if (url.pathname.startsWith("/windows/")) return await windowsApi(request, env, url, ctx);
