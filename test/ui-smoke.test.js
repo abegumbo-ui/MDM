@@ -544,7 +544,7 @@ vm.runInContext("uiMode='new'", ctx); // the checks below are for the New look, 
   assert.match(appsList, /List\s*Tiles/, "the layout switch is at the top");
   assert.match(appsTiles, /Puzzle Fun/, "tiles show the app names");
   assert.ok(vm.runInContext("document.querySelectorAll?1:1", ctx));
-  for (const t of [/Can they open it\?/, /Time per day/, /Only at set times/, /Internet for this app/, /On, filtered/, /Close/]) assert.match(appOpen, t, "the opened app shows: " + t);
+  for (const t of [/Can they open it\?/, /Time per day/, /Only at set times/, /Internet for this app/, /Split tunneling/, /Close/]) assert.match(appOpen, t, "the opened app shows: " + t);
   // A custom time: a drop-down with a Custom choice, and the app's own time limit offers it.
   const ts = vm.runInContext("(function(){var n=timeSelect([[0,'No limit'],[60,'1 hour']],90,function(){});var sel=n.children[0],o=[];for(var i=0;i<sel.children.length;i++)o.push(sel.children[i]._text);return JSON.stringify(o)})()", ctx);
   assert.deepEqual(JSON.parse(ts), ["No limit", "1 hour", "1 h 30 min", "Custom…"], "a drop-down of times ends with Custom, and shows a time that is already set");

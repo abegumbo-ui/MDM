@@ -221,22 +221,23 @@ function appRow(a,dv,opts){
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser&&saved.mode!=='block'&&saved.mode!=='broken')body.append(pauseRow(dv,a));
  // Internet for this app, right here: on (filtered), on (not filtered) or off.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
-  const nb0=(dv.config.networkBlocklist||{})[a.p],skip0=(dv.config.filterSkipApps||[]).indexOf(a.p)>=0;
+  const nb0=(dv.config.networkBlocklist||{})[a.p];
   const lockedOff=((dv.config.apps||{})[a.p]||{}).mode==='broken'&&(dv.config.lockedInternet||[]).indexOf(a.p)<0;
-  const curNet=lockedOff?'nonet':nb0?'nonet':skip0?'skip':'normal';
+  const curNet=lockedOff?'nonet':nb0?'nonet':'on';
   const net=h('div',{class:'row',style:'margin-top:8px'},h('span',{class:'mute small'},'Internet for this app:'+(lockedOff?' off while it is locked':'')));
   const ns=h('div',{class:'seg'});
-  for(const o of [['normal','On, filtered',''],['skip','On, not filtered',''],['nonet','Off','block']]){
+  for(const o of [['on','On',''],['nonet','Off','block']]){
    const nbtn=h('button',{class:(curNet===o[0]?'on ':'')+o[2]},o[1]);
    nbtn.onclick=async function(){
     if(lockedOff){snack((a.l||a.p)+' is locked, so it is offline. Unlock it, or turn on “Keep internet on while locked”, to change this.',1);return}
     if(curNet===o[0])return;
-    const s2=new Set(dv.config.filterSkipApps||[]),nb=Object.assign({},dv.config.networkBlocklist||{});
-    s2.delete(a.p);delete nb[a.p];if(o[0]==='skip')s2.add(a.p);if(o[0]==='nonet')nb[a.p]={paused:false};
-    dv.config.filterSkipApps=[...s2];dv.config.networkBlocklist=nb;
+    const nb=Object.assign({},dv.config.networkBlocklist||{});
+    delete nb[a.p];if(o[0]==='nonet')nb[a.p]={paused:false};
+    dv.config.networkBlocklist=nb;
     try{await saveConfigFor(dv,(o[0]==='nonet'?'Internet off for ':'Internet back on for ')+(a.l||a.p)+'. Applies at the next check-in.')}catch(e){snack(e.message,1)}render()};
    ns.append(nbtn)}
-  net.append(ns);body.append(net)}
+  net.append(ns);body.append(net);
+  body.append(splitRow(dv,a,async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()}))}
 
  if(open[a.p]&&d.mode!=='block'){
   const s=d.schedule||{days:[1,2,3,4,5],from:'08:00',to:'17:00'};

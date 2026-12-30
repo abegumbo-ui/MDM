@@ -258,6 +258,30 @@ function installRow(dv,r){
   btn('Approve','',async function(){dv.config.apps[r.pkg]={mode:'allow',label:r.label};await saveConfigFor(dv,'Approved '+r.label+'. It appears on the phone '+pickup()+'.');render()}),
   btn('Block','danger',async function(){dv.config.apps[r.pkg]={mode:'block',label:r.label};await saveConfigFor(dv,'Blocked '+r.label+'.');render()})));
  return h('div',{class:'app',style:'align-items:flex-start'},img,body)}
+/** The phone's own parts that have no icon (Android Auto is one). They are looked up when somebody searches for an app: the dashboard asks the phone by itself. */
+const sysGot={};
+function sysAppsOf(d){const g=sysGot[d.id],l=g&&g.list.length?g.list:[{p:ANDROID_AUTO,l:'Android Auto'}],have=new Set((d.packages||[]).map(function(a){return a.p}));
+ return l.filter(function(a){return !have.has(a.p)&&a.p!==SELF_PACKAGE}).map(function(a){return {p:a.p,l:a.l,s:true,sys:true,h:!!a.h}})}
+async function sysAppsAsk(d,done){
+ if(sysGot[d.id]||d.isWindows||d.isBrowser)return;const g=sysGot[d.id]={list:[],busy:true},get=async function(){const r=await call('GET','/api/devices/'+d.id+'/system-apps');if((r.list||[]).length)g.list=r.list;return r.at||0};
+ try{const was=await get();done();
+  if(Date.now()-was>7*864e5){await call('POST','/api/devices/'+d.id+'/command',{type:'listSystemApps',args:{}});for(let i=0;i<20;i++){await new Promise(function(r){setTimeout(r,3000)});if(await get()>was)break}}}
+ catch(e){}
+ g.busy=false;done()}
+/** Under a search box: the system apps that match. draw(list) makes the rows. Nothing is typed: nothing is shown. */
+function sysHits(d,word,draw){
+ const box=h('div',{class:'noindex'}),paint=function(){const w=word().trim().toLowerCase();box.textContent='';if(w.length<2)return;sysAppsAsk(d,paint);
+  const hits=sysAppsOf(d).filter(function(a){return ((a.l||'')+' '+a.p).toLowerCase().indexOf(w)>=0}).sort(function(a,b){return ((a.l||'').toLowerCase().indexOf(w)<0)-((b.l||'').toLowerCase().indexOf(w)<0)||(a.l||a.p).localeCompare(b.l||b.p)}),busy=sysGot[d.id]&&sysGot[d.id].busy;
+  if(!hits.length&&!busy)return;box.append(h('h2',{class:'planh'},'System apps'+(hits.length?' ('+hits.length+')':'')));if(hits.length)box.append(draw(hits.slice(0,60)));
+  if(busy)box.append(h('div',{class:'mute small'},'Asking the phone for all its system apps…'))};
+ return {el:box,paint:paint}}
+/** The settings of one system app: what is safe to change here. */
+function sysAppCard(dv,a,save){
+ const c=dv.config,off=!!(c.networkBlocklist||{})[a.p],card=h('div',{class:'card',style:'border-color:var(--primary)'});
+ card.append(h('div',{class:'row',style:'flex-wrap:nowrap;align-items:center'},appIconEl(a,48),h('div',{class:'grow'},h('h2',{style:'margin:0'},a.l||a.p),h('div',{class:'mute small'},'A part of the phone itself, without an icon')),btn('Close','outline',function(){appSel=null;sheetTop=0;render()})));
+ card.append(splitRow(dv,a,save),simpleSwitch('Internet for this app','',!off,function(on){const nb=Object.assign({},c.networkBlocklist||{});if(on)delete nb[a.p];else nb[a.p]={paused:false};c.networkBlocklist=nb;save((a.l||a.p)+(on?': internet on.':': internet off.'))}),
+  h('div',{class:'row',style:'margin-top:10px'},btn('Block or allow it','tonal',function(){sysAppSearch=a.l||a.p;appSel=null;sheetTop=0;open['sysapps']=true;goTo('apps','blocking')})),h('div',{class:'mute small mono',style:'word-break:break-all;margin-top:10px'},a.p));return card}
+function pickedApp(d){return appSel&&((d.packages||[]).find(function(x){return x.p===appSel})||sysAppsOf(d).find(function(x){return x.p===appSel}))}
 function renderSystemApps(m,dv){
   const sal=h('div',{class:'card'},h('h2',null,'System apps'),
    h('div',{class:'mute'},'The phone’s own hidden parts, not in the normal app list. Blocking one can break the phone, so each asks you twice.'));

@@ -389,12 +389,20 @@ function hoursText(s){if(!s||!s.days)return '';const d=s.days.slice().sort().joi
  const days=d==='1,2,3,4,5'?'Mon–Fri':d==='0,1,2,3,4,5,6'?'Every day':d==='0,6'?'Weekends':s.days.slice().sort().map(function(i){return DAY_NAMES[i]}).join(' ');
  return days+' '+s.from+'–'+s.to}
 
+const ANDROID_AUTO='com.google.android.projection.gearhead';
+/** The switch on every app's page. On: the app goes around the filter (Android calls that split tunneling), the rest of the phone stays in it. */
+function splitRow(dv,a,save){
+ const c=dv.config,name=a.l||a.p,on=a.sys&&a.p!==ANDROID_AUTO?(c.filterSkipApps||[]).indexOf(a.p)>=0:!appFiltered(c,a.p),browser=isBrowserPkg(a.p)||a.kind==='browsers',held=(c.networkBlocklist||{})[a.p]||(c.appInternet||{})[a.p];
+ return simpleSwitch('Split tunneling',a.p===ANDROID_AUTO?'On: it reaches the car without the filter in between. Off: it may say “Turn off VPN”.':held?'Waits: this app has an internet rule of its own, and that needs the filter.':browser?'On: this browser is NOT filtered. Keep it off.':'On: this app goes around the filter. Off: the filter checks it.',on,function(v){
+  if(v&&browser&&!confirm('Split tunneling lets '+name+' open every website, also the bad ones. Turn it on anyway?')){render();return}
+  const s=new Set(c.filterSkipApps||[]),f=new Set(c.filterOnlyApps||[]);s.delete(a.p);f.delete(a.p);if(v)s.add(a.p);else f.add(a.p);
+  c.filterSkipApps=[...s];c.filterOnlyApps=[...f];save(name+(v?': split tunneling is on. It goes around the filter.':': split tunneling is off. The filter checks it.'))})}
 /** Internet for each app: filtered, not filtered, none (it still opens and works offline), Wi-Fi only, or only at set hours. */
 function renderAppFilterModes(m,dv){
  const c=dv.config,save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const card=h('div',{class:'card'},h('h2',null,'Internet per app'),h('div',{class:'mute'},'Only the app’s internet changes. The app itself still opens.'));
  const skip=new Set(c.filterSkipApps||[]),nonet=c.networkBlocklist||{},ai=c.appInternet||{};
- const OPTS=[['normal','Filtered'],['skip','Not filtered'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
+ const OPTS=[['normal','Filtered'],['skip','Split tunneling (not filtered)'],['nonet','No internet'],['wifi','Wi-Fi only'],['hours','Set hours…']];
  const modeOf=function(p){return nonet[p]?'nonet':ai[p]?ai[p].mode:!appFiltered(c,p)?'skip':'normal'};
  const setMode=function(p,mode,hours){const ns=new Set(c.filterSkipApps||[]),fo=new Set(c.filterOnlyApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
   ns.delete(p);fo.delete(p);delete nb[p];delete na[p];
@@ -404,8 +412,9 @@ function renderAppFilterModes(m,dv){
  card.append(simpleSwitch('Freeze apps if the filter stops','Their apps close until the filter is back. Calls, texts, Settings and apps set to Not filtered keep working.',
   !!c.freezeOnVpnDrop,function(on){c.freezeOnVpnDrop=on;save(on?'Apps freeze if the filter stops.':'Apps keep working if the filter stops.')}));
  // The default for apps with no choice of their own.
- card.append(simpleSwitch('Apps are not filtered unless you choose','Browsers are always filtered. Off: every app is, unless you set it to Not filtered.',c.appsFilterDefault!=='filter',
-  function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Apps are not filtered unless you set them to Filtered (browsers still are).':'Every app is filtered unless you set it to Not filtered.')}));
+ card.append(simpleSwitch('Split tunneling for all apps','On: apps go around the filter, except browsers and YouTube. Off: every app is filtered unless you turn it on for that app.',c.appsFilterDefault!=='filter',
+  function(on){c.appsFilterDefault=on?'skip':'filter';save(on?'Split tunneling is on for apps. Browsers are still filtered.':'Every app is filtered, unless you turn on split tunneling for it.')}));
+ card.append(h('div',{style:'margin-top:10px;font-weight:500'},'Android Auto'),splitRow(dv,{p:ANDROID_AUTO,l:'Android Auto'},save));
  const apps=dv.packages.filter(function(p){return p.p!==SELF_PACKAGE&&!p.s}).sort(function(a,b){return (a.l||a.p).localeCompare(b.l||b.p)});
  const row=function(a){
   const cur=modeOf(a.p),s=h('select',{style:'max-width:220px'});for(const o of OPTS)s.append(new Option(o[1],o[0]));s.value=cur;

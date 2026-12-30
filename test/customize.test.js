@@ -166,10 +166,12 @@ test("apps are not filtered unless set to Filtered; browsers are; apps may updat
   const c = normalizeConfig({ filterOnlyApps: ["com.chat"], selfUpdateApps: ["com.game", "bad app"] });
   assert.equal(c.appsFilterDefault, "skip", "not filtered is the default");
   const p = buildAgentPolicy(c, installed);
-  assert.deepEqual(p.filterSkipApps, ["com.game"], "Filtered apps, browsers and LockGuard itself stay filtered");
+  assert.deepEqual(p.filterSkipApps, ["com.google.android.projection.gearhead", "com.game"], "Filtered apps, browsers and LockGuard itself stay filtered");
   assert.deepEqual(p.selfUpdateApps, ["com.game"]);
   const old = buildAgentPolicy(normalizeConfig({ appsFilterDefault: "filter", filterSkipApps: ["com.chat"] }), installed);
-  assert.deepEqual(old.filterSkipApps, ["com.chat"], "the old way: only the apps set to Not filtered");
+  assert.deepEqual(old.filterSkipApps, ["com.chat", "com.google.android.projection.gearhead"], "the old way: only the apps set to Not filtered, and Android Auto");
+  const off = buildAgentPolicy(normalizeConfig({ filterOnlyApps: ["com.google.android.projection.gearhead"] }), installed);
+  assert.ok(!off.filterSkipApps.includes("com.google.android.projection.gearhead") && !off.filterSkipOwn.includes("com.google.android.projection.gearhead"), "its switch turned off: Android Auto is filtered");
 });
 
 test("picture levels: strict / normal / light, and a level for single browsers", () => {

@@ -1396,11 +1396,13 @@ async function adminApiInner(request, env, url, session) {
       },
     });
   }
-  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|plan|master|unlock-code|clone-from|owner|name|look|away|assistant)$/.exec(path);
+  const devConfig = /^\/api\/devices\/([0-9a-f]+)\/(config|config-history|plan|master|unlock-code|clone-from|owner|name|look|away|assistant|system-apps)$/.exec(path);
   if (devConfig) {
     const d = await getJSON(env, `device:${devConfig[1]}`, null);
     if (!d || !canSee(session, d.ownerId, d.id)) return json({ error: "Unknown device" }, 404);
     const key = `device:${devConfig[1]}`;
+    // The phone's own parts without an icon, as it last listed them: the app search shows them too. Not in the list of phones: it is long.
+    if (devConfig[2] === "system-apps") return method === "GET" ? json(await getJSON(env, `systemApps:${devConfig[1]}`, { at: 0, list: [] })) : json({ error: "Method not allowed" }, 405);
     // The assistant's memory for this phone: what was asked and what it did (the last 120 lines), so it can
     // answer "what did I want for WhatsApp?" another day. Kept apart from the settings: never sent to the phone.
     if (devConfig[2] === "assistant") {
@@ -2367,6 +2369,12 @@ async function agentApi(request, env, url, ctx) {
     if (letGo) d.queue = [];
     if (Array.isArray(body.results) && body.results.length) {
       const done = new Set(body.results.map((r) => r.id));
+    const scan = body.results.filter((r) => r && r.type === "listSystemApps" && r.ok).pop();
+    if (scan) {
+      let list = [];
+      try { list = JSON.parse(scan.msg); } catch { /* not a list */ }
+      if (Array.isArray(list) && list.length) await putJSON(env, `systemApps:${d.id}`, { at: now, list: list.filter((x) => x && /^[A-Za-z0-9_.]{1,200}$/.test(x.p || "")).slice(0, 1500).map((x) => ({ p: x.p, l: String(x.l || x.p).slice(0, 80), ...(x.h ? { h: 1 } : {}) })) });
+    }
       d.inflight = (d.inflight || []).filter((c) => !done.has(c.id));
       for (const r of body.results) {
         if (r.type === "setPin") d.adminPin = r.ok && d.adminPin ? { ...d.adminPin, ok: true } : null;

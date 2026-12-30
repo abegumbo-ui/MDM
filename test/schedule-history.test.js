@@ -106,7 +106,7 @@ test("phones check in every 30 s while the dashboard is in use, every 15 s for 3
   await req(`/api/devices/${dev.id}/config`, { method: "PUT", headers: { cookie: c, ...J }, body: JSON.stringify({ browserFilter: "moderate", filterSchedule: { on: true, level: "strict", days: [0, 1, 2, 3, 4, 5, 6], from: "00:00", to: "00:00" }, filterSkipApps: ["com.bank"], recordSites: true }) });
   const r = await sync({ tz: 120 });
   assert.equal(r.policy.browserFilter, "strict");
-  assert.deepEqual(r.policy.filterSkipApps, ["com.bank"]);
+  assert.deepEqual(r.policy.filterSkipApps, ["com.bank", "com.google.android.projection.gearhead"]);
   assert.equal(r.policy.recordSites, true);
   const after = (await (await req("/api/devices", { headers: { cookie: c } })).json()).find((d) => d.id === dev.id);
   assert.equal(after.config.browserFilter, "moderate", "the saved level itself is unchanged");

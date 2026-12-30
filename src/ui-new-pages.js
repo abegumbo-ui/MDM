@@ -164,6 +164,7 @@ function schedEditor(dv,a,save){
  box.append(days,h('div',{class:'row',style:'justify-content:flex-start'},from,h('span',{class:'mute'},'to'),to),says,h('div',{class:'row',style:'justify-content:flex-start'},ok,no));paint();return box}
 /** Every setting of one app, in one card. Each change is saved at once. */
 function appDetailCard(dv,a,save){
+ if(a.sys)return sysAppCard(dv,a,save);
  const c=dv.config,st=c.screenTime=c.screenTime||{dailyLimit:0,bedtime:null,appLimits:{},exempt:[]};st.appLimits=st.appLimits||{};c.apps=c.apps||{};
  const name=a.l||a.p,now=cur(dv,a.p),mode=now.mode,sched=now.schedule;
  const card=h('div',{class:'card',style:'border-color:var(--primary)'}),says=h('div',{class:'mute small'});
@@ -222,27 +223,27 @@ function appDetailCard(dv,a,save){
  else{
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only at set times'),h('div',{class:'mute'},'Open on the days and hours you choose, closed the rest of the time.')),btn('Set times','tonal',function(){draftHours(a.p,null);render()})));
   if(schedDraft[a.p])card.append(schedEditor(dv,a,save))}
+ if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(splitRow(dv,a,save));
  // The rarely needed ones, folded.
  fold(card,'app-more','More for this app',function(card){
  card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'How it is closed'),h('div',{class:'mute',style:'margin-bottom:8px'},'Our block page: the icon stays and shows our page. Blocked: '+(c.keepPlace?'it turns grey':'it disappears from the phone')+'. Default: your general rules decide.'),seg));
  if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goTo('apps','blocking')})));
  // 4. Internet for this app.
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser){
-  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],skip0=!appFiltered(c,a.p);
+  const ai0=(c.appInternet||{})[a.p],nb0=(c.networkBlocklist||{})[a.p],go='on';
   // A locked app is offline on the phone unless "Keep internet on while locked" is on: show what really applies.
   const lockedOff=((c.apps||{})[a.p]||{}).mode==='broken'&&(c.lockedInternet||[]).indexOf(a.p)<0;
-  const curNet=lockedOff?'nonet':nb0?'nonet':ai0?ai0.mode:skip0?'skip':'normal';
+  const curNet=lockedOff?'nonet':nb0?'nonet':ai0?ai0.mode:go;
   const ns=h('div',{class:'seg'});
-  for(const o of [['normal','On, filtered',''],['skip','On, not filtered',''],['wifi','Wi-Fi only','']].concat(curNet==='hours'?[['hours','Set hours','']]:[]).concat([['nonet','Off','block']])){
+  for(const o of [['on','On',''],['wifi','Wi-Fi only','']].concat(curNet==='hours'?[['hours','Set hours','']]:[]).concat([['nonet','Off','block']])){
    const b=h('button',{type:'button',class:(curNet===o[0]?'on ':'')+o[2]},o[1]);
    b.onclick=function(){
     if(lockedOff){snack(name+' is locked, so it is offline. Turn on “Keep internet on while locked” below to let it online.',1);return}
     if(curNet===o[0])return;
     if(o[0]==='hours'){goTo('internet','appnet');return}
-    const s2=new Set(c.filterSkipApps||[]),nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
-    const fo=new Set(c.filterOnlyApps||[]);fo.delete(a.p);if(o[0]==='normal')fo.add(a.p);
-    s2.delete(a.p);delete nb[a.p];delete na[a.p];if(o[0]==='skip')s2.add(a.p);if(o[0]==='nonet')nb[a.p]={paused:false};if(o[0]==='wifi')na[a.p]={mode:'wifi'};
-    c.filterSkipApps=[...s2];c.filterOnlyApps=[...fo];c.networkBlocklist=nb;c.appInternet=na;
+    const nb=Object.assign({},c.networkBlocklist||{}),na=Object.assign({},c.appInternet||{});
+    delete nb[a.p];delete na[a.p];if(o[0]==='nonet')nb[a.p]={paused:false};if(o[0]==='wifi')na[a.p]={mode:'wifi'};
+    c.networkBlocklist=nb;c.appInternet=na;
     save(o[0]==='nonet'?'Internet off for '+name+' (it still works offline).':o[0]==='wifi'?name+': internet on Wi-Fi only.':'Internet on for '+name+'.')};
    ns.append(b)}
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Internet for this app'),h('div',{class:'mute'},'Off: it still opens, but cannot go online.'+(lockedOff?' Locked, so it is offline now: turn on “Keep internet on while locked” below to change this.':''))),ns))}
@@ -298,7 +299,7 @@ function essApps(box,dv){
      btn('Block','danger',async function(){c.apps[pkg]={mode:'block',label:label};await save('Blocked '+label+'.')})))))}
   box.append(pc)}
  // The app that was tapped: all its settings.
- const sel=appSel&&dv.packages.find(function(x){return x.p===appSel});
+ const sel=pickedApp(dv);
  if(sel){const away=function(){appSel=null;sheetTop=0;render();restoreScroll(scrollMem[viewKey()])};box.append(appSheet(appDetailCard(dv,sel,save),away))}else appSel=null;
  // The apps themselves, in groups (or one group), as tiles or a list.
  const qsave=function(msg){return save(msg)};
@@ -321,10 +322,11 @@ function essApps(box,dv){
     row.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appSel=a.p;sheetTop=0;render();restoreScroll(sheetBack)};
     list.append(h('div',{class:'ctlrow'},row,appQuickButtons(dv,a,qsave)))}
    into.append(list)}};
- if(!apps.length){
+ const more=sysHits(dv,function(){return search},function(l){const x=h('div',{class:'ctls',style:'max-width:none'});for(const a of l){const r=h('button',{type:'button',class:'ctl'},appIconEl(a,40),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),h('span',{class:'mute small'},a.p)),h('span',{class:'mute'},'›'));r.onclick=function(){rememberScroll();sheetBack=scrollMem[viewKey()]||0;appSel=a.p;sheetTop=0;render();restoreScroll(sheetBack)};x.append(h('div',{class:'ctlrow'},r))}return x});more.paint();
+ if(!apps.length&&!more.el.children.length){
   box.append(h('div',{class:'card'},h('div',{class:'mute'},dv.packages.length?'No apps match.':'The phone has not reported its apps yet.')))}
  if(s&&apps.length){const holder=h('div',{class:'card'},h('h2',null,'Best matches ('+apps.length+')'),h('div',{class:'mute small',style:'margin-bottom:8px'},'The closest match is first.'));drawApps(apps,holder);box.append(holder)}
- else for(const g of APP_GROUPS_SHOWN){
+ else if(!s)for(const g of APP_GROUPS_SHOWN){
   if(appsShow!=='all'&&appsShow!==g[0])continue;
   if(g[0]==='waiting'&&appsShow==='all'&&pend.size)continue; // already at the top, with Allow and Block
   const mine=cats[g[0]]||[];
@@ -332,6 +334,7 @@ function essApps(box,dv){
   const holder=h('div',{class:'card'},h('h2',null,g[1]+' ('+mine.length+')'),h('div',{class:'mute small',style:'margin-bottom:8px'},g[2]));
   if(!mine.length)holder.append(h('div',{class:'mute'},'No apps here.'));else drawApps(mine,holder);
   box.append(holder)}
+ box.append(more.el);
 }
 
 /** A drop-down of times with a Custom choice: type any amount in minutes, hours or days. presets = [[minutes,label],...]; onset gets minutes. */
