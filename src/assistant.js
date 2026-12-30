@@ -37,6 +37,18 @@ export function assistantReply(input0, ctx0) {
       return { say: (ctxO.__codeNote ? "(I don’t use codes typed here, and I didn’t keep it.)\n" : "") + "I can’t open every website: that’s the same as turning the filter off, which only you can do from the dashboard’s own buttons. I can open the sites he needs (say which ones), for a while or for good, or move the filter to a lighter level.", actions: [],
         ask: { question: "", optional: true, options: [{ label: "Lighter filter (Moderate)", text: "set the filter to moderate" }] }, guarded: true, why: "all websites = filter off → refused" };
   }
+  // ---- Split tunneling: an app goes around the filter ----
+  if (/\bsplit ?tunn?ell?(?:ing|ed)?\b/i.test(textO)) {
+    const t = " " + textO.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ") + " ", CAR = "com.google.android.projection.gearhead", cf = (ctxO && ctxO.config) || {}, links = [{ label: "Internet for each app", g: "internet", s: "appnet" }];
+    const what = "Split tunneling means one app goes around the filter, and the rest of the phone stays filtered. It’s on for most apps, and for Android Auto so it can reach the car. Browsers and YouTube stay in the filter.";
+    const off = /\boff\b|\b(?:disable|remove|stop|without|no)\b/.test(t), on = !off && /\b(?:turn|switch|put|set)\b.*\bon\b|\b(?:enable|use|add|start|allow)\b| on $/.test(t);
+    const app = /\bandroid ?auto\b/.test(t) ? { p: CAR, l: "Android Auto" } : ((ctxO && ctxO.apps) || []).filter((a) => a && a.p && a.l && t.includes(" " + a.l.toLowerCase().replace(/[^a-z0-9 ]+/g, " ").replace(/\s+/g, " ").trim() + " ")).sort((a, b) => b.l.length - a.l.length)[0];
+    if (on === off || /^ (?:what|why|how|is|does|do|which) /.test(t)) return { say: what, actions: [], links };
+    if (!app) return { say: "For which app should I turn split tunneling " + (on ? "on" : "off") + "? Say it with the app’s name, like “turn " + (on ? "on" : "off") + " split tunneling for Waze”.", actions: [], links };
+    if (on && (app.kind === "browsers" || /browser|chrome|firefox|duckduckgo|opera|emmx/i.test(app.p))) return { say: app.l + " is a browser. With split tunneling it could open every website, also the bad ones, so I don’t turn that on. You can do it yourself on the app’s page.", actions: [], links, guarded: true };
+    const less = (l) => (l || []).filter((p) => p !== app.p), skip = less(cf.filterSkipApps), only = less(cf.filterOnlyApps);
+    return { say: "Split tunneling is " + (on ? "on for " + app.l + ": it goes around the filter." : "off for " + app.l + ": the filter checks it." + (app.p === CAR ? " Android Auto may say “Turn off VPN” now." : "")), actions: [{ type: "config", patch: { filterSkipApps: on ? skip.concat(app.p) : skip, filterOnlyApps: on ? only : only.concat(app.p) } }], links };
+  }
   // ---- What apps there are, and groups of apps that close together (abe-groups.js) ----
   { const r = abeGroups(textO, ctxO); if (r) return r; }
   // "Keep the icon, just they can't open it" right after an app was blocked or hidden: that app "looks broken".

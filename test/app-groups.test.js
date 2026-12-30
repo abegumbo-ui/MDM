@@ -256,3 +256,12 @@ test("Abe asks what a new group is called, and a group can be renamed", () => {
   config.appHours = []; history.length = 0;
   assert.equal(say("make a group called homework with chrome from 4 pm to 6 pm").ask.question, "", "named already: not asked");
 });
+
+test("Abe turns split tunneling on and off for one app, never for a browser", () => {
+  const CAR = "com.google.android.projection.gearhead", apps = [{ p: "com.waze", l: "Waze" }, { p: CH, l: "Chrome", kind: "browsers" }], ask = (t, c) => assistantReply(t, { apps, kindNames: [], config: normalizeConfig(c || {}), history: [] });
+  const patch = (t, c) => ask(t, c).actions[0].patch;
+  assert.deepEqual(patch("turn on split tunneling for waze", { filterOnlyApps: ["com.waze"] }), { filterSkipApps: ["com.waze"], filterOnlyApps: [] });
+  assert.deepEqual(patch("turn split tunneling off for Waze", { filterSkipApps: ["com.waze"] }), { filterSkipApps: [], filterOnlyApps: ["com.waze"] });
+  assert.deepEqual(patch("turn off split tunneling for android auto"), { filterSkipApps: [], filterOnlyApps: [CAR] });
+  for (const t of ["turn on split tunneling for chrome", "enable split tunneling", "what is split tunneling?"]) assert.deepEqual(ask(t).actions, [], t);
+});

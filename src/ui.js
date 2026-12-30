@@ -119,7 +119,7 @@ const BROWSER_PKGS=new Set(${JSON.stringify([...BROWSER_PACKAGES])});
 function appWaiting(dv,p){return ((dv.applied&&dv.applied.pending)||[]).indexOf(p)>=0}
 function isBrowserPkg(p){return BROWSER_PKGS.has(p)||/browser/i.test(p)}
 /** Is this app's internet filtered? Apps are not, unless set to Filtered (browsers are, unless set to Not filtered). */
-function appFiltered(c,p){if((c.filterSkipApps||[]).indexOf(p)>=0)return false;if(c.appsFilterDefault==='filter')return true;return (c.filterOnlyApps||[]).indexOf(p)>=0||isBrowserPkg(p)}
+function appFiltered(c,p){if((c.filterSkipApps||[]).indexOf(p)>=0)return false;if(c.appsFilterDefault==='filter')return true;return (c.filterOnlyApps||[]).indexOf(p)>=0||isBrowserPkg(p)||/^com\.google\.android\.(youtube|apps\.youtube\.(music|kids))$/.test(p)}
 const GROUP_PRESETS=${JSON.stringify({ games: APP_GROUPS.games.packages, social: APP_GROUPS.social.packages, messaging: APP_GROUPS.messaging.packages, video: APP_GROUPS.video.packages })};
 const DAYS=['S','M','T','W','T','F','S'];
 // Which pager page a device's detail view is on, kept across re-renders (e.g. typing in a search

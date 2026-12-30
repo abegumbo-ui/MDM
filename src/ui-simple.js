@@ -76,8 +76,9 @@ function simpleAppsPage(box,d){
  const each=function(l,list){for(const a of list)l.append(sq?simpleAppTile(d,a):simpleAppLine(d,a));return l};
  if(inSimple(d)){const b=h('button',{type:'button'},'App settings');b.onclick=function(){openSimple('c:apps')};seg.append(b)}
  const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
- q.oninput=function(){simpleFind=q.value;hunt()};
- box.append(q,seg,lists);
+ const more=sysHits(d,function(){return simpleFind},function(l){const x=h('div',{class:'papps'});for(const a of l){const b=h('button',{type:'button',class:'papp plain approw'},appIconEl(a,44),h('span',{class:'grow'},h('span',{class:'ct'},a.l||a.p),h('span',{class:'mute small'},a.p)),h('span',{class:'chev'},'›'));b.onclick=function(){appSel=a.p;sheetTop=0;render()};x.append(b)}return x});
+ q.oninput=function(){simpleFind=q.value;hunt();more.paint()};
+ box.append(q,seg,lists,more.el);
  if(simpleBy==='all')lists.append(each(h('div',{class:sq?'ptiles':'papps'}),apps));
  else{
   const names=((state&&state.appKinds)||[]).concat([['basic','Parts of the phone'],['builtin','Came with the phone'],['','Not on any list']]);
@@ -90,13 +91,13 @@ function simpleAppsPage(box,d){
    if(s)s.onclick=function(e){e.stopPropagation()};
    det.append(h('summary',null,icons,h('span',{class:'grow'},h('span',{class:'ct'},k[1]),h('span',{class:'mute'},mine.length+(mine.length===1?' app':' apps')+(n?', '+n+' closed':'')+(real?shut?' · all closed, new ones too':'':''))),s,h('span',{class:'chev'},'›')));
    const l=each(h('div',{class:sq?'ptiles':''}),mine);det.append(h('div',{class:'tbody'},l));lists.append(det)}}
- setTimeout(hunt,0);
+ setTimeout(function(){hunt();more.paint()},0);
  box.append(h('h2',{class:'planh'},'New apps and the rest'),h('div',{class:'card'},
   simpleSwitch('New apps wait for my OK','',!!c.approveNew,function(on){c.approveNew=on;simpleSave(d,on?'New apps will wait for you.':'New apps open by themselves.')}),
   simpleSwitch('Only the apps I switch on','Everything else is closed, also what is installed later.',cur==='pick',function(on){
    if(on&&!confirm('Close every app that you did not switch on yourself? Phone, messages, camera and clock keep working.')){render();return}
    setSimpleApps(c,on?'pick':(c.blockAppGroups||[]).length?'some':'all');simpleSave(d,on?'Only the apps you switch on stay open.':'Apps are open unless you close them.')})));
- const sel=appSel&&(d.packages||[]).find(function(x){return x.p===appSel});
+ const sel=pickedApp(d);
  if(sel)box.append(appSheet(appDetailCard(d,sel,function(msg){return simpleSave(d,msg)}),function(){appSel=null;sheetTop=0;render()}))}
 
 /* ----- internet ----- */

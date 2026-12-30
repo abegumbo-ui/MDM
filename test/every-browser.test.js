@@ -38,8 +38,8 @@ test("the parent's own switch turns it off, and it stays off", () => {
 
 test("the phone is told which 'not filtered' apps the parent chose, so it can take any browser off the rest by itself", () => {
   const p = buildAgentPolicy(normalizeConfig({ filterSkipApps: ["com.bank.app"] }), ["com.bank.app", "com.kid.calculator", "com.android.chrome"]);
-  assert.deepEqual(p.filterSkipOwn, ["com.bank.app"]);
-  assert.deepEqual(p.filterSkipApps.sort(), ["com.bank.app", "com.kid.calculator"]);
+  assert.deepEqual(p.filterSkipOwn, ["com.bank.app", "com.google.android.projection.gearhead"]);
+  assert.deepEqual(p.filterSkipApps.sort(), ["com.bank.app", "com.google.android.projection.gearhead", "com.kid.calculator"]);
 });
 
 test("apps from a file have no internet unless the parent says so", () => {

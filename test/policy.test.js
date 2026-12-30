@@ -399,7 +399,7 @@ test("YouTube and YouTube Music: regular, regular filtered, or ours (real app of
   const policy = (cfg) => buildAgentPolicy(normalizeConfig({ appsFilterDefault: "filter", ...cfg }), [MUSIC, YT, "a.b"]);
   // With apps "not filtered" by default (the default), YouTube's own apps are still left to the YouTube page.
   const byDefault = buildAgentPolicy(normalizeConfig({ youtubeDns: "strict" }), [MUSIC, YT, "a.b", "com.android.chrome"]);
-  assert.deepEqual(byDefault.filterSkipApps, ["a.b"], "other apps skip the filter; YouTube, Music and browsers do not");
+  assert.deepEqual(byDefault.filterSkipApps, ["com.google.android.projection.gearhead", "a.b"], "other apps skip the filter; YouTube, Music and browsers do not");
   // Ours (Music): the real app is hidden, our icon is on, YouTube is left alone.
   const ours = policy({ apps: { [MUSIC]: { mode: "block" } }, youtubeMusicAddon: true });
   assert.ok(ours.hide.includes(MUSIC) && !ours.hide.includes(YT), "the real Music app is hidden, the real YouTube is not");
@@ -407,7 +407,7 @@ test("YouTube and YouTube Music: regular, regular filtered, or ours (real app of
   // Regular, no filter: the real app is shown even when a whole group is blocked, our icon is off, and the filter skips it.
   const free = policy({ apps: { [YT]: { mode: "allow" } }, blockUnlisted: true, filterSkipApps: [YT], youtubeDns: "moderate" });
   assert.ok(free.show.includes(YT) && !free.hide.includes(YT), "an explicit Allow beats blocking everything not listed");
-  assert.deepEqual(free.filterSkipApps, [YT], "the phone is told not to filter it");
+  assert.deepEqual(free.filterSkipApps, [YT, "com.google.android.projection.gearhead"], "the phone is told not to filter it");
   assert.equal(free.youtubeAddon, false);
   // Regular, filtered: shown, not skipped, Restricted Mode on.
   const filtered = policy({ apps: { [MUSIC]: { mode: "allow" } }, youtubeDns: "strict" });

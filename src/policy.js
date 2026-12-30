@@ -726,6 +726,7 @@ export const BROWSER_PACKAGES = new Set(["com.android.chrome", "com.chrome.beta"
   "org.mozilla.firefox", "org.mozilla.firefox_beta", "org.mozilla.fenix", "org.mozilla.focus", "com.microsoft.emmx", "com.brave.browser", "com.opera.browser", "com.opera.mini.native",
   "com.opera.gx", "com.duckduckgo.mobile.android", "com.vivaldi.browser", "com.kiwibrowser.browser", "com.mi.globalbrowser", "com.UCMobile.intl", "com.yandex.browser",
   "org.torproject.torbrowser", "com.familymdm.browser", "com.android.browser", "com.google.android.googlequicksearchbox"]);
+export const ANDROID_AUTO = "com.google.android.projection.gearhead";
 export function isBrowserPackage(p) {
   return BROWSER_PACKAGES.has(p) || /browser/i.test(p);
 }
@@ -2077,16 +2078,19 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.locationEvery = cfg.locationEvery;
   if (cfg.locationTimes.length) out.locationTimes = cfg.locationTimes;
   if (cfg.speedAlert) out.speedAlert = cfg.speedAlert;
-  out.filterSkipApps = cfg.filterSkipApps;
+  // Android Auto talks to the car over the car's own Wi-Fi: inside the filter it says "Turn off VPN" and may not connect. It has no icon, so the phone does
+  // not report it, and it opens no websites. Around the filter unless the parent set it to Filtered.
+  const chosen = cfg.filterOnlyApps.includes(ANDROID_AUTO) ? cfg.filterSkipApps : [...new Set([...cfg.filterSkipApps, ANDROID_AUTO])];
+  out.filterSkipApps = chosen;
   // Which of those the parent chose by hand. The rest are there because most apps are not filtered, and the phone takes a browser off that list
   // itself, whatever it is called: here only the usual names are known.
-  out.filterSkipOwn = cfg.filterSkipApps;
+  out.filterSkipOwn = chosen;
   // "Not filtered" by default: every installed app skips the web filter except browsers and the apps set to Filtered.
   if (cfg.appsFilterDefault === "skip") {
     const only = new Set(cfg.filterOnlyApps);
     // YouTube's own apps are left to the YouTube page ("regular, filtered" works through the filter: Restricted Mode).
     const youtubeApps = new Set(["com.google.android.youtube", "com.google.android.apps.youtube.music", "com.google.android.apps.youtube.kids"]);
-    out.filterSkipApps = [...new Set([...cfg.filterSkipApps, ...reportedPackages.filter((p) => typeof p === "string" && !only.has(p) && !isBrowserPackage(p) && !youtubeApps.has(p) && p !== "com.familymdm.agent")])];
+    out.filterSkipApps = [...new Set([...chosen, ...reportedPackages.filter((p) => typeof p === "string" && !only.has(p) && !isBrowserPackage(p) && !youtubeApps.has(p) && p !== "com.familymdm.agent")])];
   }
   out.selfUpdateApps = cfg.selfUpdateApps;
   out.recordSites = cfg.recordSites;
