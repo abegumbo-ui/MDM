@@ -482,6 +482,10 @@ details.kindbox>summary{padding:12px 14px}
 .ltile{background:none;border:0;padding:6px 2px;color:inherit;font:inherit;cursor:pointer;display:flex;flex-direction:column;align-items:center;gap:8px;min-width:0}
 .lico{position:relative;width:60px;height:60px;display:grid;place-items:center;opacity:.45}
 .ltile.on .lico,.ltile.lplus .lico{opacity:1}
+.ptiles{display:grid;grid-template-columns:repeat(auto-fill,minmax(98px,1fr));gap:10px;margin:12px 0}
+.papp.ptile{flex-direction:column;justify-content:flex-start;gap:7px;padding:14px 8px 10px;border:0;border-radius:16px;background:var(--surface-1);box-shadow:var(--shadow);color:inherit;font:inherit;text-align:center;cursor:pointer;min-width:0;min-height:118px}
+.ptile .lico{opacity:1}.ptile.shut .lico>:first-child{opacity:.4}.ptile .lname{white-space:normal;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;line-height:1.25}.ptile .small{font-size:11.5px;line-height:1.2}
+.tbody .ptile{background:var(--surface-2,var(--surface-1));box-shadow:none}
 .beds{margin:2px 0 12px}.bedrow{padding:2px 0 12px}.bedrow+.bedrow{border-top:1px solid var(--outline);padding-top:10px}.bedrow .days{margin:4px 0 10px}.bedadd{margin-top:8px}
 .shuttag{border:0;background:var(--surface-2,rgba(120,130,150,.14));color:var(--on-surface);font:500 12.5px Inter,system-ui,sans-serif;border-radius:10px;padding:7px 10px;max-width:112px;text-align:center;line-height:1.25;cursor:pointer;flex:none}
 .tico.big{width:56px;height:56px;border-radius:16px;font-size:28px}.tico.big svg{width:28px;height:28px}

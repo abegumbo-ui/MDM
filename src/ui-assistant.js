@@ -171,7 +171,9 @@ function assistantCard(d){
   for(const x of mem.log.slice(-14)){
    const b=h('div',{class:'amsg '+(x.me?'me':'bot')});
    const icons=x.ask&&x.ask.groupList;
-   if(x.text&&icons&&icons.length)for(const l of x.text.split('\n')){const m=/^(\d+)\. /.exec(l),p=m&&icons[m[1]-1];if(!p){b.append(h('div',null,l));continue}
+   // A saved chat has only the words: then the app is found by its name, so the icons are there after a reload too.
+   const named=function(l){const n=l.replace(/^\d+\. /,'').replace(/ ✓.*$/,'').replace(/ \(in .*\)$/,'').trim(),a=(d.packages||[]).find(function(y){return y.l===n});return a?a.p:''};
+   if(x.text&&!x.me&&/^\d+\. /m.test(x.text))for(const l of x.text.split('\n')){const m=/^(\d+)\. /.exec(l),p=m&&(icons&&icons[m[1]-1]||named(l));if(!p){b.append(h('div',null,l));continue}
     const im=h('img',{src:'/api/icon/'+p,alt:'',loading:'lazy',style:'width:24px;height:24px;border-radius:6px'});im.onerror=function(){im.style.visibility='hidden'};b.append(h('div',{style:'display:flex;align-items:center;gap:8px;margin:3px 0'},im,h('span',null,l)))}
    else if(x.text)b.append(h('div',null,x.text));
    if(x.why)b.append(h('div',{class:'mute small',style:'margin-top:4px;font-style:italic'},'How I got there: '+x.why));
@@ -227,7 +229,10 @@ function assistantCard(d){
   try{if(!pre&&typeof assistantReply!=='function')throw new Error('no connection, try again');r=pre?JSON.parse(JSON.stringify(pre)):assistantReply(text,abeCtx={plan:d.plan||null,planList:state.plans||[],kindNames:state.appKinds||[],videoKinds:state.videoKinds||[],siteKinds:state.siteKinds||[],noAskByPlan:d.noAskByPlan||null,apps:allApps(d).map(function(a){return {p:a.p,l:a.l,c:a.c,k:a.k,s:a.s,i:a.i,kind:a.kind}}),plans:d.config.plans||[],last:mem.last,history:history,requests:assistantRequests(d),waiting:((d.applied&&d.applied.pending)||[]).map(function(p){const a=(d.packages||[]).find(function(x){return x.p===p});return {p:p,l:(a&&a.l)||p}}),abeApproved:d.abeApproved||[],deviceName:d.name||'',phone:abePhoneFacts(d),appGroups:Object.keys(state.appGroups||{}),findSettings:assistantSettings,findSwitches:assistantSwitches,config:d.config||{},catalog:{index:SETTINGS_INDEX,switches:SETTINGS_SWITCHES.filter(function(e){return e[1]==='overview'||can(e[1])}),choices:SETTINGS_CHOICES.filter(function(e){return can(e[1])}),model:ABE_MODEL},status:function(q){return assistantStatus(d,q)},agent:{build:(d.info&&d.info.versionCode)||0,latest:(latest&&latest.versionCode)||0}})}
   catch(e){r={say:'Something went wrong understanding that: '+e.message,actions:[]}}
   // Never just "I don't understand": the closest things it can do, to pick from.
-  if(abeCtx&&!(r.actions||[]).length&&!(r.ask&&r.ask.options&&r.ask.options.length)&&!abeAiBridge()&&/I’m not sure what you mean|I didn’t understand|say it another way/.test(r.say||''))try{const q=abeGroups(text,abeCtx,true);if(q)r=q}catch(e){}
+  if(abeCtx&&!(r.actions||[]).length&&!(r.ask&&r.ask.options&&r.ask.options.length)&&!abeAiBridge()&&/I’m not sure what you mean|I didn’t understand|say it another way/.test(r.say||''))try{
+   // First what the practised model thinks it means, then the closest things about the same apps.
+   const q=abeGroups(text,abeCtx,true)||{say:'',actions:[],ask:{question:'I want to get this right. Did you mean one of these?',options:[]}},s=abeSense(text,abeCtx,ABE_SENSE).list.map(function(x){return {label:x.label,text:x.text}});
+   q.ask.options=s.concat(q.ask.options.filter(function(o){return !s.some(function(x){return x.text.toLowerCase()===o.text.toLowerCase()})})).slice(0,6);if(q.ask.options.length)r=q}catch(e){}
   // Half a sentence understood is not enough to send something to the phone: first the question.
   if((r.actions||[]).length&&r.actions.every(function(a){return a.type==='command'&&a.cmd==='addTime'})&&r.ask&&r.ask.question&&!r.ask.optional){r.actions=[];r.say=(r.say||'').split('\n').filter(function(l){return l.indexOf('Gave ')!==0}).join('\n')+'\nI changed nothing yet.'}
   if(r.last)mem.last=r.last;

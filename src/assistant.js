@@ -11,6 +11,8 @@
 // Everything is inside the one function, so the browser gets it as it is (ASSISTANT_JS).
 
 import { abeGroups } from "./abe-groups.js";
+import { abeSense } from "./abe-sense.js";
+import { ABE_SENSE } from "./abe-sense-model.js";
 
 export function assistantReply(input0, ctx0) {
   // ---- Abe's outer layer: reads what kind of message it is, checks the phone's real state and the plans already
@@ -4499,4 +4501,4 @@ export function assistantReply(input0, ctx0) {
 }
 
 /** The browser's copy (inside the dashboard page). */
-export const ASSISTANT_JS = assistantReply.toString() + "\n" + abeGroups.toString();
+export const ASSISTANT_JS = assistantReply.toString() + "\n" + abeGroups.toString() + "\n" + abeSense.toString() + "\nconst ABE_SENSE=" + JSON.stringify(ABE_SENSE) + ";";

@@ -56,6 +56,11 @@ function setAppOpen(d,a,on){
 function simpleAppLine(d,a){
  const b=h('button',{type:'button',class:'grow plain'},h('div',{class:'ct'},a.l||a.p),h('div',{class:'mute small'},appSays(d,a)));b.onclick=function(){appSel=a.p;sheetTop=0;render()};
  return h('div',{class:'papp','data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},appIconEl(a,44),b,appEnd(d,a,b.onclick))}
+/** The same app as a square: its icon, its name, and a lock on it while it is closed. A tap opens everything about it. */
+function simpleAppTile(d,a){
+ const shut=appShut(d,a.p),says=appSays(d,a),b=h('button',{type:'button',class:'papp ptile'+(shut?' shut':''),title:(a.l||a.p)+': '+says,'data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},h('span',{class:'lico'},appIconEl(a,60),shut?h('span',{class:'lbadge'},svgIcon('lock','currentColor')):null),h('span',{class:'lname'},a.l||a.p),h('span',{class:'mute small'},shut?'Closed':says==='Open'?'':says));
+ b.onclick=function(){appSel=a.p;sheetTop=0;render()};return b}
+function appSquares(){try{return localStorage.getItem('appsAs')!=='list'}catch(e){return true}}
 /** At the end of its line: a switch while it opens. A blocked app has no switch, it says what somebody sees who taps it. */
 function appEnd(d,a,go){
  if(!appShut(d,a.p))return sw(true,function(on){return setAppOpen(d,a,on)});
@@ -66,11 +71,13 @@ function simpleAppsPage(box,d){
  box.append(h('div',{class:'mute',style:'margin:2px 0 10px'},(apps.length-closed)+' open, '+closed+' closed. Tap an app to set its time or pause it.'));
  const q=h('input',{type:'text',class:'planfind',placeholder:'Find an app',value:simpleFind}),lists=h('div');
  const seg=h('div',{class:'seg'});for(const o of [['all','All apps'],['kind','By kind']]){const b=h('button',{type:'button',class:simpleBy===o[0]?'on':''},o[1]);b.onclick=function(){simpleBy=o[0];render()};seg.append(b)}
+ const sq=appSquares(),view=h('button',{type:'button'},sq?'Show as a list':'Show as squares');view.onclick=function(){try{localStorage.setItem('appsAs',sq?'list':'squares')}catch(e){}render()};seg.append(view);
+ const each=function(l,list){for(const a of list)l.append(sq?simpleAppTile(d,a):simpleAppLine(d,a));return l};
  if(inSimple(d)){const b=h('button',{type:'button'},'App settings');b.onclick=function(){openSimple('c:apps')};seg.append(b)}
  const hunt=function(){const w=simpleFind.trim().toLowerCase();for(const g of lists.children){let n=0;for(const e of (g.querySelectorAll?g.querySelectorAll('.papp'):[])){const hit=e.getAttribute('data-find').indexOf(w)>=0;e.style.display=hit?'':'none';if(hit)n++}g.style.display=n||!w?'':'none';if(w&&n&&g.tagName==='DETAILS')g.open=true}};
  q.oninput=function(){simpleFind=q.value;hunt()};
  box.append(q,seg,lists);
- if(simpleBy==='all'){const l=h('div',{class:'papps'});for(const a of apps)l.append(simpleAppLine(d,a));lists.append(l)}
+ if(simpleBy==='all')lists.append(each(h('div',{class:sq?'ptiles':'papps'}),apps));
  else{
   const names=((state&&state.appKinds)||[]).concat([['basic','Parts of the phone'],['builtin','Came with the phone'],['','Not on any list']]);
   for(const k of names){
@@ -81,7 +88,7 @@ function simpleAppsPage(box,d){
    const s=real?sw(!shut,function(on){if(withGames){snack(GAMBLING_TOO,1);render();return}const set=new Set(c.blockAppGroups||[]);if(on)set.delete(k[0]);else set.add(k[0]);c.blockAppGroups=[...set];return simpleSave(d,k[1]+(on?' are open.':' are closed, new ones too.')+(k[0]==='ai'?aiSitesToo(c,!on):'')+' The phone picks it up '+pickup()+'.')}):null;
    if(s)s.onclick=function(e){e.stopPropagation()};
    det.append(h('summary',null,icons,h('span',{class:'grow'},h('span',{class:'ct'},k[1]),h('span',{class:'mute'},mine.length+(mine.length===1?' app':' apps')+(n?', '+n+' closed':'')+(real?shut?' · all closed, new ones too':'':''))),s,h('span',{class:'chev'},'›')));
-   const l=h('div',{class:'tbody'});for(const a of mine)l.append(simpleAppLine(d,a));det.append(l);lists.append(det)}}
+   const l=each(h('div',{class:sq?'ptiles':''}),mine);det.append(h('div',{class:'tbody'},l));lists.append(det)}}
  setTimeout(hunt,0);
  box.append(h('h2',{class:'planh'},'New apps and the rest'),h('div',{class:'card'},
   simpleSwitch('New apps wait for my OK','',!!c.approveNew,function(on){c.approveNew=on;simpleSave(d,on?'New apps will wait for you.':'New apps open by themselves.')}),

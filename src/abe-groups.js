@@ -288,7 +288,7 @@ export function abeGroups(input, ctx, guess) {
     const l = kinds.flatMap((k) => mine.filter((a) => a.kind === k)), sure = heldPicks.length && l.some((a) => heldPicks.includes(a.p));
     return listed((l.length ? title(kinds[0]) + " on this phone:\n" + l.map((a, i) => (i + 1) + ". " + mark(a)).join("\n") : "No " + title(kinds[0]).toLowerCase() + " apps on this phone.") + (sure ? "\n(✓ = you picked it for the group.)" : "") + (held ? "\nThe group is on hold. Nothing is lost." : ""), l, kinds[0]);
   }
-  if (/\b(?:logos?|icons?|pictures? of (?:them|the apps)|what (?:do )?they look like)\b/.test(g) && /\b(?:show|see|what|give|with|add|put)\b/.test(g) && !/\b(?:block|allow|hide|change|remove|home screen|lockguard)\b/.test(g) && mine.length) {
+  if (/\b(?:logos?|icons?|pictures? of (?:them|the apps)|what (?:do )?they look like)\b/.test(g) && (/\b(?:show|see|what|where|give|gave|get|with|want|need|add|put|have|display|bring|send|include|missing|didnt)\b/.test(g) || g.split(" ").length < 5) && !/\b(?:block|allow|hide|change|remove|home screen|lockguard)\b/.test(g) && mine.length) {
     const l = kinds.length ? mine.filter((a) => kinds.includes(a.kind)) : list && list.length ? list.map(byP).filter(Boolean) : mine;
     return listed((kinds.length ? title(kinds[0]) : l === mine ? "All the apps" : "Here they are") + ", with their icons:\n" + l.map((a, i) => (i + 1) + ". " + mark(a)).join("\n"), l, kinds[0] || listKind);
   }
