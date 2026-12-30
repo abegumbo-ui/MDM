@@ -211,7 +211,11 @@ public class MainActivity extends Activity {
             refused = url;
             shown = url;
             bar.setText(url);
-            session.load(new GeckoSession.Loader().data(html.getBytes(java.nio.charset.StandardCharsets.UTF_8), "text/html;charset=utf-8"));
+            // A moment later: the engine first finishes stopping the refused page, and that would empty this one as well.
+            int mine = ++asked;
+            bar.postDelayed(() -> {
+                if (mine == asked && !isDestroyed()) session.load(new GeckoSession.Loader().data(html.getBytes(java.nio.charset.StandardCharsets.UTF_8), "text/html;charset=utf-8"));
+            }, 300);
         });
     }
 
