@@ -59,6 +59,18 @@ function abeRevert(cfg,before,after){
   if(obj(before[k])&&obj(after[k])&&obj(cfg[k]))abeRevert(cfg[k],before[k],after[k]);
   else if(before[k]===undefined)delete cfg[k];
   else cfg[k]=JSON.parse(JSON.stringify(before[k]))}}
+/** Asked to block what is blocked, or to open what is open: Abe says so and changes nothing. Closed only for now (hours, a pause, waiting for an OK) is not "already blocked". */
+function abeAlready(d,r,text){
+ const c=d.config||{},was=[],isOpen=[],hide=/\b(?:hide|hidden|disappear)\b/i.test(text||'');
+ const left=(r.actions||[]).filter(function(a){if(a.type!=='app'||a.until)return true;
+  const own=(c.apps||{})[a.pkg]||{},app=(d.packages||[]).find(function(x){return x.p===a.pkg})||{},shutKind=(c.blockAppGroups||[]).indexOf(app.kind)>=0||app.kind==='gambling'&&(c.blockAppGroups||[]).indexOf('games')>=0;
+  if(a.mode==='allow'){if(own.mode==='allow'&&!own.until&&!own.schedule&&!appShut(d,a.pkg)&&!pausedUntil(d,a.pkg)){isOpen.push(a.label||app.l||a.pkg);return false}return true}
+  if(a.mode==='soft'||hide&&own.mode!=='block'||a.mode==='broken'&&own.mode==='block')return true;
+  if(own.mode==='block'||own.mode==='broken'||!own.mode&&shutKind){was.push((a.label||app.l||a.pkg)+(own.mode?'':' (all '+kindName(app.kind)+' are closed)'));return false}
+  return true});
+ if(!was.length&&!isOpen.length)return r;
+ const say=(was.length?was.join(', ')+(was.length===1?' is':' are')+' blocked already.':'')+(was.length&&isOpen.length?' ':'')+(isOpen.length?isOpen.join(', ')+(isOpen.length===1?' is':' are')+' open already.':'');
+ r.say=left.length?(r.say||'')+'\n'+say:say+' Nothing changed.';r.actions=left;return r}
 async function runAssistant(d,actions){
  const c=d.config;let save=false;const done=[];
  for(const a of actions||[]){
@@ -235,6 +247,7 @@ function assistantCard(d){
    q.ask.options=s.concat(q.ask.options.filter(function(o){return !s.some(function(x){return x.text.toLowerCase()===o.text.toLowerCase()})})).slice(0,6);if(q.ask.options.length)r=q}catch(e){}
   // Half a sentence understood is not enough to send something to the phone: first the question.
   if((r.actions||[]).length&&r.actions.every(function(a){return a.type==='command'&&a.cmd==='addTime'})&&r.ask&&r.ask.question&&!r.ask.optional){r.actions=[];r.say=(r.say||'').split('\n').filter(function(l){return l.indexOf('Gave ')!==0}).join('\n')+'\nI changed nothing yet.'}
+  if(!pre)abeAlready(d,r,text);
   if(r.last)mem.last=r.last;
   const acts=r.actions||[];
   // The phone is off or out of reach: say so, and that it happens the moment it's back.

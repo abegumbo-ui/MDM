@@ -56,10 +56,11 @@ function setAppOpen(d,a,on){
 function simpleAppLine(d,a){
  const b=h('button',{type:'button',class:'grow plain'},h('div',{class:'ct'},a.l||a.p),h('div',{class:'mute small'},appSays(d,a)));b.onclick=function(){appSel=a.p;sheetTop=0;render()};
  return h('div',{class:'papp','data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},appIconEl(a,44),b,appEnd(d,a,b.onclick))}
-/** The same app as a square: its icon, its name, and a lock on it while it is closed. A tap opens everything about it. */
+/** The same app as a square: icon, name, and the same end as its line in the list: a switch while it opens, or how it is blocked. A tap on the icon opens everything about it. */
 function simpleAppTile(d,a){
- const shut=appShut(d,a.p),says=appSays(d,a),b=h('button',{type:'button',class:'papp ptile'+(shut?' shut':''),title:(a.l||a.p)+': '+says,'data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},h('span',{class:'lico'},appIconEl(a,60),shut?h('span',{class:'lbadge'},svgIcon('lock','currentColor')):null),h('span',{class:'lname'},a.l||a.p),h('span',{class:'mute small'},shut?'Closed':says==='Open'?'':says));
- b.onclick=function(){appSel=a.p;sheetTop=0;render()};return b}
+ const shut=appShut(d,a.p),says=appSays(d,a),b=h('button',{type:'button',class:'plain ptop',title:(a.l||a.p)+': '+says},h('span',{class:'lico'},appIconEl(a,60),shut?h('span',{class:'lbadge'},svgIcon('lock','currentColor')):null),h('span',{class:'lname'},a.l||a.p),says==='Open'||says==='Closed'?null:h('span',{class:'mute small'},says));
+ b.onclick=function(){appSel=a.p;sheetTop=0;render()};
+ return h('div',{class:'papp ptile'+(shut?' shut':''),'data-find':((a.l||'')+' '+a.p+' '+kindName(a.kind||'')).toLowerCase()},b,h('div',{class:'pend'},appEnd(d,a,b.onclick)))}
 function appSquares(){try{return localStorage.getItem('appsAs')!=='list'}catch(e){return true}}
 /** At the end of its line: a switch while it opens. A blocked app has no switch, it says what somebody sees who taps it. */
 function appEnd(d,a,go){
