@@ -113,6 +113,13 @@ namespace FamilyMdmSetup
             tell("Phone found. Pairing...");
             string answer = Adb(null, "pair " + address + " " + secret, 30000);
             string name = WifiText.Paired(answer);
+            // A phone that has just joined the Wi-Fi sometimes does not answer the first time. (A wrong code is not tried again: the phone closes its box.)
+            if (name.Length == 0 && answer.IndexOf("password", StringComparison.OrdinalIgnoreCase) < 0 && !t.Stop && !Cancel)
+            {
+                tell("The phone does not answer yet. Trying again...");
+                answer = Adb(null, "pair " + address + " " + secret, 30000);
+                name = WifiText.Paired(answer);
+            }
             if (name.Length == 0)
             {
                 Log("Pairing over Wi-Fi did not work: " + answer.Trim().Replace(secret, "(code)"));
@@ -128,11 +135,12 @@ namespace FamilyMdmSetup
                 // Its connection port is not its pairing port, so it is looked up. By name, or by address when the phone gave no name.
                 foreach (string[] s in WifiText.Services(Adb(null, "mdns services", 10000), WifiText.Connect))
                 {
-                    if (s[0] != name && !s[1].StartsWith(ip + ":")) continue;
-                    if (!Adb(null, "connect " + s[1], 15000).Contains("connected to")) continue; // also "already connected to"
-                    if (Adb(s[1], "get-state", 10000).Trim() != "device") continue;
+                    if (name != "?" ? s[0] != name : !s[1].StartsWith(ip + ":")) continue;
+                    string at = ip + s[1].Substring(s[1].IndexOf(':')); // with a second phone on the Wi-Fi, adb can list one's address for the other
+                    if (!Adb(null, "connect " + at, 15000).Contains("connected to")) continue; // also "already connected to"
+                    if (Adb(at, "get-state", 10000).Trim() != "device") continue;
                     Log("OK  Connected to the phone over Wi-Fi.");
-                    return s[1];
+                    return at;
                 }
                 Thread.Sleep(1000);
             }
