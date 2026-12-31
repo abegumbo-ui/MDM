@@ -64,7 +64,7 @@ function abeAlready(d,r,text){
  const c=d.config||{},was=[],isOpen=[],hide=/\b(?:hide|hidden|disappear)\b/i.test(text||'');
  const left=(r.actions||[]).filter(function(a){if(a.type!=='app'||a.until)return true;
   const own=(c.apps||{})[a.pkg]||{},app=(d.packages||[]).find(function(x){return x.p===a.pkg})||{},shutKind=(c.blockAppGroups||[]).indexOf(app.kind)>=0||app.kind==='gambling'&&(c.blockAppGroups||[]).indexOf('games')>=0;
-  if(a.mode==='allow'){if(own.mode==='allow'&&!own.until&&!own.schedule&&!appShut(d,a.pkg)&&!pausedUntil(d,a.pkg)){isOpen.push(a.label||app.l||a.pkg);return false}return true}
+  if(a.mode==='allow'){if(own.mode==='allow'&&!own.until&&!own.schedule&&!appShut(d,a.pkg)&&!pausedUntil(d,a.pkg)&&!(c.appHours||[]).some(function(g){return groupClosedNow(d,g)&&groupApps(d,g).indexOf(a.pkg)>=0})){isOpen.push(a.label||app.l||a.pkg);return false}return true}
   if(a.mode==='soft'||hide&&own.mode!=='block'||a.mode==='broken'&&own.mode==='block')return true;
   if(own.mode==='block'||own.mode==='broken'||!own.mode&&shutKind){was.push((a.label||app.l||a.pkg)+(own.mode?'':' (all '+kindName(app.kind)+' are closed)'));return false}
   return true});

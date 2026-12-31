@@ -265,3 +265,33 @@ test("Abe turns split tunneling on and off for one app, never for a browser", ()
   assert.deepEqual(patch("turn off split tunneling for android auto"), { filterSkipApps: [], filterOnlyApps: [CAR] });
   for (const t of ["turn on split tunneling for chrome", "enable split tunneling", "what is split tunneling?"]) assert.deepEqual(ask(t).actions, [], t);
 });
+
+test("Abe says which rule closes an app and asks what to do, and never turns a real word into another", () => {
+  const apps = [{ p: CH, l: "Chrome", kind: "browsers" }, { p: IG, l: "Instagram", kind: "social" }], now = new Date(2026, 11, 31, 11, 48).getTime(), G = { id: "g1", name: "Night apps", apps: [CH, IG], from: "10:55", to: "11:55", ask: 15, auto: false };
+  const start = (c) => {
+    const cfg = normalizeConfig(c), history = [], put = (r) => { for (const a of r.actions || []) if (a.type === "app") cfg.apps[a.pkg] = { mode: a.mode, label: a.label, ...(a.until ? { until: a.until } : {}) }; else for (const [k, v] of Object.entries(a.patch)) { const ps = k.split("/"), last = ps.pop(); let o = cfg; for (const p of ps) o = o[p] = o[p] || {}; if (v === null) delete o[last]; else o[last] = v; } history.push({ text: r.say, ask: r.ask }); return r; };
+    const say = (t) => { const r = assistantReply(t, { apps, kindNames: [["browsers", "Browsers"]], config: cfg, history: history.slice(), now }); history.push({ me: 1, text: t }); return put(r); };
+    const tap = (label) => { const o = history[history.length - 1].ask.options.find((x) => x.label.startsWith(label)); assert.ok(o, "a button: " + label); return o.reply ? put(JSON.parse(JSON.stringify(o.reply))) : say(o.text); };
+    return { cfg, say, tap };
+  };
+  for (const t of ["Allow chrome", "Take off the time limits from chrome", "unblock Google Chrome", "remove the restrictions from chrome", "take the limit off chrome", "why is chrome closed?", "open chrome again please"]) {
+    const x = start({ appHours: [G] }), r = x.say(t);
+    assert.match(r.say, /closed right now: your group “Night apps” closes it every day from 10:55 AM to 11:55 AM/, t); assert.equal(r.actions.length, 0, t);
+    assert.deepEqual(r.ask.options.map((o) => o.label), ["Only now, until 11:55 AM", "Take it out for good", "Change the hours", "Leave it"], t);
+  }
+  let x = start({ appHours: [G] }); x.say("allow chrome"); x.tap("Only now");
+  assert.equal(x.cfg.apps[CH].until, new Date(2026, 11, 31, 11, 55).getTime()); assert.deepEqual(x.cfg.appHours[0].apps, [CH, IG], "the rule stays");
+  x = start({ appHours: [G] }); x.say("allow chrome"); x.tap("Take it out"); assert.deepEqual(x.cfg.appHours[0].apps, [IG]);
+  x = start({ appHours: [G] }); x.say("allow chrome"); x.tap("Change the hours"); assert.match(x.say("10 to 7").ask.question, /AM or PM/); x.say("10 pm to 7 am");
+  assert.deepEqual([x.cfg.appHours[0].from, x.cfg.appHours[0].to, x.cfg.appHours[0].name, x.cfg.appHours[0].apps.length], ["22:00", "07:00", "Night apps", 2]);
+  for (const t of ["take it out for good", "permanently", "remove it"]) { x = start({ appHours: [G] }); x.say("allow chrome"); x.say(t); assert.deepEqual(x.cfg.appHours[0].apps, [IG], "said, not tapped: " + t); }
+  for (const t of ["only now", "just for now", "just this time"]) { x = start({ appHours: [G] }); x.say("allow chrome"); x.say(t); assert.ok(x.cfg.apps[CH].until > now, t); }
+  for (const t of ["change the hours", "change its time"]) { x = start({ appHours: [G] }); x.say("allow chrome"); assert.match(x.say(t).ask.question, /When should/, t); }
+  x = start({ screenTime: { appLimits: { [CH]: 60 } } }); assert.match(x.say("take off the time limits from chrome").say, /1 hour a day/); x.tap("Take it out"); assert.equal(x.cfg.screenTime.appLimits[CH], undefined);
+  x = start({ apps: { [CH]: { mode: "allow", schedule: { days: [0, 1, 2, 3, 4, 5, 6], from: "08:00", to: "10:00" } } } }); x.say("allow chrome"); x.tap("Change the hours"); x.say("9 am to 9 pm");
+  assert.deepEqual([x.cfg.apps[CH].schedule.from, x.cfg.apps[CH].schedule.to], ["09:00", "21:00"]);
+  x = start({ screenTime: { kindHours: { kinds: ["browsers"], from: "11:00", to: "12:00" } } }); x.say("allow chrome"); x.tap("Take it out"); assert.deepEqual(x.cfg.screenTime.kindHours.stay, [CH]);
+  x = start({ appHours: [G] }); assert.deepEqual(x.say("allow chrome for 1 hour").actions.map((a) => a.type), ["app"], "a time was said: done at once");
+  x = start({}); assert.match(x.say("take off the time limits from chrome").say, /no time limit, no hours and no group/); assert.equal(x.say("allow chrome").actions[0].mode, "allow");
+  for (const t of ["take that thing away", "make it look nice", "give me the game back"]) assert.ok(!/Did you mean “/.test((assistantReply(t, { apps, config: normalizeConfig({}), history: [] }).ask || {}).question || ""), t);
+});
