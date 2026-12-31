@@ -11,6 +11,7 @@
 // Everything is inside the one function, so the browser gets it as it is (ASSISTANT_JS).
 
 import { abeGroups } from "./abe-groups.js";
+import { abeClosed } from "./abe-closed.js";
 import { abeSense } from "./abe-sense.js";
 import { ABE_SENSE } from "./abe-sense-model.js";
 
@@ -49,6 +50,8 @@ export function assistantReply(input0, ctx0) {
     const less = (l) => (l || []).filter((p) => p !== app.p), skip = less(cf.filterSkipApps), only = less(cf.filterOnlyApps);
     return { say: "Split tunneling is " + (on ? "on for " + app.l + ": it goes around the filter." : "off for " + app.l + ": the filter checks it." + (app.p === CAR ? " Android Auto may say “Turn off VPN” now." : "")), actions: [{ type: "config", patch: { filterSkipApps: on ? skip.concat(app.p) : skip, filterOnlyApps: on ? only : only.concat(app.p) } }], links };
   }
+  // ---- An app a time rule closes: which rule, and what to do about it (abe-closed.js) ----
+  { const r = abeClosed(textO, ctxO, abeGroups); if (r) return r; }
   // ---- What apps there are, and groups of apps that close together (abe-groups.js) ----
   { const r = abeGroups(textO, ctxO); if (r) return r; }
   // "Keep the icon, just they can't open it" right after an app was blocked or hidden: that app "looks broken".
@@ -2780,6 +2783,8 @@ export function assistantReply(input0, ctx0) {
   const STOP = new Set(("the a an to for at and or of on in my his her their him them it its this that is be can you please " +
     "me i we he she they your our now right just then also with from by up out so do dont not no yes ok okay hey " +
     "son daughter kid kids child let lets want would like could should will").split(" "));
+  // Real words are never "corrected" ("take off" became "fake off"). What sounds like block/close when dictated (black, clothes) is not in here on purpose.
+  const REAL = new Set("take takes took taken taking fake make makes made making give gave given gives get gets got getting put puts come comes came going goes gone went keep keeps kept see seen saw look looks looking tell told says said ask asks asked asking think thing things know knew want wants wanted need needs needed use used uses using try tried work works working call calls called calling find found leave leaves left move moves moved change changes changed changing add adds added set sets hold holds wait waits waiting start starts started stop stops stopped end ends ended run runs running turn turns turned bring back front away down over under again once twice only even ever never still already almost about above below after before between into onto off than there here these those they were was been being have has had having does did done doing very much many more most less least few some any all both each other another same such own too well good bad better best worse nice great new old big small long short high low early late soon first last next past half whole part parts side place name names word words number numbers line page site sites group groups list lists rule rules limit limits hour hours minute minutes second seconds week weeks month year date day days man men mom dad mother father boy girl person people friend friends family home house room school class car food game games play played playing plays watch watched watching video videos music song songs read reading book books write wrote message messages text texts mail picture pictures photo photos camera news store stores shop money pay paid free sale real right wrong true false sure maybe because while since what when where which who whose why how else instead without within against during through across around along behind near far hand head face eyes life love like liked likes hate mind care help hello thanks thank sorry please yesterday anymore anything something nothing everyone someone nobody everybody somebody anybody not nor but yet though although unless whether might must shall may able shut kill hide hidden hides show shows shown pick picks picked chose choose choice option options kind kinds type types way ways problem problems idea question answer answers reason fact case point times timing timer mine yours ours theirs himself herself itself myself yourself".split(" "));
   const NUMBER_WORDS = { zero: 0, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, eleven: 11, twelve: 12, thirteen: 13, fourteen: 14, fifteen: 15, sixteen: 16, seventeen: 17, eighteen: 18, nineteen: 19, twenty: 20, thirty: 30, forty: 40, fifty: 50, sixty: 60, ninety: 90 };
 
   /** Typos between two words (letters swapped count as one). */
@@ -2823,7 +2828,7 @@ export function assistantReply(input0, ctx0) {
     const all = s.trim().split(" ");
     const words = all.map((w, idx) => {
       const keep = (x) => { safe.push(x); return x; };
-      if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w)) return keep(w);
+      if (w.length < 3 || /\d/.test(w) || VOCAB.has(w) || STOP.has(w) || REAL.has(w)) return keep(w);
       // The start of an app's name ("insta", "snap") is left alone: joinNames finishes it.
       if (w.length >= 4 && APP_LIST.some((a) => a.w.split(" ")[0].startsWith(w))) return keep(w);
       let best = null, bestD = 99, tie = false;
@@ -4513,4 +4518,4 @@ export function assistantReply(input0, ctx0) {
 }
 
 /** The browser's copy (inside the dashboard page). */
-export const ASSISTANT_JS = assistantReply.toString() + "\n" + abeGroups.toString() + "\n" + abeSense.toString() + "\nconst ABE_SENSE=" + JSON.stringify(ABE_SENSE) + ";";
+export const ASSISTANT_JS = assistantReply.toString() + "\n" + abeClosed.toString() + "\n" + abeGroups.toString() + "\n" + abeSense.toString() + "\nconst ABE_SENSE=" + JSON.stringify(ABE_SENSE) + ";";
