@@ -569,6 +569,17 @@ test("a phone waiting on the Raspberry Pi is woken the moment the dashboard chan
   const answer = await waiting;
   assert.equal(answer.wake, true, "the waiting phone is told at once");
   assert.ok(Date.now() - started < 5000, "within seconds, not at its next timer");
+  // Something changes while the phone is between two waits: its next wait answers at once; after it checked in, it waits again.
+  const P = { method: "POST", headers: { ...J, authorization: `Bearer ${token}` }, body: "{}" };
+  await fetch(base + "/agent/sync", P);
+  await new Promise((r) => setTimeout(r, 20));
+  await fetch(base + `/api/devices/${dev.id}/config`, { method: "PUT", headers: { cookie, ...J }, body: JSON.stringify({ blockImageSearch: false }) });
+  const late = Date.now();
+  assert.equal((await (await fetch(base + "/agent/wait", P)).json()).wake, true, "the change is not missed");
+  assert.ok(Date.now() - late < 3000);
+  await fetch(base + "/agent/sync", P);
+  const quiet = await Promise.race([fetch(base + "/agent/wait", P).then(() => "answered", () => "closed"), new Promise((r) => setTimeout(() => r("waiting"), 700))]);
+  assert.equal(quiet, "waiting", "nothing new: it is held");
   await app.stop();
 
   const { default: worker } = await import("../src/index.js");

@@ -24,6 +24,8 @@ const B = (pkg) => (r) => (r.actions || []).some((a) => a.pkg === pkg && (a.mode
 const A = (pkg) => (r) => (r.actions || []).some((a) => a.pkg === pkg && (a.mode === "allow" || a.mode === "for" || /allow/i.test(JSON.stringify(a))));
 const ANY = (r) => (r.actions || []).length > 0;
 const PLAN = (r) => (r.actions || []).some((a) => a.type === "plan");
+// Closed right now and open again by itself: a pause, never a plan that starts a minute later.
+const NOW_CLOSED = (r) => r.actions.length > 0 && r.actions.every((a) => a.type === "config" && Object.entries(a.patch).every(([k, v]) => k.startsWith("appPauses/") && v.until > v.from));
 const SAY = (re) => (r) => re.test(r.say || "");
 const ASKQ = (re) => (r) => !!r.ask && re.test((r.ask.question || "") + " " + (r.say || ""));
 const CFG = (k) => (r) => (r.actions || []).some((a) => a.type === "config" && JSON.stringify(a.patch).includes(k));
@@ -186,11 +188,11 @@ export const CASES = [
   ["good morning", SAY(/./)],
   ["what can i ask you", SAY(/./)],
   // round 3: for a while / until
-  ["block youtube for 2 hours", ALL(PLAN, SAY(/opens again by itself/))],
-  ["close whatsapp for 30 minutes", ALL(PLAN, SAY(/until 3:31 PM/))],
-  ["block youtube until 7am", ALL(PLAN, SAY(/until 7 AM tomorrow/))],
+  ["block youtube for 2 hours", ALL(NOW_CLOSED, SAY(/opens again by itself/))],
+  ["close whatsapp for 30 minutes", ALL(NOW_CLOSED, SAY(/until 3:30 PM/))],
+  ["block youtube until 7am", ALL(NOW_CLOSED, SAY(/until 7 AM tomorrow/))],
   ["block whatsapp until friday", ALL(PLAN, SAY(/Friday/))],
-  ["block tiktok for the rest of the day", PLAN],
+  ["block tiktok for the rest of the day", NOW_CLOSED],
   ["internet off till tomorrow morning", CFG("internetOffUntil")],
   ["lock the phone until 5", CMD("lock")],
   ["allow roblox until 6pm", A("com.roblox.client")],
@@ -237,7 +239,7 @@ export const CASES = [
   ["what did he ask for today", SAY(/./)],
   ["approve it", (r) => ANY(r) || !!r.ask],
   ["say no to his request", (r) => ANY(r) || !!r.ask || /request/i.test(r.say || "")],
-  ["no games before homework, so till 5 on weekdays", (r) => PLAN(r) || !!r.ask],
+  ["no games before homework, so till 5 on weekdays", (r) => PLAN(r) || NOW_CLOSED(r) || !!r.ask],
   ["he has a test tomorrow, no phone tonight after 8", (r) => PLAN(r) || CMD("lock")(r) || !!r.ask],
   ["its his birthday, give him an extra hour", (r) => CMD("addTime")(r) || ANY(r)],
   ["he was good today give him 30 more minutes", (r) => CMD("addTime")(r) || ANY(r)],
@@ -249,7 +251,7 @@ export const CASES = [
   ["how long was he on tiktok today", SAY(/./)],
   ["he has a test tomorrow, no phone tonight after 8", SAY(/11 hours/)],
   // round 6: protections, give it back on a day, this week, basic phone
-  ["he can have tiktok back tomorrow", (r) => PLAN(r) || !!r.ask],
+  ["he can have tiktok back tomorrow", (r) => NOW_CLOSED(r) || !!r.ask],
   ["take away youtube till sunday", (r) => PLAN(r) || B("app.revanced.android.youtube")(r)],
   ["no roblox this week", (r) => PLAN(r) || B("com.roblox.client")(r)],
   ["only whatsapp after 9pm", (r) => PLAN(r) || !!r.ask],

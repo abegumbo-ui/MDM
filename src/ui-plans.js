@@ -37,7 +37,7 @@ function renderPlanPage(m,d){
  const P=planUi&&planUi.dev===d.id?planUi:null;
  if(P&&P.step==='see'){planSee(m,d,P);return}
  if(d.plan&&!P){m.append(planBlock(d));m.append(planRows(d));planChanges(m,d,true)}else if(canPlan())planPick(m,d);
- fold(m,'setup-more','Copy from another phone, or from a template',function(x){renderCloneCard(x,d);renderTemplateCard(x,d)})}
+ m.append(h('h2',{class:'planh'},'Copy settings'));renderCloneCard(m,d);renderTemplateCard(m,d)}
 
 /** Step 1: which kind of phone. */
 function planPick(m,d){

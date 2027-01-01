@@ -99,5 +99,6 @@ test("a third dozen: asking is never allowing, and adding a day keeps the first"
   assert.deepEqual([today.actions, today.undoLast], [[], true], "not a limit for every day");
   const bed = talk("set bedtime 10 to 7", "make it 11 on fridays", "and wake up at 8").config.screenTime.bedtime;
   assert.deepEqual(bed, { days: [0, 1, 2, 3, 4, 6], from: "22:00", to: "08:00", more: [{ days: [5], from: "23:00", to: "08:00" }] });
-  assert.ok(talk("block roblox", "until tomorrow").plans.length === 1, "it ends by itself");
+  const till = talk("block roblox", "until tomorrow").r;
+  assert.ok(till.undoLast && till.actions[0].patch["appPauses/com.roblox.client"].until > NOW, "closed now, and it ends by itself");
 });

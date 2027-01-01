@@ -58,7 +58,7 @@ function essSafeBrowsing(box,dv){
  sf.append(simpleSwitch('No incognito tabs','Chrome cannot open a private tab, so everything stays in its history.',!!(c.chromePolicy&&c.chromePolicy.noIncognito),function(on){c.chromePolicy=Object.assign({},c.chromePolicy||{},{noIncognito:on});save(on?'Incognito is off in Chrome.':'Incognito is allowed in Chrome.')}));
  const pl=h('button',{type:'button',class:'ctl slim'},h('span',{class:'grow'},h('span',{class:'ct'},'Pictures and videos'),h('span',{class:'mute'},picturesLine(c))),h('span',{class:'mute'},'›'));pl.onclick=function(){goTo('browser','pictures');window.scrollTo(0,0)};sf.append(pl);
  box.append(sf);
- fold(box,'web-extras','Ads, and the "not allowed" page',function(x){renderAdsTuning(x,dv);renderBlockPageLook(x,dv)})}
+ renderAdsTuning(box,dv);renderBlockPageLook(box,dv)}
 /** The approved sites, and what each may show. */
 function essSites(box,dv){
  const c=dv.config;
@@ -224,8 +224,8 @@ function appDetailCard(dv,a,save){
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Only at set times'),h('div',{class:'mute'},'Open on the days and hours you choose, closed the rest of the time.')),btn('Set times','tonal',function(){draftHours(a.p,null);render()})));
   if(schedDraft[a.p])card.append(schedEditor(dv,a,save))}
  if(!a.prot&&a.p!==SELF_PACKAGE&&!dv.isWindows&&!dv.isBrowser)card.append(splitRow(dv,a,save));
- // The rarely needed ones, folded.
- fold(card,'app-more','More for this app',function(card){
+ // The rarely needed ones.
+ {
  card.append(h('div',{class:'setting',style:'display:block'},h('div',{style:'font-weight:500'},'How it is closed'),h('div',{class:'mute',style:'margin-bottom:8px'},'Our block page: the icon stays and shows our page. Blocked: '+(c.keepPlace?'it turns grey':'it disappears from the phone')+'. Default: your general rules decide.'),seg));
  if(mode==='broken'&&tapNow==='screen')card.append(h('div',{class:'row',style:'margin-top:8px'},btn('Design its block page','tonal',function(){blockDesignFor=a.p;appSel=null;sheetTop=0;goTo('apps','blocking')})));
  // 4. Internet for this app.
@@ -261,7 +261,7 @@ function appDetailCard(dv,a,save){
   if(!confirm('Uninstall '+name+' from '+dv.name+'? This removes the app and its data from the phone.'))return;
   await call('POST','/api/devices/'+dv.id+'/command',{type:'uninstall',args:{packageName:a.p}});
   snack('Uninstall queued. The phone does it at its next check-in.');load()})));
- card.append(h('div',{class:'mute small mono',style:'word-break:break-all;margin-top:10px'},a.p))});
+ card.append(h('div',{class:'mute small mono',style:'word-break:break-all;margin-top:10px'},a.p))}
  return card}
 function essApps(box,dv){
  const c=dv.config;

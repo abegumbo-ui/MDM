@@ -4,6 +4,7 @@ export const UI_TOPICS = String.raw`
 /* ---------- simple look: settings by subject ---------- */
 /** key, icon, name, color, the page it opens, what is in it. */
 const CATS=[
+ ['now','resume','Do it now','#be123c','c:now','Ring it, lock it, screenshot, restart, give time'],
  ['apps','apps','Apps','#2563eb','c:apps','Kinds of apps, installing, updates, the block page'],
  ['web','globe','Websites','#0f766e','web','What opens, allowed sites, words, history'],
  ['pics','image','Pictures','#c2410c','pics','What shows on web pages'],
@@ -14,7 +15,7 @@ const CATS=[
  ['alerts','bell','Alerts and health','#b45309','c:alerts','Worrying words, photos, screenshots, remote control'],
  ['locks','lock','Locks and codes','#475569','c:locks','Screen lock, codes, restrictions, reset'],
  ['phone','device','This phone','#4f46e5','c:phone','Location, sound, restart, the log']];
-Object.assign(ICONS,{okc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8z',badc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12z',warnt:'M1,21h22L12,2zM13,18h-2v-2h2zM13,14h-2v-4h2z'});
+Object.assign(ICONS,{okc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM10,17l-5,-5 1.41,-1.41L10,14.17l7.59,-7.59L19,8z',badc:'M12,2A10,10 0,1 0,12 22A10,10 0,0 0,12 2zM17,15.59L15.59,17 12,13.41 8.41,17 7,15.59 10.59,12 7,8.41 8.41,7 12,10.59 15.59,7 17,8.41 13.41,12z',warnt:'M1,21h22L12,2zM13,18h-2v-2h2zM13,14h-2v-4h2z',keyboard:'M20,5H4c-1.1,0 -2,0.9 -2,2v10c0,1.1 0.9,2 2,2h16c1.1,0 2,-0.9 2,-2V7c0,-1.1 -0.9,-2 -2,-2zM11,8h2v2h-2V8zM11,11h2v2h-2v-2zM8,8h2v2H8V8zM8,11h2v2H8v-2zM7,13H5v-2h2v2zM7,10H5V8h2v2zM16,17H8v-2h8v2zM16,13h-2v-2h2v2zM16,10h-2V8h2v2zM19,13h-2v-2h2v2zM19,10h-2V8h2v2z',store:'M20,4H4v2h16V4zM21,14v-2l-1,-5H4l-1,5v2h1v6h10v-6h4v6h2v-6h1zM12,18H6v-4h6v4z',block:'M12,2C6.48,2 2,6.48 2,12s4.48,10 10,10 10,-4.48 10,-10S17.52,2 12,2zM4,12c0,-4.42 3.58,-8 8,-8 1.85,0 3.55,0.63 4.9,1.69L5.69,16.9C4.63,15.55 4,13.85 4,12zM12,20c-1.85,0 -3.55,-0.63 -4.9,-1.69L18.31,7.1C19.37,8.45 20,10.15 20,12c0,4.42 -3.58,8 -8,8z'});
 /** The small sign in front of a line: right, wrong, careful, or what the line is about. */
 const LINE_SIGNS={'✅':'okc','❌':'badc','⚠️':'warnt','🔴':'badc','🟡':'warnt','⏳':'clock','📤':'update','🌐':'globe','⏸':'pausebars','📵':'wifi','🔌':'wifi','🕘':'clock','🚫':'lock','🧭':'globe','🛡':'shield','🛡️':'shield','🔒':'lock','🔐':'lock','🔓':'unlock','🗝':'key','🔑':'key','🌙':'moon','🏫':'school','🧩':'apps','📦':'apps','💬':'message','🔗':'globe','📞':'phone','🔔':'bell','🔎':'search','📄':'doc','📍':'pin','🙈':'lock','👁️':'unlock','▶️':'play','⬆️':'update'};
 function stIcon(mark){const n=LINE_SIGNS[mark]||'doc';return h('span',{class:'sti'+(n==='okc'?' ok':n==='badc'?' bad':n==='warnt'?' warn':'')},svgIcon(n,'currentColor'))}
@@ -46,6 +47,8 @@ function cardsFrom(m,draw,titles,not){
  for(const x of [...t.children]){const s=String(x.textContent||'');if(titles.some(function(y){return s.indexOf(y)===0})!==!!not)m.append(x)}}
 /** subject, id, icon, name, group and tab it belongs to, what it is set to (or what it is for), its cards (none = that whole tab). */
 const TOPICS=[
+ ['now','all','resume','Do it now','overview','actions','Ring it, lock it, give time'],
+
  ['apps','kinds','apps','Kinds of apps','apps','rules',function(c){return manyOf((c.blockAppGroups||[]).length,'kind closed','kinds closed','None closed')},function(m,d){renderAppGroups(m,d)}],
  ['apps','rules','shield','New apps and general rules','apps','rules',function(c){return c.approveNew?'New apps wait for your OK':'New apps open by themselves'},function(m,d){renderAppsRule(m,d)}],
  ['apps','ask','message','What they can ask for','apps','blocking',function(c){return c.blockAppeal===false?'They can’t ask':'They can ask you'},function(m,d){renderAskRules(m,d)}],
@@ -68,6 +71,7 @@ const TOPICS=[
  ['apps','hidden','more','Hidden system apps','apps','blocking','Rarely needed',function(m,d){renderSystemApps(m,d);renderWholeAppBlocklist(m,d)}],
 
  ['web','sites','globe','Sites I allow','browser','sites',function(c){return manyOf(Object.values(c.sites||{}).filter(function(x){return x.type!=='youtube'&&!isMusicUrl(x.url||'')}).length,'site','sites','None yet')},function(m,d){renderAbeApproved(m,d);essSites(m,d)}],
+ ['web','blocked','block','Sites I block','browser','sites',function(c){return manyOf((c.dnsBlocklist||[]).length,'site','sites','None yet')},function(m,d){renderOneSite(m,d);renderBlockedSites(m,d)}],
  ['web','safe','search','Safe search and ads','browser','main',function(c){return 'Safe search '+(c.safeSearch&&!c.safeSearchOff?'on':'off')+', ads '+(c.blockAds?'blocked':'shown')},function(m,d){essSafeBrowsing(m,d)}],
  ['web','words','doc','Blocked words','browser','words',function(c){return manyOf((c.blockedWords||[]).length,'word','words','None yet')},function(m,d){renderBlockedWords(m,d)}],
  ['web','history','clock','History','browser','history',function(c){return [c.recordSites?'sites':'',c.recordSearches?'searches':'',c.recordVideos?'videos':''].filter(Boolean).join(', ').replace(/^./,function(x){return x.toUpperCase()})||'Not kept'}],
@@ -78,8 +82,8 @@ const TOPICS=[
  ['web','inside','device','Web pages inside apps','browser','advanced',function(c){return c.inAppBrowsers&&c.inAppBrowsers!=='off'?'Closed':'Open'},function(m,d){renderInAppBrowsers(m,d)}],
  ['web','safesearch','search','SafeSearch on Google','browser','advanced',function(c){return c.safesearch?'Forced':'Off'},function(m,d){renderSafeSearch(m,d)}],
  ['web','chrome','globe','Chrome and other browsers','browser','advanced','Incognito, signing in, one browser only',function(m,d){renderSites(m,d,'apps')}],
- ['web','kinds','more','Filter level, every choice','browser','main','Strict, medium, and more kinds',function(m,d){essWebLevel(m,d)}],
- ['web','engine','shield','The filter itself','browser','advanced','Rarely needed',function(m,d){renderNetworkFilterOff(m,d);renderInspection(m,d)}],
+ ['web','kinds','shield','Ready-made filters','browser','main','Strict or Medium with one tap',function(m,d){essWebLevel(m,d)}],
+ ['web','engine','lock','How the filter works','browser','advanced','Rarely needed',function(m,d){renderNetworkFilterOff(m,d);renderInspection(m,d)}],
 
  ['pics','more','image','Videos, and sites set differently','browser','pictures',function(c){return c.blockVideos?'Videos blocked':'Videos play'},function(m,d){essPictures(m,d)}],
  ['pics','maps','pin','Pictures in Maps and Waze','browser','pictures',function(c){return c.mapsNoPictures?'Hidden':'Shown'},function(m,d){renderAppPictures(m,d)}],
@@ -89,7 +93,8 @@ const TOPICS=[
 
  ['time','report','doc','Where the time went','time','main','Today and the days before'],
  ['time','limits','apps','Apps and sites with a limit','time','limits',function(c){const s=c.screenTime||{};return manyOf(Object.keys(s.appLimits||{}).length+Object.keys(s.siteLimits||{}).length,'limit','limits','None yet')}],
- ['time','modes','moon','Modes','time','modes','School, Bedtime, Travel: start one with a tap'],
+ ['time','planned','clock','Planned ahead','time','modes',function(c){return manyOf((c.plans||[]).length,'plan','plans','Once, or every week')},function(m,d){renderPlanner(m,d)}],
+ ['time','modes','moon','Modes','time','modes','School, Bedtime, Travel: start one with a tap',function(m,d){renderModes(m,d);renderModesSetup(m,d)}],
  ['time','focus','school','Focus times','time','limits','Only calls and a few apps, every week',function(m,d){renderFocusTimes(m,d)}],
  ['time','days','clock','A limit for each day','time','limits','More on Sunday, less on school nights',function(m,d){renderDayLimits(m,d)}],
  ['time','groups','apps','App groups with hours','time','limits',function(c){return (c.appHours||[]).length?c.appHours.map(function(g){return g.name}).join(', '):'Close a few apps together at night'},function(m,d){renderAppHours(m,d)}],
@@ -106,6 +111,7 @@ const TOPICS=[
 
  ['net','wifi','wifi','Wi-Fi networks','internet','network','Which ones it may join'],
  ['net','perapp','apps','Internet for each app','internet','appnet','Filtered, Wi-Fi only, or none',function(m,d){renderAppFilterModes(m,d)}],
+ ['net','fast','update','Faster internet','internet','appnet',function(c){return c.filterFast?'On: lighter filter':'Off: full filter'},function(m,d){renderFaster(m,d)}],
  ['net','only','lock','Internet only for chosen apps','internet','appnet',function(c){return c.internetOnlyApps?manyOf((c.internetApps||[]).length,'app','apps','No app'):'Off'},function(m,d){renderInternetApps(m,d)}],
  ['net','data','battery','Data limits','internet','appnet','For each app, every day',function(m,d){renderDataLimits(m,d)}],
  ['net','address','globe','Block or allow one address','internet','dns',function(c){return (c.dnsBlocklist||[]).length+' blocked, '+(c.dnsAllowlist||[]).length+' allowed'}],
@@ -144,7 +150,7 @@ function deviceCrumbs(d){
  const sec=deviceSection,G=sec&&GROUPS.find(function(g){return g.key===sec});
  if(G){const sub=getSub(sec),tab=(G.subs.find(function(x){return x[0]===sub})||['',''])[1];
   if(inSimple(d)){const same=TOPICS.filter(function(t){return t[4]===sec&&t[5]===sub}),t=same.find(function(x){return topicId(x)===simpleTopic})||(same.length===1?same[0]:null);
-   if(t||same.length)cat((t||same[0])[0]);out.push([t?t[3]:tab])}
+   if(t||same.length)cat((t||same[0])[0]);if(!t||t[0]!=='now')out.push([t?t[3]:tab])}
   else{out.push([G.label,function(){goTo(sec,G.subs[0][0]);window.scrollTo(0,0)}]);if(G.subs.length>1)out.push([tab])}}
  else if(uiMode==='simple'&&simplePage){
   if(simplePage==='all')out.push(all);else if(simplePage==='ask')out.push(['Requests']);
@@ -198,12 +204,12 @@ function allSettings(col,d){
   b.onclick=function(){openSimple(C[4])};list.append(b)}
  col.append(list)}
 /** One subject that has no page of its own: its lines. */
-function catPage(col,d,cat){const C=catOf(cat);topicHead(col,'All settings',cat==='apps'?'App settings':C[2],function(){openSimple('all')},C[3],C[1]);topicRows(col,d,cat)}
+function catPage(col,d,cat){if(cat==='now'){topicHead(col,d.name,'Do it now',function(){openSimple('')},catOf(cat)[3],'resume');renderActions(col,d);return}const C=catOf(cat);topicHead(col,'All settings',cat==='apps'?'App settings':C[2],function(){openSimple('all')},C[3],C[1]);topicRows(col,d,cat)}
 /** One topic, or the few topics of a tab when nothing says which: no row of tabs, and one way back. */
 function topicPage(m,d,sec,made){
  const sub=getSub(sec),same=TOPICS.filter(function(t){return t[4]===sec&&t[5]===sub}),t=same.find(function(x){return topicId(x)===simpleTopic})||(same.length===1?same[0]:null);
  const col=h('div',{class:'simple'}),page=h('section'),G=GROUPS.find(function(g){return g.key===sec}),key=sec+'/'+sub;
- if(t||same.length){const C=catOf((t||same[0])[0]);topicHead(col,C[0]==='apps'?'App settings':C[2],t?t[3]:G.subs.find(function(x){return x[0]===sub})[1],function(){openSimple(C[4])},C[3],t?t[2]:C[1])}
+ if(t||same.length){const C=catOf((t||same[0])[0]);if(C[0]==='now'){catPage(m.appendChild(col),d,'now');return}topicHead(col,C[0]==='apps'?'App settings':C[2],t?t[3]:G.subs.find(function(x){return x[0]===sub})[1],function(){openSimple(C[4])},C[3],t?t[2]:C[1])}
  else topicHead(col,d.name,G.subs.find(function(x){return x[0]===sub})[1],function(){openSimple('')});
  if(!t&&same.length){for(const c of same.map(function(x){return x[0]}).filter(function(c,i,a){return a.indexOf(c)===i}))topicRows(page,d,c,same)}
  else if(t&&t[7])t[7](page,d);else if(made&&made[key])page.append(made[key]);else PAGES[key](page,d);

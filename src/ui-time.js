@@ -95,7 +95,7 @@ function renderUsage(m,dv){
  if(dv.isBrowser||dv.isWindows)return;
  const only=onlyToday(dv);
  m.append(h('div',{class:'card'},h('h2',null,'Only today'),h('div',{class:'mute'},only?'Today: '+(only.limit?fmtMin(only.limit):'no limit')+'. Tomorrow the usual limit is back.':'More or less screen time than usual, just for today.'),
-  h('div',{class:'row',style:'margin-top:8px'},todayButtons(dv))))}
+  h('div',{class:'row',style:'margin-top:8px'},...quickActions(dv).filter(function(a){return a.id==='today'||a.id==='todayback'||a.id==='endextra'}).map(function(a){return btn(a.n,a.on?'':'tonal',a.run)}))))}
 /** "45 min a day", "Open 16:00 to 18:00, every day", "Paused": every time rule of one app, in words. */
 function appTimeWords(dv,p){
  const c=dv.config,st=c.screenTime||{},out=[],a=(c.apps||{})[p]||{};
@@ -373,7 +373,8 @@ function renderTimeRules(m,dv){
  const sites=st.siteLimits||{},hosts=Object.keys(sites).sort(),web=h('div',{class:'trules'});
  timeRule(web,'tr-sites','globe','Websites',hosts.length?hosts.map(function(x){return (x==='youtube.com'?'YouTube':x)+' '+fmtMin(sites[x])}).join(', ')+' a day':'No limit',hosts.length>0,function(x){renderSiteLimits(x,dv,st,function(msg){return save(msg)})});
  m.append(h('h2',{class:'planh'},'Websites'),web);
- fold(m,'tr-more','More',function(x){renderSchedules(x,dv);renderExempt(x,dv);renderSharedTime(x,dv);renderPhoneShare(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv)});
+ m.append(h('h2',{class:'planh'},'Special limits'));
+ {const x=h('div');renderPlanner(x,dv);renderSchedules(x,dv);renderExempt(x,dv);renderSharedTime(x,dv);renderPhoneShare(x,dv);renderDayLimits(x,dv);renderFocusTimes(x,dv);renderChores(x,dv);foldIn(x,'tr',[['Planned ahead','clock'],['Set days and hours','doc'],['Apps that do not count','resume'],['Shared time for app groups','apps'],['One limit for several phones','device'],['Limits for each day of the week','clock'],['Focus times','school'],['Earn extra time','shield']].map(function(l){return [l[0],l[1],'#7c3aed']}));m.append(x)}
  const sel=appSel&&(dv.packages||[]).find(function(x){return x.p===appSel});
  if(sel)m.append(appSheet(appDetailCard(dv,sel,save),function(){appSel=null;sheetTop=0;render()}))}
 /** The apps whose time does not count. */
@@ -954,9 +955,9 @@ function renderYoutube(m,dv){
  // 7. rarely needed. Google's filter is said up here when it is on, because it closes videos the parent allowed.
  const google=!app&&(c.youtubeDns||'off')!=='off';
  if(google)renderRestrictedMode(m,dv);
- fold(m,'ytmore','More',function(x){if(!app&&!google)renderRestrictedMode(x,dv);
+ {const x=m;if(!app&&!google)renderRestrictedMode(x,dv);
   x.append(h('div',{class:'card'},(c.youtubeDns||'off')==='off'?simpleSwitch('Ignore the Wi-Fi’s YouTube filter','Some networks force Restricted Mode on everybody: no comments, and videos missing. On: this phone gets the full YouTube there. What you closed here stays closed.',c.youtubeReal===true,function(on){c.youtubeReal=on;save(on?'The full YouTube, also on a Wi-Fi that filters it. Close and open YouTube again after a minute.':'YouTube is as the Wi-Fi gives it.')})
-   :h('div',{class:'setting',style:'opacity:.5'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ignore the Wi-Fi’s YouTube filter'),h('div',{class:'mute'},'Not used while your own Restricted Mode is on.')))));renderYtOtherApps(x,dv)});
+   :h('div',{class:'setting',style:'opacity:.5'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},'Ignore the Wi-Fi’s YouTube filter'),h('div',{class:'mute'},'Not used while your own Restricted Mode is on.')))));renderYtOtherApps(x,dv)}
  ytUnused(m,unused)}
 /** YouTube's own kinds of videos (Music, Sports, Education...), closed or open with one tap. YouTube writes the kind into every video, so the phone reads it itself. */
 function renderVideoKinds(m,dv){

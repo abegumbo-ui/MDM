@@ -21,6 +21,20 @@ export function assistantReply(input0, ctx0) {
   const ctxO = { ...(ctx0 || {}) }; // a copy: notes for this message (a typed code, apps to leave alone) never stick to the caller
   const nowO = Number(ctxO.now) || Date.now();
   let textO = String(input0 || "").trim().replace(/\bdumb ?phones?\b/gi, "basic phone");
+  // Samsung's browser is called "Samsung Internet": that is the app, not the internet of the phone. Another word stands in for it while Abe thinks.
+  if (!ctxO.__sbr && /\bsamsung(?:['’]?s)? (?:internet|browser)\b/i.test(textO)) {
+    const sb = (ctxO.apps || []).find((a) => a && /sbrowser/.test(a.p || ""));
+    if (sb) return JSON.parse(JSON.stringify(assistantReply(textO.replace(/\b(?:the )?samsung(?:['’]?s)? (?:internet|browser)(?: (?:browser|app))?\b/gi, "Samsungweb"), { ...ctxO, __sbr: true, apps: ctxO.apps.map((a) => (a === sb ? { ...a, l: "Samsungweb" } : a)) })).replace(/Samsungweb/g, sb.l || "Samsung Internet"));
+  }
+  // "Block the browser and allow 3 min": open for that long from now, and closed after.
+  {
+    const LEN = "(?:for |only |just |another )*((?:\\d+(?:\\.\\d+)?|an?|one|two|three|five|ten|half an) ?(?:m|mins?|minutes?|hours?|hrs?|h))(?: (?:now|first|more|only|please|from now))*[\\s.!]*$";
+    const m = new RegExp("^\\s*(?:please )?(?:block|close|shut|lock) (.+?),? (?:and|but|then)(?: then)? (?:allow|give|let|open|leave|keep)(?: (?:him|her|them|it|me|use|have|open|on|on it))* " + LEN, "i").exec(textO);
+    if (m && !/\d|\b(?:phone|screen|device|internet|wi-?fi|data|everything|when|after|before|until|till|if|and|every|from|site|website)\b|\.[a-z]{2,}/i.test(m[1])) textO = "allow " + m[1] + " for " + m[2];
+    // Right after an app was talked about: "allow 3 min".
+    const t = ctxO.last && ctxO.last.target, m2 = new RegExp("^\\s*(?:please |ok |now )*(?:allow|open)(?: it)? " + LEN, "i").exec(textO);
+    if (m2 && t && t.kind === "app" && t.pkg && t.label && !t.multi) textO = "allow " + t.label + " for " + m2[1];
+  }
   // ---- Round 13: ground rules that come in through the side door ----
   {
     const g = textO.toLowerCase().replace(/[’']/g, "'");
@@ -138,7 +152,10 @@ export function assistantReply(input0, ctx0) {
     textO = textO.replace(/\b(at|from|after) (\d{1,2}(?::\d{2})?)( ?[ap]\.?m\.?)?((?: (?:to|till|until) \d{1,2}(?::\d{2})?(?: ?[ap]\.?m\.?)?)?),? (?:each|every)(?: single)? (?:night|evening)\b/gi, (all, w, h, ap, to) => w + " " + h + (ap || (+h.split(":")[0] >= 5 && +h.split(":")[0] < 12 ? " PM" : "")) + to + " every day");
     // "Until tomorrow" is until the morning.
     textO = textO.replace(/\b(until|till|til) tomorrow(?: morning)?(?=\s*[.!]?\s*$)/i, "until 7 AM");
-    // "At 10 PM every day until 6 AM" is from 10 PM to 6 AM.
+    textO = textO.replace(/\b(?:each|every)(?: single)? (?:night|evening)\b(?=,? (?:at|from|after) \d{1,2}(?::\d{2})? ?[ap]\.?m)/gi, "every day");
+  // One word is enough to make it ring.
+  if (/^\s*(?:please )?(?:ring|ringer|ring it|ring ring|ring him|ring her|play (?:a )?sound|make (?:a )?(?:sound|noise)|beep)(?: please)?[\s.!?]*$/i.test(textO)) textO = "ring the phone";
+  // "At 10 PM every day until 6 AM" is from 10 PM to 6 AM.
     textO = textO.replace(/\b(?:at|starting at) (\d{1,2}(?::\d{2})? ?(?:[ap]\.?m\.?)?)((?: (?:on |every |each )[a-z ,]{3,40}?)?) (?:until|till|til) (\d{1,2}(?::\d{2})? ?(?:[ap]\.?m\.?)?)(?=\s|$)/i, (all, a, d, b) => "from " + a.trim() + " to " + b.trim() + d)
       .replace(/^(?:please )?(?:give|send|tell|show|get) me (?:the |his |her )?((?:schedule|plans?|hours|limits?|times?|settings?|status|rules?) (?:for|of|on) )/i, "show the $1");
     // A mistyped "minutes" or "hours" after a number ("for 45 mni"): without this the time is lost and the app opens for good.
@@ -1289,15 +1306,20 @@ export function assistantReply(input0, ctx0) {
         ctxO.__untilNote = clock(target) + (target.getDate() !== D0.getDate() ? " " + (Math.round((new Date(target).setHours(0, 0, 0, 0) - new Date(nowO).setHours(0, 0, 0, 0)) / 864e5) === 1 ? "tomorrow" : DAYS[target.getDay()].replace(/^./, (c) => c.toUpperCase())) : "");
       }
     }
-    // "block YouTube for 2 hours": a one-time plan from now, so it opens again by itself.
+    // "block YouTube for 2 hours": up to a day it is paused, which closes it at once (a plan starts a minute later); longer is a one-time plan from now.
     const tb = textO.match(/^\s*(?:please\s+)?(block|close|shut|hide|disable|lock|kill|ban)\s+(.+?)\s+for\s+(?:the next\s+)?(\d+(?:\.\d+)?\s*(?:m|min|mins|minutes?|h|hr|hrs|hours?|d|days?|weeks?)(?:\s+and\s+\d+\s*(?:m|min|mins|minutes?))?|an? hour|half an hour|an hour and a half)\s*$/i);
     if (tb && !/^(?:the |his |her )?(?:phone|device|screen|internet|wifi|wi-fi|data|everything)\b/i.test(tb[2]) && !/\b(?:every|each|daily|at|on|from)\b/i.test(tb[2])) {
       const at = new Date(nowO + 60000);
       const r2 = assistantReply("block " + tb[2] + " today at " + (at.getHours() % 12 || 12) + ":" + pad(at.getMinutes()) + (at.getHours() < 12 ? "am" : "pm") + " for " + tb[3], { ...ctxO, __timed: true });
       if (r2 && r2.actions && r2.actions.some((a) => a.type === "plan")) {
         const durTxt = /^\d+\s*(?:m|min|mins|minutes)$/i.test(String(tb[3])) && parseInt(tb[3], 10) >= 60 && parseInt(tb[3], 10) % 60 === 0 ? (parseInt(tb[3], 10) === 60 ? "1 hour" : parseInt(tb[3], 10) / 60 + " hours") : String(tb[3]).replace(/^(\d+)\s*(?:m|min|mins)$/i, "$1 minutes").replace(/^(\d+)\s*(?:h|hr|hrs)$/i, "$1 hours").replace(/^1 hours$/, "1 hour").replace(/^1 minutes$/, "1 minute");
-        const until = ctxO.__untilNote || clock(new Date(nowO + 60000 + (r2.actions.find((a) => a.type === "plan").plan.seconds || 0) * 1000));
+        const until = ctxO.__untilNote || clock(new Date(nowO + (r2.actions.find((a) => a.type === "plan").plan.seconds || 0) * 1000));
         const names = [...String(r2.say || "").matchAll(/Block (.+?) for /g)].map((x) => x[1]);
+        // Closed right now, not at the next minute.
+        const one = (a) => (a.type === "plan" && a.plan.type === "setting" && a.plan.seconds <= 86400 && a.plan.set && a.plan.set.apps && Object.keys(a.plan.set).length === 1 ? Object.keys(a.plan.set.apps) : null);
+        const pauses = {}, rest = [];
+        for (const a of r2.actions) { const l = one(a); if (!l) rest.push(a); else for (const p of l) pauses["appPauses/" + p] = { until: nowO + (a.plan.seconds + (ctxO.__untilNote ? 60 : 0)) * 1000, from: nowO }; }
+        if (Object.keys(pauses).length) r2.actions = [{ type: "config", patch: pauses }, ...rest];
         return { ...r2, say: ("Blocked " + (names.length ? names.join(", ") : tb[2]) + (ctxO.__untilNote ? " until " + until : " for " + durTxt + " (until " + until + ")") + ". After that it opens again by itself.\n" + String(r2.say || "").replace(/^Planned: [^\n]*\n?/, "").replace(/^After each time it goes back to how it was\.?\n?/, "").trim()).trim(), why: "block for a while → a one-time plan from now" };
       }
     }

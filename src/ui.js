@@ -16,6 +16,7 @@ import { UI_NEW_PAGES } from "./ui-new-pages.js";
 import { UI_PLANS } from "./ui-plans.js";
 import { UI_SIMPLE } from "./ui-simple.js";
 import { UI_TOPICS } from "./ui-topics.js";
+import { UI_HAND } from "./ui-hand.js";
 import { FUZZY_JS } from "./fuzzy.js";
 import { ASSISTANT_JS } from "./assistant.js";
 import { SETTINGS_INDEX, SETTINGS_SWITCHES, SETTINGS_CHOICES } from "./search-index.js";
@@ -148,7 +149,7 @@ function searchSettings(q,extra,allowed){
   if(allowed&&!allowed(e.g))continue;
   const k=e.t+'|'+e.g+'|'+e.s;if(seen.has(k))continue;seen.add(k);
   const sc=Math.max(fuzzyScore(q,e.t,FUZZY_SYN),e.d?0.85*fuzzyScore(q,e.t+' '+e.d,FUZZY_SYN):0);
-  if(sc>=0.6)scored.push([sc,e])}
+  if(sc>=0.6)scored.push([sc+(e.g==='overview'&&e.s==='actions'&&sc>=0.8?0.3:0),e])} // what can be done right now comes first
  scored.sort(function(a,b){return b[0]-a[0]||a[1].t.length-b[1].t.length});
  return scored.slice(0,14).map(function(x){return x[1]})}
 /** "Browser › Filter level": where a search result lives. */
@@ -530,7 +531,7 @@ function renderPage(){
  setCrumbs([['Devices']]);
  renderDevices(m)}
 window.addEventListener('hashchange',function(){if(curViewKey)scrollMem[curViewKey]=window.pageYOffset||0;route();if(tab==='server'){piInfo=null;piWifi=null}render();restoreScroll(scrollMem[viewKey()])});
-${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}${UI_TOPICS}
+${UI_DEVICES}${UI_APPS}${UI_SITES}${UI_INTERNET}${UI_TIME}${UI_CODES}${UI_LOOK}${UI_SAFETY}${UI_SETTINGS}${UI_NEW}${UI_ASSISTANT}${UI_PLANS}${UI_NEW_PAGES}${UI_SIMPLE}${UI_TOPICS}${UI_HAND}
 </script></body></html>`;
 
 /* ---------- the same page in pieces ----------
