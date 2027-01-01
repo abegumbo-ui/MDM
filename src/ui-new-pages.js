@@ -109,6 +109,7 @@ function appFacts(dv,a){
  if(!mode.mode&&appWaiting(dv,a.p))out.push(['Hidden: waiting for you to allow it','bad']);else if(closedByKind(dv,a))out.push(['Closed: '+closedByKind(dv,a),'bad']);else if(a.h&&mode.mode!=='block')out.push(['Hidden on the phone now','bad']);
  if(mode.mode==='block')out.push(['Blocked','bad']);else if(mode.mode==='allow')out.push(['Allowed','ok']);else if(mode.mode==='soft')out.push(['Soft block','']);
  else if(mode.mode==='broken')out.push([mode.onTap==='close'?'Closed, stays on for the car':'Locked: our block page','bad']);
+ const made=(dv.copies||{})[a.p];if(made)out.push(['Modded '+made.charAt(0).toUpperCase()+made.slice(1)+((((dv.applied||{}).appSiteBlocks||{})[a.p]||[]).length?': can’t load':''),'bad']);
  if((st.appLimits||{})[a.p])out.push([fmtMin(st.appLimits[a.p])+' a day','']);
  if(mode.schedule)out.push(['At set times','']);
  else{const g=(c.appHours||[]).find(function(x){return groupApps(dv,x).indexOf(a.p)>=0});if(g)out.push([g.name+': closed '+clock12(g.from)+' to '+clock12(g.to),''])}

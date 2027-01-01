@@ -284,7 +284,7 @@ test("LockGuard's own app store follows the plan: a closed kind is not offered t
 
 test("phones without a plan keep working exactly as before", () => {
   for (const before of [{}, cleanStartConfig(), { blockAppGroups: ["social", "games", "video"] }, { blockUnlisted: true, apps: { "com.whatsapp": { mode: "allow" } } }, { approveNew: true, apps: { [GOOGLE_APP]: { mode: "block" } } }]) {
-    const cfg = normalizeConfig(before), known = names.slice(0, 15), { kinds, kindsKnown, ...old } = opts(known);
+    const cfg = normalizeConfig({ ...before, blockNetworks: false }), known = names.slice(0, 15), { kinds, kindsKnown, ...old } = opts(known); // the servers of blocked apps do go by kinds: copies.test.js
     assert.deepEqual(rules(cfg, known), buildAgentPolicy(cfg, names, old));
     assert.equal(planInfo(cfg, PHONE), null);
   }

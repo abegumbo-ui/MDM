@@ -1,5 +1,6 @@
 // Pure functions: turn the dashboard's config + a device's reported apps into
 // the instructions the on-device agent applies (which apps to hide, which restrictions to set).
+import { FAMILIES } from "./copies.js";
 import { GOOGLE_APP, KINDS, KIND_IDS, SITE_KINDS, noAskOf, normalizeAskOff, normalizePhonePlan, planOf, planStore } from "./plans.js"; // the two know each other: used inside functions only
 
 // Packages that are never auto-hidden, so a lockdown can't brick the phone.
@@ -1015,6 +1016,31 @@ export const APP_GROUPS = {
   },
 };
 
+/**
+ * An app the parent blocked, rebuilt under another name (Instagram from Piko), is another app to the phone. But it needs the same servers: those close
+ * together with the app. In the browsers and every other filtered app, in the copies we know, and in apps nobody knows, which could be one.
+ * An app the parent allowed by hand keeps working, and so does one that is only closed for some hours (the phone could be offline when they end).
+ */
+function closeNetworks(out, cfg, { reportedPackages, kinds, chosen, pending, hide, crash, opts, inside }) {
+  if (cfg.blockNetworks === false || cfg.networkFilterOff) return;
+  const copies = opts.copies || {}, system = new Set(opts.system || []), mode = (p) => ((cfg.apps || {})[p] || {}).mode, shut = (p) => (hide.has(p) || crash.has(p)) && !pending.includes(p);
+  const skipped = new Set(cfg.filterFast ? chosen : out.filterSkipApps), names = [];
+  for (const f of FAMILIES) {
+    const here = f.ids.filter((p) => reportedPackages.includes(p));
+    if (f.ids.some((p) => ["allow", "force", "soft"].includes(mode(p))) || here.some((p) => !shut(p))) continue;
+    // Not on the phone: blocked ahead, or its whole kind is closed. A copy of it may come.
+    if (!here.length && !f.ids.some((p) => mode(p) === "block" || mode(p) === "broken") && !cfg.blockAppGroups.some((g) => f.ids.some((p) => inGroup(g, p)))) continue;
+    names.push(f.name);
+    const shared = f.with.some((p) => reportedPackages.includes(p) && !shut(p) && !skipped.has(p));
+    if (!shared) out.dnsBlocklist = [...new Set([...(out.dnsBlocklist || []), ...f.hosts])];
+    for (const p of reportedPackages) {
+      if (["allow", "force"].includes(mode(p)) || system.has(p) && !isBrowserPackage(p) || isProtected(p) || hide.has(p) || f.ids.includes(p)) continue;
+      if (copies[p] === f.id || (kinds[p] === "" && !copies[p] && !chosen.includes(p)) || (shared && isBrowserPackage(p) && !chosen.includes(p))) inside(p, f.hosts);
+    }
+  }
+  if (names.length) out.netOff = names;
+}
+
 /** The packages of these reported apps that a group covers, by name or by the category the app declares. */
 export function inGroup(group, pkg, category) {
   const g = APP_GROUPS[group];
@@ -1498,6 +1524,7 @@ export function normalizeConfig(input) {
     // Apps the parent paused for a while: {package: {until, from}}. Blocked apps that stay where they are on the home screen, grey (and open our page).
     appPauses: normalizeAppPauses(c.appPauses),
     keepPlace: c.keepPlace === true,
+    blockNetworks: c.blockNetworks !== false, // a blocked app's servers are closed too, so a rebuilt copy of it does not load (copies.js)
     // Ways around LockGuard the parent left open on purpose: not warned about any more (names of RESTRICTIONS).
     waysLeft: [...new Set((Array.isArray(c.waysLeft) ? c.waysLeft : []).filter((k) => typeof k === "string" && Object.prototype.hasOwnProperty.call(RESTRICTIONS, k)))].slice(0, 40),
     searchOff: c.searchOff === true,
@@ -1921,9 +1948,10 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   // an update for example. One that was installed under such a name does wait, like every other app.
   const cameWith = new Set(Array.isArray(opts.system) ? opts.system : []);
   const basicPart = (pkg) => kinds[pkg] === "basic" && cameWith.has(pkg);
+  const made = (pkg) => { const id = (opts.copies || {})[pkg]; return id ? FAMILIES.find((f) => f.id === id) : null; }; // a rebuilt copy belongs where the real app does
   const groupBlocked = {
     has: (pkg) => ((plan && pkg in kinds) || kinds[pkg] === "gambling" ? shutKind(kinds[pkg])
-      : cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg]) || (!Object.prototype.hasOwnProperty.call(APP_GROUPS, g) && kinds[pkg] === g))),
+      : cfg.blockAppGroups.some((g) => inGroup(g, pkg, categories[pkg]) || (made(pkg) && inGroup(g, made(pkg).ids[0])) || (!Object.prototype.hasOwnProperty.call(APP_GROUPS, g) && kinds[pkg] === g))),
   };
   for (const pkg of reportedPackages) {
     const mode = apps[pkg]?.mode;
@@ -2149,6 +2177,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
     if (!["video", "music", ""].includes(kinds[p] || "") || (opts.system || []).includes(p) || isProtected(p) || chosen.includes(p) || out.ytOnly.includes(p) || hide.has(p) || isBrowserPackage(p)) continue;
     inside(p, ["youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "youtubei.googleapis.com"]);
   }
+  closeNetworks(out, cfg, { reportedPackages, kinds, chosen, pending, hide, crash, opts, inside });
   out.messageAlerts = cfg.messageAlerts;
   out.blockedParts = cfg.blockedParts;
   out.messageWords = cfg.messageAlerts ? messageWordList(cfg) : [];
@@ -2360,6 +2389,7 @@ export function summarizeConfigChange(before, after) {
   for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes" + (x.ask ? ", they can ask for " + x.ask + " more" : ""));
     else if (x.open && ((before.appPauses || {})[p] || {}).open !== x.open) lines.push((((after.apps || {})[p] || {}).label || p) + ": open for a few minutes during its pause");
   if (!!before.youtubeReal !== !!after.youtubeReal) lines.push("YouTube filter of the Wi-Fi: " + (after.youtubeReal ? "ignored" : "followed"));
+  if ((before.blockNetworks !== false) !== (after.blockNetworks !== false)) lines.push("Blocked apps’ websites and copies: " + (after.blockNetworks !== false ? "closed too" : "left open"));
   if (!!before.keepPlace !== !!after.keepPlace) lines.push("Blocked apps keep their place on the home screen: " + (after.keepPlace ? "on" : "off"));
   if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
   if (!!before.fileAppsOpen !== !!after.fileAppsOpen) lines.push("Apps not from an app store: " + (after.fileAppsOpen ? "go online by themselves" : "no internet until you say so"));

@@ -14,6 +14,7 @@ import { ICON_192, ICON_512 } from "./icons.js";
 import { freshRequests, askedUntil } from "./requests.js";
 import { KINDS, PLANS, appKinds, phoneApps, applyPlan, kindOf, kindsKnown, planInfo, planPreview, planUndo, SITE_KINDS, noAskOf, planNoAsk } from "./plans.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
+import { FAMILIES, copiesIn } from "./copies.js";
 import { clashes, forcedRestrictions, misfits, settle } from "./fits.js";
 import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
@@ -463,6 +464,8 @@ async function openCodeDoor(env, d, session, patch, said, closed) {
   d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: summarizeConfigChange(cfg, next) }].slice(-30);
   return said;
 }
+/** " (a rebuilt Instagram)", for an app that is a copy of one we know. */
+const madeFrom = (p) => { const f = FAMILIES.find((x) => x.id === copiesIn([p])[p.p]); return f ? ` (a rebuilt ${f.name})` : ""; };
 async function configOf(env, d) {
   if (d.config) return { cfg: normalizeConfig(d.config), seeded: false };
   // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with the clean start (cleanStartConfig); older records keep the old defaults.
@@ -1745,7 +1748,7 @@ async function adminApiInner(request, env, url, session) {
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: phoneApps({ ...d, config: cfg }).map(({ kd, ...p }) => ({ ...p, protected: isProtected(p.p), kind: kindOf({ ...p, kd }) })),
-          misfits: misfits(cfg, fitsOf(d, applied)), forced: forcedRestrictions(cfg),
+          copies: copiesIn(d.packages), misfits: misfits(cfg, fitsOf(d, applied)), forced: forcedRestrictions(cfg),
           applied, plan: planInfo(cfg, phoneApps({ ...d, config: cfg }), applied), noAskByPlan: planNoAsk(cfg.phonePlan && PLANS.find((p) => p.id === cfg.phonePlan.id)),
         };
       })),
@@ -2140,7 +2143,7 @@ const categoriesOf = (d) => Object.fromEntries((d.packages || []).filter((p) => 
 const filterFor = (env, config) => ({ youtubeKinds: closedVideoKinds(config), askOff: config.blockAppeal === false ? "-" : noAskOf(config).sites.join(), tier: config.openWeb ? "open" : config.browserFilter || "off", safeSearch: !config.safeSearchOff, adultBlock: !config.adultListOff, allowSearch: !config.searchOff, look: config.browserLook || "classic", noPictureSites: config.noPictureSites || [], skinWho: config.skinWho || "all", pictureRemove: config.pictureRemove || "nudity", pictureChipOff: !!config.pictureChipOff, coverWhole: !!config.coverWhole, blockAds: !!config.blockAds, youtubeOffMessage: config.youtubeOffMessage || "", adsCoveredSites: config.adsCoveredSites || [], adsAutoCover: !config.adsAutoCoverOff, youtubeSearch: !config.youtubeSearchOff, youtubeSearchPictures: config.youtubeSearchPictures || "hide", youtubeSignIn: config.youtubeSignIn === true, youtube: effectiveYoutubeMode(config), blockImages: !!config.blockImages, pictureGuard: config.pictureGuard || "off", imageSearch: !!config.blockImageSearch, words: config.blockedWords || [], base: `https://github.com/${env.GITHUB_REPO || DEFAULT_REPO}/releases/download/blocklists` });
 /** What the phone said about itself that decides about its apps, for buildAgentPolicy. */
 const rulesOpts = (d) => ({
-  labels: Object.fromEntries((d.packages || []).filter((p) => p && p.p && p.l).map((p) => [p.p, p.l])), tz: d.info ? d.info.tz : undefined, known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
+  labels: Object.fromEntries((d.packages || []).filter((p) => p && p.p && p.l).map((p) => [p.p, p.l])), tz: d.info ? d.info.tz : undefined, known: d.known, overrides: d.overrides, categories: categoriesOf(d), kinds: appKinds(phoneApps(d)), copies: copiesIn(d.packages), kindsKnown: kindsKnown(d.packages), system: (d.packages || []).filter((p) => p.s).map((p) => p.p),
   heldNew: d.info && Array.isArray(d.info.heldNew) ? d.info.heldNew : [], storeApps: d.info && Array.isArray(d.info.storeApps) ? d.info.storeApps : [],
 });
 
@@ -2383,13 +2386,13 @@ async function agentApi(request, env, url, ctx) {
     if (Array.isArray(body.packages)) {
       const pk = body.packages
         .filter((p) => p && typeof p.p === "string")
-        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }), ...(p.u === 1 && { u: 1 }), ...(p.v === 1 && { v: 1 }), ...(p.w === 1 && { w: 1 }), ...(p.a === 1 && { a: 1 }) }))
+        .map((p) => ({ p: p.p, l: String(p.l || p.p).slice(0, 80), s: !!p.s, h: !!p.h, ...(Number.isInteger(p.c) && p.c >= 0 && p.c <= 20 && { c: p.c }), ...(typeof p.k === "string" && /^[A-Z_]{2,40}$/.test(p.k) && { k: p.k }), ...(Number.isInteger(p.i) && p.i > 10000 && p.i < 40000 && { i: p.i }), ...(p.u === 1 && { u: 1 }), ...(p.v === 1 && { v: 1 }), ...(p.w === 1 && { w: 1 }), ...(p.a === 1 && { a: 1 }), ...(typeof p.o === "string" && /^[A-Za-z0-9_.]{3,120}$/.test(p.o) && { o: p.o }) }))
         .sort((a, b) => a.p.localeCompare(b.p));
       if (JSON.stringify(pk) !== JSON.stringify(d.packages)) {
         // A new app on a phone that already reported its apps: tell the parent.
         if (Array.isArray(d.packages) && d.packages.length) {
           const had = new Set(d.packages.map((p) => p.p));
-          for (const p of pk.filter((x) => !had.has(x.p) && !x.s).slice(0, 5)) toAlert.push({ kind: "apps", text: `New app installed: ${p.l}` });
+          for (const p of pk.filter((x) => !had.has(x.p) && !x.s).slice(0, 5)) toAlert.push({ kind: "apps", text: `New app installed: ${p.l}` + madeFrom(p) });
         }
         d.packages = pk;
         dirty = true;
@@ -2576,7 +2579,9 @@ async function agentApi(request, env, url, ctx) {
     if (Number(body.dnsBlocklistRev) > (d.dnsBlocklistRev || 0)) {
       // Same mirroring again, for the DNS Hostname Block list -- edited either on the dashboard
       // or directly on the phone's own Administrator panel.
-      config.dnsBlocklist = normalizeDnsBlocklist(body.dnsBlocklistValue);
+      // The phone's list also holds what closed along with something else (a blocked app's servers). Only what the parent put there is kept.
+      const own = new Set(config.dnsBlocklist || []), along = new Set((buildAgentPolicy(config, (d.packages || []).map((p) => p.p), rulesOpts(d)).dnsBlocklist || []).filter((x) => !own.has(x)));
+      config.dnsBlocklist = normalizeDnsBlocklist(body.dnsBlocklistValue).filter((x) => !along.has(x));
       d.config = config;
       d.dnsBlocklistRev = Number(body.dnsBlocklistRev);
       dirty = true;

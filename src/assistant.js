@@ -26,6 +26,20 @@ export function assistantReply(input0, ctx0) {
     const sb = (ctxO.apps || []).find((a) => a && /sbrowser/.test(a.p || ""));
     if (sb) return JSON.parse(JSON.stringify(assistantReply(textO.replace(/\b(?:the )?samsung(?:['’]?s)? (?:internet|browser)(?: (?:browser|app))?\b/gi, "Samsungweb"), { ...ctxO, __sbr: true, apps: ctxO.apps.map((a) => (a === sb ? { ...a, l: "Samsungweb" } : a)) })).replace(/Samsungweb/g, sb.l || "Samsung Internet"));
   }
+  // "What's Instagram's package name?", also with typing mistakes. (It was once taken for a question about the certificate pages.)
+  if (!/\b(?:block|allow|install|remove|delete|uninstall|open|close|hide)\b/i.test(textO)) {
+    const q = textO.toLowerCase().replace(/[’']/g, "").replace(/[^a-z0-9. ]+/g, " "), ask = /\b(?:pa[ck]{1,3}a?ge?s?|pacakge|bundle|app(?:lication)?) ?(?:names?|ids?)\b/.exec(q);
+    if (ask && !/^app/.test(ask[0]) || ask && /\bids?\b/.test(ask[0])) {
+      const rest = (q.slice(0, ask.index) + " " + q.slice(ask.index + ask[0].length)).replace(/\b(?:whats?|which|is|are|the|of|for|tell|show|give|find|get|me|app|apps|please|on|this|his|her|phone|device|a|an|does|have|has|do|you|know|can|i|need|want)\b/g, " ").replace(/\s+/g, " ").trim();
+      const far = (a, b) => { let r = Array.from({ length: b.length + 1 }, (_, i) => i); for (let i = 1; i <= a.length; i++) { const n = [i]; for (let j = 1; j <= b.length; j++) n[j] = Math.min(r[j] + 1, n[j - 1] + 1, r[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1)); r = n; } return r[b.length]; };
+      const all = (ctxO.apps || []).filter((a) => a && a.p && a.l).map((a) => [a, String(a.l).toLowerCase().replace(/[^a-z0-9. ]+/g, " ").trim()]);
+      let hit = rest.length > 1 ? all.filter((x) => x[1] === rest || x[1] === rest.replace(/s$/, "")) : [];
+      if (!hit.length && rest.length > 2) hit = all.filter((x) => x[1].split(" ").includes(rest) || x[1].includes(rest));
+      if (!hit.length && rest.length > 4) { const l = all.map((x) => [x[0], Math.min(far(rest, x[1]), far(rest.replace(/s$/, ""), x[1]))]).sort((a, b) => a[1] - b[1]), m = l.length ? l[0][1] : 9; if (m <= (rest.length > 7 ? 2 : 1)) hit = l.filter((x) => x[1] === m); }
+      if (hit.length) return { say: hit.slice(0, 8).map((x) => x[0].l + ": " + x[0].p).join("\n"), actions: [] };
+      return { say: rest ? "I can’t find an app called “" + rest + "” on this phone." : "Which app? For example: “what is Instagram’s package name”.", actions: [] };
+    }
+  }
   // "Block the browser and allow 3 min": open for that long from now, and closed after.
   {
     const LEN = "(?:for |only |just |another )*((?:\\d+(?:\\.\\d+)?|an?|one|two|three|five|ten|half an) ?(?:m|mins?|minutes?|hours?|hrs?|h))(?: (?:now|first|more|only|please|from now))*[\\s.!]*$";

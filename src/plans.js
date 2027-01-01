@@ -9,6 +9,7 @@
  * A plan is not a second set of rules: it fills in the ordinary settings. The kinds that are closed are always the ones in blockAppGroups, whoever
  * changed them (the plan page, the Apps page, Abe), and what the parent changed since is worked out by comparing the settings with the plan.
  */
+import { copyOf } from "./copies.js";
 import { APP_GROUPS, BROWSER_PACKAGES, STORE_CATEGORIES, buildAgentPolicy, effectiveYoutubeMode, isProtected, normalizeConfig } from "./policy.js";
 
 /** Every kind of app: [id, name, why one of them is closed]. In the order they are shown. */
@@ -139,6 +140,9 @@ export function kindOf(app) {
   if (p === ANDROID_AUTO) return "builtin"; // the car: it only shows apps that are open on the phone anyway
   const known = kindByName(p);
   if (known) return known;
+  // A rebuilt copy (Instagram from Piko, under any name) is the kind of app it was made from: by what it is called, and by what is inside it.
+  const made = copyOf(a) || null, orig = made ? made.ids[0] : a.o && !a.k && !a.s ? [...named.keys()].find((x) => x === a.o || a.o.startsWith(x + ".")) : "";
+  if (orig) return kindByName(orig);
   if (a.w && !a.s && !/youtube/i.test(p)) return "browsers"; // it opens any website: a browser, whatever it calls itself
   if (isGambling(p, l, play)) return "gambling";
   if (/youtube.*music/i.test(p)) return "music"; // patched ones have a name of their own
