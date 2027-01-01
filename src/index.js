@@ -1,7 +1,7 @@
 import { pushIn, pushPhone } from "./web-push-in.js";
 import { abeLookup, abeFetch } from "./abe-web.js";
 import { ABE_LEXICON } from "./abe-lexicon.js";
-import { groupAtNight, groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
+import { groupAtNight, openInPause, groupOf, groupUntil, FILE_ID, rememberBack, timeConflicts, VIDEO_KINDS, closedVideoKinds, applyMergePatch, applySettingPlans, cleanStartConfig, normalizeFrpAccounts, endSitesEarly, MESSAGE_WORD_GROUPS, effectiveFilter, placesAt, messageWordList, matchMessageWord, buildAgentPolicy, isProtected, normalizeConfig, normalizeDnsAllowlist, normalizeDnsBlocklist, normalizeOverrides, normalizePerAppDnsAllowlist, normalizeSites, normalizeWholeAppBlocklist, normalizeBlockedScreens, effectiveYoutubeMode, youtubeChannelHandle, youtubeVideoId, APP_GROUPS, USER_MENU, RESTRICTIONS, RESTRICTION_BY_KEY, summarizeConfigChange } from "./policy.js";
 import { handleInternal, serversFor, noteBackupUse, serverInfo, viaOf } from "./replicate.js";
 import { loginPage, dashboardPage, dashboardShell, dashboardPiece, dashboardTag } from "./ui.js";
 import { answerPush, answerRequest, askOf, pushPerson, quickAnswer } from "./push-answer.js";
@@ -1514,6 +1514,7 @@ async function adminApiInner(request, env, url, session) {
       const { cfg: before } = await configOf(env, d);
       // Only what was changed on the dashboard's page, applied on top of the newest settings (see applyMergePatch).
       const next = rememberBack(before, normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body));
+      openInPause(before, next);
       const lim = limitsOf(session);
       if (lim) {
         const denied = deniedConfigKeys(before, next, lim);
@@ -1877,6 +1878,9 @@ async function adminApiInner(request, env, url, session) {
       const answer = url.searchParams.get("answer");
       const req = (d.appRequests || []).find((r) => r.key === reqKey);
       if (req && (answer === "yes" || answer === "no")) noteAnswer(d, req.kind === "store" && !req.pkg ? "the Play Store" : req.kind === "store" && req.update ? "updating " + (req.label || req.pkg) : req.kind === "store" ? "the Play Store" : req.kind === "time" ? "more screen time" : req.label || req.pkg, answer === "yes", Date.now(), appSpan(d.config, req, Number(url.searchParams.get("minutes"))));
+      // Yes with no time to an app that is only paused: the pause is over.
+      const held = answer === "yes" && req && req.kind === "app" && !req.group && ((d.config || {}).appPauses || {})[req.pkg];
+      if (held && held.until > Date.now() && !(held.open > Date.now())) { const { [req.pkg]: gone, ...left } = d.config.appPauses; d.config = { ...d.config, appPauses: left }; stampConfig(env, d, true); }
       d.appRequests = (d.appRequests || []).filter((r) => r.key !== reqKey);
       await putJSON(env, key, d);
       return json({ ok: true });
@@ -2867,7 +2871,9 @@ async function agentApi(request, env, url, ctx) {
         }
         if (!kind) continue;
         const reqKey = kind === "app" ? "app:" + r.pkg : kind === "store" && PKG_RE.test(r.pkg || "") ? "store:" + r.pkg : kind;
-        const mins = askedMinutes(r), note = askedNote(r), why = note ? { note } : {};
+        const own = kind === "app" ? ((config || {}).appPauses || {})[r.pkg] : null, held = own && own.until > now && !(own.open > now) ? own : null;
+        if (held && held.given) continue; // they had their minutes in this pause
+        const mins = held && held.ask ? Math.min(askedMinutes(r) || held.ask, held.ask) : askedMinutes(r), note = askedNote(r), why = note ? { note } : {};
         if (keys.has(reqKey)) {
           // Asked again: for another length of time, or with a reason. It takes the place of the first one (the same one sent twice changes nothing).
           const at = existing.findIndex((x) => x.key === reqKey);
@@ -3099,7 +3105,7 @@ function noteAnswer(d, what, ok, now, span) {
 
 /** Does this app open right now by these settings? (Time used up is something else: only the phone knows that.) */
 function appOpenNow(p, pkg, now, tz) {
-  if (p.hide.includes(pkg) || p.crashApps.includes(pkg) || (p.pending || []).includes(pkg)) return false;
+  if (p.hide.includes(pkg) || p.crashApps.includes(pkg) || (p.pending || []).includes(pkg) || (((p.appPauses || {})[pkg] || {}).until || 0) > now) return false;
   const s = p.schedules[pkg];
   if (!s) return true;
   const t = new Date(now + (Number(tz) || 0) * 60000), m = t.getUTCHours() * 60 + t.getUTCMinutes(), at = (x) => Number(x.slice(0, 2)) * 60 + Number(x.slice(3, 5)), f = at(s.from), e = at(s.to), on = (d) => !(s.days || []).length || s.days.includes((d + 7) % 7);
@@ -3140,7 +3146,10 @@ function siteSpan(config, address) {
 /** The same for an app, the Play Store or more screen time (their minutes come with the answer). */
 function appSpan(config, req, minutes) {
   if (minutes > 0 && minutes <= 60 * 24 * 366) return { minutes: Math.round(minutes) };
-  const a = req.kind === "app" && ((config || {}).apps || {})[req.pkg];
+  const a = req.kind === "app" && ((config || {}).apps || {})[req.pkg], pause = req.kind === "app" && ((config || {}).appPauses || {})[req.pkg];
+  if (pause && pause.open > Date.now()) return { until: pause.open };
+  if (pause && pause.until > Date.now()) return { always: true }; // the pause is taken off
+  if (req.kind === "app" && !a) return null;
   return a && a.mode === "allow" ? (a.until ? { until: a.until } : { always: true }) : null;
 }
 

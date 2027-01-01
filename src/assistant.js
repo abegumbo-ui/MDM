@@ -29,6 +29,24 @@ export function assistantReply(input0, ctx0) {
   // "Block the browser and allow 3 min": open for that long from now, and closed after.
   {
     const LEN = "(?:for |only |just |another )*((?:\\d+(?:\\.\\d+)?|an?|one|two|three|five|ten|half an) ?(?:m|mins?|minutes?|hours?|hrs?|h))(?: (?:now|first|more|only|please|from now))*[\\s.!]*$";
+    // "… for 15 minutes now": the word after it must not cost the 15 minutes (it was then blocked with no end).
+    textO = textO.replace(/\b(for (?:the next )?(?:\d+(?:\.\d+)?|an?|one|two|three|five|ten|fifteen|twenty|thirty|half an) ?(?:m|mins?|minutes?|hours?|hrs?|h))(?:,? (?:(?:starting |beginning )?(?:right now|now|immediately)|from now|please|pls|thanks|thank you))+(?= *(?:$|[.,!]|(?:and|but|then)\b))/gi, "$1");
+    // "Block Chrome for 15 minutes and allow him to request up to five more minutes".
+    const W = { one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, seven: 7, eight: 8, nine: 9, ten: 10, fifteen: 15, twenty: 20, thirty: 30, forty: 40, "forty five": 45, a: 1, an: 1, "half an": 0.5 };
+    const q = ctxO.__askMore ? null : /^(.*?)[\s,.]*(?:(?:and|but|then|also) )*(?:(?:allow|let|permit) (?:him|her|them) (?:to )?|(?:he|she|they)(?: can|'s allowed to| is allowed to| are allowed to| may| could) )(?:only |still |also )?(?:request|ask)(?: me| for| to have)* (?:(?:up to|at most|a? ?max(?:imum)?(?: of)?|only|just|another) )*(\d{1,3}|forty five|one|two|three|four|five|six|seven|eight|nine|ten|fifteen|twenty|thirty|forty|half an|an?)(?: (?:more|extra|additional|other))? ?(m|mins?|minutes?|hours?|hrs?|h)?(?: (?:more|extra|longer))?(?: for (?:\d+|[a-z]+) (?:mins?|minutes?|hours?))?[\s.!]*$/i.exec(textO);
+    if (q && (q[3] || /\bmore\b/i.test(textO))) {
+      const n = Math.round((Number(q[2]) || W[q[2].toLowerCase()]) * (/^h/i.test(q[3] || "") ? 60 : 1)), ps = ((ctxO.config || {}).appPauses) || {}, t0 = ctxO.last && ctxO.last.target, more = n === 60 ? "1 more hour" : n + " more minutes";
+      const mean = "Meanwhile he can ask for up to " + more + ". You say yes or no, and after that it closes again until the time is over.";
+      if (n >= 1 && n <= 1440 && !q[1].trim()) { // about what is closed for a while right now
+        const on = Object.keys(ps).filter((p) => ps[p].until > nowO), mine = t0 && on.includes(t0.pkg) ? [t0.pkg] : on;
+        if (mine.length) return { say: mine.map((p) => ((ctxO.apps || []).find((a) => a.p === p) || {}).l || p).join(" and ") + ": " + mean.charAt(0).toLowerCase() + mean.slice(1), actions: [{ type: "config", patch: Object.fromEntries(mine.map((p) => ["appPauses/" + p, { until: ps[p].until, from: ps[p].from, ask: n }])) }], last: ctxO.last };
+      } else if (n >= 1 && n <= 1440 && /^\s*(?:hey |abe |ok |so |please |now )*(?:block|close|shut|lock|pause|stop|allow|open|give)\b/i.test(q[1])) {
+        const r = assistantReply(q[1].replace(/^\s*(?:so|ok) /i, ""), { ...ctxO, __askMore: true }), acts = r.actions || [];
+        const shut = acts.filter((a) => a.type === "config" && Object.keys(a.patch).length && Object.keys(a.patch).every((k) => k.startsWith("appPauses/") && a.patch[k]));
+        if (shut.length && shut.length === acts.length) { for (const a of shut) for (const k of Object.keys(a.patch)) a.patch[k] = { ...a.patch[k], ask: n }; return { ...r, say: r.say + "\n" + mean }; }
+        if (acts.length && acts.every((a) => a.type === "app" && a.mode === "allow" && a.until)) return { ...r, say: r.say + "\nWhen the time is up he can ask for more. You choose how long when you say yes." };
+      }
+    }
     const m = new RegExp("^\\s*(?:please )?(?:block|close|shut|lock) (.+?),? (?:and|but|then)(?: then)? (?:allow|give|let|open|leave|keep)(?: (?:him|her|them|it|me|use|have|open|on|on it))* " + LEN, "i").exec(textO);
     if (m && !/\d|\b(?:phone|screen|device|internet|wi-?fi|data|everything|when|after|before|until|till|if|and|every|from|site|website)\b|\.[a-z]{2,}/i.test(m[1])) textO = "allow " + m[1] + " for " + m[2];
     // Right after an app was talked about: "allow 3 min".

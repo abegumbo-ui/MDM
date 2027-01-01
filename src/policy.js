@@ -1228,13 +1228,37 @@ export function cleanStartConfig() {
 
 const inspectionOff = (c) => c.tlsInspectionOff === true && (Number(c.inspectionV) >= 2 || c.networkFilterOff === true);
 
-/** At most a day long (longer is a block or a schedule), and only the ones still going. */
+/**
+ * "Yes, for 5 minutes" to an app that is only paused: it opens for that long inside the pause. Without this the yes did nothing while the pause went on, and
+ * closed the app for good when the minutes were over. Every way of saying yes ends here (a button, a notification, Abe).
+ */
+export function openInPause(before, next, now = Date.now()) {
+  for (const [p, x] of Object.entries(next.appPauses || {})) {
+    const a = (next.apps || {})[p], was = (before.apps || {})[p];
+    if (!(x.until > now) || !a || a.mode !== "allow" || !(a.until > now) || (was && was.until === a.until)) continue;
+    const shut = was && (was.mode !== "allow" || was.until);
+    if (!shut) { next.apps = { ...next.apps }; if (was) next.apps[p] = was; else delete next.apps[p]; }
+    next.appPauses = { ...next.appPauses };
+    if (shut || a.until >= x.until) delete next.appPauses[p];
+    else next.appPauses[p] = { until: x.until, from: x.from, open: a.until, given: true };
+  }
+  return next;
+}
+
+/**
+ * At most a day long (longer is a block or a schedule), and only the ones still going. ask: they may ask for up to that many minutes meanwhile.
+ * open: the parent said yes, it is open until then and closed again after. given: that was it, no more asking in this pause.
+ */
 export function normalizeAppPauses(v, now = Date.now()) {
   const out = {};
   for (const [p, x] of Object.entries(v && typeof v === "object" && !Array.isArray(v) ? v : {}).slice(0, 100)) {
     const until = Math.floor(Number(x && x.until)), from = Math.floor(Number(x && x.from));
     if (!PKG_NAME.test(p) || !(until > now) || until > now + 86400e3) continue;
     out[p] = { until, from: from > 0 && from < until ? from : now };
+    const ask = Math.round(Number(x.ask)), open = Math.floor(Number(x.open));
+    if (ask >= 1 && ask <= 1440 && x.given !== true) out[p].ask = ask;
+    if (open > out[p].from && open < until) out[p].open = open;
+    if (x.given === true) out[p].given = true;
   }
   return out;
 }
@@ -1968,6 +1992,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   if (night) for (const pkg of reportedPackages) {
     if ((night.kinds.includes(kinds[pkg]) || (kinds[pkg] === "gambling" && night.kinds.includes("games"))) && !grouped.has(pkg) && !appsUntil[pkg] && !isProtected(pkg) && !schedules[pkg] && !hide.has(pkg) && !crash.has(pkg) && !(night.stay || []).includes(pkg)) schedules[pkg] = { days: [0, 1, 2, 3, 4, 5, 6], from: night.to, to: night.from };
   }
+  // Paused for a while: what they may ask for meanwhile. Once the parent said yes it is open until then, as hours of its own: the phone closes it again
+  // by itself, also with no internet, and after the pause it is open as before.
+  const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p)), pausedNow = {};
+  for (const [p, x] of pauses) {
+    if (!(x.open > now)) { pausedNow[p] = { until: x.until, from: x.from }; if (x.ask) askMinutes[p] = x.ask; if (x.given) noAskApps.push(p); continue; }
+    const clock = (t) => { const m = (((Math.ceil(t / 60000) + Number(opts.tz)) % 1440) + 1440) % 1440; return String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0"); };
+    if (Number.isFinite(opts.tz) && !schedules[p] && !appsUntil[p] && !hide.has(p) && !crash.has(p) && clock(x.until) !== clock(x.open)) schedules[p] = { days: EVERY, from: clock(x.until), to: clock(x.open) };
+  }
   // With approval mode on, the phone also gets the approved baseline so it can hold a new app
   // right away, even when it has no connection to the dashboard.
   // homeScreen: the agent becomes the home screen; only `allowed` apps can be opened. A "soft"
@@ -2001,8 +2033,7 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   out.youtubeReal = cfg.youtubeReal && cfg.youtubeDns === "off"; // the parent's own Restricted Mode comes first
   if (appsBack.length) out.appsBack = appsBack;
   out.pageLook = !cfg.pageLookOff;
-  const pauses = Object.entries(cfg.appPauses || {}).filter(([p, x]) => x.until > now && !isProtected(p));
-  if (pauses.length) out.appPauses = Object.fromEntries(pauses);
+  if (Object.keys(pausedNow).length) out.appPauses = pausedNow;
   if (cfg.keepPlace && !(cfg.phonePlan && cfg.phonePlan.look === "hide")) out.keepPlace = true;
   out.assistKey = cfg.assistKey;
   out.clearSystemNotes = cfg.clearSystemNotes;
@@ -2318,7 +2349,8 @@ export function summarizeConfigChange(before, after) {
   if ((before.assistKey || "") !== (after.assistKey || "")) lines.push("Assistant button: " + ({ gemini: "only Gemini", off: "off" }[after.assistKey] || "the phone's own assistant"));
   if (!!before.tlsInspection !== !!after.tlsInspection) lines.push("Browser inspection: " + (after.tlsInspection ? "on" : "off"));
   for (const [k, app] of [["mapsNoPictures", "Google Maps"], ["wazeNoPictures", "Waze"]]) if (!!before[k] !== !!after[k]) lines.push("Pictures in " + app + ": " + (after[k] ? "hidden" : "shown"));
-  for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes");
+  for (const [p, x] of Object.entries(after.appPauses || {})) if (((before.appPauses || {})[p] || {}).until !== x.until) lines.push("Paused " + (((after.apps || {})[p] || {}).label || p) + " for " + Math.round((x.until - x.from) / 60000) + " minutes" + (x.ask ? ", they can ask for " + x.ask + " more" : ""));
+    else if (x.open && ((before.appPauses || {})[p] || {}).open !== x.open) lines.push((((after.apps || {})[p] || {}).label || p) + ": open for a few minutes during its pause");
   if (!!before.youtubeReal !== !!after.youtubeReal) lines.push("YouTube filter of the Wi-Fi: " + (after.youtubeReal ? "ignored" : "followed"));
   if (!!before.keepPlace !== !!after.keepPlace) lines.push("Blocked apps keep their place on the home screen: " + (after.keepPlace ? "on" : "off"));
   if (!!before.pageLookOff !== !!after.pageLookOff) lines.push("New adult sites found by their own words: " + (after.pageLookOff ? "off" : "on"));
