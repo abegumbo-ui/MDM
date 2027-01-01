@@ -44,6 +44,29 @@ final class AppTells {
 
     static void changed(String pkg) {
         VPN.remove(pkg);
+        MADE.remove(pkg);
+    }
+
+    private static final Map<String, String> MADE = new ConcurrentHashMap<>();
+
+    /**
+     * What an app was made from: how most of its own screens are called inside ("com.instagram.modal"). Somebody who rebuilds an app gives it
+     * another name and another id, but these stay. The dashboard knows from it that "Chat Helper" is Instagram. "" when it says nothing.
+     */
+    static String madeFrom(Context c, String pkg) {
+        String known = MADE.get(pkg);
+        if (known != null) return known;
+        String out = "";
+        try {
+            PackageInfo i = c.getPackageManager().getPackageInfo(pkg, PackageManager.GET_ACTIVITIES | PackageManager.MATCH_UNINSTALLED_PACKAGES | PackageManager.MATCH_DISABLED_COMPONENTS);
+            java.util.List<String> names = new java.util.ArrayList<>();
+            if (i.activities != null) for (android.content.pm.ActivityInfo a : i.activities) names.add(a.targetActivity != null ? a.targetActivity : a.name);
+            out = com.familymdm.agent.sitepolicy.MadeFrom.of(names);
+        } catch (Exception e) {
+            return ""; // asked again next time
+        }
+        MADE.put(pkg, out);
+        return out;
     }
 
     /** Android only lets an app be a VPN when it declares this service, whatever the app calls itself. Works for a hidden app too. */
