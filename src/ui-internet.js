@@ -392,8 +392,8 @@ function hoursText(s){if(!s||!s.days)return '';const d=s.days.slice().sort().joi
 const ANDROID_AUTO='com.google.android.projection.gearhead';
 /** The switch on every app's page. On: the app goes around the filter (Android calls that split tunneling), the rest of the phone stays in it. */
 function splitRow(dv,a,save){
- const c=dv.config,name=a.l||a.p,on=a.sys&&a.p!==ANDROID_AUTO?(c.filterSkipApps||[]).indexOf(a.p)>=0:!appFiltered(c,a.p),browser=isBrowserPkg(a.p)||a.kind==='browsers',held=(c.networkBlocklist||{})[a.p]||(c.appInternet||{})[a.p];
- return simpleSwitch('Split tunneling',a.p===ANDROID_AUTO?'On: it reaches the car without the filter in between. Off: it may say “Turn off VPN”.':held?'Waits: this app has an internet rule of its own, and that needs the filter.':browser?'On: this browser is NOT filtered. Keep it off.':'On: this app goes around the filter. Off: the filter checks it.',on,function(v){
+ const c=dv.config,name=a.l||a.p,on=a.sys&&a.p!==ANDROID_AUTO?(c.filterSkipApps||[]).indexOf(a.p)>=0:!appFiltered(c,a.p),browser=isBrowserPkg(a.p)||a.kind==='browsers',held=(c.networkBlocklist||{})[a.p]||(c.appInternet||{})[a.p]||(c.dataLimits||{})[a.p]||(c.appSiteBlocks||{})[a.p]||c.waTextOnly&&/^com\.whatsapp/.test(a.p);
+ return simpleSwitch('Split tunneling',a.p===ANDROID_AUTO?'On: it reaches the car without the filter in between. Off: it may say “Turn off VPN”.':held?'Waits: this app has a rule of its own (internet, data or websites), and that needs the filter.':browser?'On: this browser is NOT filtered. Keep it off.':'On: this app goes around the filter. Off: the filter checks it.',on,function(v){
   if(v&&browser&&!confirm('Split tunneling lets '+name+' open every website, also the bad ones. Turn it on anyway?')){render();return}
   const s=new Set(c.filterSkipApps||[]),f=new Set(c.filterOnlyApps||[]);s.delete(a.p);f.delete(a.p);if(v)s.add(a.p);else f.add(a.p);
   c.filterSkipApps=[...s];c.filterOnlyApps=[...f];save(name+(v?': split tunneling is on. It goes around the filter.':': split tunneling is off. The filter checks it.'))})}

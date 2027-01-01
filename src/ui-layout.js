@@ -107,6 +107,7 @@ function groupPage(d,sec,made){
   b.onclick=function(){subs[sec]=s[0];saveSubs();render()};pills.append(b)}
  box.append(pills);
  if(PAGE_HELP[key])box.append(h('div',{class:'mute small pagehelp'},PAGE_HELP[key]));
+ misfitLines(box,d,function(g,s){return g===sec&&s===cur});
  const page=h('section');
  if(made&&made[key])page.append(made[key]);else if(PAGES[key])PAGES[key](page,d);
  box.append(page);return box}
@@ -171,7 +172,7 @@ function renderPhoneCodes(m,dv){
     h('div',{class:'mute small'},(c.type==='freebrowse'?'Opens one blocked website for '+c.minutes+' minutes: typed in "I have a code" on the blocked page.':'Type on this phone: '+(c.type==='install'?'Install an app.':'Remove LockGuard.'))+' Made '+ago(c.at)+'. It works for one hour from then, one time.'))};
   const genCode=async function(type,minutes){
    const r=await call('POST','/api/codes',{type:type,deviceId:dv.id,minutes:minutes});
-   const c={type:type,code:r.code,minutes:r.minutes,at:Date.now()};rememberCode(dv.id,c);paintCode(c)};
+   const c={type:type,code:r.code,minutes:r.minutes,at:Date.now()};rememberCode(dv.id,c);paintCode(c);if(r.also){snack(r.also);load()}};
   paintCode(codeMemo[dv.id]);
   codeBox.append(h('div',{class:'row',style:'margin-top:8px'},
    btn('Install code','',function(){genCode('install')}),

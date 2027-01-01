@@ -213,6 +213,7 @@ function topicPage(m,d,sec,made){
  else topicHead(col,d.name,G.subs.find(function(x){return x[0]===sub})[1],function(){openSimple('')});
  if(!t&&same.length){for(const c of same.map(function(x){return x[0]}).filter(function(c,i,a){return a.indexOf(c)===i}))topicRows(page,d,c,same)}
  else if(t&&t[7])t[7](page,d);else if(made&&made[key])page.append(made[key]);else PAGES[key](page,d);
+ misfitLines(col,d,function(g,s){return g===sec&&s===sub});
  // The page's name is said once.
  const first=page.querySelector('h2');if(t&&first&&first.textContent.trim()===t[3]&&first.parentNode.children.length>1)first.remove();
  if(t&&FOLDS[topicId(t)])foldIn(page,topicId(t),FOLDS[topicId(t)].map(function(x){return [x[0],x[1],catOf(t[0])[3]]}));

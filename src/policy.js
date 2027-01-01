@@ -1049,7 +1049,7 @@ export const USER_MENU = {
   updates: "Check for app updates",
   help: "I need help (sends the phone's location; off unless you switch it on)",
   checkin: "Check in (tells you where they are, not an emergency)",
-  codes: "Codes: the \"I have a code\" and master code buttons (off unless you switch it on)",
+  codes: "Codes: the \"I have a code\" buttons (they come on by themselves when you make a code)",
 };
 
 /** {on, level, days: [0..6] (0 = Sunday), from: "HH:MM", to: "HH:MM"}; "to" before "from" runs past midnight. */
@@ -2141,6 +2141,14 @@ export function buildAgentPolicy(config, reportedPackages = [], opts = {}) {
   if (cfg.storeControl !== "open") out.storeControl = cfg.storeControl;
   if (cfg.safesearch) out.safesearch = true;
   if (cfg.waTextOnly) out.dnsBlocklist = [...new Set([...(out.dnsBlocklist || []), ...WA_MEDIA_HOSTS])];
+  // A rule about one app has to reach that app: most apps go around the filter, and only one with something closed inside it is kept in. Before this,
+  // "text and calls only" did nothing for WhatsApp, and a player from the store still reached YouTube. What the parent sent around by hand stays out.
+  const inside = (p, hosts) => { out.appSiteBlocks = { ...out.appSiteBlocks, [p]: [...new Set([...((out.appSiteBlocks || {})[p] || []), ...hosts])] }; };
+  if (cfg.waTextOnly) for (const p of ["com.whatsapp", "com.whatsapp.w4b"]) inside(p, WA_MEDIA_HOSTS);
+  if (out.ytOnly) for (const p of reportedPackages) {
+    if (!["video", "music", ""].includes(kinds[p] || "") || (opts.system || []).includes(p) || isProtected(p) || chosen.includes(p) || out.ytOnly.includes(p) || hide.has(p) || isBrowserPackage(p)) continue;
+    inside(p, ["youtube.com", "youtu.be", "youtube-nocookie.com", "googlevideo.com", "youtubei.googleapis.com"]);
+  }
   out.messageAlerts = cfg.messageAlerts;
   out.blockedParts = cfg.blockedParts;
   out.messageWords = cfg.messageAlerts ? messageWordList(cfg) : [];
