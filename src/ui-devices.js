@@ -411,7 +411,8 @@ function renderDeviceDetail(m,d){
   lk.append(alBox);
  } else if(lockSub==='admincode'){
   const mc=h('div',{class:'card'},h('h2',null,'Administrator code (master code)'),
-   h('div',{class:'mute'},'Opens the Parent screens on the phone, even with no internet. Keep it to yourself.'));
+   h('div',{class:'mute'},'Typed on the phone, in LockGuard under Parent. It opens this dashboard there, also with no internet. Keep it to yourself.'),
+   simpleSwitch('Show the Parent tab on this phone',d.config.phoneDashboard?'On: the code works.':d.masterSet?'Off: your code opens nothing on the phone, because there is nowhere to type it.':'Off: there is nowhere to type a code. Setting one switches this on.',!!d.config.phoneDashboard,async function(on){d.config.phoneDashboard=on;try{await saveConfigFor(d,on?'The Parent tab appears on the phone '+pickup()+'.':'The Parent tab goes off the phone '+pickup()+'. The code opens nothing until it is back.')}catch(e){snack(e.message,1)}render()}));
   mc.append(shownCodeRow(d.masterSet,d.masterCode));
   const code=h('input',{type:'password',placeholder:'New administrator code (6+ characters, letters/numbers/symbols)',style:'width:100%;margin-top:8px'});
   mc.append(code,h('div',{class:'row',style:'margin-top:8px'},
@@ -421,8 +422,8 @@ function renderDeviceDetail(m,d){
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(v),'PBKDF2',false,['deriveBits']);
     const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:state.masterIterations},key,256));
     const hex=function(a){return [...a].map(function(b){return b.toString(16).padStart(2,'0')}).join('')};
-    await call('PUT','/api/devices/'+d.id+'/master',{salt:hex(salt),hash:hex(bits),code:v});code.value='';d.masterSet=true;d.masterCode=v;snack('Administrator code saved. The phone receives it at its next check-in.');render()}),
-   d.masterSet?btn('Remove','outline',async function(){if(!confirm('Remove this phone\'s administrator code? Its on-phone admin panel stops working.'))return;await call('DELETE','/api/devices/'+d.id+'/master');d.masterSet=false;snack('Administrator code removed.');render()}):null));
+    const r=await call('PUT','/api/devices/'+d.id+'/master',{salt:hex(salt),hash:hex(bits),code:v});code.value='';d.masterSet=true;d.masterCode=v;snack('Administrator code saved. '+(r.also||'The phone receives it at its next check-in.'));await load()}),
+   d.masterSet?btn('Remove','outline',async function(){if(!confirm('Remove this phone\'s administrator code? Its on-phone admin panel stops working.'))return;await call('DELETE','/api/devices/'+d.id+'/master');d.masterSet=false;snack('Administrator code removed.');await load()}):null));
   lk.append(mc);
   // The user's code: not the administrator. Opens only what is allowed below, for a while, never adult sites.
   const uc=h('div',{class:'card'},h('h2',null,'User code (opens things for a while)'),
@@ -436,8 +437,8 @@ function renderDeviceDetail(m,d){
     const key=await crypto.subtle.importKey('raw',new TextEncoder().encode(v),'PBKDF2',false,['deriveBits']);
     const bits=new Uint8Array(await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:salt,iterations:state.masterIterations},key,256));
     const hex=function(a){return [...a].map(function(b){return b.toString(16).padStart(2,'0')}).join('')};
-    await call('PUT','/api/devices/'+d.id+'/unlock-code',{salt:hex(salt),hash:hex(bits),code:v});ucode.value='';d.unlockCodeSet=true;d.unlockCodeShown=v;snack('User code saved. The phone receives it at its next check-in.');render()}),
-   d.unlockCodeSet?btn('Remove','outline',async function(){if(!confirm('Remove the user code? It stops working on the phone.'))return;await call('DELETE','/api/devices/'+d.id+'/unlock-code');d.unlockCodeSet=false;snack('User code removed.');render()}):null));
+    const r=await call('PUT','/api/devices/'+d.id+'/unlock-code',{salt:hex(salt),hash:hex(bits),code:v});ucode.value='';d.unlockCodeSet=true;d.unlockCodeShown=v;snack('User code saved. '+(r.also||'The phone receives it at its next check-in.'));await load()}),
+   d.unlockCodeSet?btn('Remove','outline',async function(){if(!confirm('Remove the user code? It stops working on the phone.'))return;await call('DELETE','/api/devices/'+d.id+'/unlock-code');d.unlockCodeSet=false;snack('User code removed.');await load()}):null));
   const ur=Object.assign({sites:true,apps:true,store:true,maxMinutes:60,lockedKinds:['gambling','drugs','scams']},d.config.unlockCodeRules||{});
   const saveRules=async function(msg){d.config.unlockCodeRules=ur;try{await saveConfigFor(d,msg+' Applies '+pickup()+'.')}catch(e){snack(e.message,1)}render()};
   const ruleRow=function(key,title,help){return h('div',{class:'setting'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},title),h('div',{class:'mute'},help)),

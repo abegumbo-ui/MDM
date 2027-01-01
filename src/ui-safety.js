@@ -39,7 +39,14 @@ function healthProblems(d){
  if(i.screenLock===false)add('warn','The phone has no screen lock, so anyone who picks it up can use it.','Locks and codes → Locks → Set PIN.');
  if(i.pinControl===false&&i.screenLock!==false&&i.deviceOwner)add('warn','PIN control is not on, so Set PIN and Remove screen lock from here will not work yet.','Open this phone\'s Locks and codes → Locks and press "Turn on PIN control": a prompt appears on the phone and its current lock is entered once.');
  if(i.filterRunning===undefined&&i.deviceOwner)add('warn','This phone has an older LockGuard that does not report everything the health check looks at.','Tap Update now.','update');
+ for(const x of d.misfits||[])if(!x.soft)out.push({level:'warn',what:x.what,fix:x.why,act:'mis',mis:x});
  return out}
+/* ---------- settings that do nothing, or work against each other (fits.js finds them) ---------- */
+/** One press puts it right; without one, the words say what to do. */
+function misfitFix(d,x){return x.fix?btn(x.fix.label,'tonal',async function(){putPatch(d.config,JSON.parse(JSON.stringify(x.fix.patch)));try{await saveConfigFor(d,'Done.')}catch(e){snack(e.message,1)}render()}):null}
+/** On the page of the setting itself, on top. where: (group, tab) => is it about this page? */
+function misfitLines(box,d,where){
+ for(const x of d.misfits||[])if((x.at||[]).some(function(a){return where(a[0],a[1],x)}))box.append(h('div',{class:'card warnline noindex misfit'},h('div',{style:'font-weight:500'},x.what),h('div',{class:'mute'},x.why),x.fix?h('div',{class:'row',style:'margin-top:10px;justify-content:flex-start'},misfitFix(d,x)):null))}
 /** "What's on for this phone": every rule in force, one plain line each, each opening its own tab. */
 function whatsOnRows(d){
  const c=d.config||{},st=c.screenTime||{},now=Date.now(),rows=[];
@@ -178,9 +185,12 @@ function renderHealth(m,d){
  const card=h('div',{class:'card'},h('h2',null,'Health check'),h('div',{class:'mute'},'Everything that has to work on the phone for your settings to work. Anything red needs fixing; it says how.'));
  if(!p.length)card.append(signLine('✅','Everything is working.'));
  for(const x of p)card.append(h('div',{class:'setting',style:'align-items:flex-start'},stIcon(x.level==='bad'?'🔴':'🟡'),
-  h('div',{class:'grow'},h('div',{style:'font-weight:500'},x.what),h('div',{class:'mute small'},x.fix)),
+  h('div',{class:'grow'},h('div',{style:'font-weight:500'},x.what),h('div',{class:'mute small'},x.fix),x.mis&&x.mis.fix?h('div',{class:'row',style:'margin-top:8px;justify-content:flex-start'},misfitFix(d,x.mis)):null),
   x.act==='update'&&can('device')&&!d.isBrowser?btn('Update now','',function(){updateNow(d)}):null,
   x.act==='fix'&&can('apps')&&!d.isBrowser&&!d.isWindows?btn('Fix now','',function(){fixSelf(d)}):null));
+ const quiet=(d.misfits||[]).filter(function(x){return x.soft});
+ if(quiet.length){card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Set, but doing nothing now'));
+  for(const x of quiet)card.append(h('div',{class:'setting',style:'align-items:flex-start'},h('div',{class:'grow'},h('div',null,x.what),h('div',{class:'mute small'},x.why),x.fix?h('div',{class:'row',style:'margin-top:8px;justify-content:flex-start'},misfitFix(d,x)):null)))}
  const i=d.info||{},okRow=function(on,label){if(on)card.append(signLine('✅',label))};
  card.append(h('div',{style:'margin-top:12px;font-weight:500'},'Working'));
  okRow(isOnline(d),'Connected (checked in '+ago(d.lastSeen)+')');okRow(i.deviceOwner,'LockGuard is in full control');okRow(i.filterRunning,'Website filter running');

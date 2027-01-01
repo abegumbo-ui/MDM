@@ -217,7 +217,7 @@ function renderSimple(m,d){
  if(simplePage.indexOf('c:')===0&&catOf(simplePage.slice(2))){catPage(col,d,simplePage.slice(2));return}
  if(simplePage==='ask'){col.append(back(),h('h1',{class:'ptitle',style:'margin-bottom:14px'},'Requests'));renderAppRequests(col,d);siteRequestsCard(col,d);if(!simpleAsks(d).length)col.append(h('div',{class:'mute'},'Nothing is waiting for you.'));return}
  const page=SIMPLE_ROWS.find(function(r){return r[0]===simplePage});
- if(page&&can(page[3])){{const C=catOf(page[0]);col.append(back(),h('div',{class:'topichead'},colorIcon(C[1],C[3]),h('h1',{class:'ptitle'},page[2])))}col.append(h('div',{class:'mute',style:'margin:2px 0 14px'},page[6]));page[5](col,d);return}
+ if(page&&can(page[3])){{const C=catOf(page[0]);col.append(back(),h('div',{class:'topichead'},colorIcon(C[1],C[3]),h('h1',{class:'ptitle'},page[2])))}col.append(h('div',{class:'mute',style:'margin:2px 0 14px'},page[6]));misfitLines(col,d,function(g,s,x){return g===page[3]&&!x.soft&&!(x.id==='inspect'&&page[0]==='pics')});page[5](col,d);return}
  let seen=true;try{seen=!!localStorage.getItem('simpleSeen')||['new','legacy'].indexOf(localStorage.getItem('uiMode2'))<0}catch(e){}
  if(!seen){const done=function(){try{localStorage.setItem('simpleSeen','1')}catch(e){}};
   col.append(h('div',{class:'card'},h('h2',null,'This page is simpler now'),h('div',{class:'mute'},'Everything from before is still here, under All settings.'),

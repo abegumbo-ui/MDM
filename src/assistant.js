@@ -40,10 +40,20 @@ export function assistantReply(input0, ctx0) {
       if (n >= 1 && n <= 1440 && !q[1].trim()) { // about what is closed for a while right now
         const on = Object.keys(ps).filter((p) => ps[p].until > nowO), mine = t0 && on.includes(t0.pkg) ? [t0.pkg] : on;
         if (mine.length) return { say: mine.map((p) => ((ctxO.apps || []).find((a) => a.p === p) || {}).l || p).join(" and ") + ": " + mean.charAt(0).toLowerCase() + mean.slice(1), actions: [{ type: "config", patch: Object.fromEntries(mine.map((p) => ["appPauses/" + p, { until: ps[p].until, from: ps[p].from, ask: n }])) }], last: ctxO.last };
+        if (!(((ctxO.config || {}).appHours) || []).length) return { say: "No app is closed for a while or at set hours right now, so there is nothing to ask more minutes for. Say both together, like “close Chrome for 15 minutes and let him ask for " + more + "”.", actions: [] };
       } else if (n >= 1 && n <= 1440 && /^\s*(?:hey |abe |ok |so |please |now )*(?:block|close|shut|lock|pause|stop|allow|open|give)\b/i.test(q[1])) {
         const r = assistantReply(q[1].replace(/^\s*(?:so|ok) /i, ""), { ...ctxO, __askMore: true }), acts = r.actions || [];
         const shut = acts.filter((a) => a.type === "config" && Object.keys(a.patch).length && Object.keys(a.patch).every((k) => k.startsWith("appPauses/") && a.patch[k]));
         if (shut.length && shut.length === acts.length) { for (const a of shut) for (const k of Object.keys(a.patch)) a.patch[k] = { ...a.patch[k], ask: n }; return { ...r, say: r.say + "\n" + mean }; }
+        // Set days, or one night: the plan stands, but extra minutes only go with hours that are the same every day (an app group).
+        const set = acts.length && acts.every((a) => a.type === "plan" && a.plan && a.plan.type === "setting" && a.plan.set && a.plan.set.apps) ? [...new Set(acts.flatMap((a) => Object.values(a.plan.set.apps).map((x) => x.label)))] : [];
+        const whole = set.length ? abeGroups(textO, ctxO) : null;
+        if (whole && (whole.actions || []).length) return whole; // the same hours every day: an app group, with the asking in it
+        if (set.length) {
+          const p = acts[0].plan, t = (m) => { m = ((m % 1440) + 1440) % 1440; return (Math.floor(m / 60) % 12 || 12) + ":" + String(m % 60).padStart(2, "0") + (m < 720 ? " AM" : " PM"); }, at = Number(p.at.slice(0, 2)) * 60 + Number(p.at.slice(3));
+          return { ...r, say: r.say + "\nAsking for " + more + " only goes with hours that are the same every day, so that part I left out. They can still ask you to open it.",
+            ask: { question: "Close " + set.join(" and ") + " at those hours every day, with the asking?", optional: true, options: [{ label: "Yes, every day", reply: ((g) => g && { ...g, actions: [{ type: "removePlans", ids: acts.map((a) => a.plan.id) }, ...g.actions] })(abeGroups("close " + set.join(" and ") + " from " + t(at) + " to " + t(at + Math.round(p.seconds / 60)) + " and let him ask for " + n + " more minutes", ctxO)) }, { label: "No, leave it", reply: { say: "OK.", actions: [] } }] } };
+        }
         if (acts.length && acts.every((a) => a.type === "app" && a.mode === "allow" && a.until)) return { ...r, say: r.say + "\nWhen the time is up he can ask for more. You choose how long when you say yes." };
       }
     }

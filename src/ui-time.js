@@ -545,14 +545,15 @@ function renderAssistKey(m,dv){
 /** Apps that did not come from an app store, and the browsers this phone's filter cannot look inside. */
 /** May they install apps from a file: alone, after a yes, or not at all. The first is a phone without the "unknown sources" lock. */
 const FILE_INSTALLS=[['self','They install them themselves','Like on any phone. If adult sites are blocked, LockGuard looks into every new app.'],['ask','They ask, you say yes','You see the app’s name first.'],['off','Not at all','']];
-function fileInstallsNow(c){const r=c.restrictions||{};return !r.installUnknownSourcesDisabled&&!r.unknownSourcesGloballyDisabled?'self':c.fileNoAsk?'off':'ask'}
-function setFileInstalls(c,v){c.restrictions=Object.assign({},c.restrictions,{installUnknownSourcesDisabled:v!=='self'});if(v==='self')c.restrictions.unknownSourcesGloballyDisabled=false;c.fileNoAsk=v==='off'}
+function fileInstallsNow(c){const r=c.restrictions||{};return r.installAppsDisabled?'off':!r.installUnknownSourcesDisabled&&!r.unknownSourcesGloballyDisabled?'self':c.fileNoAsk?'off':'ask'}
+function setFileInstalls(c,v){c.restrictions=Object.assign({},c.restrictions,{installUnknownSourcesDisabled:v!=='self'});if(v==='self')c.restrictions.unknownSourcesGloballyDisabled=false;c.fileNoAsk=v==='off';if(v!=='off')c.restrictions.installAppsDisabled=false}
 function renderFileInstalls(m,dv){
  if(dv.isWindows||dv.isBrowser||!can('security'))return;
  const c=dv.config,all=(c.restrictions||{}).installAppsDisabled;
  const card=h('div',{class:'card'},h('h2',null,'Installing an APK (app file)'),choiceList(FILE_INSTALLS,fileInstallsNow(c),async function(v){
+  if(all&&v!=='off'&&!confirm('“Block all app installs” is on. Switch it off? The Play Store can install apps again then, too.')){render();return}
   setFileInstalls(c,v);try{await saveConfigFor(dv,v==='self'?'They can install app files themselves.':v==='ask'?'App files wait for your yes.':'App files are refused.')}catch(e){snack(e.message,1)}render()},'Installing an APK'),
-  h('div',{class:'mute small',style:'margin-top:10px'},all?'“Block all app installs” is on, so nothing can be installed now.':'On the phone: LockGuard → Apps → Install an app file (APK), or simply open the file.'));
+  h('div',{class:'mute small',style:'margin-top:10px'},all?'“Block all app installs” is on, so nothing can be installed, not from the Play Store either.':'On the phone: LockGuard → Apps → Install an app file (APK), or simply open the file.'));
  m.append(card)}
 function renderFileApps(m,dv){
  const c=dv.config,i=dv.info||{},all=Array.isArray(i.fileApps)?i.fileApps:[],bad=Array.isArray(i.badBrowsers)?i.badBrowsers:[];
@@ -608,7 +609,7 @@ function renderStore(m,dv){
  card.append(h('div',{style:'font-weight:500;margin-top:12px'},'One-time code'),h('div',{class:'mute'},'They press Play Store under Ask on the phone and type it. Works once, on this phone only, within the next hour.'),
   h('div',{class:'row',style:'margin-top:8px'},mins,btn('Get a code','',async function(){
    const r=await call('POST','/api/codes',{type:'playstore',deviceId:dv.id,minutes:parseInt(mins.value,10)});
-   out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens the Play Store for '+r.minutes+' minutes.'))})),out);
+   out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens the Play Store for '+r.minutes+' minutes.'+(r.also?' '+r.also:'')))})),out);
  card.append(h('div',{class:'mute small',style:'margin-top:10px'},'Installing apps works while it is open. With “approve new apps” on, what they install waits for you.'));
  m.append(card)}
 
@@ -619,8 +620,9 @@ function renderUserMenu(m,dv){
  for(const k in labels){
   const on=k==='help'||k==='codes'?!!(dv.config.userMenu&&dv.config.userMenu[k]===true):!dv.config.userMenu||dv.config.userMenu[k]!==false;
   card.append(h('div',{class:'setting'},h('div',{class:'grow'},labels[k]),sw(on,async function(v){
+   if(k==='codes'&&!v&&dv.unlockCodeSet&&!confirm('There is a user code on this phone. Without these buttons it can’t be typed. Switch them off anyway?')){render();return}
    dv.config.userMenu=dv.config.userMenu||{};dv.config.userMenu[k]=v;
-   try{await saveConfigFor(dv,'Saved. The phone\'s menu changes '+pickup()+'.')}catch(e){snack(e.message,1)}})))}
+   try{await saveConfigFor(dv,'Saved. The phone\'s menu changes '+pickup()+'.')}catch(e){snack(e.message,1)}render()})))}
  card.append(h('div',{class:'mute small',style:'margin-top:8px'},'Requests they send arrive on this phone\'s Home here and, if alerts are set up, on your own phone.'));
  m.append(card);renderHelpTexts(m,dv)}
 /** "I need help": the people the phone texts by itself. */
@@ -757,7 +759,7 @@ function renderSiteCode(m,dv){
   h('div',{class:'row',style:'margin-top:8px;align-items:center;gap:8px'},h('span',null,'Open for'),mins,
    btn('Make a website code','',async function(){
     try{const r=await call('POST','/api/codes',{type:'freebrowse',deviceId:dv.id,minutes:parseInt(mins.value,10)});
-     out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens one site for '+mins.options[mins.selectedIndex].text+'. Good for one hour, one use.'))}catch(e){snack(e.message,1)}})),out))}
+     out.textContent='';out.append(h('div',{class:'code'},r.code),h('div',{class:'mute small'},'Opens one site for '+mins.options[mins.selectedIndex].text+'. Good for one hour, one use.'+(r.also?' '+r.also:'')))}catch(e){snack(e.message,1)}})),out))}
 function renderSitesPart(m,dv){
  renderAbeApproved(m,dv);renderRequestsCard(m,(dv.siteRequests||[]).map(function(r){return{path:'/api/devices/'+dv.id+'/site-requests',deviceName:dv.name,url:r.url,at:r.at,note:r.note,minutes:r.minutes,abe:r.abe}}),dv);
  renderSiteCode(m,dv);
@@ -878,7 +880,7 @@ function renderYtOtherApps(m,dv){
  const save=async function(msg){try{await saveConfigFor(dv,msg)}catch(e){snack(e.message,1)}render()};
  const lab=function(p){return ((dv.packages||[]).find(function(x){return x.p===p})||{}).l||((c.apps||{})[p]||{}).label||p};
  const card=h('div',{class:'card'});
- card.append(simpleSwitch('YouTube only works in the apps I allow','No other app can reach YouTube, modded ones like Morphe and ReVanced too. Our YouTube and Music always work. Needs the website filter.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
+ card.append(simpleSwitch('YouTube only works in the apps I allow','Browsers, video and music apps and modded ones like Morphe and ReVanced can’t reach YouTube. Our YouTube and Music always work.',yo.on===true,function(on){c.youtubeOnlyApps={on:on,allow:allow};save(on?'YouTube now works only in the apps you allow. Phones apply it '+pickup()+'.':'Any app can reach YouTube again (the choices above still apply).')}));
  if(yo.on){
   for(const p of allow)card.append(h('div',{class:'row',style:'margin-top:4px;gap:8px;align-items:center'},h('div',{class:'grow small'},lab(p)),btn('Remove','outline',function(){c.youtubeOnlyApps={on:true,allow:allow.filter(function(x){return x!==p})};save(lab(p)+' can’t reach YouTube any more.')})));
   const pick=h('select',{style:'flex:1;min-width:0'},h('option',{value:''},'Add an app…'));

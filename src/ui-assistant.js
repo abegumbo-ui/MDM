@@ -340,7 +340,7 @@ function assistantCard(d){
    else entry.text=entry.text.replace('Sorry about that. I’ve undone it.',prev?'Sorry about that. That one is already on the phone, so I can’t take it back.':'Sorry about that. There was nothing left to undo.').replace('Done: I’ve undone that.',prev?'That one is already on the phone, so I can’t take it back.':'There’s nothing to undo.');draw()}
   // Undo: put this phone's settings back exactly as they were, and send the opposite of anything sent to the phone.
   const before=JSON.parse(JSON.stringify(d.config||{}));
-  try{if(acts.length){await runAssistant(d,acts);const after=JSON.parse(JSON.stringify(d.config||{}));drawPlans();
+  try{if(acts.length){d.also=[];await runAssistant(d,acts);if(d.also&&d.also.length)entry.text=(entry.text?entry.text+'\n':'')+d.also.join(' ');const after=JSON.parse(JSON.stringify(d.config||{}));drawPlans();
     entry.did=acts.map(abeDescribe);
     const cannot=acts.filter(function(a){return a.type==='answerRequest'||(a.type==='command'&&!ABE_OPPOSITE[a.cmd])});
     if(acts.some(function(a){return a.type==='command'&&a.cmd==='download'}))entry.did.push('Downloaded videos are removed under YouTube, Downloads');

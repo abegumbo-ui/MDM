@@ -102,7 +102,7 @@ const RESTRICTION_LEVELS=[['Light','Only the ways around LockGuard, developer op
  ['Strict','Also: no new apps at all, no Wi-Fi or mobile network changes, no developer options, no files over USB.',['uninstallAppsDisabled','installUnknownSourcesDisabled','modifyAccountsDisabled','tetheringDisabled','defaultAppsDisabled','appsControlDisabled','installAppsDisabled','debuggingDisabled','wifiConfigDisabled','mobileNetworksDisabled','airplaneModeDisabled','usbFileTransferDisabled','physicalMediaDisabled','locationConfigDisabled']]];
 let restrictionSearch='';
 function renderPermissions(m,dv){
- const r=dv.config.restrictions,all=state.restrictions;
+ const r=dv.config.restrictions,all=state.restrictions,forced=dv.forced||{}; // forced: on by itself, because something else needs it
  const top=h('div',{class:'card'},h('h2',null,'Restrictions'),h('div',{class:'mute'},'Each switch saves immediately. The phone picks changes up '+pickup()+'.'));
  // A level switches its own list on and the rest of the levels' switches off; everything else on this page stays as it is.
  const base=RESTRICTION_GROUPS[0][2].filter(function(k){return k!=='debuggingDisabled'}),union=new Set(base);for(const l of RESTRICTION_LEVELS)for(const k of l[2])union.add(k);
@@ -120,13 +120,13 @@ function renderPermissions(m,dv){
  const draw=function(){box.textContent='';const s=restrictionSearch.trim().toLowerCase(),used=new Set();let shown=0;
   const group=function(title,about,keys){keys=keys.filter(function(k){return all[k]});for(const k of keys)used.add(k);
    const hit=keys.filter(function(k){return !s||(all[k].label+' '+(RESTRICTION_WHY[k]||'')).toLowerCase().indexOf(s)>=0});if(!hit.length)return;
-   const on=keys.filter(function(k){return r[k]}).length;
+   const on=keys.filter(function(k){return r[k]||forced[k]}).length;
    // Folded, with how many are on; a search opens them all.
    const key='rs-'+title,into=h('details',{class:'more',open:s||open[key]?'':null});into.ontoggle=function(){if(!restrictionSearch.trim())open[key]=into.open};
    into.append(h('summary',null,h('span',{class:'grow'},h('span',{style:'font-weight:600'},title),about?h('span',{class:'mute small'},about):null),h('span',{class:'chip '+(on?'ok':'')},on+' of '+keys.length)));
    const card=h('div',{class:'card foldcard'},into);
-   for(const k of hit)into.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',null,all[k].label),RESTRICTION_WHY[k]?h('div',{class:'mute small'},RESTRICTION_WHY[k]):null),
-    sw(r[k],async function(v){r[k]=v;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}})));
+   for(const k of hit)into.append(h('div',{class:'setting'},h('div',{class:'grow'},h('div',null,all[k].label),RESTRICTION_WHY[k]?h('div',{class:'mute small'},RESTRICTION_WHY[k]):null,forced[k]?h('div',{class:'mute small',style:'margin-top:4px'},forced[k]):null),
+    sw(r[k]||forced[k],async function(v){if(forced[k]){snack(forced[k],1);draw();return}r[k]=v;try{await saveConfigFor(dv,'Saved.')}catch(e){snack(e.message,1)}if(dv.also&&dv.also.length)render()})));
    box.append(card);shown++};
   for(const g of RESTRICTION_GROUPS)group(g[0],g[1],g[2]);
   group('Rarely needed','For phones with a second user or a work profile, and other odd cases.',Object.keys(all).filter(function(k){return !used.has(k)}));

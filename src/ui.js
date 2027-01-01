@@ -326,6 +326,8 @@ function conflictBox(text){
  const dlg=h('dialog',{class:'m3dlg'}),ok=btn('OK','',function(){dlg.close();dlg.remove()});
  dlg.append(h('h2',null,'These don’t go together'),h('div',{class:'mute',style:'margin:4px 0 16px;line-height:1.45'},text.replace(/^Not saved\. /,'')+' Nothing was saved. Change one of the two first.'),h('div',{class:'row',style:'justify-content:flex-end'},ok));
  document.body.append(dlg);if(dlg.showModal)dlg.showModal()}
+/** Puts a change {key: value, key: null = take out} into these settings. */
+function putPatch(o,p){for(const k of Object.keys(p||{})){const v=p[k];if(v===null)delete o[k];else if(v&&typeof v==='object'&&!Array.isArray(v)){if(!o[k]||typeof o[k]!=='object'||Array.isArray(o[k]))o[k]={};putPatch(o[k],v)}else o[k]=v}return o}
 async function sendConfig(d,msg){
  if(d.isWindows){const r=await call('PUT','/api/windevices/'+d.id+'/config',{config:d.config,filterOn:d.filterOn,win:d.win});snack(msg||'Saved. The computer applies it within a minute.');return r}
  // Only what was changed on this page goes to the server, on top of the newest settings: an older page never undoes a newer change.
@@ -333,6 +335,10 @@ async function sendConfig(d,msg){
  let r;
  try{r=await call('PUT',(d.isBrowser?'/api/browsers/':'/api/devices/')+d.id+'/config',base?{__mergePatch:mergePatch(base,now)}:now)}
  catch(e){if(e.conflict){if(base)d.config=base;conflictBox(e.message);e.message='Not saved.'}throw e}
+ // What had to change along with it (fits.js) is on this page too, and Undo takes both back.
+ if(r&&r.patch){putPatch(d.config,r.patch);putPatch(now,r.patch)}
+ if(r&&r.misfits)d.misfits=r.misfits;
+ const also=d.also=r&&r.also||[];if(also.length)msg=(msg||'Saved.')+' '+also.join(' ');
  d.__base=JSON.stringify(now);
  const u=base?keepUndo(d,(r&&r.changes||[]).join(' · ')||msg||'Saved',base,now):null;
  snack(msg||'Saved. Phones update '+pickup()+'.',0,u?['Undo',function(){takeBack(u)}]:null);return r}

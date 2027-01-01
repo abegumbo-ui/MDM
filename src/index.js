@@ -14,6 +14,7 @@ import { ICON_192, ICON_512 } from "./icons.js";
 import { freshRequests, askedUntil } from "./requests.js";
 import { KINDS, PLANS, appKinds, phoneApps, applyPlan, kindOf, kindsKnown, planInfo, planPreview, planUndo, SITE_KINDS, noAskOf, planNoAsk } from "./plans.js";
 import { handleSignupPublic, handleSignupAdmin } from "./signup.js";
+import { clashes, forcedRestrictions, misfits, settle } from "./fits.js";
 import { ALL_PERMS, KEY_GROUPS, PERM_GROUPS, normalizePerms, permsOfClient, deniedConfigKeys, commandAllowed, codeAllowed, describeDenied } from "./perms.js";
 import { youtubeSearch, youtubeChannelVideos, youtubePlaylistVideos } from "./youtube.js";
 
@@ -450,6 +451,18 @@ const putJSON = (env, key, val, opts) => {
 // and every Settings toggle. A brand-new device starts from a clean, empty config, never from
 // another device's rules -- app rules set for one phone (e.g. because of something only relevant
 // there, like a sideloaded tool) must never show up as a starting default on an unrelated phone.
+/** What misfits/settle (fits.js) need to know about a phone besides its settings. */
+const fitsOf = (d, applied) => ({ master: !!d.master, unlock: !!d.unlockCode, apps: (d.packages || []).map((p) => ({ p: p.p, l: p.l })), applied });
+/** A code that cannot be typed anywhere is no code: making one also shows the place for it on the phone. Answers the line to say, or "". */
+async function openCodeDoor(env, d, session, patch, said, closed) {
+  const { cfg } = await configOf(env, d), next = normalizeConfig(applyMergePatch(cfg, patch)), lim = limitsOf(session);
+  if (JSON.stringify(next) === JSON.stringify(normalizeConfig(cfg))) return "";
+  if (lim && deniedConfigKeys(cfg, next, lim).length) return closed;
+  d.config = next;
+  stampConfig(env, d, true);
+  d.pushLog = [...(d.pushLog || []), { at: Date.now(), changes: summarizeConfigChange(cfg, next) }].slice(-30);
+  return said;
+}
 async function configOf(env, d) {
   if (d.config) return { cfg: normalizeConfig(d.config), seeded: false };
   // A phone enrolled since 2026-11-15 (seedAutoUpdate is only ever set on those) starts with the clean start (cleanStartConfig); older records keep the old defaults.
@@ -1513,7 +1526,7 @@ async function adminApiInner(request, env, url, session) {
       await markAdminActive(env); // phones check in every 30 s for a while
       const { cfg: before } = await configOf(env, d);
       // Only what was changed on the dashboard's page, applied on top of the newest settings (see applyMergePatch).
-      const next = rememberBack(before, normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body));
+      let next = rememberBack(before, normalizeConfig(body && body.__mergePatch && typeof body.__mergePatch === "object" ? applyMergePatch(before, body.__mergePatch) : body));
       openInPause(before, next);
       const lim = limitsOf(session);
       if (lim) {
@@ -1521,10 +1534,17 @@ async function adminApiInner(request, env, url, session) {
         if (denied.length) return json({ error: `This account may not change: ${describeDenied(denied)}.`, denied }, 403);
       }
       // Two time rules that contradict each other are not saved; one that was there before does not stop other changes.
-      const old = new Set(timeConflicts(before).map((x) => x.id)), clash = timeConflicts(next).filter((x) => !old.has(x.id));
+      const old = new Set(timeConflicts(before).map((x) => x.id)), clash = timeConflicts(next).filter((x) => !old.has(x.id)).concat(clashes(before, next));
       if (clash.length) {
         const nameOf = (text) => text.replace(/^[A-Za-z0-9_]+(\.[A-Za-z0-9_]+)+/, (p) => ((d.packages || []).find((x) => x.p === p) || {}).l || p);
         return json({ error: "Not saved. " + clash.slice(0, 3).map((x) => nameOf(x.text)).join(" "), conflict: true }, 409);
+      }
+      // What this change needs, or what it now works against, changes along with it (fits.js): never a switch that is on and does nothing.
+      let { patch: along, also } = settle(before, next);
+      if (also.length) {
+        const both = normalizeConfig(applyMergePatch(next, along));
+        if (lim && deniedConfigKeys(next, both, lim).length) { along = {}; also = []; } // not theirs to change: the page says what is missing
+        else next = both;
       }
       settleAppRequests(d, before, next, Date.now());
       if (next.approveNew && !before.approveNew) d.known = (d.packages || []).map((p) => p.p); // everything installed now counts as already approved
@@ -1540,7 +1560,7 @@ async function adminApiInner(request, env, url, session) {
       // normalization -- a hostname-looking regex silently drops anything that doesn't match
       // (a stray "*", a "https://" prefix, AdBlock-style "||...^" syntax), with no error, which
       // looked exactly like a save doing nothing at all when an entire pasted list was rejected.
-      return json({ ok: true, changes, dnsBlocklist: next.dnsBlocklist, dnsAllowlist: next.dnsAllowlist });
+      return json({ ok: true, changes, also, patch: along, misfits: misfits(next, fitsOf(d, buildAgentPolicy(next, (d.packages || []).map((p) => p.p), rulesOpts(d)))), dnsBlocklist: next.dnsBlocklist, dnsAllowlist: next.dnsAllowlist });
     }
     if (devConfig[2] === "master" && method === "PUT") {
       // The browser derives the hash (PBKDF2), so the code itself never reaches the server.
@@ -1551,16 +1571,18 @@ async function adminApiInner(request, env, url, session) {
       // Newer than whatever the phone itself might have set, same reasoning as every other
       // phone-settable value below: the most recent change, from either side, wins.
       d.masterRev = Date.now();
+      const also = await openCodeDoor(env, d, session, { phoneDashboard: true }, "The Parent tab is on the phone now: that is where you type it.", "The Parent tab is off on this phone, so there is nowhere to type it yet. Your login can’t switch that on.");
       await putJSON(env, key, d);
-      return json({ ok: true });
+      return json({ ok: true, also });
     }
     if (devConfig[2] === "unlock-code" && method === "PUT") {
       // The user's code (not the administrator's): opens only what the parent allows (Settings: unlockCodeRules). Hashed in the browser too.
       if (!/^[0-9a-f]{32}$/.test(body.salt || "") || !/^[0-9a-f]{64}$/.test(body.hash || "")) return json({ error: "Invalid code data" }, 400);
       d.unlockCode = { salt: body.salt, hash: body.hash, iterations: MASTER_ITERATIONS };
       d.unlockCodeShown = shownCode(body.code);
+      const also = await openCodeDoor(env, d, session, { userMenu: { codes: true } }, "The “I have a code” buttons are on the phone now.", "The “I have a code” buttons are off on this phone. Your login can’t switch them on.");
       await putJSON(env, key, d);
-      return json({ ok: true });
+      return json({ ok: true, also });
     }
     if (devConfig[2] === "unlock-code" && method === "DELETE") {
       d.unlockCode = null;
@@ -1663,6 +1685,7 @@ async function adminApiInner(request, env, url, session) {
     if (limK && !codeAllowed(body.type, limK)) return json({ error: "This account may not make that kind of code." }, 403);
     const code = randomHex(4).toUpperCase();
     const value = { created: Date.now() };
+    let also = "";
     if (body.type === "freebrowse" || body.type === "playstore") {
       const minutes = Number.isInteger(body.minutes) ? Math.min(Math.max(body.minutes, 5), MAX_FREEBROWSE_MINUTES) : 60;
       value.minutes = minutes;
@@ -1674,13 +1697,17 @@ async function adminApiInner(request, env, url, session) {
       const owner = await getJSON(env, `device:${body.deviceId}`, null);
       if (!owner || !canSee(session, owner.ownerId, owner.id)) return json({ error: "Unknown device" }, 404);
       value.deviceId = body.deviceId;
+      if (body.type !== "enroll") {
+        also = await openCodeDoor(env, owner, session, { userMenu: { codes: true } }, "The “I have a code” buttons were off on the phone. They are on now.", "The “I have a code” buttons are off on this phone, so it can’t be typed yet. Your login can’t switch them on.");
+        if (also) await putJSON(env, `device:${owner.id}`, owner);
+      }
     }
     // Stamped onto an enroll/browser code so the device it creates is this client's from the
     // moment it exists -- see /agent/enroll and /browser/enroll. Admin-generated codes stay
     // ownerless, same as every device enrolled before client accounts existed.
     if (isClient(session)) value.ownerId = session.id;
     await putJSON(env, `code:${body.type}:${code}`, value, { expirationTtl: 3600 });
-    const reply = { code, type: body.type, server: url.origin, expiresInSeconds: 3600, minutes: value.minutes };
+    const reply = { code, type: body.type, server: url.origin, expiresInSeconds: 3600, minutes: value.minutes, also };
     if (body.type === "enroll") {
       const latest = await latestAgent(env);
       // The "enroll" build (fewer permissions -- see android/app/build.gradle) is what a brand-new
@@ -1718,6 +1745,7 @@ async function adminApiInner(request, env, url, session) {
           unlockCodeSet: !!d.unlockCode,
           unlockCodeShown: showCodes && d.unlockCode ? d.unlockCodeShown || null : null,
           packages: phoneApps({ ...d, config: cfg }).map(({ kd, ...p }) => ({ ...p, protected: isProtected(p.p), kind: kindOf({ ...p, kd }) })),
+          misfits: misfits(cfg, fitsOf(d, applied)), forced: forcedRestrictions(cfg),
           applied, plan: planInfo(cfg, phoneApps({ ...d, config: cfg }), applied), noAskByPlan: planNoAsk(cfg.phonePlan && PLANS.find((p) => p.id === cfg.phonePlan.id)),
         };
       })),
