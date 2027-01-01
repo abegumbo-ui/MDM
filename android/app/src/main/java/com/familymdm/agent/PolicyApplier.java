@@ -204,6 +204,11 @@ final class PolicyApplier {
         AppKinds.addTo(c, out); // Play's kind of each app ("COMMUNICATION", "SOCIAL", games...), for Abe
         for (Map.Entry<String, JSONObject> e : out.entrySet()) if (!e.getKey().equals(c.getPackageName()) && AppTells.vpn(c, e.getKey())) e.getValue().put("v", 1); // a VPN, whatever its name
         for (Map.Entry<String, JSONObject> e : out.entrySet()) if (!e.getKey().equals(c.getPackageName()) && AppTells.browser(c, e.getKey())) e.getValue().put("w", 1); // a browser, whatever its name
+        for (Map.Entry<String, JSONObject> e : out.entrySet()) { // not one Google Play knows: what was it made from? (a rebuilt Instagram under another name)
+            if (e.getValue().optBoolean("s") || e.getValue().has("k") || e.getKey().equals(c.getPackageName())) continue;
+            String made = AppTells.madeFrom(c, e.getKey());
+            if (!made.isEmpty()) e.getValue().put("o", made);
+        }
         for (String pkg : inUse(c)) if (out.containsKey(pkg)) out.get(pkg).put("u", 1); // no plan on the dashboard closes these
         JSONArray arr = new JSONArray();
         for (JSONObject o : out.values()) arr.put(o);
