@@ -101,7 +101,7 @@ public class UserActivity extends Screen {
         if (!tiles.isEmpty()) page.put(Ui.tiles(this, tiles), 6);
 
         // Written in their own words.
-        if (menuOn("message") || online) {
+        if (menuOn("message")) {
             final LinearLayout paper = new LinearLayout(this);
             paper.setGravity(android.view.Gravity.BOTTOM);
             paper.setPadding(Ui.dp(this, 16), Ui.dp(this, 4), Ui.dp(this, 6), Ui.dp(this, 6));
