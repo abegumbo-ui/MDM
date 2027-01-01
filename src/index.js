@@ -90,6 +90,9 @@ const BURST_WINDOW_MS = 3 * 60 * 1000;
 // quiet time, or an administrator changes something or queues a command. Phones then check in at once instead of at their next timer.
 // On Cloudflare there are never any waiting phones (it answers "unsupported"), so this costs nothing there.
 const wakers = new Set();
+// A change that came while a phone was between two waits would be missed: when it asked last, and when something last changed.
+const lastAsked = new Map();
+let lastChange = 0;
 /** How many phones are waiting to be woken right now (shown on the Pi's health line). */
 export const waitingPhones = () => wakers.size;
 /** Only these phones: the time they share has just run out. */
@@ -143,6 +146,7 @@ async function shareInto(env, d, cfg, now) {
 
 let adminActionMarked = 0;
 async function markAdminAction(env, now = Date.now()) {
+  lastChange = Date.now();
   wakePhones(); // every change wakes the waiting phones, whatever the write limit below says
   if (now - adminActionMarked < 20 * 1000) return; // at most one write per 20 s
   adminActionMarked = now;
@@ -2211,6 +2215,8 @@ async function agentApi(request, env, url, ctx) {
     if (env.RUNTIME !== "pi") return json({ wake: false, unsupported: true });
     const waiter = await authDevice(request, env);
     if (!waiter) return json({ error: "Unauthorized" }, 401);
+    const asked = lastAsked.get(waiter.d.id);
+    if (asked && asked < lastChange) return json({ wake: true }); // changed since it last checked in
     return json({ wake: await waitForWake(WAIT_MS, waiter.d.id) });
   }
   // Website notifications for LockGuard Browser.
@@ -2235,7 +2241,7 @@ async function agentApi(request, env, url, ctx) {
     if (!auth) return json({ error: "Unauthorized" }, 401);
     const { key, d } = auth;
     // A phone that could not reach the Raspberry Pi says so: from now on this server is the one saving changes.
-    if (url.pathname === "/agent/sync") await noteBackupUse(env, body);
+    if (url.pathname === "/agent/sync") { lastAsked.set(d.id, Date.now()); await noteBackupUse(env, body); }
 
     if (url.pathname === "/agent/update") return json({ latest: await latestAgent(env) });
     // The dashboard for the phone app's own Administrator screen, only for a phone whose security chip vouches for our app (pi/attest.mjs). Answered

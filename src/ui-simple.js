@@ -106,6 +106,8 @@ const SIMPLE_WEB=[['none','No websites','No browser and no web pages inside apps
 const SIMPLE_KINDS=[['adult','Adult'],['gambling','Gambling'],['drugs','Drugs'],['scams','Scams'],['piracy','Piracy'],['social','Social media'],['news','News'],['shopping','Shopping'],['games','Games'],['video','Video'],['dating','Dating'],['ai','AI']];
 /** AI apps closed or opened: AI websites go along, where the filter has kinds to close. */
 function aiSitesToo(c,on){const f=c.browserFilter||'off';if(f==='off')return '';const key=f==='custom'?'filterKinds':'filterExtras',now=new Set(c[key]||(f==='custom'?['adult']:[]));if(now.has('ai')===on)return '';if(on)now.add('ai');else now.delete('ai');c[key]=[...now];return on?' AI websites are closed too.':' AI websites are open too.'}
+/** What each kind is, in a few words. */
+const KIND_SAYS={adult:'Nudity and other adult content. Always closed.',gambling:'Casinos, betting, lotteries',drugs:'Selling or promoting them, vaping too',scams:'Phishing, fraud and viruses',piracy:'Illegal downloads',social:'Facebook, Instagram, TikTok, X',news:'CNN, BBC and thousands more',shopping:'Amazon, Temu, eBay and thousands more',games:'Roblox, Steam, Fortnite and more',video:'Netflix, Disney+, Twitch and more',dating:'Dating sites',ai:'ChatGPT, Gemini, Claude and others'};
 const SIMPLE_BAD=['adult','gambling','drugs','scams','piracy'];
 /** The kinds that are closed now, whichever of the filter levels does it. */
 function simpleKinds(c){const f=c.browserFilter||'off';if(f==='custom')return (c.filterKinds||['adult']).slice();
@@ -130,13 +132,15 @@ function simpleWebPage(box,d){
   setSimpleWeb(c,v);simpleSave(d,'Saved. The phone picks it up '+pickup()+'.')},'Internet')));
  if(cur==='filter'||cur==='open'){
   const shut=simpleKinds(c);
-  box.append(h('div',{class:'card'},h('h2',null,'Kinds of sites'),h('div',{class:'mute',style:'margin-bottom:12px'},'Tap a kind to close or open it. A site you allowed yourself always opens.'),
-   kindChips(SIMPLE_KINDS.map(function(k){return {id:k[0],name:k[1],n:0,closed:shut.indexOf(k[0])>=0}}),true,null,function(k){
-    if(k.id==='adult'){snack('Adult sites stay closed.');return}
-    const now=k.closed?shut.filter(function(x){return x!==k.id}):shut.concat([k.id]);
-    c.browserFilter='custom';c.filterKinds=SIMPLE_KINDS.map(function(x){return x[0]}).filter(function(x){return now.indexOf(x)>=0});
-    simpleSave(d,k.name+(k.closed?': open.':': closed.'))})))}
+  box.append(h('div',{class:'card'},h('h2',null,'Kinds of sites'),h('div',{class:'mute',style:'margin-bottom:12px'},'Switch on what should be closed. A site you opened yourself always opens.'),
+   h('div',{class:'kindlist'},...SIMPLE_KINDS.map(function(k){const on=shut.indexOf(k[0])>=0;
+    return h('div',{class:'setting nowrap'},h('div',{class:'grow'},h('div',{style:'font-weight:500'},k[1]),h('div',{class:'mute'},KIND_SAYS[k[0]])),h('span',{class:'kstate'+(on?' shut':'')},on?'Closed':'Open'),sw(on,function(v){const open=!v;
+     if(k[0]==='adult'){snack('Adult sites stay closed.');render();return}
+     const now=open?shut.filter(function(x){return x!==k[0]}):shut.concat([k[0]]);
+     c.browserFilter='custom';c.filterKinds=SIMPLE_KINDS.map(function(x){return x[0]}).filter(function(x){return now.indexOf(x)>=0});
+     simpleSave(d,k[1]+(open?': open.':': closed.'))}))}))))}
  const n=Object.values(c.sites||{}).filter(function(x){return x.type!=='youtube'&&!isMusicUrl(x.url||'')}).length;
+ renderOneSite(box,d);
  if(inSimple(d))topicRows(box,d,'web');else{simpleMore(box,'Sites I allow ('+n+')',function(){goTo('browser','sites')});simpleMore(box,'Blocked words, history, ads',function(){goTo('browser','main')})}}
 
 /* ----- pictures ----- */
@@ -232,6 +236,7 @@ function renderSimple(m,d){
  simpleToday(col,d);
  simpleLocks(col,d);
  const list=h('div',{class:'ctls'});
+ if(quickActions(d).length){const b=h('button',{type:'button',class:'ctl'},colorIcon('resume','#be123c'),h('span',{class:'grow'},h('span',{class:'ct'},'Do it now'),h('span',{class:'mute'},'Ring it, lock it, screenshot, restart and more')),h('span',{class:'mute'},'›'));b.onclick=function(){openSimple('c:now')};list.append(b)}
  if(!d.isBrowser&&!d.isWindows&&(d.plan||canPlan())){
   const p=d.plan,n=p?p.changes.length+p.more:0;
   const b=h('button',{type:'button',class:'ctl'},h('span',{class:'avatar'},svgIcon('shield','currentColor')),h('span',{class:'grow'},h('span',{class:'ct'},'Plan'),h('span',{class:'mute'},p?p.name+(n?' · '+(n===1?'1 change':n+' changes')+' by you':''):'Choose one: it sets the whole phone')),h('span',{class:'mute'},'›'));
@@ -250,5 +255,5 @@ function renderSimple(m,d){
 function lastChangeLine(box,d){
  const u=undoList.slice().reverse().find(function(x){return x.dev===d.id});
  if(u)box.append(h('div',{class:'lastchange'},h('div',{class:'grow'},h('div',{class:'mute small'},'Last change, '+ago(u.at)),h('div',{class:'what'},u.text)),btn('Undo','tonal',function(){return takeBack(u)})));
- if(!d.isBrowser&&!d.isWindows&&can('device'))simpleMore(box,'Older changes, and going back',function(){goTo('overview','log')})}
+ if(!d.isBrowser&&!d.isWindows&&can('device'))simpleMore(box,'History: older changes, and going back',function(){goTo('overview','log')})}
 `;

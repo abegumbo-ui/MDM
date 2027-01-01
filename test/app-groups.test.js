@@ -8,7 +8,8 @@ import { abeGroups } from "../src/abe-groups.js";
 import { apps as WAYS_APPS, kindNames as WAYS_KINDS, count, sentence, wrong } from "./abe-ways.js";
 
 const IG = "com.instagram.android", FB = "com.facebook.katana", CH = "com.android.chrome", tz = -300;
-const at = (h, m = 0) => Date.UTC(2026, 11, 30, h + 5, m); // that time on the phone's clock (5 hours behind UTC)
+const DAY0 = new Date(Date.now() + 86400000); // tomorrow: what is over is dropped from the settings, whatever the year
+const at = (h, m = 0) => Date.UTC(DAY0.getUTCFullYear(), DAY0.getUTCMonth(), DAY0.getUTCDate(), h + 5, m); // that time on the phone's clock (5 hours behind UTC)
 const G = { id: "g1", name: "Night", apps: [IG, FB], from: "00:45", to: "07:00", ask: 15, auto: false };
 const cfg = (more = {}, over = {}) => normalizeConfig({ appHours: [{ ...G, ...over }], ...more });
 const build = (c, now) => buildAgentPolicy(c, [IG, FB, CH], { now, tz, kinds: { [IG]: "social", [FB]: "social", [CH]: "browsers" } });

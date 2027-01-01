@@ -105,7 +105,7 @@ input:focus,select:focus,textarea:focus{outline:2px solid color-mix(in srgb,var(
 select{max-width:100%}
 }
 .seg{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}.seg button{border:1px solid var(--outline-variant);background:transparent;color:inherit;border-radius:999px;padding:8px 14px;font:inherit;cursor:pointer}.seg button.on{background:var(--primary);border-color:var(--primary);color:var(--on-primary,#fff)}
-.setting .grow>.mute,.card>div.mute:first-of-type{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
+.setting .grow>.mute,.card>div.mute:first-of-type{display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;cursor:pointer}
 .setting .grow>.mute.open,.card>.mute:first-of-type.open{display:block;-webkit-line-clamp:unset;overflow:visible}
 .setting:first-child{border-top:0}
 .act{padding:8px 0;border-top:1px solid var(--outline-variant);font-size:13px}
@@ -332,11 +332,21 @@ button.choice .grow{display:flex;flex-direction:column;gap:2px}
 button.choice .rb{width:18px;height:18px;border-radius:50%;border:2px solid var(--outline);flex:none;margin-top:2px}
 button.choice.on{border-color:var(--primary);background:var(--primary-container)}
 button.choice.on .rb{border-color:var(--primary);background:radial-gradient(var(--primary) 0 45%,transparent 50%)}
-details.more{margin-top:8px}
-details.more>summary{cursor:pointer;font-weight:500;padding:12px 4px;list-style:none;color:var(--primary)}
-details.more>summary::-webkit-details-marker{display:none}
-details.more>summary::before{content:'▸  '}
-details.more[open]>summary::before{content:'▾  '}
+details.more{margin-top:8px;border-top:1px solid var(--outline-variant)}
+details.more>summary,details:not([class])>summary{display:flex;align-items:center;gap:10px;min-height:52px;cursor:pointer;font-weight:500;padding:8px 0;list-style:none;color:var(--on-surface)}
+details.more>summary>.grow{flex:1;min-width:0}
+details.more>summary::-webkit-details-marker,details:not([class])>summary::-webkit-details-marker{display:none}
+details.more>summary::after,details:not([class])>summary::after{content:'›';margin-left:auto;color:var(--on-surface-variant);font-size:20px;transition:transform .15s}
+details.more[open]>summary::after,details:not([class])[open]>summary::after{transform:rotate(90deg)}
+.content>section>details.more,.simple>details.more,.simple>section>details.more,.planpage>details.more{background:var(--surface-1);border:1px solid var(--outline-variant);border-radius:14px;padding:4px 16px;margin:12px 0}
+.setting.nowrap{flex-wrap:nowrap}.setting.nowrap>.grow{flex:1 1 0}.setting.nowrap>.btn{flex:none;min-width:84px}
+.setting.running{color:var(--primary)}
+.kindlist .kstate{font-size:13px;color:var(--on-surface-variant);min-width:46px;text-align:right}.kindlist .kstate.shut{color:var(--error);font-weight:600}
+.two{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.herocard .nowgrid{display:grid;grid-template-columns:1fr 1fr}.herocard .nowgrid .btn:last-child:nth-child(odd){grid-column:1/-1}
+@media (min-width:900px){.herocard .nowgrid{grid-template-columns:repeat(4,1fr)}.herocard .nowgrid .btn:last-child:nth-child(odd){grid-column:auto}}
+.planform{display:grid;gap:14px;margin-top:14px;padding-top:14px;border-top:1px solid var(--outline-variant)}.planform .field{display:grid;gap:4px}.planform .field>select,.planform .field>input{width:100%}
+.search-results .hit{display:grid;grid-template-columns:1fr auto;align-items:center;column-gap:12px}.search-results .hit .btn{grid-column:2;grid-row:1/3}
 .dcards{display:grid;grid-template-columns:repeat(auto-fill,minmax(300px,1fr));gap:14px}
 button.dcard{display:block;width:100%;text-align:left;background:var(--surface-1);border:1px solid var(--outline-variant);border-radius:14px;padding:16px;color:inherit;font:inherit;cursor:pointer;box-shadow:var(--shadow)}
 button.dcard:hover{background:var(--surface-2)}
@@ -407,7 +417,8 @@ button.btn.tonal{box-shadow:none;background:var(--surface-3);border-color:transp
 }
 /* ---- one calm list instead of a box around every choice; the waiting line stands out ---- */
 .choices{gap:0;margin-top:6px}
-button.choice{border:0;border-top:1px solid var(--outline-variant);border-radius:0;background:none;padding:13px 2px}
+button.choice{border:0;border-top:1px solid var(--outline-variant);border-radius:0;background:none;padding:13px 2px;margin-top:0;flex-wrap:nowrap}
+.card>.choices:first-child{margin-top:-10px}.card>.choices:last-child{margin-bottom:-10px}
 button.choice:first-child{border-top:0}
 button.choice.on{background:none;border-color:var(--outline-variant)}
 button.choice.on .ct{color:var(--primary);font-weight:600}
@@ -423,7 +434,7 @@ button.ctl.wait .mute{color:inherit}
 .content>section>.card,.content>section>details{max-width:860px}
 .card>details.more{margin-top:0}
 .foldcard>details.more>summary{display:flex;align-items:center;gap:10px;color:var(--on-surface);padding:2px 0}
-.foldcard>details.more>summary::before{content:none}
+.foldcard>details.more{border-top:0}.foldcard>details.more>summary{min-height:0}
 .foldcard>details.more>summary .grow{display:flex;flex-direction:column;gap:2px}
 .foldcard>details.more>summary::after{content:'›';color:var(--on-surface-variant);font-size:20px;transition:transform .15s}
 .foldcard>details.more[open]>summary::after{transform:rotate(90deg)}
@@ -542,7 +553,7 @@ button.plain{background:none;border:0;padding:0;margin:0;text-align:left;color:i
 .simple .ctls{margin:12px 0}
 .simple .ctls button.ctl{padding:16px;min-height:72px}
 .simple .ctls .ct{font-weight:600;font-size:16px}
-.simple button.more1{border-top:0;padding:14px 16px;color:var(--primary);font-weight:500}
+.simple button.more1{width:100%;background:var(--surface-1);border:0;border-radius:18px;box-shadow:var(--shadow);margin:12px 0;padding:16px;min-height:60px;color:var(--on-surface);font-weight:600;font-size:16px}
 .locks{background:#e3f4ea;color:#125c36;border-radius:16px;margin:12px 0;padding:0 16px}
 .locks>summary{display:flex;align-items:center;gap:14px;padding:15px 0;cursor:pointer;list-style:none}
 .locks>summary::-webkit-details-marker{display:none}
@@ -589,7 +600,6 @@ label.row:has(>input[type=checkbox]){flex-wrap:nowrap;align-items:flex-start;gap
 .plainlist{margin:6px 0 0;padding:0 0 0 18px;display:grid;gap:5px;font-size:14px}
 .sect summary h2{font-size:16px;font-weight:600;margin:0}.sect summary .grow{min-width:0}.sect summary .mute{display:-webkit-box;-webkit-line-clamp:1;-webkit-box-orient:vertical;overflow:hidden}
 .sect .sectbody>.mute:first-child{margin-top:4px}
-details:not([class])>summary{cursor:pointer;font-weight:500;color:var(--primary);padding:10px 0}
 .simple .sect{max-width:none}
 .face{display:inline-flex;align-items:center;justify-content:center;flex:none;color:#fff;font-weight:600;object-fit:cover;line-height:1}.face svg{width:56%;height:56%}
 .facebtn{border:0;background:none;padding:0;cursor:pointer;flex:none;display:flex;border-radius:14px}.facebtn:focus-visible{outline:2px solid var(--primary);outline-offset:3px}

@@ -3,7 +3,7 @@
 export const UI_LAYOUT = String.raw`
 /* ---------- the groups of a phone and their tabs ---------- */
 const GROUPS=[
- {key:'overview',label:'Home',icon:'home',subs:[['status','Now'],['messages','Messages'],['log','Activity log'],['setup','Plan'],['phone','This phone']]},
+ {key:'overview',label:'Home',icon:'home',subs:[['status','Now'],['actions','Do it now'],['messages','Messages'],['log','Activity log'],['setup','Plan'],['phone','This phone']]},
  {key:'apps',label:'Apps',icon:'apps',subs:[['main','All apps'],['rules','Rules'],['get','Install'],['updates','Updates'],['appstore','App store'],['blocking','Block page and parts'],['kiosk','Home screen'],['addons','Our apps']]},
  {key:'time',label:'Screen time',icon:'clock',subs:[['main','Today'],['limits','Rules'],['modes','Modes']]},
  {key:'browser',label:'Websites',icon:'globe',subs:[['main','What opens'],['sites','Sites'],['pictures','Pictures'],['words','Words and hours'],['history','History'],['advanced','Advanced']]},
@@ -49,10 +49,11 @@ function goHome(){if(newish())backHome();else goTo('overview','status')}
 /** A folded part of a page; it stays open or closed as the person left it. */
 function fold(box,key,title,fill){
  const det=h('details',{class:'more',open:open[key]?'':null});det.ontoggle=function(){open[key]=det.open};
- det.append(h('summary',null,title));fill(det);box.append(det)}
+ det.append(h('summary',null,h('span',{class:'grow'},title)));fill(det);box.append(det)}
 
 /* ---------- which cards are on which tab ---------- */
 const PAGES={
+ 'overview/actions':function(m,d){renderActions(m,d)},
  'apps/main':function(m,d){waitLine(m,d);essApps(m,d)},
  'apps/rules':function(m,d){renderAppsRule(m,d);if(!d.isWindows&&!d.isBrowser){renderAssistKey(m,d);renderFileApps(m,d)}renderAppGroups(m,d);renderChatAi(m,d);renderGboardBlock(m,d);renderStoreControl(m,d);renderWhatsApp(m,d);renderWholeAppBlocklist(m,d)},
  'apps/get':function(m,d){renderFileInstalls(m,d);renderPlayInstall(m,d);renderSiteApps(m,d);renderStore(m,d);renderApkInstall(m,d);renderGivePermissions(m,d)},
@@ -66,9 +67,9 @@ const PAGES={
  'apps/addons':function(m,d){renderAddons(m,d)},
  'time/main':function(m,d){waitLine(m,d);renderUsage(m,d)},
  'time/limits':function(m,d){renderTimeRules(m,d)},
- 'time/modes':function(m,d){renderModes(m,d);renderModesSetup(m,d)},
+ 'time/modes':function(m,d){renderModes(m,d);renderModesSetup(m,d);renderPlanner(m,d)},
  'browser/main':function(m,d){waitLine(m,d);essWebLevel(m,d);essSafeBrowsing(m,d)},
- 'browser/sites':function(m,d){waitLine(m,d);renderAbeApproved(m,d);essSites(m,d);renderSiteSchedules(m,d);renderAppSiteBlocks(m,d);renderSiteCode(m,d)},
+ 'browser/sites':function(m,d){waitLine(m,d);renderAbeApproved(m,d);renderOneSite(m,d);renderBlockedSites(m,d);essSites(m,d);renderSiteSchedules(m,d);renderAppSiteBlocks(m,d);renderSiteCode(m,d)},
  'browser/pictures':function(m,d){essPictures(m,d);if(!d.isWindows&&!d.isBrowser)renderAppPictures(m,d)},
  'browser/words':function(m,d){renderBlockedWords(m,d);renderFilterSchedule(m,d)},
  'browser/history':function(m,d){renderSitesVisited(m,d)},
@@ -78,7 +79,7 @@ const PAGES={
  'calls/rules':function(m,d){buildCallsGroup(m,d)},'calls/contacts':function(m,d){buildCallsGroup(m,d)},
  'calls/calllog':function(m,d){buildCallsGroup(m,d)},'calls/texts':function(m,d){buildCallsGroup(m,d)},
  'internet/network':function(m,d){renderNetworkSection(m,d)},
- 'internet/appnet':function(m,d){renderAppFilterModes(m,d);renderInternetApps(m,d);renderDataLimits(m,d)},
+ 'internet/appnet':function(m,d){renderFaster(m,d);renderAppFilterModes(m,d);renderInternetApps(m,d);renderDataLimits(m,d)},
  'internet/dns':function(m,d){renderDnsBlocklist(m,d);renderDnsAllowlist(m,d)},
  'internet/traffic':function(m,d){renderTrafficLog(m,d)},
  'safety/health':function(m,d){renderHealth(m,d);renderProtection(m,d)},
